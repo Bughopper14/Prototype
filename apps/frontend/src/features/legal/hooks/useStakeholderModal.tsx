@@ -17,13 +17,11 @@ import {
 } from '@/features/ocr/lib/id-documents/types';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {extractStreetAddress, formatKtpFullAddress, type Field} from '@liugong/shared';
-import {api} from '@/shared/lib/api';
 import {useEffect, useMemo, useState} from 'react';
 
 export type StakeholderModalDialogProps = {
   modal: any;
   applicationId?: string;
-  onDocumentUploaded?: (updatedApp: any) => void;
   editorLocked: boolean;
   formError: string;
   onClose: () => void;
@@ -37,7 +35,6 @@ export type StakeholderModalDialogProps = {
 export function useStakeholderModal({
   modal,
   applicationId,
-  onDocumentUploaded,
   editorLocked,
   formError,
   onClose,

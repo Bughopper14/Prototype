@@ -1,5 +1,5 @@
 import {Injectable} from '@nestjs/common';
-import {Problem} from '../../core/domain';
+import {Problem, ensure} from '../../core/domain';
 import {StorageService} from '../../core/storage';
 import type {Actor} from '../auth/session';
 import {ApplicationsService} from '../applications/applications.service';
@@ -80,6 +80,9 @@ export class FapComparisonService {
     const {file, current: currentFile} = await this.fapFile(id, fileId);
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
+    // a comparison that was handed in, and the one of an earlier file, are read only
+    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, hasil perbandingan tidak dapat diubah.', 409);
+    else ensure(!(await this.ocr.read(id, file.id)), 'Hasil perbandingan file lama hanya dapat dibaca.', 409);
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
@@ -132,6 +135,7 @@ export class FapComparisonService {
     if (!stored) return null;
     if (!isCurrent || FINAL_COMPARISON.includes(stored.status)) return {...stored, isCurrent};
     const detail: any = await this.applications.detail(id, actor);
+    if (detail.comparisonLocked) return {...stored, isCurrent};
     const remaining = recheckFapDiffs(await this.withPrintedNames(detail), stored.diffs);
     const changed =
       remaining.length !== stored.diffs.length || remaining.some((d, i) => d.oldValue !== stored.diffs[i].oldValue);
@@ -154,6 +158,7 @@ export class FapComparisonService {
 
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
+    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, catatan verifikasi tidak dapat diubah.', 409);
     return this.ocr.saveRemarks(id, file.id, remarks, actor.username || null);
   }
 

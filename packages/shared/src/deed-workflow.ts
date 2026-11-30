@@ -268,16 +268,11 @@ export function deedTransition(
   };
 }
 
-/**
- * Legal data can be edited in every workflow stage except the last one (stages run in parallel).
- * application.workflowFlags comes from the backend (crm_master_workflow_stages).
- */
+/** Legal takes new deeds until the FAP stage is approved (what was submitted or approved is locked deed by deed). */
 export function canEditLegal(actor: any, application: any) {
   if (!actor) return false;
-  if (application?.fapFormLocked) return false;
-  if (isAdminActor(actor)) return true;
-  if (!actorCan(actor, DEED_EDIT_AUTHORITY)) return false;
-  return !application?.workflowFlags?.lastStage;
+  if (application?.fapStageApproved) return false;
+  return isAdminActor(actor) || actorCan(actor, DEED_EDIT_AUTHORITY);
 }
 
 export function saveSingleDeed(previous: any, deedId: string, input: any) {

@@ -23,10 +23,8 @@ Env configuration:
 import os
 import cv2
 import numpy as np
-from pathlib import Path
 from typing import List, Dict, Any, Optional
 from rapidocr_onnxruntime import RapidOCR
-from app.config import settings
 
 class OCREngine:
     """

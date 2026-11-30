@@ -56,37 +56,6 @@ export const matchesMasterItem = (item: MasterItem, val: string) => {
   return matchWilayahName(item.name, val);
 };
 
-/**
- * Returns all matching parent IDs for a given administrative value.
- * For example, if 'Kota Cirebon' or 'Kabupaten Cirebon' or 'Cirebon' is selected/entered,
- * this returns the IDs of BOTH 'Kota Cirebon' and 'Kabupaten Cirebon' so that all children
- * (districts / subdistricts) are unified and accessible to the user without artificial splits.
- * Similarly unifies duplicate 'Desa' and 'Kelurahan' parent entries.
- */
-export function getUnifiedParentIds(list: MasterItem[] | undefined, val: string | undefined): string[] {
-  if (!list || !val) return [];
-  const found = list.filter(item => matchesMasterItem(item, val));
-  if (!found.length) return [val];
-
-  // If matches were found by base name (e.g. Cirebon -> Kota Cirebon & Kabupaten Cirebon),
-  // gather all IDs in the list that share the exact same core stripped name and province (if any).
-  const coreTarget = cleanWilayahStr(stripWilayahPrefix(found[0].name || val));
-  const unified = list.filter(item => {
-    if (found.some(f => f.value === item.value)) return true;
-    const coreItem = cleanWilayahStr(stripWilayahPrefix(item.name));
-    if (coreTarget && coreItem === coreTarget) {
-      // If parents have a parentValue (e.g. province), check that they belong to the same province
-      if (found[0].parentValue && item.parentValue && found[0].parentValue !== item.parentValue) {
-        return false;
-      }
-      return true;
-    }
-    return false;
-  });
-
-  return Array.from(new Set(unified.map(x => x.value)));
-}
-
 export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
   if (!data || !record) return record;
   const next = {...record};

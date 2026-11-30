@@ -4,7 +4,9 @@ import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 
 export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
-  const {a, busy, canUpload, activeItem, handleFileUpload} = useDocumentsStudioContext();
+  const {a, busy, canUpload: mayUpload, activeItem, handleFileUpload} = useDocumentsStudioContext();
+  // nothing is added to the signed FAP once the FAP form is locked
+  const canUpload = mayUpload && !activeItem?.chk?.addLocked;
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 

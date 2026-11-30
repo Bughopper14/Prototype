@@ -1,12 +1,10 @@
-import os
 import re
 import cv2
 import pymupdf as fitz
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from pathlib import Path
 from typing import Tuple, List, Optional, Dict, Any, Callable
-from app.config import settings
 
 class DocumentPreprocessor:
     """Preprocesses documents (PDF or images) for optimal OCR quality."""
@@ -106,112 +104,6 @@ class DocumentPreprocessor:
             return rotated_img, best_deg
 
         return img, 0
-
-    @staticmethod
-    def deskew_image(img: np.ndarray) -> Tuple[np.ndarray, float]:
-        """
-        Detects skew angle and rotates the image to straighten text lines.
-        """
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        # Invert colors and threshold
-        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-        
-        # Find all white pixels (text)
-        coords = np.column_stack(np.where(thresh > 0))
-        if len(coords) < 100:
-            return img, 0.0
-
-        angle = cv2.minAreaRect(coords)[-1]
-        if angle < -45:
-            angle = -(90 + angle)
-        elif angle > 45:
-            angle = 90 - angle
-        else:
-            angle = -angle
-
-        # If angle is minor, don't over-rotate to avoid blur
-        if abs(angle) < 0.3 or abs(angle) > 40:
-            return img, 0.0
-
-        (h, w) = img.shape[:2]
-        center = (w // 2, h // 2)
-        M = cv2.getRotationMatrix2D(center, angle, 1.0)
-        rotated = cv2.warpAffine(
-            img, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
-        )
-        return rotated, float(angle)
-
-    @staticmethod
-    def enhance_contrast(img: np.ndarray) -> np.ndarray:
-        """
-        Applies CLAHE (Contrast Limited Adaptive Histogram Equalization)
-        to normalize shadows and brighten dark scans.
-        """
-        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-        l, a, b = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-        cl = clahe.apply(l)
-        limg = cv2.merge((cl, a, b))
-        enhanced = cv2.cvtColor(limg, cv2.COLOR_LAB2BGR)
-        return enhanced
-
-    @staticmethod
-    def create_annotated_preview(
-        img: np.ndarray,
-        boxes: List[Dict[str, Any]],
-        output_path: Path
-    ) -> Path:
-        """
-        Renders clear bounding boxes and labels onto the image for visual verification.
-        Uses soft semi-transparent highlights for professional UI appearance.
-        """
-        overlay = img.copy()
-        output_img = img.copy()
-
-        for idx, item in enumerate(boxes):
-            box = item.get("box")  # [[x1,y1], [x2,y2], [x3,y3], [x4,y4]]
-            conf = item.get("confidence", 1.0)
-            field = item.get("field_mapping")
-
-            # Determine color based on confidence and field mapping
-            if field:
-                color = (255, 120, 0)      # Blue/Cyan highlight for matched key fields
-                thickness = 2
-            elif conf >= settings.CONFIDENCE_HIGH:
-                color = (46, 204, 113)     # Emerald Green (Good)
-                thickness = 1
-            elif conf >= settings.CONFIDENCE_MEDIUM:
-                color = (241, 196, 15)     # Amber Yellow (Check)
-                thickness = 1
-            else:
-                color = (231, 76, 60)      # Crimson Red (Warning)
-                thickness = 2
-
-            if box and len(box) == 4:
-                pts = np.array(box, np.int32).reshape((-1, 1, 2))
-                # Fill semi-transparent polygon
-                cv2.fillPoly(overlay, [pts], color)
-                cv2.polylines(output_img, [pts], True, color, thickness)
-                
-                # Draw small ID badge at top-left
-                pt0 = box[0]
-                bx, by = int(pt0[0]), int(pt0[1])
-                cv2.rectangle(output_img, (bx, max(0, by - 14)), (bx + 20, max(0, by)), color, -1)
-                cv2.putText(
-                    output_img,
-                    str(idx + 1),
-                    (bx + 2, max(10, by - 3)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.35,
-                    (255, 255, 255),
-                    1,
-                    cv2.LINE_AA
-                )
-
-        # Blend 85% original with 15% transparent overlay
-        cv2.addWeighted(overlay, 0.15, output_img, 0.85, 0, output_img)
-        cv2.imwrite(str(output_path), output_img)
-        return output_path
 
     @staticmethod
     def orient_ktp_image(

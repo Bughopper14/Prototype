@@ -4,9 +4,6 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {Modal} from '@/shared/ui/Modal';
 import {
   ArrowRight,
-  CheckCircle2,
-  Circle,
-  Clock,
   Download,
   ExternalLink,
   FileCheck2,
@@ -105,8 +102,6 @@ export function PreAnalysisDocumentsView({
       hasAuthority(user, 'CRM_APPLICATION_EDIT')) &&
     !isInApproval;
   const canSubmit = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && isUploaded && (approvalStatus === 'NOT_STARTED' || isRejected);
-
-  const steps: any[] = approval?.steps || [];
 
   const statusLabel = isApproved
     ? 'Verified'

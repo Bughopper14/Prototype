@@ -88,7 +88,7 @@ export class FapFreezeRepository {
        FROM ${CRM.applicationDocumentFiles} f
        JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
        JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id AND t.code='FAP'
-       WHERE f.application_id=? AND f.deleted_at IS NULL ORDER BY f.uploaded_at DESC,f.created_at DESC LIMIT 1`,
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 ORDER BY f.uploaded_at DESC,f.created_at DESC LIMIT 1`,
       [applicationId],
     );
     const [[comparison]] = await conn.query<any[]>(
@@ -542,7 +542,7 @@ export class FapFreezeRepository {
       `SELECT f.*,TRIM(CONCAT_WS(' ',NULLIF(s.first_name,''),NULLIF(s.middle_name,''),NULLIF(s.last_name,''))) AS stakeholder_name
        FROM ${CRM.applicationDocumentFiles} f
        LEFT JOIN ${CRM.fapLegalStakeholders} s ON s.id=f.stakeholder_id
-       WHERE f.application_id=? AND f.deleted_at IS NULL ORDER BY f.uploaded_at,f.created_at,f.id`,
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 ORDER BY f.uploaded_at,f.created_at,f.id`,
       [applicationId],
     );
     for (const f of files) {

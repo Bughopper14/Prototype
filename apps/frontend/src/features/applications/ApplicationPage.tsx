@@ -9,6 +9,7 @@ import {ApplicationWorkspace} from './components/ApplicationWorkspace';
 import {SCREEN, screenOfStageCode} from '@/shared/master-data';
 
 const PRE_ANALYSIS_TAB = 8;
+const DOCUMENTS_TAB = 6;
 
 function ApplicationDetail() {
   const {id = ''} = useParams<{id: string}>();
@@ -39,8 +40,9 @@ function ApplicationDetail() {
   if (error) return <div className="error">{error}</div>;
   if (!application) return <div className="loading-strip" />;
 
-  const inPreAnalysis = screenOfStageCode(application, application.stage) === SCREEN.PRE_ANALYSIS;
-  const initialTab = tabParam !== null ? Number(tabParam) : inPreAnalysis ? PRE_ANALYSIS_TAB : 0;
+  // the first tab of the screen of its stage: Pre-analysis form, Document Comparison for a stage without a form screen, else the FAP form
+  const screen = screenOfStageCode(application, application.stage);
+  const initialTab = tabParam !== null ? Number(tabParam) : screen === SCREEN.PRE_ANALYSIS ? PRE_ANALYSIS_TAB : screen === SCREEN.DOCUMENTS ? DOCUMENTS_TAB : 0;
 
   return (
     <ApplicationWorkspace

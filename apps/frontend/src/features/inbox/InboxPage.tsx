@@ -567,7 +567,7 @@ export default function InboxPage() {
                       <button
                         type="button"
                         className="inbox-open-link"
-                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 2 : 0)}
+                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : 0)}
                       >
                         <span>Open application</span>
                         <ChevronRight size={14} />
@@ -608,15 +608,19 @@ export default function InboxPage() {
                                       </div>
                                     </div>
 
-                                    <button
-                                      type="button"
-                                      className="inbox-btn inbox-btn--primary"
-                                      disabled={uploadingId === doc.id}
-                                      onClick={() => triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
-                                    >
-                                      <Upload size={14} />
-                                      <span>{uploadingId === doc.id ? 'Uploading...' : 'Re-upload'}</span>
-                                    </button>
+                                    {doc.blockManualUpload ? (
+                                      <div className="inbox-doc-sub">Upload via {doc.uploadVia || 'form'}</div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="inbox-btn inbox-btn--primary"
+                                        disabled={uploadingId === doc.id}
+                                        onClick={() => triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
+                                      >
+                                        <Upload size={14} />
+                                        <span>{uploadingId === doc.id ? 'Uploading...' : 'Re-upload'}</span>
+                                      </button>
+                                    )}
                                   </div>
 
                                   {doc.approvalRemarks && (
@@ -670,35 +674,39 @@ export default function InboxPage() {
                                         </div>
                                       </div>
 
-                                      <div
-                                        className={`inbox-dropzone ${isDrag ? 'is-dragover' : ''}`}
-                                        onClick={() => !isUploading && triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
-                                        onDragOver={e => {
-                                          e.preventDefault();
-                                          setDragOverId(doc.id);
-                                        }}
-                                        onDragLeave={() => setDragOverId(null)}
-                                        onDrop={e => {
-                                          e.preventDefault();
-                                          setDragOverId(null);
-                                          const f = e.dataTransfer.files?.[0];
-                                          if (f && !isUploading) {
-                                            uploadDocumentFile(selectedApp.id, doc.id, doc.documentCode, f);
-                                          }
-                                        }}
-                                      >
-                                        <div className="inbox-dropzone-main">
-                                          <Upload size={14} color="#64748b" />
-                                          {isUploading ? (
-                                            <span>Uploading...</span>
-                                          ) : (
-                                            <span>
-                                              Drop files here or <span className="browse">browse</span>
-                                            </span>
-                                          )}
+                                      {doc.blockManualUpload ? (
+                                        <div className="inbox-doc-sub">Upload via {doc.uploadVia || 'form'}</div>
+                                      ) : (
+                                        <div
+                                          className={`inbox-dropzone ${isDrag ? 'is-dragover' : ''}`}
+                                          onClick={() => !isUploading && triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
+                                          onDragOver={e => {
+                                            e.preventDefault();
+                                            setDragOverId(doc.id);
+                                          }}
+                                          onDragLeave={() => setDragOverId(null)}
+                                          onDrop={e => {
+                                            e.preventDefault();
+                                            setDragOverId(null);
+                                            const f = e.dataTransfer.files?.[0];
+                                            if (f && !isUploading) {
+                                              uploadDocumentFile(selectedApp.id, doc.id, doc.documentCode, f);
+                                            }
+                                          }}
+                                        >
+                                          <div className="inbox-dropzone-main">
+                                            <Upload size={14} color="#64748b" />
+                                            {isUploading ? (
+                                              <span>Uploading...</span>
+                                            ) : (
+                                              <span>
+                                                Drop files here or <span className="browse">browse</span>
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="inbox-dropzone-hint">PDF, PNG, JPEG · max 20 MB</div>
                                         </div>
-                                        <div className="inbox-dropzone-hint">PDF, PNG, JPEG · max 20 MB</div>
-                                      </div>
+                                      )}
                                     </div>
                                   </div>
                                 );
@@ -721,7 +729,8 @@ export default function InboxPage() {
                                   doc.approvalStatus === 'APPROVED' ||
                                   (!doc.hasOwnApproval && doc.stageStatus === 'APPROVED');
                                 const isStageWaiting = !doc.hasOwnApproval && doc.stageStatus === 'WAITING_APPROVAL';
-                                const canReplace = !isInApproval && !isStageWaiting && !doc.stageLocked;
+                                const isWaitingComparison = doc.approvalStatus === 'WAITING_COMPARISON';
+                                const canReplace = !doc.blockManualUpload && !isInApproval && !isStageWaiting && !doc.stageLocked;
                                 const canSubmitDoc =
                                   doc.hasOwnApproval &&
                                   doc.approvalStatus === 'NOT_STARTED' &&
@@ -755,7 +764,7 @@ export default function InboxPage() {
                                       <div className="inbox-doc-title-wrap">
                                         {isApproved ? (
                                           <CheckCircle2 size={16} color="#16a34a" style={{marginTop: 2, flexShrink: 0}} />
-                                        ) : isInApproval ? (
+                                        ) : isInApproval || isWaitingComparison ? (
                                           <Clock size={16} color="#d97706" style={{marginTop: 2, flexShrink: 0}} />
                                         ) : (
                                           <FileText size={16} color="#2563eb" style={{marginTop: 2, flexShrink: 0}} />
@@ -766,10 +775,14 @@ export default function InboxPage() {
                                             {doc.currentFile
                                               ? `${doc.currentFile.fileName} · ${formatBytes(doc.currentFile.fileSize)}`
                                               : 'Uploaded'}
-                                            {isInApproval
-                                              ? ' · Waiting for approval'
+                                            {isWaitingComparison
+                                              ? ' · Waiting for Document Comparison'
+                                              : isInApproval
+                                              ? ' · In approval'
                                               : isApproved
-                                                ? ' · Approved (drop file to re-upload & restart approval)'
+                                                ? doc.blockManualUpload
+                                                  ? ' · Approved'
+                                                  : ' · Approved (drop a file to add a new one)'
                                                 : ''}
                                           </div>
                                         </div>

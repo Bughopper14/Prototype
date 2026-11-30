@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
-import {Injectable} from '@nestjs/common';
+import {Injectable, type OnModuleInit} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
+import {comparisonState} from './comparison-state';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -14,6 +15,7 @@ const fileModel = (f: any, isCurrent = true) => ({
   id: f.id,
   checklistId: f.checklist_id,
   applicationId: f.application_id,
+  stakeholderId: (f.stakeholder_id as string | null | undefined) || null,
   fileName: f.file_name,
   storagePath: f.storage_path,
   isCurrent,
@@ -21,6 +23,10 @@ const fileModel = (f: any, isCurrent = true) => ({
   mimeType: f.mime_type,
   uploadedBy: f.uploaded_by,
   createdAt: f.uploaded_at || f.created_at,
+  approvalStatus: (f.approval_status as string | undefined) || 'NOT_STARTED',
+  approvedAt: f.approved_at || null,
+  approvedBy: f.approved_by || null,
+  isActive: f.is_active === undefined || f.is_active === null ? true : Number(f.is_active) === 1,
 });
 
 /**
@@ -35,9 +41,145 @@ const fileModel = (f: any, isCurrent = true) => ({
  */
 const MANDATORY = 'COALESCE(o.is_mandatory,sd.is_mandatory,0)';
 
+export type DocumentMapping = {
+  documentCode: string;
+  targetType: 'FORM' | 'SECTION';
+  targetCode: string;
+  inheritApproval: boolean;
+  blockManualUpload: boolean;
+};
+
+const DEFAULT_DOCUMENT_MAPPINGS: DocumentMapping[] = [
+  {documentCode: 'NIB', targetType: 'FORM', targetCode: 'FAP-FORM', inheritApproval: true, blockManualUpload: true},
+  {documentCode: 'NPWP', targetType: 'FORM', targetCode: 'FAP-FORM', inheritApproval: true, blockManualUpload: true},
+  {documentCode: 'KTP-PASSPORT', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: true},
+  {documentCode: 'NPWP-EKITAS', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: true},
+  {documentCode: 'DEED', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: false},
+  {documentCode: 'FAP', targetType: 'SECTION', targetCode: 'DOCUMENT-COMPARISON', inheritApproval: true, blockManualUpload: true},
+];
+
 @Injectable()
-export class DocumentsRepository {
+export class DocumentsRepository implements OnModuleInit {
   constructor(private readonly db: CrmDatabase) {}
+
+  /**
+   * Ensures per-file approval/active columns exist on crm_application_document_files,
+   * ensures crm_master_mapping_documents exists with default mappings, and ensures
+   * DOCUMENT-COMPARISON exists as an approvable section in crm_master_form_sections.
+   */
+  async onModuleInit() {
+    try {
+      const fileTableName = CRM.applicationDocumentFiles.replace(/`/g, '');
+      const [cols] = await this.db.pool.execute<any[]>(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ('approval_status','approved_at','approved_by','is_active')`,
+        [fileTableName],
+      );
+      const existing = new Set(cols.map(c => String(c.COLUMN_NAME).toLowerCase()));
+      let addedApproval = false;
+      if (!existing.has('approval_status')) {
+        await this.db.pool.execute(
+          `ALTER TABLE ${CRM.applicationDocumentFiles}
+           ADD COLUMN approval_status ENUM('NOT_STARTED','IN_APPROVAL','APPROVED','REJECTED') NOT NULL DEFAULT 'NOT_STARTED' AFTER uploaded_at`,
+        );
+        addedApproval = true;
+      }
+      if (!existing.has('approved_at')) {
+        await this.db.pool.execute(
+          `ALTER TABLE ${CRM.applicationDocumentFiles}
+           ADD COLUMN approved_at TIMESTAMP(3) NULL DEFAULT NULL AFTER approval_status`,
+        );
+        addedApproval = true;
+      }
+      if (!existing.has('approved_by')) {
+        await this.db.pool.execute(
+          `ALTER TABLE ${CRM.applicationDocumentFiles}
+           ADD COLUMN approved_by VARCHAR(150) NULL DEFAULT NULL AFTER approved_at`,
+        );
+        addedApproval = true;
+      }
+      if (!existing.has('is_active')) {
+        await this.db.pool.execute(
+          `ALTER TABLE ${CRM.applicationDocumentFiles}
+           ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER approved_by`,
+        );
+      }
+      if (addedApproval) {
+        await this.db.pool.execute(
+          `UPDATE ${CRM.applicationDocumentFiles} f
+           JOIN ${CRM.applicationDocumentChecklists} c ON c.id = f.checklist_id
+           SET f.approval_status = 'APPROVED',
+               f.approved_at = COALESCE(c.decided_at, f.uploaded_at),
+               f.approved_by = c.decided_by
+           WHERE f.deleted_at IS NULL AND c.approval_status = 'APPROVED' AND f.approval_status = 'NOT_STARTED'`,
+        );
+      }
+
+      // Ensure DOCUMENT-COMPARISON exists as an approvable section under FAP-FORM so Workflow Editor can configure it.
+      await this.db.pool.execute(
+        `INSERT IGNORE INTO ${CRM.masterFormSections}
+           (id, form_code, code, name, sort_order, is_approval, is_repeating, created_by)
+         VALUES (UUID(), 'FAP-FORM', 'DOCUMENT-COMPARISON', 'Document Comparison', 12, 1, 0, 'migration')`,
+      );
+      // Its one field: what the Workflow Editor ticks to make the Document Comparison mandatory.
+      await this.db.pool.execute(
+        `INSERT IGNORE INTO ${CRM.masterFormFields}
+           (id, form_code, section_code, code, field_key, label, is_enforceable, sort_order, created_by)
+         VALUES (UUID(), 'FAP-FORM', 'DOCUMENT-COMPARISON', 'DOCUMENT-COMPARISON-SIGNED-FAP-DOCUMENT', 'signedFapDocument', 'Signed FAP document', 1, 1, 'migration')`,
+      );
+
+      // Ensure crm_master_mapping_documents exists (backend-only mapping table, never exposed in UI).
+      await this.db.pool.execute(
+        `CREATE TABLE IF NOT EXISTS ${CRM.masterMappingDocuments} (
+           id char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+           document_code varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+           target_type enum('FORM','SECTION') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+           target_code varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+           inherit_approval tinyint(1) NOT NULL DEFAULT '1',
+           block_manual_upload tinyint(1) NOT NULL DEFAULT '0',
+           created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+           updated_at timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+           PRIMARY KEY (id),
+           UNIQUE KEY uk_master_map_doc_code (document_code),
+           KEY idx_master_map_doc_target (target_type, target_code)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      );
+      for (const m of DEFAULT_DOCUMENT_MAPPINGS) {
+        await this.db.pool.execute(
+          `INSERT IGNORE INTO ${CRM.masterMappingDocuments}
+             (id, document_code, target_type, target_code, inherit_approval, block_manual_upload)
+           VALUES (UUID(), ?, ?, ?, ?, ?)`,
+          [m.documentCode, m.targetType, m.targetCode, m.inheritApproval ? 1 : 0, m.blockManualUpload ? 1 : 0],
+        );
+      }
+      // The signed FAP comes in through Document Comparison only. A database seeded before that is set once (a row edited since is left alone).
+      await this.db.pool.execute(
+        `UPDATE ${CRM.masterMappingDocuments} SET block_manual_upload=1 WHERE document_code='FAP' AND block_manual_upload=0 AND updated_at IS NULL`,
+      );
+    } catch (err) {
+      console.warn('Could not verify document tables/columns on startup:', err);
+    }
+  }
+
+  /** Internal document -> parent (FORM or SECTION) mapping from crm_master_mapping_documents. */
+  async mappings(conn: Conn = this.db.pool): Promise<Map<string, DocumentMapping>> {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT document_code, target_type, target_code, inherit_approval, block_manual_upload
+       FROM ${CRM.masterMappingDocuments}`,
+    );
+    return new Map(
+      rows.map(r => [
+        String(r.document_code).toUpperCase(),
+        {
+          documentCode: String(r.document_code).toUpperCase(),
+          targetType: String(r.target_type).toUpperCase() as 'FORM' | 'SECTION',
+          targetCode: String(r.target_code),
+          inheritApproval: Number(r.inherit_approval) === 1,
+          blockManualUpload: Number(r.block_manual_upload) === 1,
+        },
+      ]),
+    );
+  }
 
   /**
    * Adds the checklist rows the application does not have yet: the default documents of every stage of its workflow
@@ -99,7 +241,7 @@ export class DocumentsRepository {
   private async untouched(conn: Conn, checklistId: string) {
     const [rows] = await conn.execute<any[]>(
       `SELECT c.status,c.approval_status,
-              (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL) AS files
+              (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS files
        FROM ${CRM.applicationDocumentChecklists} c WHERE c.id=? FOR UPDATE`,
       [checklistId],
     );
@@ -315,7 +457,9 @@ export class DocumentsRepository {
       [applicationId],
     );
     return rows.map(d => {
-      const rowFiles = files.filter(f => f.checklist_id === d.id);
+      const allRowFiles = files.filter(f => f.checklist_id === d.id);
+      const activeFiles = allRowFiles.filter(f => f.is_active === undefined || f.is_active === null || Number(f.is_active) === 1);
+      const historicalFiles = allRowFiles.filter(f => f.is_active !== undefined && f.is_active !== null && Number(f.is_active) === 0);
       return {
         id: d.id,
         applicationId: d.application_id,
@@ -335,7 +479,8 @@ export class DocumentsRepository {
         approvalRemarks: d.approval_remarks ?? null,
         decidedBy: d.decided_by ?? null,
         decidedAt: d.decided_at ?? null,
-        files: rowFiles.map((f, idx) => fileModel(f, idx === rowFiles.length - 1)),
+        files: activeFiles.map((f, idx) => fileModel(f, idx === activeFiles.length - 1)),
+        historicalFiles: historicalFiles.map(f => fileModel(f, false)),
       };
     });
   }
@@ -351,14 +496,14 @@ export class DocumentsRepository {
   /** The checklist row of a document with the number of files it has and the stage and document code it comes from (for its approval). */
   async approvalRow(applicationId: string, checklistId: string) {
     const [rows] = await this.db.pool.execute<any[]>(
-      `SELECT c.stage_code,c.document_code,(SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL) AS n
+      `SELECT c.stage_code,c.document_code,(SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS n
        FROM ${CRM.applicationDocumentChecklists} c WHERE c.id=? AND c.application_id=?`,
       [checklistId, applicationId],
     );
     return rows[0] ? {stageCode: rows[0].stage_code as string, documentCode: rows[0].document_code as string | null, fileCount: Number(rows[0].n)} : null;
   }
 
-  /** Every file of the application's checklist (the ones the checklist lists), with its document and stage, for the ZIP. */
+  /** Every active file of the application's checklist (the ones the checklist lists), with its document and stage, for the ZIP. */
   async filesForZip(applicationId: string) {
     const [rows] = await this.db.pool.execute<any[]>(
       // a document typed by name for one application has no master type: it is listed (and zipped) like any other
@@ -367,7 +512,7 @@ export class DocumentsRepository {
        JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
        LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
        LEFT JOIN ${CRM.frozenWorkflowStages} s ON s.workflow_freeze_id=c.workflow_freeze_id AND s.code=c.stage_code
-       WHERE f.application_id=? AND f.deleted_at IS NULL
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1
        ORDER BY COALESCE(t.sort_order,100000),f.uploaded_at,f.created_at,f.id`,
       [applicationId],
     );
@@ -391,22 +536,51 @@ export class DocumentsRepository {
     return rows[0] || null;
   }
 
-  /** Stores a new file on the checklist row (active = deleted_at IS NULL). */
+  /**
+   * Stores a new active file on the checklist row.
+   * For single-slot documents (FAP, NIB, NPWP Usaha, or a specific stakeholder's KTP/Passport/KITAS/NPWP), pass `replace`: the earlier active
+   * files become history (`is_active = 0`, `deleted_at` stays NULL, the file stays where it is). Only a deleted file goes to bin/ (deleteFile).
+   */
   async addFile(
     conn: Conn,
     applicationId: string,
     checklistIdOrCode: string,
     file: {fileName: string; originalFileName: string | null; storagePath: string; size: number; mimeType: string; stakeholderId?: string | null},
     by: string,
+    replace?: {mode: 'SINGLE_DOC' | 'STAKEHOLDER_PREFIX'; prefix?: string},
   ) {
     const row = await this.checklistRow(conn, applicationId, checklistIdOrCode);
     ensure(row, 'Checklist item not found', 404);
+
+    if (replace) {
+      let existingRows: any[] = [];
+      if (replace.mode === 'SINGLE_DOC') {
+        // the document's own file only: a stakeholder's file filed on the same row (their NPWP on NPWP) is another document
+        const [rows] = await conn.execute<any[]>(
+          `SELECT id FROM ${CRM.applicationDocumentFiles}
+           WHERE checklist_id=? AND stakeholder_id IS NULL AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
+          [row.id],
+        );
+        existingRows = rows;
+      } else if (replace.mode === 'STAKEHOLDER_PREFIX' && file.stakeholderId && replace.prefix) {
+        const [rows] = await conn.execute<any[]>(
+          `SELECT id FROM ${CRM.applicationDocumentFiles}
+           WHERE checklist_id=? AND stakeholder_id=? AND deleted_at IS NULL AND is_active=1 AND file_name LIKE ? FOR UPDATE`,
+          [row.id, file.stakeholderId, `${replace.prefix.replace(/_/g, '\\_')}%`],
+        );
+        existingRows = rows;
+      }
+
+      for (const old of existingRows)
+        await conn.execute(`UPDATE ${CRM.applicationDocumentFiles} SET is_active=0,updated_by=? WHERE id=?`, [by, old.id]);
+    }
+
     const id = crypto.randomUUID();
     await conn.execute(
       `INSERT INTO ${CRM.applicationDocumentFiles}
          (id,checklist_id,application_id,stakeholder_id,file_name,original_file_name,storage_path,file_size,mime_type,
-          uploaded_by,created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          uploaded_by,is_active,created_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
       [id, row.id, applicationId, file.stakeholderId ?? null, file.fileName, file.originalFileName, file.storagePath, file.size, file.mimeType, by, by],
     );
     // A new file makes the document UPLOADED again, also when it was verified: the checklist document is one bundle, so it needs its approval again
@@ -417,8 +591,8 @@ export class DocumentsRepository {
   }
 
   /**
-   * Soft-deletes a file (sets deleted_at) and moves it to bin/, also when a frozen copy names it: bin/ is for IT only, so to the CRM the file is
-   * gone. The checklist status follows the remaining files.
+   * Soft-deletes an active unapproved file (sets deleted_at & is_active=0) and moves it to bin/.
+   * Already-approved files and files in an ongoing approval round cannot be removed.
    */
   async deleteFile(
     conn: Conn,
@@ -428,29 +602,47 @@ export class DocumentsRepository {
     moveToBin?: (storagePath: string) => Promise<string>,
   ) {
     const [rows] = await conn.execute<any[]>(
-      `SELECT checklist_id,storage_path FROM ${CRM.applicationDocumentFiles} WHERE id=? AND application_id=? AND deleted_at IS NULL FOR UPDATE`,
+      `SELECT checklist_id,storage_path,approval_status FROM ${CRM.applicationDocumentFiles} WHERE id=? AND application_id=? AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
       [fileId, applicationId],
     );
     ensure(rows.length, 'File not found in this application', 404);
     const checklistId = rows[0].checklist_id;
-    // a document in verification or already verified keeps its file: deleting it would leave an approval about nothing
-    const [state] = await conn.execute<any[]>(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [checklistId]);
+    const fileApprovalStatus = String(rows[0].approval_status || 'NOT_STARTED').toUpperCase();
     const [running] = await conn.execute<any[]>(
       `SELECT 1 FROM ${CRM.applicationApprovalSteps} WHERE document_checklist_id=? AND status IN ('PENDING','WAITING') LIMIT 1`,
       [checklistId],
     );
-    ensure(!running.length && state[0]?.approval_status !== 'APPROVED', 'The file of a document that is being verified, or is verified, cannot be deleted', 409);
+    ensure(!running.length && fileApprovalStatus !== 'APPROVED', 'The file of a document that is being verified, or is already approved, cannot be deleted', 409);
     const binPath = moveToBin ? await moveToBin(rows[0].storage_path) : rows[0].storage_path;
     await conn.execute(
-      `UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),storage_path=?,updated_by=? WHERE id=?`,
+      `UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,storage_path=?,updated_by=? WHERE id=?`,
       [binPath, by, fileId],
     );
     const [remaining] = await conn.execute<any[]>(
-      `SELECT id FROM ${CRM.applicationDocumentFiles} WHERE checklist_id=? AND deleted_at IS NULL LIMIT 1`,
+      `SELECT id FROM ${CRM.applicationDocumentFiles} WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 LIMIT 1`,
       [checklistId],
     );
     await this.setFileStatus(conn, checklistId, remaining.length ? 'UPLOADED' : 'PENDING', by);
+    await this.restoreDecision(conn, checklistId, by);
     await this.syncFapUploaded(conn, applicationId, by);
+  }
+
+  /**
+   * After a file is taken away, what is left can be exactly what was already decided (the file added since is gone): the document goes back to
+   * that decision. While a file without a decision is left it stays NOT_STARTED.
+   */
+  private async restoreDecision(conn: Conn, checklistId: string, by: string | null) {
+    await conn.execute(
+      `UPDATE ${CRM.applicationDocumentChecklists} c
+       JOIN (SELECT checklist_id,
+                    IF(SUM(approval_status='APPROVED')=COUNT(*),'APPROVED',
+                       IF(SUM(approval_status IN ('APPROVED','REJECTED'))=COUNT(*),'REJECTED',NULL)) AS decided,
+                    MAX(approved_at) AS approved_at
+             FROM ${CRM.applicationDocumentFiles} WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 GROUP BY checklist_id) f ON f.checklist_id=c.id
+       SET c.approval_status=f.decided,c.decided_at=IF(f.decided='APPROVED',f.approved_at,NULL),c.updated_by=?
+       WHERE c.id=? AND f.decided IS NOT NULL AND c.approval_status='NOT_STARTED'`,
+      [checklistId, by, checklistId],
+    );
   }
 
   /**
@@ -477,15 +669,68 @@ export class DocumentsRepository {
        SET approval_status=?,approval_remarks=?,decided_by=?,decided_at=${decided ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},updated_by=? WHERE id=?`,
       [status, decided ? remarks : null, decided ? by : null, by, checklistId],
     );
+    // Per-file approval tracking: files that were already APPROVED keep their APPROVED status and original approved_at date.
+    // Only newly uploaded / unapproved files in the bundle are updated.
+    if (status === 'APPROVED') {
+      await conn.execute(
+        `UPDATE ${CRM.applicationDocumentFiles}
+         SET approval_status='APPROVED',
+             approved_at=CURRENT_TIMESTAMP(3),
+             approved_by=?,
+             updated_by=?
+         WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 AND approval_status <> 'APPROVED'`,
+        [by, by, checklistId],
+      );
+    } else if (status === 'IN_APPROVAL') {
+      await conn.execute(
+        `UPDATE ${CRM.applicationDocumentFiles}
+         SET approval_status='IN_APPROVAL',updated_by=?
+         WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 AND approval_status <> 'APPROVED'`,
+        [by, checklistId],
+      );
+    } else if (status === 'REJECTED') {
+      await conn.execute(
+        `UPDATE ${CRM.applicationDocumentFiles}
+         SET approval_status='REJECTED',updated_by=?
+         WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 AND approval_status <> 'APPROVED'`,
+        [by, checklistId],
+      );
+    }
   }
 
-  /** The FAP profile's is_fap_doc_uploaded follows whether the signed FAP form has a file. */
+  /** Is a round of the Document Comparison approval (the one about the signed FAP file) still waiting for a decision? */
+  async comparisonRunning(applicationId: string, conn: Conn = this.db.pool) {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT 1 FROM ${CRM.applicationApprovalSteps}
+       WHERE application_id=? AND scope_type='SECTION' AND section_code='DOCUMENT-COMPARISON' AND status IN ('PENDING','WAITING') LIMIT 1`,
+      [applicationId],
+    );
+    return rows.length > 0;
+  }
+
+  /** Was a FAP file uploaded after the newest Document Comparison round started? That round then says nothing about it. */
+  async comparisonStale(conn: Conn, applicationId: string) {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT 1 FROM ${CRM.applicationDocumentFiles} f
+       JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id AND c.document_code='FAP'
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1
+         AND f.uploaded_at > (SELECT MIN(s.started_at) FROM ${CRM.applicationApprovalSteps} s
+              WHERE s.application_id=? AND s.scope_type='SECTION' AND s.section_code='DOCUMENT-COMPARISON'
+                AND s.round_no=(SELECT MAX(x.round_no) FROM ${CRM.applicationApprovalSteps} x
+                     WHERE x.application_id=? AND x.scope_type='SECTION' AND x.section_code='DOCUMENT-COMPARISON'))
+       LIMIT 1`,
+      [applicationId, applicationId, applicationId],
+    );
+    return rows.length > 0;
+  }
+
+  /** The FAP profile's is_fap_doc_uploaded follows whether the signed FAP form has an active file. */
   async syncFapUploaded(conn: Conn, applicationId: string, by: string | null) {
     const [rows] = await conn.execute<any[]>(
       `SELECT COUNT(f.id) AS n FROM ${CRM.applicationDocumentFiles} f
        JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
        JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
-       WHERE f.application_id=? AND f.deleted_at IS NULL AND t.code=?`,
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 AND t.code=?`,
       [applicationId, FAP_DOCUMENT_CODE],
     );
     await conn.execute(`UPDATE ${CRM.fapApplicationProfiles} SET is_fap_doc_uploaded=?,updated_by=? WHERE application_id=?`, [
@@ -503,13 +748,42 @@ export class DocumentsRepository {
     return {fap, file};
   }
 
+  /**
+   * FAP checklist rows whose own approval is done while the Document Comparison approval still decides, keyed by checklist id: what the lists show
+   * instead of APPROVED (the same rule as the application detail).
+   */
+  async comparisonHolds(): Promise<Map<string, 'WAITING_COMPARISON' | 'REJECTED'>> {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT c.id,s.round_no,s.status,s.decision,s.started_at,
+              (SELECT MAX(f.uploaded_at) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS uploaded_at
+       FROM ${CRM.applicationDocumentChecklists} c
+       LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code='DOCUMENT-COMPARISON'
+       WHERE c.document_code=? AND c.approval_status='APPROVED'
+         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='DOCUMENT' AND a.document_code=c.document_code)
+         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code='DOCUMENT-COMPARISON')`,
+      [FAP_DOCUMENT_CODE],
+    );
+    const byRow = new Map<string, any[]>();
+    for (const r of rows) byRow.set(r.id, [...(byRow.get(r.id) || []), r]);
+    const holds = new Map<string, 'WAITING_COMPARISON' | 'REJECTED'>();
+    for (const [id, list] of byRow) {
+      const last = Math.max(...list.map(r => Number(r.round_no || 0)));
+      const steps = list
+        .filter(r => r.status && Number(r.round_no) === last)
+        .map(r => ({status: r.status, reopened: r.status === 'REJECTED' && r.decision === 'APPROVED', startedAt: r.started_at}));
+      const state = comparisonState(steps, list[0].uploaded_at ? [list[0].uploaded_at] : []);
+      if (state !== 'APPROVED') holds.set(id, state === 'REJECTED' || state === 'REOPENED' ? 'REJECTED' : 'WAITING_COMPARISON');
+    }
+    return holds;
+  }
+
   /** Every checklist row of every application, for the Document Desk. */
   async desk() {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT c.id AS checklist_id,c.application_id,a.application_number,COALESCE(t.code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS document_code,
               COALESCE(t.name,o.custom_name) AS document_name,c.assigned_role,
               ${MANDATORY} AS is_mandatory,c.status,c.approval_status AS approvalStatus,p.company_name,
-              (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL) AS file_count
+              (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS file_count
        FROM ${CRM.applicationDocumentChecklists} c
        LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
        LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
@@ -519,7 +793,8 @@ export class DocumentsRepository {
        ORDER BY CASE WHEN c.approval_status='REJECTED' THEN 0 WHEN c.status='PENDING' THEN 1 WHEN c.approval_status<>'APPROVED' THEN 2 ELSE 3 END,
                 a.created_at DESC,COALESCE(t.sort_order,100000)`,
     );
-    return rows;
+    const holds = await this.comparisonHolds();
+    return rows.map(r => ({...r, approvalStatus: holds.get(r.checklist_id) ?? r.approvalStatus}));
   }
 
   /** Approved and total checklist rows per application (application list). */

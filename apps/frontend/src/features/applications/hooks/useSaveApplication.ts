@@ -16,7 +16,6 @@ export function useSaveApplication({
   customerCategory,
   customerDraft,
   setCustomerDraft,
-  activeStage,
   tab,
   draft,
   setDraft,
@@ -37,7 +36,6 @@ export function useSaveApplication({
   customerCategory: string;
   customerDraft: any;
   setCustomerDraft: React.Dispatch<any>;
-  activeStage: string;
   tab: number;
   draft: any;
   setDraft: React.Dispatch<any>;

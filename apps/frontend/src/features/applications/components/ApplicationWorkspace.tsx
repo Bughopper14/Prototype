@@ -49,7 +49,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     reviewHidden,
     setReviewHidden,
     tab,
-    busy,
     error,
     archiveModalOpen,
     setArchiveModalOpen,
@@ -59,7 +58,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     setSelectedArchiveIdx,
     liveCompanyName,
     tabs,
-    isFapLocked,
     canLegal,
     canEdit,
     canFinance,
@@ -132,7 +130,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
               state.setSubmitStageCode(matched?.code ?? null);
             }}
             onOpenChecklist={() => state.setTab(9)}
-            isFapLocked={isFapLocked}
           />
         )}
         {tab === 11 && <ApprovalPanel />}

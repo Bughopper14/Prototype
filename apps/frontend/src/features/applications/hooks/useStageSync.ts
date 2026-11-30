@@ -3,20 +3,17 @@ import {useEffect} from 'react';
 import {
   initialScreen,
   isPreAnalysisApplication,
-  isPreAnalysisReached,
 } from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 
 export function useStageSync({
   a,
-  draft,
   tab,
   setTab,
   setActiveStage,
   initialTab,
 }: {
   a: any;
-  draft: any;
   tab: number;
   setTab: (v: number) => void;
   setActiveStage: (v: string) => void;

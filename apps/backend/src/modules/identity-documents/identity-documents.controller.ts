@@ -6,10 +6,11 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
 import {StorageService, documentExtension} from '../../core/storage';
+import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
 import {requireAuthority} from '../auth/session';
-import {IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
+import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
 
 /** Reading an identity document with OCR is part of filling in a company, its PIC, its deeds or its stakeholders. */
 const OCR_AUTHORITIES = [
@@ -42,6 +43,7 @@ export class IdentityDocumentsController {
     private readonly worker: OcrWorkerService,
     private readonly db: CrmDatabase,
     private readonly documents: DocumentsRepository,
+    private readonly applications: ApplicationsService,
   ) {}
 
   /**
@@ -59,6 +61,11 @@ export class IdentityDocumentsController {
     userId: number | null = null,
   ) {
     try {
+      const replaceRule = stakeholderId && IDENTITY_FILE_PREFIX[docType]
+        ? {mode: 'STAKEHOLDER_PREFIX' as const, prefix: IDENTITY_FILE_PREFIX[docType]}
+        : !stakeholderId && (docType === 'nib' || docType === 'npwp')
+          ? {mode: 'SINGLE_DOC' as const}
+          : undefined;
       await this.db.transaction(async conn => {
         const codes = checklistCodes(docType, !!stakeholderId);
         const fileInput = {
@@ -71,7 +78,7 @@ export class IdentityDocumentsController {
         };
         for (const code of codes) {
           if (!(await this.documents.checklistRow(conn, applicationId, code))) continue;
-          await this.documents.addFile(conn, applicationId, code, fileInput, by);
+          await this.documents.addFile(conn, applicationId, code, fileInput, by, replaceRule);
           return;
         }
         const targetCode = codes[0];
@@ -150,11 +157,35 @@ export class IdentityDocumentsController {
             if (created?.id) checklistKey = created.id;
           }
         }
-        await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by);
+        await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by, replaceRule);
       });
     } catch (err) {
       console.warn('The scan could not be added to the document checklist:', err);
     }
+  }
+
+  /**
+   * A scan is refused once the FAP form is locked (unless what it belongs to needs changes), and when it would replace a document already
+   * submitted or approved.
+   */
+  private async assertNotLocked(applicationId: string, docType: string, stakeholderId: string | null) {
+    const detail: any = await this.applications.detail(applicationId);
+    const doc = checklistCodes(docType, !!stakeholderId)
+      .map(code => (detail.documentChecks as any[]).find(d => d.documentCode === code))
+      .find(Boolean);
+    if (detail.fapFormLocked) {
+      // a stakeholder's document opens with their deed, a company document with its own checklist row
+      const open = stakeholderId
+        ? ((detail.legal?.deeds || []) as any[]).some(d => !d.frozen && (d.stakeholders || []).some((s: any) => s.id === stakeholderId))
+        : !!doc && !doc.addLocked;
+      ensure(open, 'FAP Form sudah terkunci, dokumen ini tidak dapat ditambah atau diganti.', 409);
+    }
+    const replaces = stakeholderId ? !!IDENTITY_FILE_PREFIX[docType] : docType === 'nib' || docType === 'npwp';
+    if (!replaces) return;
+    const old = ((doc?.files || []) as any[]).filter(f =>
+      stakeholderId ? f.stakeholderId === stakeholderId && String(f.fileName).startsWith(IDENTITY_FILE_PREFIX[docType]) : !f.stakeholderId,
+    );
+    ensure(!old.some(f => f.locked), 'Dokumen sudah diajukan atau disetujui, tidak dapat diganti.', 409);
   }
 
   /**
@@ -185,11 +216,32 @@ export class IdentityDocumentsController {
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
     const body = await fs.readFile(abs!);
-    const stored = await this.storage.saveDocument(folder, named![1], named![3], body, Number(named![2]));
+    const normDocType = docType.toLowerCase();
+    await this.assertNotLocked(apps[0].id, normDocType, stakeholderId);
+    let jenisDoc = named![1];
+    let stakeholderSeq: number | null = null;
+    if (stakeholderId) {
+      stakeholderSeq = await this.identities.stakeholderSequenceOf(stakeholderId);
+      const stakeholderJenis: Record<string, string> = {
+        ktp: 'KTP',
+        passport: 'PASSPORT',
+        kitas: 'KITAS',
+        npwp: 'NPWPSTAKEHOLDER',
+      };
+      if (stakeholderJenis[normDocType]) jenisDoc = stakeholderJenis[normDocType];
+    }
+    const stored = await this.storage.saveDocument(
+      folder,
+      jenisDoc,
+      named![3],
+      body,
+      stakeholderSeq ? undefined : Number(named![2]),
+      stakeholderSeq,
+    );
     const mime: Record<string, string> = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'};
     await this.addToChecklist(
       apps[0].id,
-      docType.toLowerCase(),
+      normDocType,
       stored,
       {originalname: info.originalName, mimetype: mime[named![3].toLowerCase()] || 'application/octet-stream', size: body.length},
       by,
@@ -294,7 +346,6 @@ export class IdentityDocumentsController {
         code: 'WRONG_DOCUMENT_TYPE',
       };
     }
-    const detectedType = String(result.doc_type || docType).toLowerCase();
     // The scan stays in the temp folder. It is filed under the application (documents + checklist) when it is used: ocr/keep, or saving the stakeholder.
     Object.assign(result, {fileName: null, file_name: null, filePath: null, document_path: null, fileUrl: null, temp_key: tempKey});
     return result;

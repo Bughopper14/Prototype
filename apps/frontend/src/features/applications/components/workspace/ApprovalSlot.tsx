@@ -12,7 +12,7 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {DEED_SECTION} from '@liugong/shared';
 import {ShieldCheck} from 'lucide-react';
 import {useState, type ReactNode} from 'react';
-import {STEP_LABEL, whoOf, type Scope, type Step} from './approval-shared';
+import {STEP_LABEL, type Scope, type Step} from './approval-shared';
 import {useWorkspace} from './WorkspaceContext';
 
 type Props = {
@@ -20,11 +20,11 @@ type Props = {
   /** The code of the place: the section code in crm_master_form_sections. */
   code: string;
   /** The row of a repeating section (the id of the deed). */
-  subjectId: string;
+  subjectId?: string;
   /** Something drawn at the end of the status line (the row menu of a deed). */
   trailing?: ReactNode;
-  /** When given, the person who may decide gets ONE "Review & decide" button that opens this (the deed review dialog, which holds Approve and Reject). */
-  onOpenApproval?: () => void;
+  /** The person who may decide gets ONE "Review & decide" button that opens this (the deed review dialog, which holds Approve and Reject). */
+  onOpenApproval: () => void;
 };
 
 const stateOf = (steps: Step[]) =>
@@ -37,7 +37,7 @@ const stateOf = (steps: Step[]) =>
         : 'OPEN';
 
 export function ApprovalSlot({scope, code, subjectId, trailing, onOpenApproval}: Props) {
-  const {a: application, user, onChange, notify, setDecision, setComments, setError} = useWorkspace();
+  const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
 
   const places: any[] = application?.approvalPlaces || [];
@@ -66,18 +66,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, onOpenApproval}:
       setBusy(false);
     }
   };
-  const submit = () =>
-    run(
-      `/applications/${application.id}/sections/${encodeURIComponent(code)}/rows/${encodeURIComponent(subjectId)}/submit-approval`,
-      {},
-      'Approval requested',
-    );
-  // the review dialog is the same as the other approvals: the person picks Approve or Reject inside it (notes optional, reason required for a reject)
-  const decide = (step: Step, kind: 'APPROVED' | 'REJECTED') => {
-    setComments('');
-    setError('');
-    setDecision({stepId: step.id, step: step.name, kind});
-  };
+  const submit = () => run(`/applications/${application.id}/sections/${encodeURIComponent(code)}/rows/${encodeURIComponent(subjectId ?? '')}/submit-approval`, {}, 'Approval requested');
   const actable = steps.filter(s => s.canAct);
 
   return (
@@ -96,7 +85,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, onOpenApproval}:
                 ? STEP_LABEL.REJECTED
                 : state === 'REOPENED'
                   ? STEP_LABEL.REOPENED
-                  : 'Waiting for approval'}
+                  : 'In approval'}
         </span>
         {trailing}
       </div>
@@ -112,23 +101,10 @@ export function ApprovalSlot({scope, code, subjectId, trailing, onOpenApproval}:
         </button>
       )}
       {canSubmit && unsaved && <small className="muted">The deed is being stored. Try again in a moment.</small>}
-      {onOpenApproval && actable.length > 0 ? (
+      {actable.length > 0 && (
         <button type="button" className="button primary small" disabled={busy} onClick={onOpenApproval}>
           <ShieldCheck size={14} /> Review &amp; decide
         </button>
-      ) : (
-        actable.map(step => (
-          <button
-            key={step.id}
-            type="button"
-            className="button primary small"
-            disabled={busy}
-            title={`${whoOf(step)} · ${step.name}`}
-            onClick={() => decide(step, 'APPROVED')}
-          >
-            <ShieldCheck size={14} /> Review &amp; decide
-          </button>
-        ))
       )}
     </div>
   );

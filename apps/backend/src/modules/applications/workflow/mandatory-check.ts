@@ -35,7 +35,6 @@ type Section = {
 
 const ownKeys = new Set([...customerFields, ...profileFields, ...picFields].map(f => f.key).concat('customerCategory'));
 const get = (obj: any, path: string) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
-const alias = (map: Record<string, string>) => (key: string) => map[key] ?? key;
 
 /** Single-object sections on the company / profile / contact record. */
 const own = (contact = false): Section => ({
@@ -110,6 +109,13 @@ const PROPOSAL: Section = {
 };
 
 const SECTIONS: Record<string, Section> = {
+  // The signed FAP file uploaded in Document Comparison (it is the FAP document of the checklist). Whether it must also be approved is checked
+  // with the mandatory documents, when the stage is decided.
+  'DOCUMENT-COMPARISON': {
+    target: 'DOCUMENTS',
+    has: key => key === 'signedFapDocument',
+    read: d => [{item: null, value: (d.documentChecks || []).find((x: any) => x.documentCode === 'FAP')?.files ?? []}],
+  },
   'DEBTOR-IDENTITY-CLASSIFICATION': own(),
   'REGISTRATION-OFFICE-COMPANY-DOMICILE': own(),
   'BUSINESS-PROFILE-DEED-LEGALITY': own(),

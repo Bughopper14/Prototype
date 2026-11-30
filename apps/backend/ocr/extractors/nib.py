@@ -5,6 +5,7 @@
 import re
 from extractors.shared import (
     _lookup_wilayah_db,
+    _wilayah_row_fits,
     respace_glued,
 )
 

@@ -128,7 +128,7 @@ export class LegalRepository {
     );
     const [identityFiles] = await this.db.pool.execute<any[]>(
       `SELECT stakeholder_id,file_name,storage_path,mime_type FROM ${CRM.applicationDocumentFiles}
-       WHERE application_id=? AND stakeholder_id IS NOT NULL AND deleted_at IS NULL ORDER BY uploaded_at,created_at`,
+       WHERE application_id=? AND stakeholder_id IS NOT NULL AND deleted_at IS NULL AND is_active=1 ORDER BY uploaded_at,created_at`,
       [applicationId],
     );
     const deeds = [];
@@ -296,7 +296,7 @@ export class LegalRepository {
    * `stakeholders` keeps its stored stakeholders. Afterwards the latest deed is flagged and the profile's
    * establishment and latest deed numbers follow the deeds.
    */
-  async save(conn: Conn, applicationId: string, legal: any, by: string | null) {
+  async save(conn: Conn, applicationId: string, legal: any, by: string | null, frozen: Set<string> = new Set()) {
     const deeds: any[] = Array.isArray(legal?.deeds) ? structuredClone(legal.deeds) : [];
     const numbers = new Set<string>();
     for (const d of deeds) {
@@ -316,6 +316,7 @@ export class LegalRepository {
       if (kept.includes(id)) throw bad('ID akta tidak boleh duplikat.');
       kept.push(id);
       d.id = id;
+      if (frozen.has(id)) continue; // submitted or approved: the stored deed and its stakeholders are left alone
       const type = d.type === 'establishment' || (!d.type && i === 0) ? 'ESTABLISHMENT' : 'AMENDMENT';
       const deedDate = clean(d.deedDate, 'date') as string | null;
       let validUntil: string | null = null;
@@ -401,6 +402,9 @@ export class LegalRepository {
         [by, ...removed],
       );
     }
+    // the frozen deeds are not written above: which deed is selected is not part of what is locked
+    if (frozen.size && legal?.selectedDeedId)
+      await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [legal.selectedDeedId, applicationId]);
     await this.syncLatestDeed(conn, applicationId, by);
   }
 

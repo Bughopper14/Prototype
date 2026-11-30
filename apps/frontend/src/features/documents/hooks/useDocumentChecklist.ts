@@ -6,13 +6,12 @@ import {markInView, restoreInView} from '@/features/documents/lib/keep-in-view';
 import {downloadChecklistZip} from '@/features/documents/lib/download-zip';
 import {buildChecklistRows} from '@/features/documents/lib/checklist/build-rows';
 import {documentDefinitions} from '@/features/documents/lib/checklist/definitions';
-import {storedFileUrl} from '@/features/documents/lib/checklist/file-url';
 import {useMasterData} from '@/shared/master-data';
 import {hasAuthority} from '@/shared/lib/auth';
 import {collectStakeholders} from '@/features/documents/lib/checklist/collect-stakeholders';
 import {filterRows} from '@/features/documents/lib/checklist/filter-rows';
 import {summarizeRows} from '@/features/documents/lib/checklist/summarize';
-import type {ChecklistRow, PreviewState, StatusFilter} from '@/features/documents/lib/checklist/types';
+import type {ChecklistRow, StatusFilter} from '@/features/documents/lib/checklist/types';
 
 export function useDocumentChecklist({
   application: a,
@@ -38,7 +37,6 @@ export function useDocumentChecklist({
   const [collapsedStages, setCollapsedStages] = useState<Set<string>>(new Set());
   const [uploadingCode, setUploadingCode] = useState<string | null>(null);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
-  const [previewModal, setPreviewModal] = useState<PreviewState | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string} | null>(null);
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
@@ -83,8 +81,8 @@ export function useDocumentChecklist({
     );
   };
 
-  // In review = an approval round is running; a document without approval is never in review
-  const isDocInReview = (r: ChecklistRow) => !isDocMissing(r) && r.check?.approval?.state === 'IN_APPROVAL';
+  // In review = an approval round is running, or another approval still has to follow (WAITING); a document without approval is never in review
+  const isDocInReview = (r: ChecklistRow) => !isDocMissing(r) && ['IN_APPROVAL', 'WAITING'].includes(r.check?.approval?.state);
 
   const isDocApproved = (r: ChecklistRow) => {
     if (isDocMissing(r)) return false;
@@ -227,26 +225,6 @@ export function useDocumentChecklist({
     }
   };
 
-  // Handler Preview File
-  const handleOpenPreview = (row: ChecklistRow, chosen?: any) => {
-    const file = chosen || row.files[0];
-    const url = (!chosen && row.previewUrl) || storedFileUrl(file);
-    if (!url) {
-      notify('Physical document preview is not yet available for this item.');
-      return;
-    }
-    const isPdf = url.toLowerCase().includes('.pdf') || file?.mimeType === 'application/pdf';
-    setPreviewModal({
-      title: `${row.code} · ${row.name}`,
-      url,
-      fileName: file?.fileName || `${row.code}_document`,
-      isPdf,
-      source: row.sourceLabel,
-      fileSize: file?.fileSize,
-      uploadedAt: file?.createdAt,
-    });
-  };
-
   return {
     quickFilter,
     setQuickFilter,
@@ -274,8 +252,6 @@ export function useDocumentChecklist({
     handleDownloadAll,
     uploadingCode,
     deletingFileId,
-    previewModal,
-    setPreviewModal,
     fileInputRef,
     stats,
     checklistRows,
@@ -283,6 +259,5 @@ export function useDocumentChecklist({
     handleTriggerUpload,
     handleFileSelected,
     handleDeleteManualFile,
-    handleOpenPreview,
   };
 }

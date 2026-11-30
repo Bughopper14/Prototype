@@ -1,5 +1,5 @@
 /** Pulls province / city / district / village out of the NIB address text. */
-import {cleanWilayahStr, getUnifiedParentIds, matchWilayahName, normalizeWilayahInput, stripWilayahPrefix} from '@/shared/master-data';
+import {cleanWilayahStr, matchWilayahName, normalizeWilayahInput, stripWilayahPrefix} from '@/shared/master-data';
 import {emptyMasterCatalog, type MasterCatalog} from '@liugong/shared';
 
 export function extractWilayahFromAddressAndText(rawText: string, alamat: string, catalog?: MasterCatalog) {

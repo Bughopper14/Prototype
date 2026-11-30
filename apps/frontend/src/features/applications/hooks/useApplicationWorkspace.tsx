@@ -101,7 +101,7 @@ export function useApplicationWorkspace({
     [saveConfirm, setSaveConfirm] = useState(false),
     [sideBySide, setSideBySide] = useState(true);
 
-  useStageSync({a, draft, tab, setTab, setActiveStage, initialTab});
+  useStageSync({a, tab, setTab, setActiveStage, initialTab});
 
   function changeCategory(value: string) {
     setCustomerCategory(value);
@@ -260,7 +260,6 @@ export function useApplicationWorkspace({
     customerCategory,
     customerDraft,
     setCustomerDraft,
-    activeStage,
     tab,
     draft,
     setDraft,

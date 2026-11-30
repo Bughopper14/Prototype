@@ -14,7 +14,6 @@ export type DocumentsProps = {
   onSubmitStage?: () => void;
   /** Opens the Document Checklist tab from the Documents empty state callout. */
   onOpenChecklist?: () => void;
-  isFapLocked?: boolean;
 };
 
 import {useDocumentFileActions} from '@/features/documents/hooks/useDocumentFileActions';
@@ -36,7 +35,6 @@ export function useDocumentsStudio({
   notify,
   filterStage,
   onSubmitStage,
-  isFapLocked,
 }: DocumentsProps) {
   const master = useMasterData();
   // One entry per stage of the application's workflow, in its order; the evidence document of a stage follows the screen of its form
@@ -192,7 +190,6 @@ export function useDocumentsStudio({
     setIsFapOcrScanning,
     activeFiles,
     activeFileId: activeFile?.id,
-    isFapLocked,
     a,
   });
   const {liveFapData, ocrFapData} = useFapSheetData({fapComparison, master, a});
@@ -227,7 +224,6 @@ export function useDocumentsStudio({
     notify,
     filterStage,
     onSubmitStage,
-    isFapLocked,
     evidenceDefs,
     defaultCode,
     selectedCode,

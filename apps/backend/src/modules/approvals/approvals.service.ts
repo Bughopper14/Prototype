@@ -13,7 +13,7 @@ type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 export type ApprovalState = 'IN_PROGRESS' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED';
 export const STATE_NAME: Record<ApprovalState, string> = {
   IN_PROGRESS: 'In progress',
-  IN_APPROVAL: 'Waiting for approval',
+  IN_APPROVAL: 'In approval',
   REJECTED: 'Rejected, needs changes',
   APPROVED: 'Approved',
 };
@@ -130,7 +130,7 @@ export class ApprovalsService {
    * (everyone holding their authority can act), the others WAIT. A scope without steps starts nothing. Refuses when a round is
    * already running or already approved. Returns the steps that became PENDING, for the notification the caller sends after commit.
    */
-  async startScope(conn: Conn, app: {id: string; workflowFreezeId: string}, scope: ScopeRef, actor: Actor) {
+  async startScope(conn: Conn, app: {id: string; workflowFreezeId: string}, scope: ScopeRef, actor: Actor, options: {changedAfterApproval?: boolean} = {}) {
     const templates = await this.repo.templatesForScope(conn, app.workflowFreezeId, scope);
     if (!templates.length) return {steps: [] as AppStep[], pending: [] as AppStep[]};
     const last = await this.repo.lastRoundNo(conn, app.id, scope);
@@ -138,7 +138,8 @@ export class ApprovalsService {
       const round = await this.repo.roundOf(conn, app.id, scope, last);
       ensure(!round.some(s => OPEN.includes(s.status)), 'The approval of this part is already running.', 409);
       // A document whose last round was approved but whose approvalStatus is no longer APPROVED got a new file after its approval: it needs a new round.
-      let changedAfterApproval = false;
+      // A section that approves a document (DOCUMENT-COMPARISON) is told so by its caller.
+      let changedAfterApproval = !!options.changedAfterApproval;
       if (scope.type === 'DOCUMENT' && scope.checklistId) {
         const [[doc]] = await conn.query<any[]>(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [scope.checklistId]);
         changedAfterApproval = !!doc && doc.approval_status !== 'APPROVED';
@@ -235,13 +236,14 @@ export class ApprovalsService {
   /**
    * Reopens what hangs under stages that a group rejection opens again: the newest round of the stage and of each of its documents and rows (deeds)
    * is no longer valid, so a step still open is cancelled and an approved one becomes REJECTED (nobody rejected it, its group did: the view tells the two apart by the decisions, see `reopened`; the
-   * resubmit then starts a new round from the first step, and the decisions already given stay as history). Returns the documents and the rows
-   * (deeds) that were affected. `keep` lists approved documents and deeds that stay approved.
+   * resubmit then starts a new round from the first step, and the decisions already given stay as history). Returns the documents, the rows
+   * (deeds) and the whole sections that were affected. `keep` lists approved documents and deeds that stay approved.
    */
   async reopenUnder(conn: Conn, applicationId: string, stageCodes: string[], actor: Actor, keep?: {documents: string[]; deeds: string[]}, only?: {documents: string[]; deeds: string[]}) {
     const mine = (await this.repo.stepsOf(applicationId, conn)).filter(s => s.scope !== 'GROUP' && s.stageCode && stageCodes.includes(s.stageCode));
     const documents: string[] = [];
     const rows: {sectionCode: string; subjectId: string}[] = [];
+    const sections: string[] = [];
     for (const round of latestRounds(mine).values()) {
       const open = round.filter(s => OPEN.includes(s.status));
       const approved = round.filter(s => s.status === 'APPROVED');
@@ -259,8 +261,9 @@ export class ApprovalsService {
       const head = round[0];
       if (head.scope === 'DOCUMENT' && head.checklistId) documents.push(head.checklistId);
       if (head.scope === 'SECTION' && head.sectionCode && head.subjectId) rows.push({sectionCode: head.sectionCode, subjectId: head.subjectId});
+      if (head.scope === 'SECTION' && head.sectionCode && !head.subjectId) sections.push(head.sectionCode);
     }
-    return {documents, rows};
+    return {documents, rows, sections};
   }
 
   /** Tells everyone holding the authority of each step that it waits for them (never fails the action). */
@@ -289,7 +292,7 @@ export class ApprovalsService {
       conn.query<any[]>(`SELECT stage_code FROM ${CRM.applicationStageProgress} WHERE application_id=? AND submitted_at IS NOT NULL`, [applicationId]),
       conn.query<any[]>(
         `SELECT c.id,c.stage_code,c.document_code,
-                (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL) AS n
+                (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS n
          FROM ${CRM.applicationDocumentChecklists} c WHERE c.application_id=? AND c.document_code IS NOT NULL`,
         [applicationId],
       ),
@@ -316,7 +319,7 @@ export class ApprovalsService {
       this.db.pool.query<any[]>(`SELECT application_id,stage_code FROM ${CRM.applicationStageProgress} WHERE submitted_at IS NOT NULL AND application_id IN (${marks(ids.length)})`, ids),
       this.db.pool.query<any[]>(
         `SELECT c.application_id,c.id,c.stage_code,c.document_code,
-                (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL) AS n
+                (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS n
          FROM ${CRM.applicationDocumentChecklists} c WHERE c.document_code IS NOT NULL AND c.application_id IN (${marks(ids.length)})`,
         ids,
       ),

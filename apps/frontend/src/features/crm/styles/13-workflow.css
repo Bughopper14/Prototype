@@ -542,20 +542,6 @@
 .wf-apl-modal-body .ma-picker-search input { width: 100% !important; min-height: 38px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
 
 /* Approval summary: what the approver is about to decide on */
-.ap-summary { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #dbe3f0; border-radius: 12px; background: #fff; }
-.ap-summary > b { font-size: 13px; color: #0b1b3f; }
-.ap-facts { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin: 0; }
-.ap-facts div { display: grid; gap: 1px; }
-.ap-facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; }
-.ap-facts dd { margin: 0; font-size: 14px; color: #0f172a; overflow-wrap: anywhere; }
-.ap-sum-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.ap-sum-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.ap-sum-list li em { margin-left: auto; font-style: normal; font-size: 12px; color: #64748b; }
-.ap-summary > .button { justify-self: start; }
-
-.ap-sum-open { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
-.ap-sum-open:hover { background: #eef2ff; }
-.ap-sum-open em { margin-left: auto; }
 
 /* Master approval: status, versions and actions */
 .ma-status { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #475569; }
@@ -1306,20 +1292,6 @@ svg.up { transform: rotate(180deg); }
 .wf-apl-modal-body .ma-picker-search input { width: 100% !important; min-height: 38px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
 
 /* Approval summary: what the approver is about to decide on */
-.ap-summary { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #dbe3f0; border-radius: 12px; background: #fff; }
-.ap-summary > b { font-size: 13px; color: #0b1b3f; }
-.ap-facts { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin: 0; }
-.ap-facts div { display: grid; gap: 1px; }
-.ap-facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; }
-.ap-facts dd { margin: 0; font-size: 14px; color: #0f172a; overflow-wrap: anywhere; }
-.ap-sum-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.ap-sum-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.ap-sum-list li em { margin-left: auto; font-style: normal; font-size: 12px; color: #64748b; }
-.ap-summary > .button { justify-self: start; }
-
-.ap-sum-open { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
-.ap-sum-open:hover { background: #eef2ff; }
-.ap-sum-open em { margin-left: auto; }
 
 /* Master approval: status, versions and actions */
 .ma-status { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #475569; }
@@ -1631,7 +1603,6 @@ svg.up { transform: rotate(180deg); }
 .wf-page .wf-when-item svg { color: #7c3aed; flex: none; }
 
 /* Required label of a document and the application lists (no FAP number) */
-.ap-req { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; vertical-align: 1px; }
 .adlg-list li { grid-template-columns: minmax(0, 1fr) auto; }
 
 /* sub-section title inside the field list of a form section */
@@ -1643,3 +1614,5 @@ svg.up { transform: rotate(180deg); }
 .wf-field.taken { opacity: .75; background: #f1f5f9; border-style: dashed; cursor: not-allowed; }
 .wf-field.taken > span { color: #64748b; }
 .wf-taken-tag { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #e0e7ff; color: #3730a3; font-size: 11px; font-weight: 700; font-style: normal; white-space: nowrap; }
+/* asked from inside another window (the document view): it comes on top of it */
+.modal-scrim:has(> .wf-confirm-modal) { z-index: 1200 !important; }

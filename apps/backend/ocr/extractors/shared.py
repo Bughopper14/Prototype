@@ -2,20 +2,13 @@
 # pyrefly: ignore-errors
 # type: ignore
 """Shared OCR utilities: Tesseract fallback, Wilayah DB lookup, Indonesian name spacing, custom targets."""
-import json
 import os
 import re
 import sys
-import time
-import uuid
-from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 try:
-    from app.services.preprocessor import DocumentPreprocessor  # type: ignore
     from app.services.ocr_engine import OCREngine  # type: ignore
-    from app.schemas import DocumentType  # type: ignore
     OCR_AVAILABLE = True
 except Exception as e:
     print(f"[!] Warning: Could not import OCR modules: {e}", file=sys.stderr)
@@ -243,6 +236,124 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
     finally:
         conn.close()
 
+
+
+def normalize_alamat(raw: str) -> str:
+    """Separates concatenated Indonesian address words (JL, street names, Roman numerals, No) with spaces."""
+    if not raw:
+        return ""
+    s = raw.strip().upper()
+
+    # Prefixes: JL / JALAN / GG / GANG / KP / DUSUN / BLOK / PERUM
+    s = re.sub(r'^(JL|JALAN|GG|GANG|KP|KAMPUNG|DSN|DUSUN|KOMP|KOMPLEK|PERUM)(?=[A-Za-z])', r'\1 ', s)
+    s = re.sub(r'^(JL|JALAN|GG|GANG)\.?', r'\1. ', s)
+
+    # Common Indonesian street tokens, administrative areas & regions
+    keywords = [
+        'BRIGJEN', 'MAYJEN', 'KOLONEL', 'KAPTEN', 'LETKOL', 'LETDA', 'LETTU', 'JENDERAL',
+        'KATAMSO', 'SUDIRMAN', 'THAMRIN', 'GATOT', 'SUBROTO', 'AHMAD', 'YANI', 'DIPONEGORO',
+        'VETERAN', 'PAHLAWAN', 'MERDEKA', 'MAJAPAHIT', 'HAYAM', 'WURUK', 'GAJAH', 'MADA',
+        'IMAM', 'BONJOL', 'HASANUDDIN', 'PATTIMURA', 'KARTINI', 'ANTAPANI', 'KADIPATEN',
+        'RAYA', 'BARU', 'TIMUR', 'BARAT', 'UTARA', 'SELATAN', 'TENGAH',
+        'BLOK', 'KAVLING', 'KAV', 'GANG', 'GG',
+        'JAKARTA', 'KEBAYORAN', 'SELONG', 'DKI', 'BOGOR', 'DEPOK', 'TANGERANG', 'BEKASI',
+        'SURABAYA', 'BANDUNG', 'SEMARANG', 'MEDAN', 'MAKASSAR', 'PALEMBANG'
+    ]
+    for kw in sorted(keywords, key=len, reverse=True):
+        s = re.sub(rf'(?<=[A-Z])({kw})(?=[A-Z0-9])', r' \1 ', s)
+        s = re.sub(rf'^({kw})(?=[A-Z0-9])', r'\1 ', s)
+        s = re.sub(rf'(?<=[A-Z])({kw})$', r' \1', s)
+
+    # RT / RW should only match when followed by digit or non-letter, never inside words like JAKARTA
+    s = re.sub(r'(?<=[A-Za-z])(RT|RW)(?=\s*\d)', r' \1 ', s)
+    s = re.sub(r'\b(RT|RW)(?=\d)', r'\1 ', s)
+
+    # Roman numerals (only multi-character or with word boundary)
+    roman_pattern = r'(?<=[A-Z\s])(VIII|VII|VI|III|II|IV|IX|XI|XII|XIII|XIV|XV|X)(?=(?:NO|NOMOR|\.|\d|\s|$))'
+    s = re.sub(roman_pattern, r' \1 ', s)
+
+    # Hyphens with spacing
+    s = re.sub(r'\s*-\s*', ' - ', s)
+
+    # Number prefixes (NO, NOMOR, NO.)
+    s = re.sub(r'(?<=[A-Za-z0-9])(?:NO|NOMOR|NO\.)(?=[A-Za-z0-9])', r' NO. ', s)
+    s = re.sub(r'(?:NO|NOMOR)\s*O+(\d+)', r'NO. \1', s)
+    s = re.sub(r'(?:NO|NOMOR)\.?(\d+)', r'NO. \1', s)
+
+    # Separate letters from numbers: e.g. KAV.40-42 -> KAV. 40 - 42
+    s = re.sub(r'(?<=[A-Za-z])\.?(\d+)', r' \1', s)
+    s = re.sub(r'(\d+)(?=[A-Za-z])', r'\1 ', s)
+
+    # Punctuation spacing
+    s = re.sub(r'\s*,\s*', ', ', s)
+    s = re.sub(r'\s*\.\s*', '. ', s)
+
+    # Collapse multiple spaces
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
+
+
+def segment_name(raw: str) -> str:
+    """Separates concatenated names (e.g. MUHAMMADJAEHYUNADELARD) into space-separated words."""
+    if not raw:
+        return ""
+    s = raw.strip().upper()
+    if ' ' in s:
+        # Check if any single token inside is still fused (>10 chars)
+        tokens = [t.strip() for t in s.split() if t.strip()]
+        new_tokens = []
+        for t in tokens:
+            if len(t) > 10:
+                new_tokens.append(_split_concatenated_name(t))
+            else:
+                new_tokens.append(t)
+        return " ".join(new_tokens)
+    return _split_concatenated_name(s)
+
+
+def _split_concatenated_name(text: str) -> str:
+    text = text.upper()
+    n = len(text)
+    if n <= 3:
+        return text
+
+    NAME_VOCAB = {
+        'MUHAMMAD', 'MOHAMMAD', 'MOHAMAD', 'MOCHAMMAD', 'MOCH', 'MOH', 'MUH',
+        'JAEHYUN', 'ADELARD', 'ANGRENI', 'DIAH', 'PUTRI', 'PUTRA', 'SARI',
+        'SETIAWAN', 'SANTOSO', 'WIJAYA', 'SUSANTO', 'HIDAYAT', 'PRATAMA',
+        'KURNIAWAN', 'NUR', 'AHMAD', 'AGUS', 'BUDI', 'DEWI', 'DWI', 'EKO',
+        'FAJAR', 'FITRI', 'HADI', 'HENDRA', 'INDRA', 'IWAN', 'JOKO', 'MEGA',
+        'RATNA', 'RINI', 'RIZKI', 'RIZKY', 'SITI', 'SRI', 'SURYA', 'TRI',
+        'UTAMI', 'WAHYU', 'WULAN', 'YULIA', 'YUSUF', 'FIRMANSYAH', 'LESTARI',
+        'WIDODO', 'SAPUTRA', 'SAPUTRI', 'MAHENDRA', 'PERMANA', 'ANANDA',
+        'RAMADHAN', 'RAMADHANI', 'SYAHPUTRA', 'GUNAWAN', 'SUKMA', 'KUSUMA',
+        'HERMAWAN', 'WIBOWO', 'CAHYO', 'BAGUS', 'DIMAS', 'ALDI', 'ALVIN',
+        'KEVIN', 'DAVID', 'DANIEL', 'MICHAEL', 'JONATHAN', 'CHRISTIAN',
+        'RAHMAWATI', 'PURWANTO', 'SUPRIANTO', 'HERAWATI', 'NUGROHO', 'SULISTYO',
+        'PURNOMO', 'KRISTIANTO', 'PRASETYO', 'SIMANJUNTAK', 'SIHOMBING', 'SIREGAR',
+        'PANJAITAN', 'HUTAPEA', 'LUMBAN', 'TOBING', 'SITUMORANG', 'PASARIBU',
+        'NASUTION', 'HARAHAP', 'LUBIS', 'BATUBARA', 'HASIBUAN', 'DAULAY',
+        'CHANDRA', 'ISKANDAR', 'SUGIARTO', 'HARTONO', 'TANUWIJAYA', 'SURYADI'
+    }
+
+    # Greedy prefix matching first
+    for name in sorted(NAME_VOCAB, key=len, reverse=True):
+        if text.startswith(name) and len(text) > len(name):
+            rest = text[len(name):]
+            sub_rest = _split_concatenated_name(rest)
+            return f"{name} {sub_rest}"
+
+    # Suffix matching
+    for name in sorted(NAME_VOCAB, key=len, reverse=True):
+        if text.endswith(name) and len(text) > len(name):
+            prefix = text[:-len(name)]
+            sub_pref = _split_concatenated_name(prefix)
+            return f"{sub_pref} {name}"
+
+    return text
+
+
+_INDO_NAME_SPLITTER = None
 
 
 def get_indo_name_splitter():

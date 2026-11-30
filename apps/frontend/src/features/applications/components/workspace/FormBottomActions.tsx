@@ -13,7 +13,6 @@ export function FormBottomActions() {
     save,
     canLegal,
     canEdit,
-    canFinance,
     canEditCustomerPic,
     canProposal,
   } = useWorkspace();

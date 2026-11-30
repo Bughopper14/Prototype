@@ -17,12 +17,11 @@ import {
   Lock,
   Upload,
 } from 'lucide-react';
-import {createPreviewState} from '@/features/applications/components/workspace/ApprovalSummary';
+import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
-import {DocumentPreviewModal} from '@/features/documents/components/checklist/DocumentPreviewModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
 import {storedFileUrl} from '@/features/documents/lib/checklist/file-url';
-import type {PreviewState} from '@/features/documents/lib/checklist/types';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 
@@ -56,7 +55,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
   const [dragging, setDragging] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [previewModal, setPreviewModal] = useState<PreviewState | null>(null);
+  const [inspectFileId, setInspectFileId] = useState<string | null>(null);
   const emptyInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
@@ -131,7 +130,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                 const prSp = stageProgressList.find((p: any) => p.stage === pr.code);
                 const prDocs = docs.filter(d => d.stageCode === pr.code);
                 const prUploaded = prDocs.filter(d => (d.files || []).length > 0).length;
-                const prStatus = prSp?.submitted ? 'In review' : prUploaded > 0 ? 'In progress' : 'Not submitted';
+                const prStatus = prSp?.submitted ? 'In approval' : prUploaded > 0 ? 'In progress' : 'Not submitted';
                 return (
                   <div key={pr.code} className="r1-submit-row">
                     <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
@@ -297,7 +296,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                     color: isApproved ? '#15803d' : isInApproval ? '#d97706' : '#1d4ed8',
                   }}
                 >
-                  {isApproved ? 'Approved' : isInApproval ? 'In review' : 'Uploaded'}
+                  {isApproved ? 'Approved' : isInApproval ? 'In approval' : 'Uploaded'}
                 </div>
                 <div style={{fontSize: 11.5, color: '#64748b', marginTop: 2}}>
                   {activeFiles.length} {activeFiles.length === 1 ? 'file' : 'files'}
@@ -309,7 +308,6 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
             {activeFiles.map((f: any, idx: number) => {
               const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
               const url = storedFileUrl(f) || (f.fileName ? `/documents/${encodeURIComponent(f.fileName)}` : '');
-              const ps = createPreviewState(activeItem.chk || {documentName: stageTitle, files: activeFiles}, f);
               const meta = [
                 fmtSize(f.fileSize),
                 f.uploadedByName || f.uploadedBy || f.createdBy,
@@ -339,8 +337,8 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                     {meta && <span style={{fontSize: 12, color: '#64748b', whiteSpace: 'nowrap'}}>{meta}</span>}
                   </div>
                   <div style={{display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0}}>
-                    {ps && (
-                      <button type="button" className="r1-link-btn" onClick={() => setPreviewModal(ps)}>
+                    {f.id && (
+                      <button type="button" className="r1-link-btn" onClick={() => setInspectFileId(f.id)}>
                         Preview
                       </button>
                     )}
@@ -394,7 +392,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                     )}
                     <span style={{fontWeight: 700, color: '#0f172a'}}>{st.name}</span>
                     <span style={{fontSize: 12, fontWeight: 600, color: stSp?.completed ? '#15803d' : '#64748b'}}>
-                      {stSp?.completed ? 'Approved' : stSp?.submitted ? 'In review' : 'In progress'}
+                      {stSp?.completed ? 'Approved' : stSp?.submitted ? 'In approval' : 'In progress'}
                     </span>
                   </div>
                   <div style={{display: 'flex', alignItems: 'center', gap: 16}}>
@@ -434,7 +432,15 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
         placement="center"
       />
 
-      {previewModal && <DocumentPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />}
+      {/* the same document view as the checklist and the approvals, to look at only */}
+      {inspectFileId && (
+        <DocumentInspectModal
+          row={buildInspectRow({...activeItem.chk, documentName: activeItem.chk?.documentName || stageTitle, files: activeFiles})!}
+          application={a}
+          initialFileId={inspectFileId}
+          onClose={() => setInspectFileId(null)}
+        />
+      )}
     </div>
   );
 }

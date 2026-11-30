@@ -60,7 +60,8 @@ export function useDocumentFileActions({
       body.append('checklistId', item.chk.id || item.code);
       body.append('documentCode', item.code);
       body.append('file', file);
-      const res = await api(`/applications/${a.id}/documents/upload`, 'POST', body);
+      // the signed FAP has its own upload: the checklist one refuses it
+      const res = await api(`/applications/${a.id}/${item.code === 'FAP' ? 'fap-document' : 'documents'}/upload`, 'POST', body);
       const updated = await api(`/applications/${a.id}`);
       onChange(updated);
       notify(`Evidence ${item.title} uploaded successfully.`);

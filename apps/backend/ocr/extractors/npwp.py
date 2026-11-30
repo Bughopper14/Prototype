@@ -2,7 +2,7 @@
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from app.schemas import NPWPSchema
-from extractors.shared import extract_custom_targets
+from extractors.shared import extract_custom_targets, normalize_alamat, segment_name
 
 def extract_npwp(
     boxes: List[Dict[str, Any]],
@@ -83,11 +83,11 @@ def extract_npwp(
             if not txt or any(junk in txt.lower() for junk in ["wisit", "sadar", "1,280", "1280", "pajak.go.id"]):
                 continue
             if not name_found:
-                npwp.nama = cls.segment_name(txt)
+                npwp.nama = segment_name(txt)
                 b["field_mapping"] = "nama"
                 name_found = True
             else:
-                norm_line = cls.normalize_alamat(txt)
+                norm_line = normalize_alamat(txt)
                 norm_line = re.sub(r'([A-Za-z]+)-([A-Za-z]+)', r'\1 - \2', norm_line)
                 address_lines.append(norm_line)
                 b["field_mapping"] = "alamat"

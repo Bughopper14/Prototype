@@ -10,7 +10,6 @@ export function useFapOcrPolling({
   setIsFapOcrScanning,
   activeFiles,
   activeFileId,
-  isFapLocked,
   a,
 }: {
   selectedCode: string;
@@ -20,8 +19,6 @@ export function useFapOcrPolling({
   setIsFapOcrScanning: React.Dispatch<React.SetStateAction<boolean>>;
   activeFiles: any;
   activeFileId?: string;
-  /** The stage was submitted: the review is closed, so the comparison is read again. */
-  isFapLocked?: boolean;
   a: any;
 }) {
   // Load existing FAP comparison from backend on stage switch or when files change
@@ -97,5 +94,5 @@ export function useFapOcrPolling({
       isCancelled = true;
       if (pollTimer) clearInterval(pollTimer);
     };
-  }, [selectedCode, a.id, activeFiles.length, activeFileId, isFapLocked]);
+  }, [selectedCode, a.id, activeFiles.length, activeFileId]);
 }

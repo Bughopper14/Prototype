@@ -5,6 +5,7 @@
 import re
 from extractors.shared import (
     _lookup_wilayah_db,
+    _wilayah_row_fits,
     respace_glued_name,
 )
 
@@ -40,12 +41,8 @@ def _clean_ktp_address(raw_al: str, region_hints=None) -> str:
     return re.sub(r'\s+', ' ', val).strip()
 
 
-_INDO_NAME_SPLITTER = None
-
-
 def post_process_ktp_full(extracted: dict, boxes=None):
     import re
-    import difflib
 
     # 0. NIK Recovery and 15-to-16 digit correction
     nik_val = str(extracted.get("nik") or "").strip()

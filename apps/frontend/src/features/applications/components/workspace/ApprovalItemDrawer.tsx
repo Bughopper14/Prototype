@@ -2,10 +2,10 @@
  * Slide-over right drawer (560px) for inspecting and acting on a Document or Deed approval item.
  * Matches Redesign 1 Figma artboard (10_approvals_deed_drawer.png).
  */
-import {createPreviewState, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
+import {buildInspectRow, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {layersOf, shownStatus, whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
-import type {PreviewState} from '@/features/documents/lib/checklist/types';
+import {documentOfScope, fileDecision, filesOfRound, isDocumentScope, layersOf, shownStatus, whoOf, type Approval, type Shown, type Step} from '@/features/applications/components/workspace/approval-shared';
+import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronRight, X} from 'lucide-react';
 
 function fmtDate(v?: string | null): string {
@@ -30,16 +30,25 @@ function stripHtml(html?: string | null): string {
   return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim();
 }
 
+const BADGE = {
+  APPROVED: {label: 'Approved', bg: '#dcfce7', color: '#15803d'},
+  REJECTED: {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'},
+  REOPENED: {label: 'Opened again', bg: '#ffedd5', color: '#c2410c'},
+  IN_APPROVAL: {label: 'In approval', bg: '#fef3c7', color: '#b45309'},
+  NONE: {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'},
+  NOT_APPROVED: {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'},
+};
+
 export function ApprovalItemDrawer({
   scope,
   onClose,
   onDecide,
-  onPreview,
+  onInspect,
 }: {
-  scope: Scope;
+  scope: Shown;
   onClose: () => void;
   onDecide: (step: Step, kind: 'APPROVED' | 'REJECTED') => void;
-  onPreview: (state: PreviewState) => void;
+  onInspect: (row: ChecklistRow, fileId?: string | null) => void;
 }) {
   const {a} = useWorkspace();
   const openView = useOpenView();
@@ -48,20 +57,21 @@ export function ApprovalItemDrawer({
   const deeds: any[] = a.legal?.deeds || [];
   const stages: any[] = a.workflow?.stages || [];
 
-  const isDoc = scope.scope === 'DOCUMENT';
-  const isDeed = scope.scope === 'SECTION';
+  const isDoc = isDocumentScope(scope);
+  const isDeed = scope.scope === 'SECTION' && !isDoc;
 
-  const doc = isDoc
-    ? docs.find(
-        x =>
-          x.id === scope.checklistId ||
-          (x.documentCode && scope.documentCode && x.documentCode === scope.documentCode),
-      )
-    : null;
+  const doc = isDoc ? documentOfScope(docs, scope) : null;
 
   const deed = isDeed && scope.subjectId ? deeds.find(d => d.id === scope.subjectId) : null;
 
   const files: any[] = doc?.files || deed?.files || [];
+  // the finished round about earlier files, when a file was added since
+  const earlier = scope.earlier;
+  const earlierFiles: any[] = earlier ? filesOfRound(earlier, doc) : [];
+  const earlierRejected = !!earlier?.steps.some(s => shownStatus(s) === 'REJECTED');
+  // a file no round was about reads as in the document view: Not approved beside approved files, else Ready to submit
+  const addedAfterApproval = !!doc?.approval?.again || !!doc?.files?.some((x: any) => x.approvalStatus === 'APPROVED');
+  const badgeOf = (f: any) => BADGE[((doc && fileDecision(f, scope, a.approval as Approval, doc)) || (addedAfterApproval ? 'NOT_APPROVED' : 'NONE')) as keyof typeof BADGE];
   const stageObj = stages.find(s => s.code === scope.stageCode);
   const stageName = stageObj?.name || scope.stageCode || 'FAP';
 
@@ -85,21 +95,27 @@ export function ApprovalItemDrawer({
   const doneLayers = layers.filter(l => l.every(s => s.status === 'APPROVED'));
   const activeLayerIdx = layers.findIndex(l => l.some(s => s.status === 'PENDING'));
 
-  const bannerTone = isAllApproved
+  const bannerTone = earlier
+    ? {bg: '#eff6ff', border: '#bfdbfe', title: '#1d4ed8', sub: '#1e40af', bar: '#16a34a'}
+    : isAllApproved
     ? {bg: '#f0fdf4', border: '#bbf7d0', title: '#15803d', sub: '#166534', bar: '#16a34a'}
     : isRejected
       ? {bg: '#fef2f2', border: '#fecaca', title: '#dc2626', sub: '#991b1b', bar: '#dc2626'}
       : {bg: '#fffbeb', border: '#fde68a', title: '#92400e', sub: '#b45309', bar: '#16a34a'};
 
-  const bannerHeadline = isAllApproved
+  const bannerHeadline = earlier
+    ? 'Ready to submit'
+    : isAllApproved
     ? 'All approvals complete'
     : isRejected
       ? 'Returned for revision'
       : pendingNames.length > 0
-        ? `In review, waiting on ${pendingNames.join(' & ')}`
-        : 'Waiting for approval';
+        ? `In approval, waiting on ${pendingNames.join(' & ')}`
+        : 'In approval';
 
-  const bannerSubline = isAllApproved
+  const bannerSubline = earlier
+    ? `The new file has not been submitted. Round ${earlier.roundNo} was about ${earlierFiles.length === 1 ? 'an earlier file' : 'the earlier files'}.`
+    : isAllApproved
     ? `${approvedSteps} of ${totalSteps} approvers approved`
     : doneLayers.length > 0 && activeLayerIdx >= 0
       ? `Level ${doneLayers.length} done by ${doneLayers[doneLayers.length - 1].map(whoOf).join(' & ')}, Level ${activeLayerIdx + 1} in progress`
@@ -237,7 +253,9 @@ export function ApprovalItemDrawer({
                                 fontWeight: isDone || isNow || isRej ? 500 : 400,
                               }}
                             >
-                              {isDone && lastDec
+                              {earlier
+                                ? 'Not submitted yet'
+                                : isDone && lastDec
                                 ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtDate(lastDec.decidedAt)}` : ''}`
                                 : isRej && lastDec
                                   ? `Returned by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtDate(lastDec.decidedAt)}` : ''}`
@@ -312,7 +330,8 @@ export function ApprovalItemDrawer({
               <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
                 {files.map((f: any, idx: number) => {
                   const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
-                  const ps = createPreviewState(doc || {documentName: displayTitle, files}, f);
+                  const inspectRow = buildInspectRow(doc || {documentName: displayTitle, files}, scope, displayTitle);
+                  const fileBadge = isDoc && totalSteps > 0 ? badgeOf(f) : null;
                   return (
                     <div
                       key={f.id || f.fileName || idx}
@@ -331,25 +350,43 @@ export function ApprovalItemDrawer({
                         <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
                           {isPdf ? 'PDF' : 'IMG'}
                         </span>
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 700,
-                            color: '#0f172a',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {f.fileName || 'Uploaded file'}
-                        </span>
+                        <div style={{minWidth: 0}}>
+                          <div
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: '#0f172a',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {f.fileName || 'Uploaded file'}
+                          </div>
+                          {fileBadge && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                marginTop: 3,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                padding: '1px 7px',
+                                borderRadius: 999,
+                                background: fileBadge.bg,
+                                color: fileBadge.color,
+                              }}
+                            >
+                              {fileBadge.label}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div style={{display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0}}>
                         {f.fileSize ? (
                           <span style={{fontSize: 12, color: '#64748b'}}>{fmtSize(f.fileSize)}</span>
                         ) : null}
-                        {ps && (
-                          <button type="button" className="r1-link-btn" onClick={() => onPreview(ps)}>
+                        {inspectRow && (
+                          <button type="button" className="r1-link-btn" onClick={() => onInspect(inspectRow, f.id)}>
                             Preview
                           </button>
                         )}
@@ -362,6 +399,44 @@ export function ApprovalItemDrawer({
               <div style={{fontSize: 12.5, color: '#64748b', padding: '8px 0'}}>No files attached yet.</div>
             )}
           </div>
+
+          {/* The round before the newest file: what was decided, and about which files */}
+          {earlier && (
+            <div>
+              <div className="r1-eyebrow" style={{marginBottom: 8}}>
+                EARLIER ROUND {earlier.roundNo}: {earlierRejected ? 'REJECTED' : earlier.steps.some(s => s.reopened) ? 'OPENED AGAIN' : 'APPROVED'}
+              </div>
+              <div className="r1-info-box" style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                {earlier.steps.flatMap(step =>
+                  step.decisions.map(d => (
+                    <div key={`${step.id}-${d.decidedAt}`} style={{fontSize: 12.5, color: '#334155'}}>
+                      <strong style={{color: d.decision === 'APPROVED' ? '#15803d' : '#dc2626'}}>{whoOf(step)}</strong>{' '}
+                      {d.decision === 'APPROVED' ? 'approved' : 'returned'} by {d.by}
+                      {d.decidedAt ? ` on ${fmtDate(d.decidedAt)}` : ''}
+                      {stripHtml(d.remarks) ? `: “${stripHtml(d.remarks)}”` : ''}
+                    </div>
+                  )),
+                )}
+                {earlierFiles.map(f => {
+                  const badge = badgeOf(f);
+                  const row = buildInspectRow(doc, scope, displayTitle);
+                  return (
+                    <div key={f.id} style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+                      <span style={{display: 'flex', alignItems: 'center', gap: 8, minWidth: 0}}>
+                        <span style={{fontSize: 12.5, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{f.fileName}</span>
+                        <span style={{fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: badge.bg, color: badge.color, whiteSpace: 'nowrap'}}>{badge.label}</span>
+                      </span>
+                      {row && (
+                        <button type="button" className="r1-link-btn" onClick={() => onInspect(row, f.id)}>
+                          Preview
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Application Metadata */}
           <div>

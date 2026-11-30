@@ -58,7 +58,7 @@ export function OverviewScreen({
         {[
           [BriefcaseBusiness, 'Total applications', String(rows.length), 'Across all branches'],
           [Wallet, 'Financing portfolio', money(total, true), 'Total requested financing'],
-          [Clock, 'In review', String(review.length), 'Moving through the workflow'],
+          [Clock, 'In approval', String(review.length), 'Moving through the workflow'],
           [
             ShieldCheck,
             'Approved financing',
@@ -129,7 +129,7 @@ export function OverviewScreen({
           </div>
           <div className="pipeline-foot">
             <span>
-              <i /> {review.length} applications are currently under review
+              <i /> {review.length} applications are currently in approval
             </span>
             <button className="text-link" onClick={() => navigate('Applications')}>
               View pipeline <ArrowRight size={14} />

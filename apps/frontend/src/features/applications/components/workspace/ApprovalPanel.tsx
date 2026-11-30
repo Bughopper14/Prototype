@@ -3,7 +3,7 @@
  * 2-column layout with stage readiness checklist on the left, and "After you submit" + "Other stages" cards on the right.
  */
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {layersOf, reopenedStep, whoOf, type Approval} from '@/features/applications/components/workspace/approval-shared';
+import {asShown, documentOfScope, filesOfRound, isDocumentScope, layersOf, reopenedStep, whoOf, type Approval} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
@@ -215,18 +215,26 @@ export function ApprovalPanel() {
   const rejected = ap.current.flatMap(c =>
     c.steps
       .filter(s => s.status === 'REJECTED' && !s.reopened)
-      .map(s => ({scope: c.scopeName, kind: c.scope, step: s, decision: s.decisions.find(d => d.decision === 'REJECTED')})),
+      .map(s => ({
+        scope: c.scopeName,
+        kind: c.scope,
+        step: s,
+        decision: s.decisions.find(d => d.decision === 'REJECTED'),
+        // a document is returned for the files that round was about, not for one added since
+        files: isDocumentScope(c) ? filesOfRound(c, documentOfScope(a.documentChecks || [], c)).map((f: any) => f.fileName as string) : [],
+        newerFile: !!asShown(c, a.documentChecks || []).earlier,
+      })),
   );
   const reopened = ap.current.filter(c => c.steps.some(reopenedStep));
   const stageNameOf = (code: string) => stages.find(s => s.stage === code)?.name ?? code;
-  const itemNameOf = (c: {scope: string; scopeName: string}) =>
-    c.scope === 'DOCUMENT' ? c.scopeName.replace(/^Document\s+/, '') : c.scopeName.replace(/^.*·\s*/, '');
+  const itemNameOf = (c: {scope: string; scopeName: string; sectionCode?: string | null}) =>
+    isDocumentScope(c) ? c.scopeName.replace(/^(Document|Section)\s+/, '') : c.scopeName.replace(/^.*·\s*/, '');
   const reopenedByStage = [...new Set(reopened.map(c => c.stageCode || ''))].filter(Boolean).map(code => ({
     code,
     name: stageNameOf(code),
     stageItself: reopened.some(c => c.scope === 'STAGE' && c.stageCode === code),
-    documents: [...new Set(reopened.filter(c => c.scope === 'DOCUMENT' && c.stageCode === code).map(itemNameOf))],
-    deeds: [...new Set(reopened.filter(c => c.scope === 'SECTION' && c.stageCode === code).map(itemNameOf))],
+    documents: [...new Set(reopened.filter(c => isDocumentScope(c) && c.stageCode === code).map(itemNameOf))],
+    deeds: [...new Set(reopened.filter(c => c.scope === 'SECTION' && !isDocumentScope(c) && c.stageCode === code).map(itemNameOf))],
   }));
 
   // Group approval rows for the "AFTER YOU SUBMIT" card
@@ -377,6 +385,12 @@ export function ApprovalPanel() {
             ) : (
               <p style={{margin: '4px 0 6px', fontSize: 13, color: '#475569'}}>No reason was written.</p>
             )}
+            {r.files.length > 0 && (
+              <div style={{margin: '0 0 6px', fontSize: 12.5, color: '#334155'}}>
+                File: {r.files.join(', ')}
+                {r.newerFile && <b style={{display: 'block', color: '#1d4ed8'}}>A newer file has been added and is not submitted yet.</b>}
+              </div>
+            )}
             {r.kind === 'GROUP' &&
               reopenedByStage.map(st => (
                 <div key={st.code} style={{margin: '6px 0 8px', fontSize: 12.5, color: '#334155'}}>
@@ -454,7 +468,7 @@ export function ApprovalPanel() {
                       {prereqStages.map(pr => {
                         const prMissing = gapsByStage[pr.stage]?.length ?? 0;
                         const prSub = pr.submitted
-                          ? 'In review (waiting for approvers)'
+                          ? 'In approval (waiting for approvers)'
                           : prMissing > 0
                             ? `In progress (${prMissing} ${prMissing === 1 ? 'item' : 'items'} left)`
                             : 'Not submitted yet';
@@ -611,7 +625,7 @@ export function ApprovalPanel() {
             ) : currentStage.submitted ? (
               <>
                 <span className="r1-submit-footer-note" style={{color: '#1d4ed8', display: 'inline-flex', alignItems: 'center', gap: 6}}>
-                  <Clock size={15} /> Waiting for approvers
+                  <Clock size={15} /> In approval
                 </span>
                 {canViewApprovals && (
                   <button type="button" className="r1-btn-navy" onClick={() => setTab(10)}>

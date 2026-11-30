@@ -15,6 +15,7 @@ function formatUploadedAt(raw?: string) {
 
 export function FapFileHeaderCard() {
   const {
+    a,
     busy,
     activeItem,
     activeFiles,
@@ -40,6 +41,8 @@ export function FapFileHeaderCard() {
       ? {label: 'Verified', tone: 'verified'}
       : {label: 'Needs review', tone: 'warn'};
 
+  // handed in (or an earlier file): the result stays as it is
+  const scanLocked = fapComparison?.isCurrent === false || !!a.comparisonLocked;
   const uploadedDate = formatUploadedAt(activeFile?.uploadedAt || activeFile?.createdAt);
   const uploadedBy = activeFile?.uploadedByName || activeFile?.uploadedBy || activeFile?.createdBy || '';
   const metaParts = [
@@ -48,7 +51,8 @@ export function FapFileHeaderCard() {
   ].filter(Boolean);
 
   const onSelectFile = (f: File) => {
-    if (isApproved) {
+    // a document waiting for another approval has an approval of its own that a new file restarts too
+    if (isApproved || activeItem.chk?.approval?.waitingFor) {
       setPendingFile(f);
       setConfirmOpen(true);
     } else {
@@ -80,14 +84,15 @@ export function FapFileHeaderCard() {
         <button
           type="button"
           className="fap-r2-btn-outline"
-          disabled={busy || isFapOcrScanning}
+          disabled={busy || isFapOcrScanning || scanLocked}
+          title={scanLocked ? 'Locked: the comparison of a submitted or earlier file cannot change' : undefined}
           onClick={handleRunFapComparison}
         >
           {busy || isFapOcrScanning ? <Loader2 size={14} className="spin" /> : <ScanLine size={14} />}
           <span>Re-scan OCR</span>
         </button>
 
-        {canUpload && (
+        {canUpload && !activeItem.chk?.replaceLocked && !activeItem.chk?.addLocked && (
           <>
             <button
               type="button"

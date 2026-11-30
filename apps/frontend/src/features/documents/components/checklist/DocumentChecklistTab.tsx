@@ -1,6 +1,5 @@
 /** Document Checklist tab: stage-separated checklist (FAP / Pre-analysis / ICLF) with upload, view, and approval progress. */
 import {ChecklistTable} from '@/features/documents/components/checklist/ChecklistTable';
-import {DocumentPreviewModal} from '@/features/documents/components/checklist/DocumentPreviewModal';
 import {useDocumentChecklist} from '@/features/documents/hooks/useDocumentChecklist';
 import {ChecklistCustomizeDialog} from '@/features/documents/components/checklist/ChecklistCustomizeDialog';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
@@ -20,7 +19,7 @@ export interface DocumentChecklistTabProps {
 
 const STAGE_STATUS_META: Record<string, {label: string; color: string}> = {
   APPROVED: {label: 'Approved', color: '#16a34a'},
-  WAITING_APPROVAL: {label: 'Waiting for approval', color: '#d97706'},
+  WAITING_APPROVAL: {label: 'In approval', color: '#d97706'},
   NEEDS_CHANGES: {label: 'Needs changes', color: '#dc2626'},
   IN_PROGRESS: {label: 'In progress', color: '#2563eb'},
   NOT_STARTED: {label: 'Not started', color: '#64748b'},
@@ -118,8 +117,8 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
     const required = stageRows.filter(r => r.isMandatory).length;
     const isMissing = (r: any) => !r.isAvailable || r.files.length === 0;
     const isApproved = (r: any) => !isMissing(r) && (r.check?.approvalStatus === 'APPROVED' || r.check?.approval?.state === 'APPROVED');
-    const isInReview = (r: any) => !isMissing(r) && !isApproved(r) && r.check?.approval?.state === 'IN_APPROVAL';
-    const isReadyToSubmit = (r: any) => !isMissing(r) && !isApproved(r) && !isInReview(r);
+    const isInReview = (r: any) => !isMissing(r) && !isApproved(r) && ['IN_APPROVAL', 'WAITING'].includes(r.check?.approval?.state);
+    const isReadyToSubmit = (r: any) => !isMissing(r) && !isApproved(r) && !isInReview(r) && !r.check?.submitted;
 
     const approved = stageRows.filter(isApproved).length;
     const inReview = stageRows.filter(isInReview).length;
@@ -202,7 +201,7 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
                     {prereqTabs.map(pr => {
                       const prSp = stageProgressList.find((p: any) => p.stage === pr.code);
                       const prState = prSp?.submitted
-                        ? 'In review'
+                        ? 'In approval'
                         : pr.uploaded > 0
                           ? 'In progress'
                           : 'Not submitted';
@@ -322,7 +321,7 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
               onClick={() => toggleQuickFilter('IN_REVIEW')}
             >
               <span className="doc-legend-dot" style={{background: '#d97706'}} />
-              <strong>{stageSummary.inReview}</strong> In review
+              <strong>{stageSummary.inReview}</strong> In approval
             </button>
             <button
               type="button"
@@ -352,7 +351,6 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
           onToggleStage={c.toggleStage}
           uploadingCode={c.uploadingCode}
           deletingFileId={c.deletingFileId}
-          onPreview={c.handleOpenPreview}
           onUpload={c.handleTriggerUpload}
           onDelete={c.handleDeleteManualFile}
           onRequestApproval={c.canRequestApproval ? c.requestApproval : undefined}
@@ -367,9 +365,6 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
         <ChecklistCustomizeDialog application={application} onChange={onChange} notify={notify} onClose={() => setCustomizing(false)} />
       )}
 
-      {c.previewModal && (
-        <DocumentPreviewModal preview={c.previewModal} onClose={() => c.setPreviewModal(null)} />
-      )}
     </div>
   );
 }

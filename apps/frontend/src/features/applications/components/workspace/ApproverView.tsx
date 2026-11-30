@@ -4,13 +4,13 @@
  * "Document & deed approvals" filtered list with step-dots chain & slide-over drawer + collapsible Approval history.
  */
 import {ApprovalItemDrawer} from '@/features/applications/components/workspace/ApprovalItemDrawer';
-import {createPreviewState} from '@/features/applications/components/workspace/ApprovalSummary';
+import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {layersOf, shownStatus, whoOf, type Approval, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {asShown, documentOfScope, filesOfRound, isDocumentScope, layersOf, shownStatus, whoOf, type Approval, type Shown, type Step} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
-import {DocumentPreviewModal} from '@/features/documents/components/checklist/DocumentPreviewModal';
-import type {PreviewState} from '@/features/documents/lib/checklist/types';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {AlertCircle, Check, ChevronRight, Clock, Lock, Paperclip, X} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 
@@ -49,12 +49,14 @@ type HistoryEvent = {
   note?: string;
   timeText: string;
   sortTime: number;
+  /** The files the round was about. */
+  files?: string;
 };
 
 export function ApproverView() {
   const {a, draft, activeStage, setDecision, setComments, setError} = useWorkspace();
-  const [previewModal, setPreviewModal] = useState<PreviewState | null>(null);
-  const [drawerScope, setDrawerScope] = useState<Scope | null>(null);
+  const [inspectModal, setInspectModal] = useState<{row: ChecklistRow; fileId?: string | null} | null>(null);
+  const [drawerScope, setDrawerScope] = useState<Shown | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'waiting' | 'approved'>('all');
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
@@ -150,8 +152,8 @@ export function ApproverView() {
         : heroHasRejected
           ? `${stageLabelTitle} returned`
           : heroPendingWho.length > 0
-            ? `In review, waiting on ${heroPendingWho.join(' & ')}`
-            : `${stageLabelTitle} in review`;
+            ? `In approval, waiting on ${heroPendingWho.join(' & ')}`
+            : `${stageLabelTitle} in approval`;
 
   const heroSubtitle = !heroRound
     ? activeTab?.st?.blockedReason || 'Approval starts automatically once this stage is submitted.'
@@ -162,11 +164,11 @@ export function ApproverView() {
       : `Submitted by ${a.picName || a.createdByName || 'Marketing'}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
 
   // "Before you decide" summary metrics
-  const stageItemScopes = ap.current.filter(
-    c => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && (!activeTab?.stage || !c.stageCode || c.stageCode === activeTab.stage),
-  );
-  const docScopes = stageItemScopes.filter(c => c.scope === 'DOCUMENT');
-  const deedScopes = stageItemScopes.filter(c => c.scope === 'SECTION');
+  const stageItemScopes = ap.current
+    .filter(c => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && (!activeTab?.stage || !c.stageCode || c.stageCode === activeTab.stage))
+    .map(c => asShown(c, docs));
+  const docScopes = stageItemScopes.filter(c => isDocumentScope(c));
+  const deedScopes = stageItemScopes.filter(c => !isDocumentScope(c));
   const approvedDocsCount = docScopes.filter(c => c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED')).length;
   const pendingDeeds = deedScopes.filter(c => !c.steps.every(s => s.status === 'APPROVED'));
   const ocrDiffCount = Number(a.fapComparison?.diffCount ?? a.ocrDiffCount ?? 0);
@@ -192,6 +194,7 @@ export function ApproverView() {
   const allScopesForHistory = [...ap.history, ...ap.current];
   for (const sc of allScopesForHistory) {
     const scClean = sc.scopeName.replace(/^(Stage|Group|Document|Section)\s+/i, '');
+    const files = isDocumentScope(sc) ? filesOfRound(sc, documentOfScope(docs, sc)).map((f: any) => f.fileName).join(', ') : '';
     for (const st of sc.steps) {
       for (const dec of st.decisions) {
         const isApp = dec.decision === 'APPROVED';
@@ -201,7 +204,8 @@ export function ApproverView() {
           tone: isApp ? 'green' : 'amber',
           title: isApp
             ? `${whoOf(st)} approved ${scClean} (round ${sc.roundNo})`
-            : `Round ${sc.roundNo} returned by ${whoOf(st)} (${dec.by})`,
+            : `Round ${sc.roundNo} of ${scClean} returned by ${whoOf(st)} (${dec.by})`,
+          files,
           note: stripHtml(dec.remarks) || undefined,
           timeText: fmtShortDate(dec.decidedAt),
           sortTime: t,
@@ -411,7 +415,7 @@ export function ApproverView() {
                         </span>
                         <span className="r1-before-right">
                           {pendingDeeds.length > 0
-                            ? `${pendingDeeds.length} still in review`
+                            ? `${pendingDeeds.length} still in approval`
                             : deedScopes.length > 0
                               ? 'All approved'
                               : deeds.length > 0 && !deeds.some(d => d.approvalStatus === 'APPROVED')
@@ -467,7 +471,7 @@ export function ApproverView() {
                               )}
                               <span>{st.name}</span>
                             </span>
-                            <span className="r1-before-right">{st.completed ? 'Approved' : st.submitted ? 'In review' : 'Pending'}</span>
+                            <span className="r1-before-right">{st.completed ? 'Approved' : st.submitted ? 'In approval' : 'Pending'}</span>
                           </div>
                         ))}
                       <div className="r1-before-row">
@@ -579,20 +583,13 @@ export function ApproverView() {
         ) : (
           <div>
             {displayedItems.map(sc => {
-              const isDoc = sc.scope === 'DOCUMENT';
-              const isDeed = sc.scope === 'SECTION';
-              const doc = isDoc
-                ? docs.find(
-                    x =>
-                      x.id === sc.checklistId ||
-                      (x.documentCode && sc.documentCode && x.documentCode === sc.documentCode),
-                  )
-                : null;
+              const isDoc = isDocumentScope(sc);
+              const isDeed = !isDoc;
+              const doc = isDoc ? documentOfScope(docs, sc) : null;
               const deed = isDeed && sc.subjectId ? deeds.find(d => d.id === sc.subjectId) : null;
               const files: any[] = doc?.files || deed?.files || [];
               const firstFile = files[0];
               const isPdf = (firstFile?.mimeType || '').includes('pdf') || String(firstFile?.fileName || '').toLowerCase().endsWith('.pdf');
-              const ps = firstFile ? createPreviewState(doc || {documentName: sc.scopeName, files}, firstFile) : null;
 
               const rawTitle = sc.scopeName.replace(/^(Document|Section)\s+/i, '').trim();
               const title = isDeed && deed?.deedNumber && !rawTitle.includes(deed.deedNumber)
@@ -606,9 +603,11 @@ export function ApproverView() {
               const pendingWho = [...new Set(sc.steps.filter(s => s.status === 'PENDING').map(whoOf))];
               const myItemStep = sc.steps.find(s => s.canAct);
 
-              const statusTone = allApproved ? 'green' : hasRejected ? 'red' : hasReopened || pendingWho.length > 0 ? 'amber' : 'gray';
-              const statusTitle = allApproved ? 'Approved' : hasRejected ? 'Returned' : hasReopened ? 'Opened again' : myItemStep ? 'Waiting on you' : 'In review';
-              const statusSub = allApproved
+              const statusTone = sc.earlier ? 'blue' : allApproved ? 'green' : hasRejected ? 'red' : hasReopened || pendingWho.length > 0 ? 'amber' : 'gray';
+              const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : hasRejected ? 'Returned' : hasReopened ? 'Opened again' : myItemStep ? 'Waiting on you' : 'In approval';
+              const statusSub = sc.earlier
+                ? `New file after round ${sc.earlier.roundNo}`
+                : allApproved
                 ? 'All approvals complete'
                 : hasRejected
                   ? 'Returned for revision'
@@ -626,8 +625,8 @@ export function ApproverView() {
                 >
                   {/* Col 1: Icon + Title + File chip */}
                   <div className="r1-chk-doc-cell">
-                    <span className={`r1-status-icon ${allApproved ? 'approved' : hasRejected ? 'rejected' : 'in-review'}`}>
-                      {allApproved ? <Check size={12} strokeWidth={3} /> : hasRejected ? <X size={12} strokeWidth={3} /> : <Clock size={12} />}
+                    <span className={`r1-status-icon ${sc.earlier ? 'ready' : allApproved ? 'approved' : hasRejected ? 'rejected' : 'in-review'}`}>
+                      {sc.earlier ? null : allApproved ? <Check size={12} strokeWidth={3} /> : hasRejected ? <X size={12} strokeWidth={3} /> : <Clock size={12} />}
                     </span>
                     <div style={{minWidth: 0}}>
                       <div style={{fontSize: 13.5, fontWeight: 700, color: '#0f172a'}}>{title}</div>
@@ -639,7 +638,8 @@ export function ApproverView() {
                               className="r1-file-chip"
                               onClick={e => {
                                 e.stopPropagation();
-                                if (ps) setPreviewModal(ps);
+                                const row = buildInspectRow(doc || {documentName: title, files}, sc, title);
+                                if (row) setInspectModal({row, fileId: firstFile?.id || null});
                               }}
                             >
                               <Paperclip size={11} /> {files.length} {files.length === 1 ? 'file' : 'files'} ›
@@ -747,6 +747,7 @@ export function ApproverView() {
                     </span>
                     <div style={{minWidth: 0}}>
                       <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a'}}>{ev.title}</div>
+                      {ev.files && <div style={{fontSize: 12, color: '#475569', marginTop: 2}}>File: {ev.files}</div>}
                       {ev.note && (
                         <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
                           “{ev.note}”
@@ -770,12 +771,19 @@ export function ApproverView() {
           scope={drawerScope}
           onClose={() => setDrawerScope(null)}
           onDecide={decide}
-          onPreview={setPreviewModal}
+          onInspect={(row, fileId) => setInspectModal({row, fileId})}
         />
       )}
 
-      {/* Existing Document Preview Modal */}
-      {previewModal && <DocumentPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />}
+      {/* Unified Document Inspect Modal (shared with Document Checklist) */}
+      {inspectModal && (
+        <DocumentInspectModal
+          row={inspectModal.row}
+          application={a}
+          initialFileId={inspectModal.fileId}
+          onClose={() => setInspectModal(null)}
+        />
+      )}
     </section>
   );
 }

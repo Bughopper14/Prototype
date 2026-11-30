@@ -34,11 +34,12 @@ export function documentExtension(originalName: string, mimeType?: string): stri
   return (mimeType && MIME_TO_EXT[mimeType.toLowerCase()]) || (SAFE_DOC_EXTS.has(rawExt) ? rawExt : '.pdf');
 }
 
-/** The part every file name of a document shares: jenisDoc_appNumber (e.g. NIB_A-001-26-00001); the number and extension are added when it is stored. */
-export function documentBase(jenisDoc: string, appNumber: string): string {
+/** The part every file name of a document shares: jenisDoc_appNumber (or jenisDoc_appNumber_<stakeholderSeq> for stakeholder docs); the version number and extension are added when it is stored. */
+export function documentBase(jenisDoc: string, appNumber: string, stakeholderSeq?: number | null): string {
   const cleanJenis = String(jenisDoc || '').toUpperCase().replace(/[^A-Z0-9_]/g, '') || 'DOC';
   const cleanApp = String(appNumber || 'APP').replace(/[^a-zA-Z0-9_-]/g, '') || 'APP';
-  return `${cleanJenis}_${cleanApp}`;
+  const seq = typeof stakeholderSeq === 'number' && Number.isFinite(stakeholderSeq) && stakeholderSeq >= 1 ? Math.trunc(stakeholderSeq) : null;
+  return seq !== null ? `${cleanJenis}_${cleanApp}_${seq}` : `${cleanJenis}_${cleanApp}`;
 }
 
 /** The folder name of an application under STORAGE_ROOT and STORAGE_TEMP. */
@@ -109,15 +110,16 @@ export class StorageService {
   private static readonly number = (n: number) => String(n).padStart(3, '0');
 
   /**
-   * Stores a file of an application (the document itself): `<JENIS>_<application number>_<NNN>`, NNN counting per document type from 001 (the highest
-   * number of that type + 1), or `preferred` (the number its scan was filed under in temp) when nobody took it meanwhile. Returns the storage key and name.
+   * Stores a file of an application (the document itself): `<JENIS>_<application number>_<NNN>` (or `<JENIS>_<application number>_<stakeholderSeq>_<NNN>`
+   * for stakeholder identity docs), NNN counting per document type from 001 (the highest number of that type + 1), or `preferred` (the number its scan was
+   * filed under in temp) when nobody took it meanwhile. Returns the storage key and name.
    */
-  saveDocument(applicationNumber: string, jenisDoc: string, ext: string, body: Buffer, preferred?: number) {
+  saveDocument(applicationNumber: string, jenisDoc: string, ext: string, body: Buffer, preferred?: number, stakeholderSeq?: number | null) {
     const folder = folderOf(applicationNumber);
     return this.serial(folder, async () => {
       const dir = path.join(this.rootDir, folder);
       await fs.mkdir(dir, {recursive: true});
-      const base = documentBase(jenisDoc, applicationNumber);
+      const base = documentBase(jenisDoc, applicationNumber, stakeholderSeq);
       const used = await this.usedNumbers(dir, base);
       let n = preferred !== undefined && !used.includes(preferred) ? preferred : used.length ? Math.max(...used) + 1 : 1;
       for (;; n++) {

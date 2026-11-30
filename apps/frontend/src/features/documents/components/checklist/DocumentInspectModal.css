@@ -680,39 +680,6 @@
   position: relative;
 }
 
-.doc-chk-menu-pop {
-  position: absolute;
-  right: 0;
-  top: 36px;
-  z-index: 50;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
-  padding: 4px;
-  min-width: 150px;
-  display: flex;
-  flex-direction: column;
-}
-
-.doc-chk-menu-item {
-  padding: 7px 10px;
-  border: none;
-  background: transparent;
-  border-radius: 6px;
-  text-align: left;
-  font-size: 12.5px;
-  color: #1e293b;
-  cursor: pointer;
-}
-
-.doc-chk-menu-item:hover {
-  background: #f1f5f9;
-}
-
-.doc-chk-menu-item.is-danger {
-  color: #dc2626;
-}
 
 .doc-inspect-pager,
 .doc-inspect-zoom-group {

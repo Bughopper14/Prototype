@@ -2,7 +2,6 @@
 import {type MasterCatalog} from '@liugong/shared';
 import {normalizeWilayahInput} from '@/shared/master-data';
 import {
-  extractStreetAddress,
   extractWilayahFromAddressAndText,
   parseAllAddressFields,
 } from './address-wilayah';

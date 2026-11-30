@@ -1,10 +1,8 @@
-/** The checklist table with its rows, stage headers, approval audit modal, confirmation bubble and pagination. */
+/** The checklist table with its rows, stage headers, the document view and pagination. */
 import {AlertCircle, ChevronDown, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useState} from 'react';
 import {ChecklistRowItem} from '@/features/documents/components/checklist/ChecklistRowItem';
-import {DocumentApprovalModal} from '@/features/documents/components/checklist/DocumentApprovalModal';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
-import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
 import {groupRowsByStage} from '@/features/documents/lib/checklist/group-rows';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 
@@ -13,7 +11,6 @@ export function ChecklistTable({
   application,
   uploadingCode,
   deletingFileId,
-  onPreview,
   onUpload,
   onDelete,
   onRequestApproval,
@@ -30,7 +27,6 @@ export function ChecklistTable({
   onToggleStage: (code: string) => void;
   uploadingCode: string | null;
   deletingFileId: string | null;
-  onPreview: (row: ChecklistRow, file?: any) => void;
   onUpload: (code: string, chkId?: string) => void;
   onDelete: (fileId: string, code: string) => void;
   onRequestApproval?: (row: ChecklistRow) => void;
@@ -39,9 +35,8 @@ export function ChecklistTable({
 }) {
   const columns = 4;
   const groups = grouped ? groupRowsByStage(rows) : [];
-  const [selectedApprovalRow, setSelectedApprovalRow] = useState<ChecklistRow | null>(null);
-  const [confirmingSubmitRow, setConfirmingSubmitRow] = useState<ChecklistRow | null>(null);
   const [inspectingRowKey, setInspectingRowKey] = useState<string | null>(null);
+  const [inspectHistory, setInspectHistory] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | 'ALL'>('ALL');
 
@@ -63,29 +58,17 @@ export function ChecklistTable({
     ? rows.find(r => (r.chkId || `${r.stage}_${r.code}`) === inspectingRowKey) || null
     : null;
 
-  const handleConfirmSubmit = async (row: ChecklistRow) => {
-    if (onRequestApproval) {
-      await onRequestApproval(row);
-    }
-    setConfirmingSubmitRow(null);
-  };
-
   const renderRow = (row: ChecklistRow, idx: number) => (
     <ChecklistRowItem
       key={row.chkId || `${row.stage}_${row.code}_${idx}`}
       row={row}
-      index={idx}
-      showStage={!grouped}
       isUploading={uploadingCode === (row.chkId || row.code)}
-      deletingFileId={deletingFileId}
-      onPreview={onPreview}
-      onInspect={r => setInspectingRowKey(r.chkId || `${r.stage}_${r.code}`)}
+      onInspect={(r, options) => {
+        setInspectHistory(!!options?.history);
+        setInspectingRowKey(r.chkId || `${r.stage}_${r.code}`);
+      }}
       onUpload={onUpload}
-      onDelete={onDelete}
       onRequestApproval={onRequestApproval}
-      approvalBusy={approvalBusy}
-      onOpenApprovalModal={setSelectedApprovalRow}
-      onConfirmSubmit={handleConfirmSubmit}
     />
   );
   let counter = 0;
@@ -256,33 +239,17 @@ export function ChecklistTable({
       {inspectingRow && (
         <DocumentInspectModal
           row={inspectingRow}
+          openHistory={inspectHistory}
           application={application}
           onClose={() => setInspectingRowKey(null)}
           onUpload={onUpload}
+          onDelete={onDelete}
+          deletingFileId={deletingFileId}
           onRequestApproval={onRequestApproval}
           onDownloadAll={onDownloadAll}
           approvalBusy={approvalBusy}
         />
       )}
-
-      {/* Approval Audit Stepper Modal */}
-      <DocumentApprovalModal
-        row={selectedApprovalRow}
-        isOpen={!!selectedApprovalRow}
-        onClose={() => setSelectedApprovalRow(null)}
-        onConfirmSubmit={handleConfirmSubmit}
-        approvalBusy={approvalBusy}
-        mayRequest={!!onRequestApproval}
-      />
-
-      {/* "Yes or No" Simple Confirmation Bubble Modal */}
-      <SubmitApprovalConfirmModal
-        row={confirmingSubmitRow}
-        isOpen={!!confirmingSubmitRow}
-        onClose={() => setConfirmingSubmitRow(null)}
-        onConfirm={handleConfirmSubmit}
-        busy={approvalBusy === confirmingSubmitRow?.chkId}
-      />
     </>
   );
 }

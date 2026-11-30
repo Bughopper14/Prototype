@@ -2,7 +2,8 @@
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from app.schemas import KitasSchema
-from extractors.shared import extract_custom_targets
+from extractors.passport import _clean_passport_date
+from extractors.shared import extract_custom_targets, segment_name
 
 def extract_kitas(
     boxes: List[Dict[str, Any]],
@@ -99,13 +100,13 @@ def extract_kitas(
                 n = "1" + n[1:]
             kitas.niora = n
         elif key == "nama":
-            kitas.nama = cls.segment_name(val)
+            kitas.nama = segment_name(val)
         elif key == "kewarganegaraan":
             kitas.kewarganegaraan = val.upper()
         elif key in ("tanggal_lahir", "berlaku_hingga"):
             if not re.search(r"\d", val):
                 continue
-            setattr(kitas, key, cls._clean_passport_date(val) or val)
+            setattr(kitas, key, _clean_passport_date(val) or val)
         elif key == "jenis_kelamin":
             u_sex = norm(val)
             if u_sex in ("F", "P", "W", "FEMALE", "PEREMPUAN", "WANITA"):
@@ -157,7 +158,7 @@ def extract_kitas(
             m = date_re.search(b.get("text", "").upper())
             if not m:
                 continue
-            found = cls._clean_passport_date(f"{m.group(1)}-{m.group(2)}-{m.group(3)}")
+            found = _clean_passport_date(f"{m.group(1)}-{m.group(2)}-{m.group(3)}")
             if found == kitas.berlaku_hingga:
                 continue  # the expiry date, not the birth date
             kitas.tanggal_lahir = found

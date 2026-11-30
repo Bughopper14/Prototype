@@ -67,8 +67,6 @@ export type Issue = {level: 'error' | 'warning'; message: string};
 /** What a level row is called on screen. */
 export const approverLabel = (l: {authorityName: string; isPicMarketing?: boolean}) => (l.isPicMarketing ? 'PIC Marketing' : l.authorityName);
 
-export const emptyDefinition = (): Definition => ({groups: [], stages: [], fields: [], documents: [], approvals: []});
-
 export const workflowApi = {
   list: (): Promise<WorkflowHeader[]> => api('/workflows'),
   catalog: (): Promise<Catalog> => api('/workflows/catalog'),

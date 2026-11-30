@@ -1603,8 +1603,7 @@ footer i {
 .balance-row {
   font-weight: 700;
 }
-.text-brand,
-.text-green {
+.text-brand {
   color: #2563eb;
 }
 .text-red {

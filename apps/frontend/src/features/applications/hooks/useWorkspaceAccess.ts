@@ -53,26 +53,14 @@ export function useWorkspaceAccess({
   }, [tabOrder.join(','), tab]);
 
   const isAdminUser = checkIsAdmin(user);
-  // isFapLocked belongs to the signed FAP document (its upload); the lock of the form itself is fapFormLocked below
-  const isFapLocked = false;
 
-  // Any document in checklist in approval or approved locks editing:
-  const isChecklistInApproval = (a?.documentChecks || []).some(
-    (d: any) =>
-      (d.approvalStatus === 'IN_APPROVAL' || d.approval?.state === 'IN_APPROVAL') &&
-      d.approval?.state !== 'REJECTED',
-  );
-  const fapCheck = (a?.documentChecks || []).find((d: any) => d.documentCode === 'FAP');
-  const isFapDocInApproval =
-    fapCheck?.approvalStatus === 'IN_APPROVAL' ||
-    fapCheck?.approval?.state === 'IN_APPROVAL' ||
-    fapCheck?.approvalStatus === 'APPROVED' ||
-    fapCheck?.approval?.state === 'APPROVED';
-
-  // Submitting the stage that shows the FAP form or submitting document checklist locks the form (profile, contact person, legal deeds/stakeholders, and sections 05-08); a rejection of the stage/document opens it again.
-  const fapFormLocked = Boolean(a?.fapFormLocked) || isFapDocInApproval || isChecklistInApproval;
+  // Submitting the stage that shows the FAP form locks the form (profile, contact person, legal deeds/stakeholders, and sections 05-08); a
+  // rejection of the stage opens it again. The approval of a document does not lock it.
+  const fapFormLocked = Boolean(a?.fapFormLocked);
   // What the user may edit comes from the authorities of their DB role and approval state
-  const canLegal = hasAuthority(user, 'CRM_LEGAL_EDIT') && !fapFormLocked;
+  // Legal stays open for a new deed until the FAP stage is approved; a submitted or approved deed is locked on its own (deed.frozen)
+  const deedNeedsChanges = (a?.legal?.deeds || []).some((d: any) => !d.frozen);
+  const canLegal = hasAuthority(user, 'CRM_LEGAL_EDIT') && (!a?.fapStageApproved || deedNeedsChanges);
   const canEditCustomerPic = hasAuthority(user, 'CRM_CUSTOMER-PIC_EDIT') && !fapFormLocked;
   const canEdit = hasAuthority(user, 'CRM_BUSINESS-BANK_EDIT') && !fapFormLocked;
   const canFinance =
@@ -88,7 +76,6 @@ export function useWorkspaceAccess({
     stageTabOrder: stageOrder,
     tabOrder,
     isAdminUser,
-    isFapLocked,
     canLegal,
     canEditCustomerPic,
     canEdit,

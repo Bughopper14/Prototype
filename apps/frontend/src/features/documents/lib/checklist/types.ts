@@ -29,16 +29,7 @@ export type ChecklistRow = MasterDocDef &
     check?: any;
     status: string;
     files: any[];
+    historicalFiles?: any[];
   };
-
-export interface PreviewState {
-  title: string;
-  url: string;
-  fileName: string;
-  isPdf: boolean;
-  source: string;
-  fileSize?: number;
-  uploadedAt?: string;
-}
 
 export type StatusFilter = 'ALL' | 'AVAILABLE' | 'PENDING';

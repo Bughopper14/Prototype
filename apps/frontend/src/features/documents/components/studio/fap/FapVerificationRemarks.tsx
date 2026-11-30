@@ -6,7 +6,6 @@ import {CheckCircle, FileText, Loader2} from 'lucide-react';
 export function FapVerificationRemarks() {
   const {
     a,
-    isFapLocked,
     busy,
     fapComparison,
     fapRemarks,
@@ -14,8 +13,8 @@ export function FapVerificationRemarks() {
     remarksSaveStatus,
     setRemarksSaveStatus,
   } = useDocumentsStudioContext();
-  // remarks are written on the current file while the stage is not submitted; otherwise they are only read
-  const readOnly = isFapLocked || fapComparison?.isCurrent === false;
+  // only read once the comparison is handed in, and for an earlier file
+  const readOnly = fapComparison?.isCurrent === false || !!a.comparisonLocked;
   return (
     <div className="fap-diff-remarks-card">
       <div className="fap-diff-remarks-head">

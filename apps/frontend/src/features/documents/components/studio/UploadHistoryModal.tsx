@@ -9,7 +9,6 @@ import {downloadFile} from '@/features/documents/lib/download-file';
 export function UploadHistoryModal() {
   const {
     a,
-    isFapLocked,
     activeFile,
     activeFileUrl,
     showHistoryModal,
@@ -147,7 +146,7 @@ export function UploadHistoryModal() {
                         >
                           <Download size={13} />
                         </button>
-                        {canUpload && !(isFapLocked && activeItem.code === 'FAP') && (
+                        {canUpload && (
                           <button
                             type="button"
                             className="button small"

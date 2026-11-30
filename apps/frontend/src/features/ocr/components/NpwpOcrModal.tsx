@@ -1,10 +1,9 @@
-import React, {useRef, useState, useEffect} from 'react';
+import {useRef, useState, useEffect} from 'react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {
   ScanLine,
   X,
   UploadCloud,
-  FileText,
   Check,
   Copy,
   ZoomIn,
@@ -48,7 +47,6 @@ export function NpwpOcrModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   // The scan in the server's temp folder: filed under the application (documents + checklist) when the data is applied.
   const [tempKey, setTempKey] = useState<string | null>(null);
@@ -91,7 +89,6 @@ export function NpwpOcrModal({
 
   const processFile = async (f: File) => {
     if (!f) return;
-    setSelectedFile(f);
     setFileName(f.name);
     setOcrLoading(true);
     setOcrSuccess(false);

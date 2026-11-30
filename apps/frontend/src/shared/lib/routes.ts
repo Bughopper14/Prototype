@@ -28,6 +28,3 @@ export const pageHref = (name: string) => CRM_PAGES.find(page => page.name === n
 
 export const applicationHref = (id: string, tab?: number) =>
   `${CRM_BASE}/applications/${id}${tab === undefined ? '' : `?tab=${tab}`}`;
-
-export const newApplicationHref = (customerId?: string) =>
-  `${CRM_BASE}/applications/new${customerId ? `?customer=${encodeURIComponent(customerId)}` : ''}`;

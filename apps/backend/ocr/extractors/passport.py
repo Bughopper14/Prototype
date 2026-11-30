@@ -2,7 +2,7 @@
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from app.schemas import PassportSchema
-from extractors.shared import extract_custom_targets
+from extractors.shared import extract_custom_targets, segment_name
 
 def _has_non_latin(s: str) -> bool:
     return bool(re.search(r'[\u4e00-\u9fff\u3040-\u30ff\u0600-\u06ff\u0400-\u04ff]', s))
@@ -276,7 +276,7 @@ def extract_passport(
                 viz_nama = val.strip(", ")
                 if "NAMALENGKAP" in viz_nama.upper():
                     viz_nama = "NAMA LENGKAP"
-                passport.nama = cls.segment_name(viz_nama)
+                passport.nama = segment_name(viz_nama)
                 for ub in used: ub["field_mapping"] = "nama"
             if nat:
                 passport.nama_native = nat

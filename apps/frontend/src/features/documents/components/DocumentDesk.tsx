@@ -135,7 +135,14 @@ export function DocumentDesk({
                   <td>{d.is_mandatory ? 'Yes' : 'No'}</td>
                   <td>{d.file_count || 0}</td>
                   <td>
-                    <Badge status={badgeStatus(d)} />
+                    {d.approvalStatus === 'WAITING_COMPARISON' ? (
+                      <span className="badge in_approval">
+                        <i />
+                        Waiting for Document Comparison
+                      </span>
+                    ) : (
+                      <Badge status={badgeStatus(d)} />
+                    )}
                   </td>
                   <td>
                     <ChevronRight size={16} />

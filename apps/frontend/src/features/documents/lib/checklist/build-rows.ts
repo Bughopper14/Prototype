@@ -53,6 +53,7 @@ export function buildChecklistRows(
         check: chk,
         status: chk.status || (row.isAvailable ? 'UPLOADED' : 'PENDING'),
         files,
+        historicalFiles: chk.historicalFiles || [],
       };
     });
   }

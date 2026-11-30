@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   ArrowRight,
   ArrowUpDown,
   Bell,
@@ -39,7 +38,6 @@ export interface ApplicationTableProps {
   rows: any[];
   open: (id: string, tab?: number) => void;
   compact?: boolean;
-  documentMode?: boolean;
   highlightId?: string | null;
   onViewAll?: () => void;
 }
@@ -83,7 +81,7 @@ export const STATUS_OPTIONS: {
 }[] = [
   { key: 'NOT_STARTED', label: 'Not started' },
   { key: 'IN_PROGRESS', label: 'In progress' },
-  { key: 'WAITING_APPROVAL', label: 'Waiting for approval' },
+  { key: 'WAITING_APPROVAL', label: 'In approval' },
   { key: 'NEEDS_CHANGES', label: 'Needs changes' },
   { key: 'APPROVED', label: 'Approved' },
 ];
@@ -261,7 +259,7 @@ function StageHoverCard({
   const statusLabels: Record<StageItem['status'], string> = {
     NOT_STARTED: 'Not started',
     IN_PROGRESS: 'In progress',
-    WAITING_APPROVAL: 'Waiting for approval',
+    WAITING_APPROVAL: 'In approval',
     NEEDS_CHANGES: 'Needs changes',
     APPROVED: 'Approved',
   };
@@ -273,7 +271,7 @@ function StageHoverCard({
   const calloutMessages: Record<StageItem['status'], string> = {
     NOT_STARTED: 'This stage has not been filled yet.',
     IN_PROGRESS: 'Form is being filled — not sent for approval yet.',
-    WAITING_APPROVAL: 'Waiting for approval from approvers.',
+    WAITING_APPROVAL: 'In approval, waiting for the approvers.',
     NEEDS_CHANGES: 'Revise the form, then resubmit for approval.',
     APPROVED: 'This stage is complete.',
   };
@@ -651,7 +649,7 @@ function QuickViewPanel({
     };
   } else if (rawStatus === 'IN_APPROVAL' || rawStatus === 'WAITING' || rawStatus === 'WAITING_APPROVAL') {
     statusBadge = {
-      label: 'Waiting for approval',
+      label: 'In approval',
       colorClass: 'is-waiting',
       dotColor: '#f59e0b',
     };
@@ -795,7 +793,7 @@ function QuickViewPanel({
               statusIconProps = { size: 14, fill: '#16a34a', color: '#ffffff', strokeWidth: 2.5 };
             } else if (status === 'WAITING_APPROVAL') {
               cardClass = 'is-waiting';
-              statusText = 'Waiting for approval';
+              statusText = 'In approval';
               statusColor = '#d97706';
               subtitle = `Waiting on ${st.firstApprover || 'Credit Analyst (CA)'} · level 1 of 2`;
               StatusIcon = Clock;
@@ -874,7 +872,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       rows,
       open,
       compact = false,
-      documentMode = false,
       highlightId,
       onViewAll,
     },
@@ -1652,34 +1649,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     setDateQuickRange('ALL');
   };
 
-  // Collect distinct stages
-  const stageList = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of rows) {
-      if (Array.isArray(r.stages)) {
-        for (const s of r.stages) {
-          if (s.name && !map.has(s.code)) map.set(s.code, s.name);
-        }
-      }
-    }
-    if (!map.size) {
-      map.set('FAP-STAGE', 'FAP');
-      map.set('PRE-ANALYSIS', 'Pre-analysis');
-      map.set('ICLF', 'ICLF');
-    }
-    return Array.from(map.entries()).map(([code, name]) => ({code, name}));
-  }, [rows]);
-
-  // Collect distinct users (PIC Marketing)
-  const userList = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of rows) {
-      const u = r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : null);
-      if (u) set.add(u);
-    }
-    return Array.from(set).sort();
-  }, [rows]);
-
   // Filter rows
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1825,7 +1794,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
   const STAGE_STATUS_EXPORT_LABEL: Record<string, string> = {
     APPROVED: 'Approved',
-    WAITING_APPROVAL: 'Waiting for approval',
+    WAITING_APPROVAL: 'In approval',
     NEEDS_CHANGES: 'Needs changes',
     IN_PROGRESS: 'In progress',
     NOT_STARTED: 'Not started',
@@ -2988,7 +2957,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
           </span>
           <span className="app-table-legend-item">
             <Clock size={13} strokeWidth={2.5} style={{color: '#d97706'}} />
-            <span>Waiting for approval</span>
+            <span>In approval</span>
           </span>
           <span className="app-table-legend-item">
             <CircleAlert size={13} fill="#dc2626" color="#ffffff" strokeWidth={2.5} />

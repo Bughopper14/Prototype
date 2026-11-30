@@ -1,107 +1,101 @@
-/** Simple "Yes or No" confirmation bubble modal before submitting a document for approval. */
-import {Send, X, Loader2, ShieldCheck, FileCheck} from 'lucide-react';
+/** "Are you sure?" before a document is submitted: what is sent, who approves it level by level, and what gets locked. */
+import {whoOf} from '@/features/applications/components/workspace/approval-shared';
+import {approvalLevels} from '@/features/documents/components/checklist/ApprovalStepper';
+import {AlertTriangle, Loader2, Send, X} from 'lucide-react';
 import {useEffect} from 'react';
 import {createPortal} from 'react-dom';
-import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 
 export function SubmitApprovalConfirmModal({
-  row,
-  isOpen,
+  title,
+  documentName,
+  files,
+  steps,
+  locks = 'the file',
   onClose,
   onConfirm,
   busy = false,
 }: {
-  row: ChecklistRow | null;
-  isOpen: boolean;
+  title: string;
+  documentName: string;
+  /** The names of the files that are sent. */
+  files: string[];
+  /** The approval steps that start with this submit; empty when the workflow has none for it. */
+  steps: any[];
+  /** What cannot be changed once submitted. */
+  locks?: string;
   onClose: () => void;
-  onConfirm: (row: ChecklistRow) => void;
+  onConfirm: () => void;
   busy?: boolean;
 }) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen && !busy) onClose();
+      if (e.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, busy, onClose]);
+  }, [busy, onClose]);
 
-  if (!isOpen || !row) return null;
+  const levels = approvalLevels(steps);
 
   return createPortal(
     <div className="doc-confirm-backdrop" onClick={!busy ? onClose : undefined}>
-      <div className="doc-confirm-dialog" onClick={e => e.stopPropagation()}>
-        {/* Close Icon */}
-        <button
-          type="button"
-          className="doc-confirm-close"
-          onClick={!busy ? onClose : undefined}
-          disabled={busy}
-          aria-label="Close"
-        >
+      <div className="doc-confirm-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+        <button type="button" className="doc-confirm-close" onClick={onClose} disabled={busy} aria-label="Close">
           <X size={16} />
         </button>
 
         <div className="doc-confirm-body">
-          {/* Header Icon Bubble */}
           <div className="doc-confirm-icon-bubble">
             <Send size={22} className="text-primary" />
           </div>
+          <h3 className="doc-confirm-title">{title}</h3>
+          <p className="doc-confirm-desc">Are you sure you want to submit this document?</p>
 
-          <h3 className="doc-confirm-title">Submit for Approval?</h3>
-
-          <p className="doc-confirm-desc">
-            Are you sure you want to submit this document for approval?
-          </p>
-
-          {/* Document Summary Card */}
           <div className="doc-confirm-item-card">
             <div className="doc-confirm-item-top">
-              <span className="doc-confirm-code">{row.code}</span>
-              <strong className="doc-confirm-name">{row.name}</strong>
+              <strong className="doc-confirm-name">{documentName}</strong>
             </div>
             <div className="doc-confirm-item-sub">
-              <span>Stage: <strong>{row.stageName || row.stage}</strong></span>
-              <span>·</span>
-              <span className="text-success" style={{display: 'inline-flex', alignItems: 'center', gap: '3px'}}>
-                <FileCheck size={12} /> {row.files?.length || 1} file(s) attached
-              </span>
+              <span>{files.join(', ')}</span>
             </div>
           </div>
 
+          <div className="doc-confirm-levels">
+            <span className="doc-confirm-levels-title">Approval steps</span>
+            {levels.length ? (
+              <ol>
+                {levels.map((level, i) => (
+                  <li key={level.order}>
+                    <span className="doc-confirm-level-no">{i + 1}</span>
+                    <div>
+                      <strong>{level.items.map(whoOf).join(' and ')}</strong>
+                      <small>
+                        {level.items.length > 1 ? 'All of them must approve' : 'Must approve'}
+                        {i > 0 ? `, after step ${i}` : ', asked first'}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>No approval in this workflow: the document is marked as Submitted.</p>
+            )}
+          </div>
+
           <p className="doc-confirm-note">
-            <ShieldCheck size={13} style={{flexShrink: 0, marginTop: '2px'}} />
+            <AlertTriangle size={13} style={{flexShrink: 0, marginTop: '2px'}} />
             <span>
-              Once submitted, the multi-level approval workflow will begin and the document will be reviewed by designated authorities.
+              Once submitted, {locks} cannot be changed or deleted. {levels.length ? 'Only a rejection opens it again.' : 'Only a rejection of the stage opens it again.'}
             </span>
           </p>
 
-          {/* Simple Yes or No Buttons */}
           <div className="doc-confirm-actions">
-            <button
-              type="button"
-              className="button doc-confirm-btn-cancel"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel (No)
+            <button type="button" className="button doc-confirm-btn-cancel" disabled={busy} onClick={onClose}>
+              Cancel
             </button>
-            <button
-              type="button"
-              className="button primary doc-confirm-btn-submit"
-              disabled={busy}
-              onClick={() => onConfirm(row)}
-            >
-              {busy ? (
-                <>
-                  <Loader2 size={14} className="spin" />
-                  <span>Submitting...</span>
-                </>
-              ) : (
-                <>
-                  <Send size={14} />
-                  <span>Yes, Submit</span>
-                </>
-              )}
+            <button type="button" className="button primary doc-confirm-btn-submit" disabled={busy} onClick={onConfirm}>
+              {busy ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
+              <span>{busy ? 'Submitting...' : 'Yes, submit'}</span>
             </button>
           </div>
         </div>

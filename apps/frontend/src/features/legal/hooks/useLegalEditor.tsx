@@ -18,7 +18,6 @@ export type LegalEditorProps = {
   stakeholders: any[];
   onChange: (v: any) => void;
   onStakeholdersChange: (legal: any, rows: any[]) => void;
-  onDocumentUploaded?: (updatedApp: any) => void;
   disabled: boolean;
   user: any;
   onOpenApproval: (id: string) => void;
@@ -76,13 +75,10 @@ export function useLegalEditor({
       deeds.find(x => x.type === (value.selectedDeed || 'establishment'))?.id ||
       deeds[0]?.id,
     parties = editing?.parties || {};
-  // A deed and its stakeholders are one record: once the deed is approved (or being reviewed) nobody edits either of them, administrators included
-  // (the server refuses it too); they open again only when the stage or group is rejected.
+  // A deed and its stakeholders are one record: once the deed is submitted or approved nobody edits either of them, administrators included (the
+  // server refuses it too, `frozen`); it opens again only when rejected. New deeds are added while the FAP form can be edited.
   const locked = (d: any) =>
-    disabled ||
-    deedInApproval(d) ||
-    deedApprovalStatus(d) === 'APPROVED' ||
-    (!checkIsAdmin(user) && (!hasAuthority(user, DEED_EDIT_AUTHORITY) || application.workflowFlags?.lastStage));
+    disabled || !!d?.frozen || deedInApproval(d) || deedApprovalStatus(d) === 'APPROVED' || (!checkIsAdmin(user) && !hasAuthority(user, DEED_EDIT_AUTHORITY));
   const [returnToReview, setReturnToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!editRequest) return;
@@ -108,7 +104,8 @@ export function useLegalEditor({
   // appear, so the database always has the deed that is shown (approval works on the stored deed). Each one is tried once per application.
   const storedAuto = useRef(new Set<string>());
   useEffect(() => {
-    if (!application?.id || application.isNew || disabled) return;
+    // after the FAP stage is submitted a deed is only added by the user, never by this automatic save
+    if (!application?.id || application.isNew || application.fapFormLocked || disabled) return;
     const pending = deeds.filter(
       d =>
         String(d.id).startsWith('system-') &&
@@ -181,7 +178,7 @@ export function useLegalEditor({
     }
   };
   const openAdd = () => {
-    if (disabled) return;
+    if (disabled || application.fapStageApproved) return;
     setEditing({
       id: safeUUID(),
       type: deeds.some(x => x.type === 'establishment') ? 'amendment' : 'establishment',

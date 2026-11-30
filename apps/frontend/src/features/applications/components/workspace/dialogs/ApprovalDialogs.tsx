@@ -3,6 +3,7 @@
  * 1) ApprovalDecisionDialog — Reject modal (with Reason chips, affected items checkboxes, Note for Marketing) & Approve confirmation.
  * 2) SubmitStageDialog — Clean confirmation modal with "What happens next" bullet card and optional note to approvers.
  */
+import {asShown} from '@/features/applications/components/workspace/approval-shared';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {layersOf, whoOf} from '@/features/applications/components/workspace/approval-shared';
 import {ChecklistCustomizeDialog} from '@/features/documents/components/checklist/ChecklistCustomizeDialog';
@@ -101,6 +102,7 @@ export function ApprovalDecisionDialog() {
 
   const itemsOf = (stageCode: string) =>
     (a.approval?.current || [])
+      .map((c: any) => asShown(c, a.documentChecks || []))
       .filter((c: any) => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && c.stageCode === stageCode && c.steps.length > 0 && c.steps.every((st: any) => st.status === 'APPROVED'))
       .map((c: any) => ({
         kind: c.scope === 'DOCUMENT' ? 'document' : 'deed',

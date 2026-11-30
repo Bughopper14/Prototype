@@ -417,25 +417,6 @@ th.fap-preview-sync-highlight,
   margin-bottom: 24px;
 }
 
-.doc-checklist-bento-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px 18px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.doc-checklist-bento-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
-}
-
 .doc-checklist-bento-icon {
   width: 44px;
   height: 44px;
@@ -459,15 +440,6 @@ th.fap-preview-sync-highlight,
   color: #64748b;
   font-weight: 500;
   margin-top: 2px;
-}
-
-.doc-checklist-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
 }
 
 .doc-checklist-filters {

@@ -1,131 +1,126 @@
-/** FAP diff panel: approve / apply / locked actions bar. */
+/**
+ * Below the comparison: where the signed FAP document stands (the same stepper and status as in the Document Checklist), saving the remarks,
+ * and "Submit FAP Document". Nobody decides here: approvers approve or reject on the Approvals tab or in the Inbox.
+ */
+import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
+import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
+import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
-import {FapSubmitPlan} from '@/features/documents/components/studio/fap/FapSubmitPlan';
-import {CheckCircle, Loader2, Lock, Save} from 'lucide-react';
+import {api} from '@/shared/lib/api';
+import {hasAuthority} from '@/shared/lib/auth';
+import {ArrowRight, Loader2, Save, Send} from 'lucide-react';
+import {useState} from 'react';
+
+const SECTION = 'DOCUMENT-COMPARISON';
 
 export function FapDiffActions() {
-  const {
-    a,
-    isFapLocked,
-    busy,
-    fapComparison,
-    onSubmitStage,
-    handleSaveFapRemarks,
-    remarksSaveStatus,
-  } = useDocumentsStudioContext();
+  const {a, busy, fapComparison, setFapComparison, handleSaveFapRemarks, remarksSaveStatus} = useDocumentsStudioContext();
+  const {user, onChange, notify, setTab} = useWorkspace();
+  const [confirming, setConfirming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  // Only the approval of this section. The approval of the FAP document itself is asked for and followed in the Document Checklist.
+  const approval = a.comparisonApproval;
+  // without any approval the signed file is only submitted
+  const plain = a.fapSubmit;
+  const fap: any = (a.documentChecks || []).find((d: any) => d.documentCode === 'FAP');
+
+  const round: any = (a.approval?.current || []).find((c: any) => c.scope === 'SECTION' && c.sectionCode === SECTION && !c.subjectId);
+  const place: any = (a.approvalPlaces || []).find((p: any) => p.scope === 'SECTION' && p.sectionCode === SECTION);
+  // the levels the next submit asks for, used while no round is about the current file
+  const asked: any[] = (place?.levels || []).map((l: any) => ({order: l.levelNo, authorityName: l.authorityName, isPicMarketing: l.isPicMarketing, status: 'NOT_STARTED'}));
+  const state: string = approval?.state || 'NONE';
+  const steps: any[] = !approval ? [] : state !== 'NONE' && round ? round.steps : asked;
+  const approved = steps.filter(s => s.status === 'APPROVED').length;
+
+  const [title, color, detail] = plain
+    ? plain.submitted
+      ? ['Submitted', '#2563eb', 'No approval needed']
+      : ['Ready to submit', '#2563eb', 'No approval needed']
+    : state === 'APPROVED'
+      ? ['Approved', '#16a34a', `All ${steps.length} approved`]
+      : state === 'OPEN'
+        ? ['In approval', '#d97706', `${approved}/${steps.length} approved`]
+        : state === 'REJECTED' || state === 'REOPENED'
+          ? ['Needs changes', '#dc2626', 'Re-upload or resubmit']
+          : ['Ready to submit', '#2563eb', approval?.blockedReason || `${steps.length} approval${steps.length === 1 ? '' : 's'} after submit`];
+
+  const canSubmit =
+    hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && (plain ? !plain.submitted : !!approval && ['NONE', 'REJECTED', 'REOPENED'].includes(state));
+  const mayDecide = state === 'OPEN' && !!round?.steps.some((s: any) => s.canAct);
+
+  const submit = async () => {
+    setSubmitting(true);
+    try {
+      if (remarksSaveStatus === 'unsaved') await handleSaveFapRemarks();
+      const path = plain ? 'fap-document/submit' : `sections/${SECTION}/submit-approval`;
+      onChange(await api(`/applications/${a.id}/${path}`, 'POST', {}));
+      // the submit closes the review: the differences are read again
+      setFapComparison((await api(`/applications/${a.id}/fap-comparison`))?.comparison || null);
+      notify('FAP document submitted');
+    } catch (e: any) {
+      notify(e.message || 'Could not submit the FAP document');
+    } finally {
+      setSubmitting(false);
+      setConfirming(false);
+    }
+  };
+
+  if (!fapComparison || fapComparison.isCurrent === false || (!approval && !plain)) return null;
+
   return (
-    <>
-      {fapComparison &&
-        fapComparison.isCurrent !== false &&
-        (isFapLocked ? (
-          <div
-            className="fap-diff-actions-bar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '16px',
-              background: '#ecfdf5',
-              padding: '12px 18px',
-              border: '1px solid #a7f3d0',
-              borderRadius: '8px',
-              marginTop: '14px',
-              flexWrap: 'wrap',
-            }}
+    <div className="fap-diff-actions-bar fap-submit-bar">
+      {approval ? <ApprovalStepper steps={steps} /> : <div />}
+      <div>
+        <div className="doc-chk-status-title" style={{color}}>
+          {title}
+        </div>
+        <div className="doc-chk-status-sub">{detail}</div>
+      </div>
+      <div className="fap-submit-bar-actions">
+        {!a.comparisonLocked && (
+          <button
+            type="button"
+            className="doc-inspect-btn"
+            disabled={busy || remarksSaveStatus === 'saving'}
+            onClick={handleSaveFapRemarks}
+            title="Save the verification remarks of this document"
           >
-            <span
-              style={{
-                fontSize: '12.5px',
-                color: '#065f46',
-                lineHeight: 1.4,
-                flex: 1,
-                minWidth: '280px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <Lock size={16} /> The FAP Stage has been submitted. Its data is locked while the approval runs.
-            </span>
-            <div
-              className="fap-diff-actions-right"
-              style={{display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0}}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  color: '#059669',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                  background: '#ffffff',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  border: '1px solid #a7f3d0',
-                }}
-              >
-                <CheckCircle size={15} /> FAP Stage Submitted (Locked)
-              </span>
-            </div>
-          </div>
-        ) : (
-          <>
-            <FapSubmitPlan application={a} />
-            <div
-              className="fap-diff-actions-bar"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-                gap: '16px',
-                background: '#f8fafc',
-                padding: '12px 18px',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                marginTop: '14px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div
-                className="fap-diff-actions-right"
-                style={{display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0}}
-              >
-                <button
-                  type="button"
-                  className="button"
-                  disabled={busy || remarksSaveStatus === 'saving'}
-                  onClick={handleSaveFapRemarks}
-                  style={{display: 'inline-flex', alignItems: 'center', gap: '6px'}}
-                  title="Save the verification remarks of this document"
-                >
-                  {remarksSaveStatus === 'saving' ? <Loader2 size={14} className="spin" /> : <Save size={14} />} Save Remarks
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={busy}
-                  onClick={async () => {
-                    // unsaved remarks are saved first, then the same Submit dialog as the Submit tab opens
-                    if (remarksSaveStatus === 'unsaved') await handleSaveFapRemarks();
-                    onSubmitStage?.();
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    background: '#059669',
-                    borderColor: '#059669',
-                  }}
-                  title="Submit the FAP Stage and lock Customer & PIC details"
-                >
-                  {busy ? <Loader2 size={14} className="spin" /> : <CheckCircle size={14} />}
-                  Submit FAP Stage (Lock Customer &amp; PIC)
-                </button>
-              </div>
-            </div>
-          </>
-        ))}
-    </>
+            {remarksSaveStatus === 'saving' ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
+            <span>Save remarks</span>
+          </button>
+        )}
+        {mayDecide && (
+          <button type="button" className="doc-inspect-btn" onClick={() => setTab(10)}>
+            <span>Open Approvals</span>
+            <ArrowRight size={13} />
+          </button>
+        )}
+        {canSubmit && (
+          <button
+            type="button"
+            className="doc-inspect-btn doc-inspect-btn--primary"
+            style={{flex: 'none'}}
+            disabled={busy || submitting || !!approval?.blockedReason}
+            title={approval?.blockedReason || undefined}
+            onClick={() => setConfirming(true)}
+          >
+            <Send size={13} />
+            <span>Submit FAP Document</span>
+          </button>
+        )}
+      </div>
+      {confirming && (
+        <SubmitApprovalConfirmModal
+          title="Submit FAP Document?"
+          documentName={fap?.documentName || 'FAP'}
+          files={(fap?.files || []).map((f: any) => f.fileName)}
+          steps={asked}
+          locks="the signed file, its comparison result and the remarks"
+          busy={submitting}
+          onClose={() => setConfirming(false)}
+          onConfirm={submit}
+        />
+      )}
+    </div>
   );
 }

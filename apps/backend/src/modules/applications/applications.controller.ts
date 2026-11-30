@@ -134,6 +134,20 @@ export class ApplicationsController {
     return this.applications.submitDocumentApproval(req.params.id, req.params.checklistId, req.actor);
   }
 
+  /** Submits the signed FAP document of a workflow that has no approval for it (neither the Document Comparison nor the document). */
+  @Post('applications/:id/fap-document/submit')
+  async submitFapDocument(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_WORKFLOW_SUBMIT');
+    return this.applications.submitFapDocument(req.params.id, req.actor);
+  }
+
+  /** Asks for the approval of a non-repeating section as a whole (e.g. DOCUMENT-COMPARISON); also its resubmit after a reject. */
+  @Post('applications/:id/sections/:sectionCode/submit-approval')
+  async submitWholeSectionApproval(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_WORKFLOW_SUBMIT');
+    return this.applications.submitWholeSectionApproval(req.params.id, req.params.sectionCode, req.actor);
+  }
+
   /** Asks for the approval of one row (one deed) of a repeating section; also its resubmit after a reject. */
   @Post('applications/:id/sections/:sectionCode/rows/:rowId/submit-approval')
   async submitSectionApproval(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
@@ -146,13 +160,6 @@ export class ApplicationsController {
   stageCheck(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
     return this.applications.stageCheck(req.params.id, req.params.stageCode);
-  }
-
-  /** The list of what is still missing for the final approval, shown when the last Approve is about to be given. */
-  @Get('applications/:id/approval-check')
-  approvalCheck(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.applications.approvalCheck(req.params.id);
   }
 
   /**

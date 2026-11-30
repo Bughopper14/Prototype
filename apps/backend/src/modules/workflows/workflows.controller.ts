@@ -5,10 +5,9 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/
 import {ensure} from '../../core/domain';
 import {recordActivity} from '../activity/activity-log';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
-import {groupsOf, stagesOf, WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
+import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {requireAuthority, type Actor} from '../auth/session';
 import {DocumentsRepository} from '../documents/documents.repository';
-import {UsersApproversLookup} from './users-approvers.lookup';
 import {WorkflowsService} from './workflows.service';
 
 /** Workflow setup is for administrators (Super Admin); the authorities below are checked for the rest. */
@@ -28,7 +27,6 @@ export class WorkflowsController {
     private readonly apps: ApplicationsRepository,
     private readonly documents: DocumentsRepository,
     private readonly workflowRepo: WorkflowConfigRepository,
-    private readonly approvers: UsersApproversLookup,
   ) {}
 
   /* ---------- Workflow setup (administrators) ---------- */
@@ -45,20 +43,6 @@ export class WorkflowsController {
   activityAll(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireView(req.actor);
     return this.workflows.activity();
-  }
-
-  @Get('workflows/layout')
-  async layout(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    const config = await this.workflowRepo.load(await this.workflowRepo.activeFreezeId());
-    return {groups: groupsOf(config), stages: stagesOf(config)};
-  }
-
-  /** Departments and active users, for choosing who approves an application. Declared before workflows/:id. */
-  @Get('workflows/approvers')
-  approverChoices(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
-    return this.approvers.list();
   }
 
   @Get('workflows/catalog')

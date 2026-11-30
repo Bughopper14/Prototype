@@ -19,7 +19,7 @@ export function ActiveDeedsHeading() {
           reference.
         </p>
       </div>
-      {!disabled && !application.workflowFlags?.lastStage && (
+      {!disabled && !application.fapStageApproved && (
         <div className="legal-table-actions">
           <button className="button small" onClick={openAdd}>
             <Plus size={15} />

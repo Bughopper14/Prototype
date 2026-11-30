@@ -1,7 +1,5 @@
 import {Controller, Delete, Get, Post, Res} from '@nestjs/common';
 import {strToU8, zipSync} from 'fflate';
-import crypto from 'node:crypto';
-import path from 'node:path';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {Problem, ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
@@ -25,19 +23,6 @@ function assertValidUpload(file: {buffer: Buffer; mimetype: string}) {
   ensure(valid, 'Upload a valid PDF, PNG or JPEG file');
 }
 
-/** `<name>_<APPHASH>_<yyyymmdd_hhmm>.<ext>`: keeps the original name but makes every upload unique and traceable. */
-function formattedUploadName(applicationId: string, originalname: string, mimetype: string) {
-  const ext = path.extname(originalname) || (mimetype === 'application/pdf' ? '.pdf' : '.png');
-  const base = path.basename(originalname, ext).replace(/_[A-Z0-9]{6}_\d{8}_\d{4}$/i, '');
-  const hash = applicationId
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .slice(0, 6)
-    .toUpperCase();
-  const now = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${base}_${hash}_${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}${ext}`;
-}
-
 @Controller(API_PREFIX)
 export class DocumentsController {
   constructor(
@@ -48,22 +33,25 @@ export class DocumentsController {
     private readonly storage: StorageService,
   ) {}
 
-  /** Documents are locked once the application is in the last workflow stage (committee and decision). */
-  private async unlocked(id: string, actor: any) {
-    const current = await this.applications.detailOr404(id, actor);
-    const isAdmin = actor.isAdmin || actor.role === 'ADMIN';
-    ensure(isAdmin || !current.workflowFlags?.lastStage, 'Documents are locked at this stage', 409);
-    return current;
-  }
-
   @Get('document-desk')
   documentDesk(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT-DESK_VIEW');
     return this.documents.desk();
   }
 
+  /** An upload from the Document Checklist (or the Inbox): a document that has to come in through its own screen is refused. */
   @Post('applications/:id/documents/upload')
-  async upload(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  upload(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    return this.receive(req, res, false);
+  }
+
+  /** The signed FAP uploaded on the Document Comparison tab, the only way it comes in. */
+  @Post('applications/:id/fap-document/upload')
+  uploadFap(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    return this.receive(req, res, true);
+  }
+
+  private async receive(req: ApiRequest, res: ApiResponse, onComparison: boolean) {
     requireAuthority(
       req.actor,
       'CRM_DOCUMENT_UPLOAD',
@@ -77,14 +65,39 @@ export class DocumentsController {
     const file = req.file;
     ensure(file, 'Choose a file');
     assertValidUpload(file);
-    const current = await this.unlocked(id, req.actor);
+    const current = await this.applications.detailOr404(id, req.actor);
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
+    const code = String(row?.code || req.body.documentCode || '').toUpperCase();
+    // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
+    ensure(
+      !(current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === code && d.addLocked),
+      'Dokumen ini sudah terkunci, tidak dapat ditambah atau diganti.',
+      409,
+    );
     if (row && row.approval_status === 'IN_APPROVAL') {
       throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
     }
-    const wasApproved = row && (row.approval_status === 'APPROVED' || row.status === 'VERIFIED');
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
+    // the FAP has one signed file: it is not replaced while an approval about it runs, nor after the FAP stage is approved
+    if (checklistCode === FAP_DOCUMENT_CODE && (current.documentChecks as any[]).some(d => d.documentCode === FAP_DOCUMENT_CODE && d.replaceLocked)) {
+      throw new Problem(409, 'Dokumen FAP sedang dalam persetujuan atau stage FAP sudah approved, tidak dapat diganti.');
+    }
+    // the Document Comparison approval is about the signed FAP file: it cannot change while that approval runs
+    if (checklistCode === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))) {
+      throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
+    }
+    // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
+    const mappings = await this.documents.mappings();
+    if (onComparison) ensure(checklistCode === FAP_DOCUMENT_CODE, 'Di sini hanya dokumen FAP yang dapat diunggah.', 422);
+    else if (mappings.get(checklistCode)?.blockManualUpload || mappings.get(subType)?.blockManualUpload) {
+      throw new Problem(
+        422,
+        checklistCode === FAP_DOCUMENT_CODE
+          ? 'Dokumen FAP hanya dapat diunggah melalui Document Comparison.'
+          : 'Dokumen ini tidak dapat diunggah manual di Document Checklist. Unggah melalui form terkait (Customer / Legal / Stakeholders).',
+      );
+    }
 
     let jenisDoc = subType;
     if (!jenisDoc) {
@@ -117,13 +130,16 @@ export class DocumentsController {
     const fileName = stored.fileName;
     const storagePath = stored.key;
     const by = req.actor.username || req.actor.name;
-    const saved = await this.db.transaction(conn =>
+    const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || jenisDoc === FAP_DOCUMENT_CODE;
+    let saved!: {id: string; checklistId: string; documentCode: string};
+    saved = await this.db.transaction(conn =>
       this.documents.addFile(
         conn,
         id,
         String(req.body.checklistId || req.body.documentCode || ''),
         {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: file.mimetype},
         by,
+        isSingleDoc ? {mode: 'SINGLE_DOC'} : undefined,
       ),
     );
     await recordActivity(
@@ -169,13 +185,20 @@ export class DocumentsController {
   async deleteFile(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT_DELETE');
     const {id, fileId} = req.params;
-    const current = await this.unlocked(id, req.actor);
+    const current = await this.applications.detailOr404(id, req.actor);
     const removed = await this.documents.readFile(fileId);
     ensure(removed, 'File not found', 404);
+    // a file can be taken back by anyone as long as it was not submitted: a submitted or approved one is locked for everyone
+    if ((current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked))) {
+      throw new Problem(409, 'Berkas sudah diajukan atau disetujui, tidak dapat dihapus.');
+    }
     if (removed.checklistId) {
       const row = await this.documents.checklistRow(this.db.pool, id, removed.checklistId);
-      if (row && (row.approval_status === 'IN_APPROVAL' || row.approval_status === 'APPROVED')) {
-        throw new Problem(409, 'Dokumen sedang dalam proses persetujuan atau telah disetujui, tidak dapat menghapus berkas.');
+      if (row && (row.approval_status === 'IN_APPROVAL' || (row.code === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))))) {
+        throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat menghapus berkas.');
+      }
+      if (removed.approvalStatus === 'APPROVED') {
+        throw new Problem(409, 'Berkas yang telah disetujui tidak dapat dihapus.');
       }
     }
     // the file moves while the delete is being saved: when the save fails it goes back, so its row never points at nothing

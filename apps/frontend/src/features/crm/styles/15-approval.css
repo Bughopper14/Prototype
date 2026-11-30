@@ -23,45 +23,16 @@
 .ap-stages li.done .ap-stage-state { color: #166534; }
 .ap-stages li.sent .ap-stage-state { color: #92400e; }
 .ap-stage-state .muted { font-weight: 500; max-width: 240px; }
-.ap-scope { display: grid; gap: 8px; margin-bottom: 14px; }
-.ap-scope-title { display: flex; align-items: baseline; gap: 10px; }
-.ap-scope-title b { font-size: 15px; color: #0b1b3f; }
-.ap-scope-title small { color: #64748b; }
-.ap-scope ol:not(.ap-progress) { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ap-step { display: grid; gap: 6px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-left-width: 6px; border-radius: 12px; background: #fff; }
-.ap-step.pending { border-left-color: #f59e0b; background: #fffbeb; }
-.ap-step.approved { border-left-color: #22c55e; }
-.ap-step.rejected { border-left-color: #ef4444; background: #fef2f2; }
-.ap-step.waiting, .ap-step.cancelled { border-left-color: #cbd5e1; color: #64748b; }
-.ap-step-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ap-step-top b { font-size: 15px; color: #0b1b3f; }
 .ap-pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; color: #475569; white-space: nowrap; }
 .ap-pill.pending { background: #fef3c7; color: #92400e; }
 .ap-pill.approved { background: #dcfce7; color: #166534; }
 .ap-pill.rejected { background: #fee2e2; color: #b91c1c; }
 .ap-auth { color: #64748b; }
 .ap-auth code { padding: 2px 7px; border-radius: 6px; background: #f1f5f9; color: #0b1b3f; font-weight: 700; }
-.ap-decision { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 14px; color: #334155; line-height: 1.45; }
-.ap-decision svg { flex: none; margin-top: 3px; }
-.ap-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.ap-reject { color: #b91c1c; border-color: #fecaca; background: #fff; }
-.ap-reject:hover { background: #fef2f2; }
 .ap-reject-solid { background: #dc2626; border-color: #dc2626; color: #fff; }
 .ap-reject-solid:hover:not(:disabled) { background: #b91c1c; }
-.ap-history { padding-top: 6px; border-top: 1px solid #e2e8f0; }
-.ap-history summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 700; color: #475569; }
-.ap-history.has-rejected summary { color: #b91c1c; }
-.ap-history-flag { padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 12px; font-weight: 700; }
 /* a block that stays closed until it is needed: chevron, count and a "View all" hint on its summary line */
-.ap-fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 8px 0; }
-.ap-fold > summary::-webkit-details-marker { display: none; }
-.ap-fold > summary h4 { margin: 0; }
-.ap-fold .ap-chev { transition: transform .15s; flex: none; }
-.ap-fold[open] > summary .ap-chev { transform: rotate(180deg); }
 .ap-fold-count { padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 12px; font-weight: 700; }
-.ap-fold-hint { margin-left: auto; font-size: 12px; font-weight: 700; color: #2563eb; }
-.ap-fold:not([open]) .when-open, .ap-fold[open] > summary .when-closed { display: none; }
-.ap-scope.old { margin-top: 12px; opacity: .9; }
 .badge.in_approval, .badge.in_progress { background: #eff6ff; color: #1d4ed8; }
 @media (max-width: 900px) { .ap-grid { grid-template-columns: 1fr; } }
 
@@ -95,69 +66,6 @@
 .doc-needs { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Document item in approval summary */
-.ap-doc-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  transition: all 0.15s ease;
-  width: 100%;
-}
-.ap-doc-item:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-}
-.ap-doc-icon {
-  color: #2563eb;
-  flex-shrink: 0;
-}
-.ap-doc-name {
-  font-weight: 700;
-  color: #0f172a;
-  font-size: 13px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.ap-doc-status {
-  margin-left: auto;
-  font-style: normal;
-  font-size: 12px;
-  color: #64748b;
-  margin-right: 6px;
-}
-.ap-btn-view-doc {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  padding: 5px 12px !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  font-family: inherit !important;
-  min-height: 30px !important;
-  height: 30px !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 7px !important;
-  background: #ffffff !important;
-  color: #1e293b !important;
-  cursor: pointer !important;
-  transition: all 0.15s ease !important;
-  white-space: nowrap !important;
-}
-.ap-btn-view-doc:hover {
-  background: #eff6ff !important;
-  border-color: #93c5fd !important;
-  color: #2563eb !important;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.1) !important;
-  transform: translateY(-0.5px);
-}
-.ap-btn-view-doc svg {
-  color: #2563eb !important;
-  flex-shrink: 0;
-}
 
 /* one review dialog: Approve / Reject switch and the request-documents row */
 .ap-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
@@ -172,45 +80,13 @@
 .tab-count.ready { background: #002060; }
 
 /* Compact list of all approvals */
-.ap-scope.compact { gap: 4px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
-.ap-scope.compact .ap-scope-title b { font-size: 14px; }
-.ap-scope-sub { color: #64748b; font-size: 12px; }
-.ap-view { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; font: inherit; font-size: 12px; font-weight: 700; color: #1e3a8a; cursor: pointer; }
-.ap-view:hover { background: #eef2ff; border-color: #93a7cf; }
 .ap-layer-steps.compact { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.ap-step.compact { padding: 6px 10px; gap: 2px; border-width: 1px; border-left-width: 4px; border-radius: 8px; }
-.ap-step.compact .ap-step-top { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
 .ap-step-who { flex: 1; min-width: 160px; font-size: 12.5px; font-weight: 700; color: #0b1b3f; overflow-wrap: anywhere; }
-.ap-step.compact .ap-layer-no { width: 18px; height: 18px; font-size: 11px; margin-left: 0; }
-.ap-step.compact .ap-actions { display: inline-flex; gap: 6px; }
 
 /* Approval progress: one dot per layer */
 
 /* Approval levels as a timeline: one row per level, a dot (done, now, next, rejected) on a rail, who approves, and where it stands */
-.ap-scope ol.ap-tl { display: grid; gap: 0; margin: 10px 0 2px; padding: 0; list-style: none; }
-.ap-tl > li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 14px; padding-bottom: 14px; }
-.ap-tl > li:last-child { padding-bottom: 0; }
-.ap-tl > li::before { content: ''; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 2px; border-radius: 2px; background: #e2e8f0; }
-.ap-tl > li:last-child::before { display: none; }
-.ap-tl > li.done::before { background: #86efac; }
-.ap-tl-dot { z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #f1f5f9; color: #64748b; border: 2px solid #e2e8f0; font-size: 13px; font-weight: 700; }
-.ap-tl > li.done .ap-tl-dot { background: #dcfce7; border-color: #86efac; color: #15803d; }
-.ap-tl > li.now .ap-tl-dot { background: #fef3c7; border-color: #fbbf24; color: #b45309; box-shadow: 0 0 0 4px #fffbeb; }
-.ap-tl > li.rejected .ap-tl-dot { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
-.ap-tl-body { display: grid; gap: 8px; min-width: 0; }
-.ap-tl-level { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-height: 22px; }
-.ap-tl-level b { font-size: 14px; color: #0b1b3f; }
-.ap-tl > li.next .ap-tl-level b { color: #64748b; }
-.ap-tl-level small { font-size: 12px; color: #64748b; }
-.ap-tl-step { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
-.ap-tl-step.pending { border-color: #fcd34d; background: #fffbeb; }
-.ap-tl-step.rejected { border-color: #fca5a5; background: #fef2f2; }
-.ap-tl-step.waiting, .ap-tl-step.cancelled { background: #f8fafc; }
-.ap-tl-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.ap-tl-who { flex: 1; min-width: 140px; font-size: 13px; font-weight: 700; color: #0b1b3f; overflow-wrap: anywhere; }
-.ap-tl-step.waiting .ap-tl-who, .ap-tl-step.cancelled .ap-tl-who { color: #64748b; }
 .ap-pill.mine { background: #f59e0b; color: #fff; }
-.ap-tl-row .ap-actions { margin-top: 0; }
 
 /* ---- rejecting a group: which stages open again ---- */
 .ap-reopen { margin: 10px 0 4px; padding: 14px; border: 1.5px solid #cbd5e1; border-radius: 12px; background: #f8fafc; display: grid; gap: 8px; min-width: 0; }
@@ -230,10 +106,7 @@
 .ap-reopen-error { font-size: 13px; font-weight: 700; color: #b91c1c; }
 
 /* a step that was approved and then opened again by its group (not rejected by anybody) */
-.ap-step.reopened { border-left-color: #f59e0b; background: #fffbeb; }
 .ap-pill.reopened { background: #fef3c7; color: #b45309; }
-.ap-tl > li.reopened .ap-tl-dot { background: #fef3c7; border-color: #fbbf24; color: #b45309; }
-.ap-tl-step.reopened { border-color: #fcd34d; background: #fffbeb; }
 .ap-reopen-sub { display: grid; gap: 4px; margin: 4px 0 6px 28px; padding: 8px 10px; border-left: 3px solid #fca5a5; background: #fff; border-radius: 0 8px 8px 0; }
 .ap-reopen-sub small { color: #64748b; font-size: 12px; }
 .ap-reopen-sub-item { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; font-size: 13px; text-align: left; cursor: pointer; }
@@ -241,30 +114,6 @@
 .ap-reopen-sub-item.kept { color: #16a34a; }
 
 /* earlier rounds, one block per rejection of the group */
-.ap-episode { margin: 8px 0; border: 1.5px solid #fecaca; border-radius: 12px; background: #fff; }
-.ap-episode > summary { cursor: pointer; padding: 10px 14px; font-size: 14px; color: #0b1b3f; }
-.ap-episode > summary small { color: #64748b; }
-.ap-episode-why { display: block; margin-top: 2px; color: #b91c1c; font-size: 13px; }
-.ap-episode-stage { margin: 0 14px 12px; padding-left: 10px; border-left: 3px solid #fca5a5; }
-.ap-episode-stage p { margin: 6px 0 4px; }
-.ap-episode-item { margin: 4px 0; }
-.ap-episode-item > summary { cursor: pointer; font-size: 13px; color: #334155; }
-.ap-episode-item > summary small { color: #94a3b8; }
 
 /* ---- approval steps: kind chip, progress, hierarchy ---- */
-.ap-scope.compact { box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
-.ap-scope.compact .ap-scope-title { flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.ap-scope.compact .ap-scope-title .ap-pill { margin-left: auto; }
-.ap-kind { padding: 2px 8px; border-radius: 6px; background: #e0e7ff; color: #3730a3; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.ap-scope.kind-stage { margin-left: 16px; }
-.ap-scope.kind-section, .ap-scope.kind-document { margin-left: 32px; }
-.ap-scope.kind-group { border-left: 4px solid #6366f1; }
-.ap-scope.kind-stage { border-left: 4px solid #38bdf8; }
-.ap-scope.kind-section, .ap-scope.kind-document { border-left: 4px solid #cbd5e1; }
-.ap-scope.locked { background: #f8fafc; }
-.ap-scope.locked .ap-tl-step { opacity: .75; }
 .ap-pill.locked, .ap-pill.waiting { background: #e2e8f0; color: #475569; }
-.ap-progress { height: 5px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 4px 0 2px; }
-.ap-progress > span { display: block; height: 100%; border-radius: inherit; background: #22c55e; transition: width .25s; }
-.ap-locknote { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; padding: 6px 10px; border-radius: 8px; background: #eef2ff; color: #3730a3; font-size: 12px; }
-@media (max-width: 640px) { .ap-scope.kind-stage { margin-left: 8px; } .ap-scope.kind-section, .ap-scope.kind-document { margin-left: 16px; } }

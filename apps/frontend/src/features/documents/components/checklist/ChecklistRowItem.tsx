@@ -1,9 +1,8 @@
 /** One row of the checklist table matching the clean stage-tabbed mockup. */
-import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
+import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
-import {Check, ChevronRight, Clock, Eye, MoreHorizontal, Paperclip, Upload, X} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {Check, ChevronRight, Clock, Eye, History, Lock, Paperclip, Upload, X} from 'lucide-react';
 
 function formatShortUpdated(iso?: string | null): string {
   if (!iso) return '';
@@ -16,30 +15,20 @@ function formatShortUpdated(iso?: string | null): string {
 export function ChecklistRowItem({
   row,
   isUploading,
-  deletingFileId,
   onInspect,
   onUpload,
-  onDelete,
   onRequestApproval,
 }: {
   row: ChecklistRow;
-  index: number;
-  showStage: boolean;
   isUploading: boolean;
-  deletingFileId: string | null;
-  onPreview: (row: ChecklistRow, file?: any) => void;
-  onInspect: (row: ChecklistRow) => void;
+  onInspect: (row: ChecklistRow, options?: {history?: boolean}) => void;
   onUpload: (code: string, chkId?: string) => void;
-  onDelete: (fileId: string, code: string) => void;
   onRequestApproval?: (row: ChecklistRow) => void;
-  approvalBusy?: string | null;
-  onOpenApprovalModal: (row: ChecklistRow) => void;
-  onConfirmSubmit: (row: ChecklistRow) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const files = row.files || [];
   const hasFile = files.length > 0;
+  const historyCount = (row.historicalFiles || []).length;
   const currentFile = files.find((f: any) => f.isCurrent) || files[files.length - 1] || null;
 
   const approval = row.check?.approval;
@@ -51,28 +40,24 @@ export function ChecklistRowItem({
     (row.check?.approvalStatus === 'REJECTED' ||
       approval?.state === 'REJECTED' ||
       steps.some((s: any) => s.status === 'REJECTED' && !s.reopened));
+  // its own approval is done, but it counts as approved only after this other one
+  const waitingFor: string | undefined = approval?.waitingFor;
   const isApproved =
     !isRejected &&
+    !waitingFor &&
     !approval?.reopened &&
     (row.check?.approvalStatus === 'APPROVED' ||
       approval?.state === 'APPROVED' ||
       (totalSteps > 0 && approvedSteps === totalSteps));
   const isInReview = !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
+  const isWaiting = !!waitingFor && !isRejected;
+  // submitted, in a workflow without an approval for it
+  const isSubmitted = !!row.check?.submitted;
   const canSubmit = hasFile && !!onRequestApproval && !!approval?.canRequest && !isInReview;
   const isLocked = isInReview;
-
-  const tiers = useMemo(() => {
-    const map = new Map<number, any[]>();
-    steps.forEach((s: any, idx: number) => {
-      const ord = Number(s.order ?? s.sortOrder ?? idx + 1);
-      const arr = map.get(ord) || [];
-      arr.push({...s, _idx: idx});
-      map.set(ord, arr);
-    });
-    return Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([order, items]) => ({order, items}));
-  }, [steps]);
+  const formOnly = !!row.check?.blockManualUpload;
+  // where it comes in instead (null: with its form)
+  const uploadVia: string | null = row.check?.uploadVia || null;
 
   const ext = currentFile?.fileName ? String(currentFile.fileName).split('.').pop()?.toUpperCase() || 'FILE' : '';
 
@@ -80,7 +65,7 @@ export function ChecklistRowItem({
     ? 'doc-chk-dot--approved'
     : isRejected
       ? 'doc-chk-dot--rejected'
-      : isInReview
+      : isInReview || isWaiting
         ? 'doc-chk-dot--review'
         : hasFile
           ? 'doc-chk-dot--ready'
@@ -91,34 +76,64 @@ export function ChecklistRowItem({
     : isApproved
       ? 'Approved'
       : isInReview
-        ? 'In review'
+        ? 'In approval'
         : isRejected
           ? 'Needs changes'
-          : 'Ready to submit';
+          : isWaiting
+            ? `Waiting for ${waitingFor}`
+            : approval?.inheritedFrom && approval.again
+              ? 'Not approved'
+              : isSubmitted
+                ? 'Submitted'
+                : 'Ready to submit';
 
   const statusColor = !hasFile
     ? '#64748b'
     : isApproved
       ? '#16a34a'
-      : isInReview
+      : isInReview || isWaiting
         ? '#d97706'
         : isRejected
           ? '#dc2626'
           : '#2563eb';
 
   const statusSub = !hasFile
-    ? 'Upload a file to start'
-    : isApproved
-      ? `All ${Math.max(1, totalSteps)} approved`
-      : isInReview
-        ? `${approvedSteps}/${totalSteps} approved`
-        : isRejected
-          ? 'Re-upload or resubmit'
-          : totalSteps > 0
-            ? `${totalSteps} approval${totalSteps > 1 ? 's' : ''} after submit`
-            : 'Uploaded';
+    ? row.check?.addLocked
+      ? 'Locked after submit'
+      : formOnly
+        ? `Upload via ${uploadVia || 'form'}`
+        : 'Upload a file to start'
+    : waitingFor
+      ? isRejected
+        ? `Via ${waitingFor}`
+        : 'Document approval done'
+      : approval?.inheritedFrom
+      ? `Via ${approval.inheritedFrom.label}`
+      : isSubmitted
+        ? row.check?.linkedTo
+          ? `Via ${row.check.linkedTo}`
+          : 'With the stage submit'
+        : row.check?.linkedTo
+        ? `Via ${row.check.linkedTo}`
+        : isApproved
+        ? `All ${Math.max(1, totalSteps)} approved`
+        : isInReview
+          ? `${approvedSteps}/${totalSteps} approved`
+          : isRejected
+            ? 'Re-upload or resubmit'
+            : totalSteps > 0
+              ? `${totalSteps} approval${totalSteps > 1 ? 's' : ''} after submit`
+              : 'Uploaded';
 
-  const manualFile = files.find((f: any) => !f.isAuto);
+  // inherited from a parent: only flagged when the parent is approved but a newer file is not covered by it
+  const unapprovedCount =
+    totalSteps > 0 && (!approval?.inheritedFrom || approval?.again)
+      ? files.filter((f: any) => String(f.approvalStatus || 'NOT_STARTED').toUpperCase() !== 'APPROVED').length
+      : 0;
+  const approvedFileCount =
+    totalSteps > 0
+      ? files.filter((f: any) => String(f.approvalStatus || 'NOT_STARTED').toUpperCase() === 'APPROVED').length
+      : 0;
 
   return (
     <tr className="doc-chk-row">
@@ -127,7 +142,7 @@ export function ChecklistRowItem({
         <div className="doc-chk-doc-cell">
           <span className={`doc-chk-dot ${dotClass}`}>
             {isApproved && <Check size={10} strokeWidth={3} />}
-            {isInReview && <Clock size={10} />}
+            {(isInReview || isWaiting) && <Clock size={10} />}
             {isRejected && <X size={10} strokeWidth={3} />}
           </span>
           <div>
@@ -154,9 +169,42 @@ export function ChecklistRowItem({
                         ? `, ${formatShortUpdated(currentFile.createdAt)}`
                         : ''}
                   </span>
+                  {unapprovedCount > 0 && !isInReview && (approvedFileCount > 0 || approval?.again) && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '1px 7px',
+                        borderRadius: 999,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        background: '#ffedd5',
+                        color: '#c2410c',
+                      }}
+                      title={
+                        approvedFileCount > 0
+                          ? `${approvedFileCount} file(s) already approved, ${unapprovedCount} new file(s) not approved yet`
+                          : `${unapprovedCount} file(s) not approved yet`
+                      }
+                    >
+                      {approvedFileCount > 0 ? `${unapprovedCount} new · Not approved` : 'Not approved'}
+                    </span>
+                  )}
                 </>
               ) : (
                 <span className="doc-chk-file-meta">No file uploaded yet</span>
+              )}
+              {historyCount > 0 && (
+                <button
+                  type="button"
+                  className="doc-chk-files-pill"
+                  style={{background: 'transparent', border: '1px dashed #cbd5e1', color: '#64748b'}}
+                  title="Earlier files of this document"
+                  onClick={() => onInspect(row, {history: true})}
+                >
+                  <History size={11} />
+                  <span>History ({historyCount})</span>
+                </button>
               )}
             </div>
           </div>
@@ -165,33 +213,14 @@ export function ChecklistRowItem({
 
       {/* 2. APPROVAL */}
       <td>
-        {tiers.length > 0 ? (
-          <div className="doc-chk-stepper">
-            {tiers.map((tier, tIdx) => {
-              const allTierApproved = tier.items.every((s: any) => s.status === 'APPROVED');
-              const anyTierRejected = tier.items.some((s: any) => s.status === 'REJECTED' && !s.reopened);
-              const anyTierPending = tier.items.some((s: any) => s.status === 'PENDING');
-              const tierCls = allTierApproved
-                ? 'is-approved'
-                : anyTierRejected
-                  ? 'is-rejected'
-                  : anyTierPending
-                    ? 'is-pending'
-                    : '';
-              const label = tier.items.map((s: any) => getShortRoleLabel(s, s._idx)).join(' + ');
-
-              return (
-                <div key={tier.order} className="doc-chk-tier">
-                  <div className="doc-chk-tier-top">
-                    <span className={`doc-chk-tier-circle ${tierCls}`}>
-                      {allTierApproved ? <Check size={11} strokeWidth={3} /> : tIdx + 1}
-                    </span>
-                  </div>
-                  <span className="doc-chk-tier-label">{label}</span>
-                </div>
-              );
-            })}
+        {/* the document has no approval of its own: say which one it is connected to (crm_master_mapping_documents) */}
+        {approval?.inheritedFrom && (
+          <div className="doc-chk-status-sub" style={{marginBottom: 4}}>
+            Connected to {approval.inheritedFrom.label} approval
           </div>
+        )}
+        {totalSteps > 0 ? (
+          <ApprovalStepper steps={steps} />
         ) : (
           <div>
             <div className="doc-chk-status-title" style={{color: '#475569'}}>
@@ -200,6 +229,9 @@ export function ChecklistRowItem({
             <div className="doc-chk-status-sub">
               {row.isMandatory ? 'Required document' : 'Optional document'}
             </div>
+            {row.check?.linkedTo && (
+              <div className="doc-chk-status-sub">Connected to {row.check.linkedTo} (no approval in this workflow)</div>
+            )}
           </div>
         )}
       </td>
@@ -216,15 +248,27 @@ export function ChecklistRowItem({
       <td>
         <div className="doc-chk-actions-cell">
           {!hasFile ? (
-            <button
-              type="button"
-              className="doc-inspect-btn"
-              disabled={isUploading || isLocked}
-              onClick={() => onUpload(row.code, row.chkId)}
-            >
-              <Upload size={13} />
-              <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
-            </button>
+            formOnly ? (
+              <span
+                className="doc-inspect-btn"
+                style={{opacity: 0.65, cursor: 'not-allowed', pointerEvents: 'none'}}
+                title={uploadVia ? `Unggah melalui ${uploadVia}` : 'Unggah melalui form Customer / Legal / Stakeholders'}
+              >
+                <Lock size={12} />
+                <span>Via {uploadVia || 'form'}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="doc-inspect-btn"
+                disabled={isUploading || isLocked || row.check?.addLocked}
+                title={row.check?.addLocked ? 'The FAP form is locked: this document cannot be added' : undefined}
+                onClick={() => onUpload(row.code, row.chkId)}
+              >
+                <Upload size={13} />
+                <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
+              </button>
+            )
           ) : canSubmit ? (
             <button
               type="button"
@@ -245,56 +289,6 @@ export function ChecklistRowItem({
             </button>
           )}
 
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setMenuOpen(o => !o)}
-            aria-label="More actions"
-          >
-            <MoreHorizontal size={16} />
-          </button>
-
-          {menuOpen && (
-            <div className="doc-chk-menu-pop" onMouseLeave={() => setMenuOpen(false)}>
-              {hasFile && (
-                <button
-                  type="button"
-                  className="doc-chk-menu-item"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onInspect(row);
-                  }}
-                >
-                  Inspect &amp; preview
-                </button>
-              )}
-              {!isLocked && (
-                <button
-                  type="button"
-                  className="doc-chk-menu-item"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onUpload(row.code, row.chkId);
-                  }}
-                >
-                  {hasFile ? 'Upload / Replace file' : 'Upload file'}
-                </button>
-              )}
-              {manualFile && !isLocked && (
-                <button
-                  type="button"
-                  className="doc-chk-menu-item is-danger"
-                  disabled={deletingFileId === manualFile.id}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDelete(manualFile.id, row.code);
-                  }}
-                >
-                  Delete file
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </td>
     </tr>
