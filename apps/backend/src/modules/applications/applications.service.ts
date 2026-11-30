@@ -834,49 +834,6 @@ export class ApplicationsService {
     };
   }
 
-  /** Send a document upload & approval reminder notification to the Marketing PIC of each selected application. */
-  async bulkDocumentReminder(applicationIds: string[], actor: Actor, note?: string) {
-    const ids = [...new Set(applicationIds)];
-    const placeholders = ids.map(() => '?').join(',');
-    const [apps] = await this.apps.pool.query<any[]>(
-      `SELECT a.id, a.application_number, a.mkt_pic_id, p.company_name
-       FROM ${CRM.applications} a
-       LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
-       WHERE a.id IN (${placeholders}) AND a.deleted_at IS NULL`,
-      ids,
-    );
-    ensure(apps.length > 0, 'No matching applications found');
-
-    let sentCount = 0;
-    let skippedCount = 0;
-    const recipientIds = new Set<number>();
-    const senderLabel = actor.username || 'Team';
-
-    for (const app of apps) {
-      const picId = app.mkt_pic_id ? Number(app.mkt_pic_id) : null;
-      if (!picId) {
-        skippedCount += 1;
-        continue;
-      }
-      const companyLabel = app.company_name ? ` (${app.company_name})` : '';
-      const extraNote = note?.trim() ? ` Note: ${note.trim()}` : '';
-      await newNotification([picId], {
-        applicationId: app.id,
-        type: 'DOCUMENT_REMINDER',
-        title: `Document Reminder: ${app.application_number}`,
-        message: `Reminder from ${senderLabel}: Please don't forget to upload the required documents and send application ${app.application_number}${companyLabel} for approval.${extraNote}`,
-      });
-      sentCount += 1;
-      recipientIds.add(picId);
-    }
-
-    return {
-      sentCount,
-      skippedCount,
-      recipientCount: recipientIds.size,
-    };
-  }
-
   /** Aggregated Inbox across all applications (Document checklist, Submit, Approvals) backed by existing tables. */
   async inboxOverview(actor: Actor) {
     const [appRows, pendingApprovals] = await Promise.all([

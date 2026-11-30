@@ -4,7 +4,7 @@
  * "Document & deed approvals" filtered list with step-dots chain & slide-over drawer + collapsible Approval history.
  */
 import {ApprovalItemDrawer} from '@/features/applications/components/workspace/ApprovalItemDrawer';
-import {createPreviewState} from '@/features/applications/components/workspace/ApprovalSummary';
+import {createPreviewState, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {layersOf, shownStatus, whoOf, type Approval, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
@@ -50,8 +50,29 @@ type HistoryEvent = {
   sortTime: number;
 };
 
+type HistoryRoundGroup = {
+  roundNo: number;
+  statusTone: 'green' | 'amber' | 'blue';
+  statusLabel: string;
+  events: HistoryEvent[];
+  latestTime: number;
+  latestTimeText: string;
+};
+
+type HistorySubjectGroup = {
+  key: string;
+  kind: 'Group' | 'Stage' | 'Document' | 'Legal deed';
+  title: string;
+  scope: Scope;
+  overallTone: 'green' | 'amber' | 'blue';
+  overallLabel: string;
+  rounds: HistoryRoundGroup[];
+  latestTime: number;
+};
+
 export function ApproverView() {
   const {a, draft, activeStage, activeStageCode, setDecision, setComments, setError} = useWorkspace();
+  const openView = useOpenView();
   const [previewModal, setPreviewModal] = useState<PreviewState | null>(null);
   const [drawerScope, setDrawerScope] = useState<Scope | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'waiting' | 'approved'>('all');
@@ -163,39 +184,147 @@ export function ApproverView() {
   const displayedItems =
     filterMode === 'waiting' ? waitingItems : filterMode === 'approved' ? approvedItems : stageItemScopes;
 
-  // Build chronological Approval History timeline
-  const historyEvents: HistoryEvent[] = [];
-  if (heroPendingWho.length > 0 && heroRound) {
-    const activeLvlIdx = heroLayers.findIndex(l => l.some(s => s.status === 'PENDING'));
-    historyEvents.push({
-      id: 'now-waiting',
-      tone: 'blue',
-      title: `Waiting on ${heroPendingWho.join(' & ')} (round ${roundNo}${activeLvlIdx >= 0 ? `, level ${activeLvlIdx + 1}` : ''})`,
-      timeText: 'Now',
-      sortTime: Number.MAX_SAFE_INTEGER,
-    });
-  }
-  const allScopesForHistory = [...ap.history, ...ap.current];
-  for (const sc of allScopesForHistory) {
-    const scClean = sc.scopeName.replace(/^(Stage|Group|Document|Section)\s+/i, '');
-    for (const st of sc.steps) {
-      for (const dec of st.decisions) {
-        const isApp = dec.decision === 'APPROVED';
-        const t = dec.decidedAt ? new Date(dec.decidedAt).getTime() : 0;
-        historyEvents.push({
-          id: `${sc.scope}-${sc.roundNo}-${st.id}-${dec.decidedAt}`,
-          tone: isApp ? 'green' : 'amber',
-          title: isApp
-            ? `${whoOf(st)} approved ${scClean} (round ${sc.roundNo})`
-            : `Round ${sc.roundNo} returned by ${whoOf(st)} (${dec.by})`,
-          note: stripHtml(dec.remarks) || undefined,
-          timeText: fmtShortDate(dec.decidedAt),
-          sortTime: t,
-        });
+  // Build grouped Approval History per approved subject + Round numbers
+  const scopeSubjectKey = (sc: Scope) =>
+    [
+      sc.scope,
+      sc.groupCode || '',
+      sc.stageCode || '',
+      sc.checklistId || '',
+      sc.sectionCode || '',
+      sc.subjectId || sc.scopeName,
+    ].join('|');
+
+  const scopeSubjectKind = (sc: Scope): HistorySubjectGroup['kind'] =>
+    sc.scope === 'GROUP' ? 'Group' : sc.scope === 'STAGE' ? 'Stage' : sc.scope === 'DOCUMENT' ? 'Document' : 'Legal deed';
+
+  const scopeSubjectTitle = (sc: Scope): string => {
+    const raw = sc.scopeName.replace(/^(Stage|Group|Document|Section)\s+/i, '').trim();
+    if (sc.scope === 'SECTION' && sc.subjectId) {
+      const deed = deeds.find(d => d.id === sc.subjectId);
+      if (deed?.deedNumber && !raw.includes(deed.deedNumber)) {
+        return `Deed ${deed.deedNumber} · ${raw}`;
       }
     }
+    return raw;
+  };
+
+  const allScopesForHistory = [...ap.history, ...ap.current];
+  const bySubject = new Map<
+    string,
+    {kind: HistorySubjectGroup['kind']; title: string; latestScope: Scope; byRound: Map<number, Scope[]>}
+  >();
+
+  for (const sc of allScopesForHistory) {
+    const sKey = scopeSubjectKey(sc);
+    const rNo = sc.roundNo || 1;
+    let entry = bySubject.get(sKey);
+    if (!entry) {
+      entry = {
+        kind: scopeSubjectKind(sc),
+        title: scopeSubjectTitle(sc),
+        latestScope: sc,
+        byRound: new Map<number, Scope[]>(),
+      };
+      bySubject.set(sKey, entry);
+    }
+    if ((sc.roundNo || 1) >= (entry.latestScope.roundNo || 1)) {
+      entry.latestScope = sc;
+    }
+    entry.byRound.set(rNo, [...(entry.byRound.get(rNo) || []), sc]);
   }
-  historyEvents.sort((x, y) => y.sortTime - x.sortTime);
+
+  const historyGroups: HistorySubjectGroup[] = [];
+  for (const [sKey, entry] of bySubject.entries()) {
+    const rounds: HistoryRoundGroup[] = [];
+    for (const [rNo, roundScopes] of entry.byRound.entries()) {
+      const steps = roundScopes.flatMap(sc => sc.steps);
+      const isHeroOrGroupActive = roundScopes.some(sc => sc === heroRound || sc === groupRound);
+      const events: HistoryEvent[] = [];
+
+      for (const sc of roundScopes) {
+        for (const st of sc.steps) {
+          for (const dec of st.decisions) {
+            const isApp = dec.decision === 'APPROVED';
+            const parsed = dec.decidedAt ? new Date(dec.decidedAt).getTime() : 0;
+            const sortTime = Number.isNaN(parsed) ? 0 : parsed;
+            const actorLabel = dec.by ? `${whoOf(st)} (${dec.by})` : whoOf(st);
+            events.push({
+              id: `${sKey}-${rNo}-${st.id}-${dec.decidedAt}`,
+              tone: isApp ? 'green' : 'amber',
+              title: isApp ? `${actorLabel} approved` : `Returned by ${actorLabel}`,
+              note: stripHtml(dec.remarks) || undefined,
+              timeText: fmtShortDate(dec.decidedAt),
+              sortTime,
+            });
+          }
+          if (st.reopened && st.decisions.length === 0) {
+            const reopenedMs = st.startedAt ? new Date(st.startedAt).getTime() : 0;
+            events.push({
+              id: `${sKey}-${rNo}-${st.id}-reopened`,
+              tone: 'amber',
+              title: `${whoOf(st)} reopened by group/stage rejection`,
+              timeText: st.startedAt ? fmtShortDate(st.startedAt) : 'Reopened',
+              sortTime: Number.isNaN(reopenedMs) ? 0 : reopenedMs,
+            });
+          }
+        }
+      }
+
+      const roundAllApproved = steps.length > 0 && steps.every(s => s.status === 'APPROVED');
+      const roundHasRejected = steps.some(s => shownStatus(s) === 'REJECTED');
+      const roundPendingSteps = steps.filter(s => s.status === 'PENDING');
+      if (isHeroOrGroupActive && roundPendingSteps.length > 0 && !roundHasRejected && !roundAllApproved) {
+        const layers = layersOf(steps);
+        const activeLvlIdx = layers.findIndex(l => l.some(s => s.status === 'PENDING'));
+        const pendingWho = [...new Set(roundPendingSteps.map(whoOf))];
+        events.push({
+          id: `${sKey}-${rNo}-now-waiting`,
+          tone: 'blue',
+          title: `Waiting on ${pendingWho.join(' & ')}${activeLvlIdx >= 0 ? ` (level ${activeLvlIdx + 1})` : ''}`,
+          timeText: 'Now',
+          sortTime: Number.MAX_SAFE_INTEGER,
+        });
+      }
+
+      if (events.length === 0) continue;
+      events.sort((x, y) => y.sortTime - x.sortTime);
+
+      const maxRealTime = events
+        .map(ev => (ev.sortTime === Number.MAX_SAFE_INTEGER ? 0 : ev.sortTime))
+        .reduce((mx, cur) => Math.max(mx, cur), 0);
+      const latestTime = events[0]?.sortTime ?? 0;
+
+      rounds.push({
+        roundNo: rNo,
+        statusTone: roundAllApproved ? 'green' : roundHasRejected ? 'amber' : 'blue',
+        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected ? 'Returned' : 'In review',
+        events,
+        latestTime,
+        latestTimeText:
+          events[0]?.sortTime === Number.MAX_SAFE_INTEGER
+            ? 'Now'
+            : maxRealTime > 0
+              ? fmtShortDate(new Date(maxRealTime).toISOString())
+              : events[0]?.timeText || '',
+      });
+    }
+
+    if (rounds.length === 0) continue;
+    rounds.sort((x, y) => y.roundNo - x.roundNo);
+    const latestRound = rounds[0];
+    historyGroups.push({
+      key: sKey,
+      kind: entry.kind,
+      title: entry.title,
+      scope: entry.latestScope,
+      overallTone: latestRound.statusTone,
+      overallLabel: latestRound.statusLabel,
+      rounds,
+      latestTime: Math.max(...rounds.map(r => r.latestTime)),
+    });
+  }
+  historyGroups.sort((x, y) => y.latestTime - x.latestTime);
 
   const hasEarlierRounds = ap.history.length > 0 || roundNo > 1;
   const jumpToHistory = () => {
@@ -587,14 +716,19 @@ export function ApproverView() {
         )}
       </div>
 
-      {/* BOTTOM CARD: Collapsible Approval history */}
+      {/* BOTTOM CARD: Collapsible Approval history grouped by subject & round */}
       <div className="r1-card" ref={historyRef}>
         <div
           className="r1-list-head"
           style={{borderBottom: historyOpen ? '1px solid #f1f5f9' : 'none', cursor: 'pointer'}}
           onClick={() => setHistoryOpen(o => !o)}
         >
-          <h3>Approval history</h3>
+          <h3>
+            Approval history
+            {historyGroups.length > 0 && (
+              <span style={{color: '#64748b', fontWeight: 500}}> · {historyGroups.length}</span>
+            )}
+          </h3>
           <button
             type="button"
             className="r1-link-btn"
@@ -609,46 +743,96 @@ export function ApproverView() {
 
         {historyOpen && (
           <div style={{padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: 14}}>
-            {historyEvents.length === 0 ? (
+            {historyGroups.length === 0 ? (
               <div style={{fontSize: 13, color: '#64748b'}}>No approval events recorded yet.</div>
             ) : (
-              historyEvents.map(ev => (
-                <div
-                  key={ev.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 16,
-                  }}
-                >
-                  <div style={{display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0}}>
-                    <span
-                      className={`r1-status-icon ${ev.tone === 'green' ? 'approved' : ev.tone === 'amber' ? 'in-review' : ev.tone === 'red' ? 'rejected' : 'ready'}`}
-                      style={{width: 20, height: 20, marginTop: 1}}
-                    >
-                      {ev.tone === 'green' ? (
-                        <Check size={11} strokeWidth={3} />
-                      ) : ev.tone === 'amber' ? (
-                        <AlertCircle size={12} />
-                      ) : ev.tone === 'red' ? (
-                        <X size={11} strokeWidth={3} />
-                      ) : null}
-                    </span>
-                    <div style={{minWidth: 0}}>
-                      <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a'}}>{ev.title}</div>
-                      {ev.note && (
-                        <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
-                          “{ev.note}”
+              historyGroups.map(grp => {
+                const viewTarget = openView(grp.scope);
+                return (
+                  <div key={grp.key} className="r1-hist-group">
+                    <div className="r1-hist-group-head">
+                      <div className="r1-hist-group-title">
+                        <span className="r1-hist-kind">{grp.kind}</span>
+                        <span style={{fontSize: 13.5, fontWeight: 700, color: '#0f172a'}}>{grp.title}</span>
+                      </div>
+                      <div className="r1-hist-group-meta">
+                        <span className={`r1-pill ${grp.overallTone}`}>
+                          {grp.rounds.length > 1
+                            ? `${grp.rounds.length} rounds · ${grp.overallLabel}`
+                            : `Round ${grp.rounds[0].roundNo} · ${grp.overallLabel}`}
+                        </span>
+                        {viewTarget && (
+                          <button
+                            type="button"
+                            className="r1-link-btn"
+                            onClick={e => {
+                              e.stopPropagation();
+                              viewTarget.go();
+                            }}
+                          >
+                            {viewTarget.label}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="r1-hist-rounds">
+                      {grp.rounds.map(rnd => (
+                        <div key={rnd.roundNo} className="r1-hist-round">
+                          <div className="r1-hist-round-head">
+                            <span className="r1-hist-round-badge">
+                              Round {rnd.roundNo}
+                              <span className={`r1-pill ${rnd.statusTone}`}>{rnd.statusLabel}</span>
+                            </span>
+                            {rnd.latestTimeText && (
+                              <span style={{fontSize: 12, color: '#64748b'}}>{rnd.latestTimeText}</span>
+                            )}
+                          </div>
+                          <div className="r1-hist-events">
+                            {rnd.events.map(ev => (
+                              <div
+                                key={ev.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  justifyContent: 'space-between',
+                                  gap: 16,
+                                }}
+                              >
+                                <div style={{display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0}}>
+                                  <span
+                                    className={`r1-status-icon ${ev.tone === 'green' ? 'approved' : ev.tone === 'amber' ? 'in-review' : ev.tone === 'red' ? 'rejected' : 'ready'}`}
+                                    style={{width: 20, height: 20, marginTop: 1}}
+                                  >
+                                    {ev.tone === 'green' ? (
+                                      <Check size={11} strokeWidth={3} />
+                                    ) : ev.tone === 'amber' ? (
+                                      <AlertCircle size={12} />
+                                    ) : ev.tone === 'red' ? (
+                                      <X size={11} strokeWidth={3} />
+                                    ) : null}
+                                  </span>
+                                  <div style={{minWidth: 0}}>
+                                    <div style={{fontSize: 13, fontWeight: 600, color: '#0f172a'}}>{ev.title}</div>
+                                    {ev.note && (
+                                      <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
+                                        “{ev.note}”
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <span style={{fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0}}>
+                                  {ev.timeText}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      )}
+                      ))}
                     </div>
                   </div>
-                  <span style={{fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0}}>
-                    {ev.timeText}
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

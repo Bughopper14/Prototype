@@ -207,17 +207,4 @@ export class ApplicationsController {
       .parse(req.body || {});
     return this.applications.bulkChangePic(body.applicationIds, body.mktPicId, req.actor);
   }
-
-  /** Send a document upload & approval submission reminder notification to each selected application's Marketing PIC. */
-  @Post('applications/bulk/document-reminder')
-  async bulkDocumentReminder(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    const body = z
-      .object({
-        applicationIds: z.array(z.string().uuid()).min(1).max(500),
-        note: z.string().trim().max(2000).optional(),
-      })
-      .parse(req.body || {});
-    return this.applications.bulkDocumentReminder(body.applicationIds, req.actor, body.note);
-  }
 }
