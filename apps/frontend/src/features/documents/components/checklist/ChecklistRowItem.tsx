@@ -2,7 +2,7 @@
 import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
-import {Check, ChevronRight, Clock, Eye, History, Lock, Paperclip, Upload, X} from 'lucide-react';
+import {Check, ChevronRight, Clock, Eye, Lock, Paperclip, Upload, X} from 'lucide-react';
 
 function formatShortUpdated(iso?: string | null): string {
   if (!iso) return '';
@@ -28,7 +28,6 @@ export function ChecklistRowItem({
 
   const files = row.files || [];
   const hasFile = files.length > 0;
-  const historyCount = (row.historicalFiles || []).length;
   const currentFile = files.find((f: any) => f.isCurrent) || files[files.length - 1] || null;
 
   const approval = row.check?.approval;
@@ -193,18 +192,6 @@ export function ChecklistRowItem({
                 </>
               ) : (
                 <span className="doc-chk-file-meta">No file uploaded yet</span>
-              )}
-              {historyCount > 0 && (
-                <button
-                  type="button"
-                  className="doc-chk-files-pill"
-                  style={{background: 'transparent', border: '1px dashed #cbd5e1', color: '#64748b'}}
-                  title="Earlier files of this document"
-                  onClick={() => onInspect(row, {history: true})}
-                >
-                  <History size={11} />
-                  <span>History ({historyCount})</span>
-                </button>
               )}
             </div>
           </div>
