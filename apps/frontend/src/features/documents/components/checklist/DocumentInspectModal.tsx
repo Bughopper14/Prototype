@@ -2,12 +2,13 @@ import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCa
 import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
 import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
+import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {
   Check,
   CheckSquare,
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Clock,
   Download,
@@ -73,8 +74,7 @@ export function DocumentInspectModal({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [zoom, setZoom] = useState(100);
-  const [pageNum, setPageNum] = useState(1);
-  const [numPages, setNumPages] = useState(0);
+  const [collapsedDeeds, setCollapsedDeeds] = useState<Set<string>>(() => new Set());
   const [rotation, setRotation] = useState(0);
   const [confirming, setConfirming] = useState(false);
 
@@ -91,8 +91,6 @@ export function DocumentInspectModal({
   );
 
   useEffect(() => {
-    setPageNum(1);
-    setNumPages(0);
     setRotation(0);
     setZoom(100);
   }, [activeFile?.id]);
@@ -201,11 +199,129 @@ export function DocumentInspectModal({
       .map(([order, items]) => ({order, items}));
   }, [paneSteps]);
 
+  const deedGroups = stakeholderDeedGroups(files, row.code, application);
+  const realDeedCount = deedGroups.filter(g => !g.isFallback).length;
+  const activeOwner = deedGroups.flatMap(g => g.items.map(item => ({...item, deedTitle: g.title}))).find(item => item.file?.id === activeFile?.id);
+  const toggleDeed = (key: string) =>
+    setCollapsedDeeds(prev => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
   const companyName = application?.customer?.companyName || application?.companyName || '';
   const appNumber = application?.applicationNumber || application?.application_number || '';
   const isPdf =
     activeFile?.mimeType === 'application/pdf' ||
     String(activeFile?.fileName || '').toLowerCase().endsWith('.pdf');
+
+  const renderFile = (f: any, owner?: StakeholderFileEntry) => {
+    const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+    const active = activeFile?.id === f.id;
+    const fStatus = String(f.approvalStatus || 'NOT_STARTED').toUpperCase();
+    // the file's own levels count too: a document approved through its parent keeps no status on the file itself
+    const fApproved = fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED';
+    const fRejected = fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED';
+    const fRunning = fStatus === 'IN_APPROVAL' || !!f.approvalSteps?.some((s: any) => s.status === 'PENDING');
+    const badgeMeta =
+      waitingFor && fApproved
+        ? isRejected
+          ? {label: 'Needs changes', bg: '#fee2e2', color: '#b91c1c'}
+          : {label: `Waiting for ${waitingFor}`, bg: '#fef3c7', color: '#b45309'}
+        : fApproved
+        ? {label: f.approvedAt ? `Approved · ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
+        : fRejected
+          ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
+          : fRunning
+            ? {label: 'In approval', bg: '#fef3c7', color: '#b45309'}
+            : approval?.again || files.some((x: any) => x.approvalStatus === 'APPROVED')
+              ? {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'}
+              : row.check?.submitted
+                ? {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'}
+                : {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'};
+    return (
+      <button
+        key={f.id}
+        type="button"
+        className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
+        onClick={() => setSelectedFileId(f.id)}
+      >
+        <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
+          {fPdf ? 'PDF' : 'IMG'}
+        </span>
+        <div style={{minWidth: 0, flex: 1}}>
+          {owner ? (
+            <>
+              <div className="doc-inspect-file-owner-row">
+                <span className="doc-inspect-file-name" title={owner.stakeholderName}>
+                  {owner.stakeholderName}
+                </span>
+                {owner.docKind !== 'Other' && (
+                  <span className={`doc-inspect-kind-chip is-${owner.docKind.toLowerCase().replace(/[^a-z]/g, '')}`}>{owner.docKind}</span>
+                )}
+              </div>
+              <div className="doc-inspect-file-size" title={f.fileName}>
+                {f.fileName} · {formatBytes(f.fileSize)}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="doc-inspect-file-name">{f.fileName}</div>
+              <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
+            </>
+          )}
+          <div style={{marginTop: 3}}>
+            <span
+              style={{
+                display: 'inline-block',
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: badgeMeta.bg,
+                color: badgeMeta.color,
+              }}
+            >
+              {badgeMeta.label}
+            </span>
+          </div>
+        </div>
+        {onDelete && !isInReview && fStatus !== 'APPROVED' && !f.locked && (
+          <span
+            role="button"
+            tabIndex={0}
+            title="Delete file"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 4,
+              borderRadius: 6,
+              color: deletingFileId === f.id ? '#94a3b8' : '#dc2626',
+              flexShrink: 0,
+              cursor: deletingFileId === f.id ? 'not-allowed' : 'pointer',
+            }}
+            onClick={e => {
+              e.stopPropagation();
+              if (deletingFileId === f.id) return;
+              onDelete(f.id, row.code);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (deletingFileId !== f.id) {
+                  onDelete(f.id, row.code);
+                }
+              }
+            }}
+          >
+            <Trash2 size={13} />
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <div className="doc-inspect-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -243,96 +359,57 @@ export function DocumentInspectModal({
         <div className="doc-inspect-body">
           {/* Left: Files */}
           <div className="doc-inspect-files-pane">
-            <div className="doc-inspect-section-label">FILES ({files.length})</div>
-            {files.map((f: any) => {
-              const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
-              const active = activeFile?.id === f.id;
-              const fStatus = String(f.approvalStatus || 'NOT_STARTED').toUpperCase();
-              // the file's own levels count too: a document approved through its parent keeps no status on the file itself
-              const fApproved = fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED';
-              const fRejected = fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED';
-              const fRunning = fStatus === 'IN_APPROVAL' || !!f.approvalSteps?.some((s: any) => s.status === 'PENDING');
-              const badgeMeta =
-                waitingFor && fApproved
-                  ? isRejected
-                    ? {label: 'Needs changes', bg: '#fee2e2', color: '#b91c1c'}
-                    : {label: `Waiting for ${waitingFor}`, bg: '#fef3c7', color: '#b45309'}
-                  : fApproved
-                  ? {label: f.approvedAt ? `Approved · ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
-                  : fRejected
-                    ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
-                    : fRunning
-                      ? {label: 'In approval', bg: '#fef3c7', color: '#b45309'}
-                      : approval?.again || files.some((x: any) => x.approvalStatus === 'APPROVED')
-                        ? {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'}
-                        : row.check?.submitted
-                          ? {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'}
-                          : {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'};
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
-                  onClick={() => setSelectedFileId(f.id)}
-                >
-                  <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-                    {fPdf ? 'PDF' : 'IMG'}
-                  </span>
-                  <div style={{minWidth: 0, flex: 1}}>
-                    <div className="doc-inspect-file-name">{f.fileName}</div>
-                    <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
-                    <div style={{marginTop: 3}}>
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          fontSize: 10,
-                          fontWeight: 700,
-                          padding: '1px 6px',
-                          borderRadius: 999,
-                          background: badgeMeta.bg,
-                          color: badgeMeta.color,
-                        }}
-                      >
-                        {badgeMeta.label}
-                      </span>
+            <div className="doc-inspect-section-label">
+              FILES ({files.length})
+              {deedGroups.length > 0 && (
+                <span className="doc-inspect-deeds-badge">
+                  · {realDeedCount} {realDeedCount === 1 ? 'deed' : 'deeds'}
+                </span>
+              )}
+            </div>
+            {deedGroups.length > 0 ? (
+              <div className="doc-inspect-deed-list">
+                {deedGroups.map(group => {
+                  const isOpen = !collapsedDeeds.has(group.key);
+                  return (
+                    <div key={group.key} className="doc-inspect-deed-group">
+                      <button type="button" className="doc-inspect-deed-head" aria-expanded={isOpen} onClick={() => toggleDeed(group.key)}>
+                        <div className="doc-inspect-deed-top">
+                          <div className="doc-inspect-deed-title-wrap">
+                            <span className={`doc-inspect-deed-type ${group.isFallback ? 'is-fallback' : ''}`}>{group.kindLabel}</span>
+                            <span className="doc-inspect-deed-title" title={group.title}>
+                              {group.title}
+                            </span>
+                          </div>
+                          {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        </div>
+                        <div className="doc-inspect-deed-counts">
+                          <span className="doc-inspect-count-pill is-total">
+                            {group.counts.total} {group.counts.total === 1 ? 'doc' : 'docs'}
+                          </span>
+                          {group.breakdownParts.map(part => (
+                            <span key={part.label} className={`doc-inspect-count-pill is-${part.tone}${part.count === 0 ? ' is-zero' : ''}`}>
+                              {part.count} {part.label}
+                            </span>
+                          ))}
+                        </div>
+                      </button>
+                      {isOpen && (
+                        <div className="doc-inspect-deed-body">
+                          {group.items.length === 0 ? (
+                            <div className="doc-inspect-deed-empty">No stakeholder document uploaded</div>
+                          ) : (
+                            group.items.map(item => renderFile(item.file, item))
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  {onDelete && !isInReview && fStatus !== 'APPROVED' && !f.locked && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      title="Delete file"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: 4,
-                        borderRadius: 6,
-                        color: deletingFileId === f.id ? '#94a3b8' : '#dc2626',
-                        flexShrink: 0,
-                        cursor: deletingFileId === f.id ? 'not-allowed' : 'pointer',
-                      }}
-                      onClick={e => {
-                        e.stopPropagation();
-                        if (deletingFileId === f.id) return;
-                        onDelete(f.id, row.code);
-                      }}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (deletingFileId !== f.id) {
-                            onDelete(f.id, row.code);
-                          }
-                        }
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                  );
+                })}
+              </div>
+            ) : (
+              files.map((f: any) => renderFile(f))
+            )}
             {canAdd && onUpload && (
               <button
                 type="button"
@@ -408,31 +485,6 @@ export function DocumentInspectModal({
           <div className="doc-inspect-preview-pane">
             <div className="doc-inspect-preview-toolbar">
               <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
-                {isPdf && numPages > 0 && (
-                  <div className="doc-inspect-pager">
-                    <button
-                      type="button"
-                      className="doc-inspect-pager-btn"
-                      disabled={pageNum <= 1}
-                      onClick={() => setPageNum(p => Math.max(1, p - 1))}
-                      title="Previous page"
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <span className="doc-inspect-pager-text">
-                      Page {pageNum} of {numPages}
-                    </span>
-                    <button
-                      type="button"
-                      className="doc-inspect-pager-btn"
-                      disabled={pageNum >= numPages}
-                      onClick={() => setPageNum(p => Math.min(numPages, p + 1))}
-                      title="Next page"
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
                 <span style={{fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
                   {activeFile?.fileName || 'No file'}
                 </span>
@@ -491,10 +543,11 @@ export function DocumentInspectModal({
                 isPdf ? (
                   <PdfPageCanvas
                     url={previewUrl}
-                    pageNum={pageNum}
+                    pageNum={1}
+                    jumpSeq={0}
                     zoom={zoom}
                     rotation={rotation}
-                    onNumPages={setNumPages}
+                    onNumPages={() => {}}
                     onError={() => setPreviewError(true)}
                   />
                 ) : (
@@ -532,6 +585,12 @@ export function DocumentInspectModal({
                 <div className="doc-inspect-meta-block">
                   <div className="doc-inspect-section-label">THIS FILE</div>
                   <div className="doc-inspect-meta-title">{activeFile.fileName}</div>
+                  {activeOwner && (
+                    <div className="doc-inspect-meta-sub" style={{color: '#1e293b', fontWeight: 600}}>
+                      {activeOwner.deedTitle} · {activeOwner.stakeholderName}
+                      {activeOwner.docKind !== 'Other' ? ` (${activeOwner.docKind})` : ''}
+                    </div>
+                  )}
                   <div className="doc-inspect-meta-sub">
                     {isPdf ? 'PDF document' : 'Image'} · {formatBytes(activeFile.fileSize)}
                   </div>

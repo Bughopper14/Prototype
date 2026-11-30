@@ -888,69 +888,6 @@
   overflow: hidden;
 }
 
-.doc-stage-tabs-bar {
-  padding: 0 24px;
-  background: #ffffff;
-}
-
-.doc-stage-tabs-list {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
-.doc-stage-tab-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 2px;
-  background: none;
-  border: none;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #64748b;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.doc-stage-tab-btn:hover {
-  color: #0f172a;
-}
-
-.doc-stage-tab-btn.is-active {
-  color: #0f2d56;
-}
-
-.doc-stage-tab-btn.is-active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2.5px;
-  background: #0f2d56;
-  border-radius: 2px 2px 0 0;
-}
-
-.doc-stage-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  background: #f1f5f9;
-  color: #475569;
-}
-
-.doc-stage-tab-btn.is-active .doc-stage-tab-count {
-  background: #e2e8f0;
-  color: #0f172a;
-}
-
 .doc-stage-accent-line {
   width: 100%;
   height: 2.5px;
@@ -1080,21 +1017,6 @@
   height: 7px;
   border-radius: 999px;
   display: inline-block;
-}
-
-.doc-stage-footer-note {
-  margin-top: 10px;
-  font-size: 12.5px;
-  color: #64748b;
-}
-
-.doc-stage-tab-locked {
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  background: #f1f5f9;
-  color: #64748b;
 }
 
 .doc-locked-state {

@@ -34,6 +34,7 @@
 /* a block that stays closed until it is needed: chevron, count and a "View all" hint on its summary line */
 .ap-fold-count { padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 12px; font-weight: 700; }
 .badge.in_approval, .badge.in_progress { background: #eff6ff; color: #1d4ed8; }
+.badge.not_started { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
 @media (max-width: 900px) { .ap-grid { grid-template-columns: 1fr; } }
 
 /* approval of one document, in the document checklist */

@@ -2,9 +2,14 @@
 import {ChecklistTable} from '@/features/documents/components/checklist/ChecklistTable';
 import {useDocumentChecklist} from '@/features/documents/hooks/useDocumentChecklist';
 import {ChecklistCustomizeDialog} from '@/features/documents/components/checklist/ChecklistCustomizeDialog';
-import {screenOf} from '@/features/applications/lib/workspace/stage';
+import {
+  buildStageTabSummaries,
+  resolveActiveWorkflowStageCode,
+  StageLockedState,
+} from '@/features/documents/components/checklist/StageLockedCard';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import {hasAuthority} from '@/shared/lib/auth';
-import {ChevronRight, Clock, Download, Loader2, Lock, Settings2} from 'lucide-react';
+import {Download, Loader2, Settings2} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 
 export interface DocumentChecklistTabProps {
@@ -14,6 +19,7 @@ export interface DocumentChecklistTabProps {
   onChange: (updatedApp: any) => void;
   notify: (msg: string) => void;
   activeScreen?: string;
+  activeStageCode?: string;
   onSelectStage?: (stageCode: string) => void;
 }
 
@@ -25,86 +31,52 @@ const STAGE_STATUS_META: Record<string, {label: string; color: string}> = {
   NOT_STARTED: {label: 'Not started', color: '#64748b'},
 };
 
-export function DocumentChecklistTab({application, draft, user, onChange, notify, activeScreen, onSelectStage}: DocumentChecklistTabProps) {
+export function DocumentChecklistTab({
+  application,
+  draft,
+  user,
+  onChange,
+  notify,
+  activeScreen,
+  activeStageCode: propStageCode,
+  onSelectStage,
+}: DocumentChecklistTabProps) {
   const c = useDocumentChecklist({application, draft, user, onChange, notify});
   const [customizing, setCustomizing] = useState(false);
-  const canCustomize = !draft?.isNew && !!application?.id && hasAuthority(user, 'CRM_DOCUMENT_UPLOAD');
 
   const appStages: any[] = application?.workflow?.stages || application?.stages || [];
 
-  const matchedScreenStage = useMemo(() => {
-    if (!activeScreen) return null;
-    return appStages.find((s: any) => screenOf(s) === activeScreen) || null;
-  }, [activeScreen, appStages]);
-
-  const activeStageCode = useMemo(() => {
-    if (matchedScreenStage) return matchedScreenStage.code;
-    const stageSource = appStages.length > 0 ? appStages : c.stages;
-    const inProg = appStages.find((s: any) => s.status === 'IN_PROGRESS' || s.status === 'NEEDS_CHANGES');
-    if (inProg) return inProg.code;
-    return stageSource[0]?.code || '';
-  }, [matchedScreenStage, appStages, c.stages]);
+  const activeStageCode = useMemo(
+    () =>
+      resolveActiveWorkflowStageCode({
+        appStages,
+        activeScreen,
+        propStageCode,
+        fallbackStages: c.stages,
+      }),
+    [appStages, activeScreen, propStageCode, c.stages],
+  );
+  const canCustomize =
+    !draft?.isNew &&
+    !!application?.id &&
+    hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') &&
+    !isStageApproved(application, activeStageCode);
 
   useEffect(() => {
     c.setQuickFilter('ALL');
   }, [activeStageCode]);
 
   const stageProgressList: any[] = application?.stageProgress || [];
-  const workflowGroups: any[] = application?.workflow?.groups || [];
 
-  const stageTabs = useMemo(() => {
-    const groupOrderMap = new Map<string, number>();
-    workflowGroups.forEach((g: any, idx: number) => {
-      groupOrderMap.set(g.code, g.order ?? idx + 1);
-    });
-
-    const baseStages =
-      appStages.length > 0
-        ? appStages.map((s: any, idx: number) => ({
-            code: s.code,
-            name: s.name || s.code,
-            status: s.status || 'NOT_STARTED',
-            groupCode: s.groupCode || '',
-            groupOrder: groupOrderMap.get(s.groupCode) ?? idx + 1,
-            order: s.order ?? idx + 1,
-          }))
-        : c.stages.map((s, idx) => ({
-            code: s.code,
-            name: s.name,
-            status: 'NOT_STARTED',
-            groupCode: '',
-            groupOrder: idx + 1,
-            order: idx + 1,
-          }));
-
-    return baseStages.map(st => {
-      const rows = c.checklistRows.filter(r => r.stage === st.code);
-      const uploadedCount = rows.filter(r => r.isAvailable && r.files.length > 0).length;
-      const sp = stageProgressList.find((p: any) => p.stage === st.code);
-      const isLocked = !!sp && !sp.completed && !sp.submitted && !sp.canSubmit;
-      const prereqs = isLocked
-        ? baseStages.filter(other => {
-            if (other.code === st.code) return false;
-            const otherSp = stageProgressList.find((p: any) => p.stage === other.code);
-            if (otherSp?.completed) return false;
-            if (other.groupCode && st.groupCode && other.groupCode === st.groupCode) {
-              return other.order < st.order;
-            }
-            return other.groupOrder < st.groupOrder;
-          })
-        : [];
-      return {
-        code: st.code,
-        name: st.name,
-        total: rows.length,
-        uploaded: uploadedCount,
-        status: st.status,
-        isLocked,
-        blockedReason: sp?.blockedReason || null,
-        prereqCodes: prereqs.map(p => p.code),
-      };
-    });
-  }, [appStages, c.stages, c.checklistRows, stageProgressList, workflowGroups]);
+  const stageTabs = useMemo(
+    () =>
+      buildStageTabSummaries({
+        application,
+        checklistRows: c.checklistRows,
+        fallbackStages: c.stages,
+      }),
+    [application, c.checklistRows, c.stages],
+  );
 
   const activeStageTab = stageTabs.find(t => t.code === activeStageCode) || stageTabs[0] || null;
 
@@ -175,77 +147,16 @@ export function DocumentChecklistTab({application, draft, user, onChange, notify
 
       <section className="panel doc-checklist-panel doc-stage-panel">
         {activeStageTab?.isLocked ? (
-          (() => {
-            const prereqTabs = stageTabs.filter(t => activeStageTab.prereqCodes.includes(t.code));
-            const prereqNames =
-              prereqTabs.length > 1
-                ? `${prereqTabs.slice(0, -1).map(p => p.name).join(', ')} and ${prereqTabs[prereqTabs.length - 1].name}`
-                : prereqTabs[0]?.name || 'previous stage';
-            const docNames = stageRows.map(r => r.name).join(', ');
-            return (
-              <div className="doc-locked-state">
-                <div className="doc-locked-icon">
-                  <Lock size={20} />
-                </div>
-                <h3 className="doc-locked-title">
-                  {activeStageTab.name} opens after {prereqNames} {prereqTabs.length > 1 ? 'are' : 'is'} approved
-                </h3>
-                <p className="doc-locked-subtitle">
-                  {activeStageTab.blockedReason
-                    ? `${activeStageTab.blockedReason} Documents for this stage can be uploaded as soon as the prerequisite stage${prereqTabs.length > 1 ? 's are' : ' is'} approved.`
-                    : `Documents for this stage can be uploaded as soon as the prerequisite stage${prereqTabs.length > 1 ? 's are' : ' is'} approved.`}
-                </p>
-
-                {prereqTabs.length > 0 && (
-                  <div className="doc-locked-prereqs">
-                    {prereqTabs.map(pr => {
-                      const prSp = stageProgressList.find((p: any) => p.stage === pr.code);
-                      const prState = prSp?.submitted
-                        ? 'In approval'
-                        : pr.uploaded > 0
-                          ? 'In progress'
-                          : 'Not submitted';
-                      const prTone = prSp?.submitted ? 'review' : pr.uploaded > 0 ? 'progress' : 'pending';
-                      return (
-                        <div key={pr.code} className="doc-locked-prereq-card">
-                          <div className="doc-locked-prereq-left">
-                            <Clock size={16} className={`doc-locked-prereq-icon ${prTone}`} />
-                            <div>
-                              <div className="doc-locked-prereq-title">
-                                <span>{pr.name}</span>
-                                <span className={`doc-locked-prereq-badge ${prTone}`}>{prState}</span>
-                              </div>
-                              <div className="doc-locked-prereq-sub">
-                                {pr.uploaded} of {pr.total} document{pr.total !== 1 ? 's' : ''} uploaded
-                              </div>
-                            </div>
-                          </div>
-                          {onSelectStage && (
-                            <button
-                              type="button"
-                              className="doc-locked-open-btn"
-                              onClick={() => {
-                                onSelectStage(pr.code);
-                                c.setQuickFilter('ALL');
-                              }}
-                            >
-                              Open {pr.name} <ChevronRight size={14} />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {stageRows.length > 0 && (
-                  <p className="doc-locked-footnote">
-                    {activeStageTab.name} needs {stageRows.length} document{stageRows.length !== 1 ? 's' : ''}: {docNames}
-                  </p>
-                )}
-              </div>
-            );
-          })()
+          <StageLockedState
+            activeStageTab={activeStageTab}
+            stageTabs={stageTabs}
+            stageProgressList={stageProgressList}
+            stageRows={stageRows}
+            onOpenStage={code => {
+              onSelectStage?.(code);
+              c.setQuickFilter('ALL');
+            }}
+          />
         ) : (
           <>
             {/* Green/blue stage accent bar */}

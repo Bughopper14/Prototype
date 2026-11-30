@@ -3,32 +3,38 @@ import {useEffect} from 'react';
 import {
   initialScreen,
   isPreAnalysisApplication,
+  stageForTab,
 } from '@/features/applications/lib/workspace/stage';
-import {SCREEN} from '@/shared/master-data';
+import {firstStageCode} from '@/shared/master-data';
 
 export function useStageSync({
   a,
   tab,
   setTab,
   setActiveStage,
+  setActiveStageCode,
   initialTab,
 }: {
   a: any;
   tab: number;
   setTab: (v: number) => void;
   setActiveStage: (v: string) => void;
+  setActiveStageCode?: (v: string) => void;
   initialTab?: number;
 }) {
   useEffect(() => {
+    if (initialTab !== undefined) return;
     setActiveStage(initialScreen(a));
+    setActiveStageCode?.(a?.stage || firstStageCode() || '');
     if (isPreAnalysisApplication(a) && tab === 0) setTab(8);
-  }, [a.id, a.stage, a.status]);
+  }, [a.id, a.stage, initialTab]);
 
   useEffect(() => {
     if (initialTab !== undefined) {
+      const target = stageForTab(a, initialTab);
       setTab(initialTab);
-      if (initialTab === 8) setActiveStage(SCREEN.PRE_ANALYSIS);
-      else if ([0, 5, 1].includes(initialTab)) setActiveStage(SCREEN.FAP);
+      setActiveStage(target.screen);
+      setActiveStageCode?.(target.code);
     }
   }, [initialTab, a.id]);
 }

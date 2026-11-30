@@ -54,7 +54,6 @@ export function CrmShell({children}: {children: ReactNode}) {
     toast,
     dismissToast,
     notify,
-    openApplication,
     newAppModal,
     closeNewApplication,
     completeNewApplication,
@@ -243,16 +242,9 @@ export function CrmShell({children}: {children: ReactNode}) {
           <span className="na-created-toast-body">
             <b>Application created</b>
             <small>
-              {createdAppBanner.applicationNumber} · {createdAppBanner.companyName}
+              {createdAppBanner.applicationNumber} · {createdAppBanner.companyName} · Choose FAP or Pre-analysis
             </small>
           </span>
-          <button
-            type="button"
-            className="na-created-toast-open"
-            onClick={() => openApplication(createdAppBanner.applicationNumber || createdAppBanner.id, 0)}
-          >
-            Open
-          </button>
           <button
             type="button"
             className="na-created-toast-close"

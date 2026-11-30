@@ -18,7 +18,7 @@ export const statusName = (code?: string | null, catalog?: MasterCatalog) =>
   (code && statuses(catalog).find(s => s.value === code)?.name) || code || '';
 
 /** The state a new application starts in. */
-export const initialStatusCode = () => 'IN_PROGRESS';
+export const initialStatusCode = () => 'NOT_STARTED';
 
 export const isTerminalStatus = (code?: string | null, catalog?: MasterCatalog) =>
   !!code && statuses(catalog).some(s => s.value === code && s.terminal);

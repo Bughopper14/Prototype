@@ -106,6 +106,26 @@ export class ApplicationsService {
 
   /* ---------- stages ---------- */
 
+  /** Marks the workflow stage(s) matching `screen` (or an explicit `stageCode`) as touched (`IN_PROGRESS`). */
+  async touchScreenStage(
+    conn: any,
+    id: string,
+    screen: 'FAP' | 'PRE_ANALYSIS' | 'DOCUMENTS',
+    actor: Actor,
+    stageCodeHint?: string,
+  ) {
+    const app = await this.apps.get(id, conn ?? this.db.pool);
+    if (!app) return;
+    const cfg = await this.config.load(app.workflow_freeze_id);
+    const targets = stageCodeHint
+      ? cfg.stages.filter(s => s.code === stageCodeHint)
+      : cfg.stages.filter(s => screenOfForm(s.formCode) === screen);
+    const execConn = conn ?? this.db.pool;
+    for (const target of targets) {
+      await this.apps.saveStageProgress(execConn, id, target.code, {touch: true}, actor);
+    }
+  }
+
   /** The stage the application is at: the first one not submitted yet (a submitted stage is locked), the last one when all are. */
   private viewStage(cfg: WorkflowConfig, progress: any[]) {
     return cfg.stages.find(s => !progress.some(p => p.stage_code === s.code && p.is_locked)) ?? cfg.stages[cfg.stages.length - 1];
@@ -161,7 +181,7 @@ export class ApplicationsService {
     const progress = rows.length
       ? (
           await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status FROM ${CRM.applicationStageProgress}`,
+            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,updated_by FROM ${CRM.applicationStageProgress}`,
           )
         )[0]
       : [];
@@ -172,7 +192,34 @@ export class ApplicationsService {
     const picNames = await this.mktPics.names(rows.map((r: any) => r.mkt_pic_id));
     const mine = new Set((actor ? await this.approvals.inbox(actor) : []).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
-    const allSteps = appIds.length ? await this.approvals.repo.stepsOfMany(appIds) : [];
+    const marks = appIds.map(() => '?').join(',');
+    const [allSteps, [fapActivityRows], [preActivityRows]] = appIds.length
+      ? await Promise.all([
+          this.approvals.repo.stepsOfMany(appIds),
+          this.apps.pool.query<any[]>(
+            `SELECT DISTINCT application_id FROM (
+               SELECT application_id FROM ${CRM.fapPrimaryContacts} WHERE application_id IN (${marks})
+               UNION ALL
+               SELECT application_id FROM ${CRM.fapProjectContracts} WHERE deleted_at IS NULL AND application_id IN (${marks})
+               UNION ALL
+               SELECT application_id FROM ${CRM.fapBankFacilities} WHERE deleted_at IS NULL AND application_id IN (${marks})
+               UNION ALL
+               SELECT application_id FROM ${CRM.fapFinancingProposals} WHERE is_active=1 AND application_id IN (${marks})
+               UNION ALL
+               SELECT application_id FROM ${CRM.fapFinancialStatements} WHERE is_active=1 AND application_id IN (${marks})
+               UNION ALL
+               SELECT application_id FROM ${CRM.fapLegalDeeds} WHERE deleted_at IS NULL AND application_id IN (${marks})
+             ) AS touched_fap`,
+            [...appIds, ...appIds, ...appIds, ...appIds, ...appIds, ...appIds],
+          ),
+          this.apps.pool.query<any[]>(
+            `SELECT DISTINCT application_id FROM ${CRM.prototypePreanalysis} WHERE updated_by IS NOT NULL AND application_id IN (${marks})`,
+            appIds,
+          ),
+        ])
+      : [[], [[]], [[]]];
+    const fapActivityApps = new Set<string>((fapActivityRows as any[]).map(x => String(x.application_id)));
+    const preActivityApps = new Set<string>((preActivityRows as any[]).map(x => String(x.application_id)));
     const stepsByApp = new Map<string, any[]>();
     for (const s of allSteps) {
       stepsByApp.set(s.applicationId, [...(stepsByApp.get(s.applicationId) ?? []), s]);
@@ -230,31 +277,22 @@ export class ApplicationsService {
       const appSteps = stepsByApp.get(r.id) ?? [];
       const appProgress = progressOf.get(r.id) ?? [];
       const rawStages = cfg?.stages ?? [];
+      const hasFapWork =
+        r.profile_updated_by != null ||
+        !!r.fap_registration_number ||
+        !!Number(r.is_fap_doc_uploaded) ||
+        !!Number(r.is_fap_form_locked) ||
+        fapActivityApps.has(r.id);
+      const hasPreWork = preActivityApps.has(r.id);
       const stages = (rawStages.length ? rawStages : [
-        { code: 'FAP-STAGE', name: 'FAP' },
-        { code: 'PRE-ANALYSIS', name: 'Pre-analysis' },
-        { code: 'ICLF', name: 'ICLF' },
-      ]).map((st: any, idx: number, arr: any[]) => {
+        { code: 'FAP-STAGE', name: 'FAP', formCode: 'FAP' },
+        { code: 'PRE-ANALYSIS', name: 'Pre-analysis', formCode: 'PRE_ANALYSIS' },
+        { code: 'ICLF', name: 'ICLF', formCode: null },
+      ]).map((st: any, idx: number) => {
         const p = appProgress.find((x: any) => x.stage_code === st.code);
         const stSteps = appSteps.filter((s: any) =>
           s.stageCode === st.code || (s.scope === 'STAGE' && s.stageCode === st.code) || (s.scope === 'GROUP' && s.groupCode === st.groupCode)
         );
-        let status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED' = 'NOT_STARTED';
-        if (p?.completed_at || p?.approval_status === 'APPROVED' || (stSteps.length > 0 && stSteps.every((s: any) => s.status === 'APPROVED'))) {
-          status = 'APPROVED';
-        } else if (p?.approval_status === 'REJECTED' || stSteps.some((s: any) => s.status === 'REJECTED' || s.decision === 'REJECTED')) {
-          status = 'NEEDS_CHANGES';
-        } else if (p?.approval_status === 'IN_APPROVAL' || stSteps.some((s: any) => s.status === 'PENDING') || (p?.submitted_at && !p?.completed_at)) {
-          status = 'WAITING_APPROVAL';
-        } else if (p?.is_locked || p || idx === 0) {
-          status = 'IN_PROGRESS';
-        } else if (idx > 0) {
-          const prevStage = arr[idx - 1];
-          const prevP = appProgress.find((x: any) => x.stage_code === prevStage.code);
-          if (prevP?.completed_at || prevP?.approval_status === 'APPROVED') {
-            status = 'IN_PROGRESS';
-          }
-        }
         const rawName = st.name || st.code;
         const displayName = rawName
           .replace(/[-_ ]?STAGE$/i, '')
@@ -262,9 +300,37 @@ export class ApplicationsService {
 
         const normCode = (st.code || '').toUpperCase().replace(/[-_ ]/g, '');
         const normName = (rawName || '').toUpperCase().replace(/[-_ ]/g, '');
-        let appDocs = mandatoryDocsMap.get(`${r.id}:${normCode}`) 
+        const matchedDocs = mandatoryDocsMap.get(`${r.id}:${normCode}`)
           || mandatoryDocsMap.get(`${r.id}:${normName}`)
           || [];
+        const hasStageDocs = matchedDocs.some(
+          (d: any) => Number(d.files_count || 0) > 0 || (d.checklist_approval_status && d.checklist_approval_status !== 'NOT_STARTED'),
+        );
+        const screen = st.formCode
+          ? screenOfForm(st.formCode)
+          : normCode.includes('PRE') || normName.includes('PRE')
+            ? 'PRE_ANALYSIS'
+            : normCode.includes('FAP') || normName.includes('FAP')
+              ? 'FAP'
+              : 'DOCUMENTS';
+        const hasStageWork =
+          Boolean(p?.is_locked) ||
+          p?.updated_by != null ||
+          hasStageDocs ||
+          (screen === 'FAP' && hasFapWork) ||
+          (screen === 'PRE_ANALYSIS' && hasPreWork);
+
+        let status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED' = 'NOT_STARTED';
+        if (p?.completed_at || p?.approval_status === 'APPROVED' || (stSteps.length > 0 && stSteps.every((s: any) => s.status === 'APPROVED'))) {
+          status = 'APPROVED';
+        } else if (p?.approval_status === 'REJECTED' || stSteps.some((s: any) => s.status === 'REJECTED' || s.decision === 'REJECTED')) {
+          status = 'NEEDS_CHANGES';
+        } else if (p?.approval_status === 'IN_APPROVAL' || stSteps.some((s: any) => s.status === 'PENDING') || (p?.submitted_at && !p?.completed_at)) {
+          status = 'WAITING_APPROVAL';
+        } else if (hasStageWork) {
+          status = 'IN_PROGRESS';
+        }
+        let appDocs = matchedDocs;
 
         if (appDocs.length === 0) {
           if (normCode.includes('PRE') || normName.includes('PRE')) {
@@ -383,6 +449,8 @@ export class ApplicationsService {
           code: st.code,
           name: displayName || rawName,
           fullName: rawName,
+          groupCode: st.groupCode || st.code,
+          groupOrder: st.groupOrder ?? idx + 1,
           status,
           owner,
           approval,
@@ -398,9 +466,29 @@ export class ApplicationsService {
           uploadedCount,
         };
       });
+
+      // Only expose the stages of the current active workflow step/group:
+      // first group whose stages are not all APPROVED (or whose group approval is still pending),
+      // falling back to the final group when all steps are approved.
+      const orderedGroupCodes: string[] = [];
+      for (const s of [...stages].sort((a, b) => a.groupOrder - b.groupOrder)) {
+        if (!orderedGroupCodes.includes(s.groupCode)) orderedGroupCodes.push(s.groupCode);
+      }
+      const activeGroupCode =
+        orderedGroupCodes.find(gcode => {
+          const groupStages = stages.filter(s => s.groupCode === gcode);
+          const allStagesApproved = groupStages.every(s => s.status === 'APPROVED');
+          const groupSteps = appSteps.filter((st: any) => st.scope === 'GROUP' && st.groupCode === gcode);
+          const groupApprovalDone = groupSteps.length === 0 || groupSteps.every((st: any) => st.status === 'APPROVED');
+          return !allStagesApproved || !groupApprovalDone;
+        }) ?? orderedGroupCodes[orderedGroupCodes.length - 1];
+      const visibleStages = activeGroupCode ? stages.filter(s => s.groupCode === activeGroupCode) : stages;
+      const allNotStarted = stages.length > 0 && stages.every(s => s.status === 'NOT_STARTED');
+      const effectiveStatus = state === 'IN_PROGRESS' && allNotStarted ? 'NOT_STARTED' : state;
+
       return {
         id: r.id,
-        stages,
+        stages: visibleStages,
         application_number: r.application_number ?? null,
         applicationNumber: r.application_number ?? null,
         business_partner_id: r.business_partner_id,
@@ -432,8 +520,8 @@ export class ApplicationsService {
         province: r.province_id,
         experience_years: r.experience_years,
         experience_months: r.experience_months,
-        status: state,
-        status_name: STATE_NAME[state],
+        status: effectiveStatus,
+        status_name: effectiveStatus === 'NOT_STARTED' ? 'Not started' : STATE_NAME[state],
         workflow_stage: view?.code ?? null,
         pending_for_me: mine.has(r.id),
         phone_fax: r.phone_fax,
@@ -689,6 +777,34 @@ export class ApplicationsService {
     const firstStage = cfg.stages[0];
     const firstLocked = progress.some((p: any) => p.stage_code === firstStage?.code && p.is_locked);
     const ocrComparison = await this.fapOcr.read(id);
+    const [fapData, stmtData, [paTouchedRows], [profileTouchedRows]] = await Promise.all([
+      this.fap.read(id),
+      this.statements.read(id),
+      this.apps.pool.query<any[]>(
+        `SELECT updated_by FROM ${CRM.prototypePreanalysis} WHERE application_id=? LIMIT 1`,
+        [id],
+      ),
+      this.apps.pool.query<any[]>(
+        `SELECT updated_by FROM ${CRM.fapApplicationProfiles} WHERE application_id=? LIMIT 1`,
+        [id],
+      ),
+    ]);
+    const hasAnyWork =
+      progress.some((p: any) => p.updated_by != null || p.is_locked || p.submitted_at || p.completed_at) ||
+      documentsWithApproval.some((d: any) => (d.files || []).length > 0 || (d.approvalStatus && d.approvalStatus !== 'NOT_STARTED')) ||
+      (legal.deeds || []).length > 0 ||
+      pic !== null ||
+      !!app.fap_registration_number ||
+      !!Number(app.is_fap_doc_uploaded) ||
+      !!Number(app.is_fap_form_locked) ||
+      (fapData.projects || []).length > 0 ||
+      (fapData.bankReferences || []).length > 0 ||
+      Boolean(fapData.proposal?.financingValue) ||
+      (stmtData.financialStatements || []).length > 0 ||
+      paTouchedRows[0]?.updated_by != null ||
+      profileTouchedRows[0]?.updated_by != null;
+    const effectiveState = approval.state === 'IN_PROGRESS' && !hasAnyWork ? 'NOT_STARTED' : approval.state;
+    const effectiveStateName = effectiveState === 'NOT_STARTED' ? 'Not started' : approval.stateName;
     return {
       ...profile,
       id: app.id,
@@ -706,8 +822,8 @@ export class ApplicationsService {
       applicationDate: app.application_date,
       createdAt: app.created_at,
       updatedAt: app.updated_at,
-      status: approval.state,
-      statusName: approval.stateName,
+      status: effectiveState,
+      statusName: effectiveStateName,
       stage: view?.code ?? null,
       stageName: view?.name ?? null,
       // The workflow (stages, required fields, documents) this application runs in; fixed when it was created.
@@ -731,8 +847,8 @@ export class ApplicationsService {
       pic,
       stakeholders:
         legal.deeds.find((d: any) => d.id === legal.selectedDeedId)?.stakeholders || legal.deeds[0]?.stakeholders || [],
-      ...(await this.fap.read(id)),
-      ...(await this.statements.read(id)),
+      ...fapData,
+      ...stmtData,
       fapSubmit,
       // what was submitted is locked: each file says whether it can still be removed, the document whether its file can be replaced
       documentChecks: this.withoutFileNotApproved(
@@ -879,49 +995,6 @@ export class ApplicationsService {
       updatedCount: existing.length,
       mktPicId,
       mktPicName: newPicLabel,
-    };
-  }
-
-  /** Send a document upload & approval reminder notification to the Marketing PIC of each selected application. */
-  async bulkDocumentReminder(applicationIds: string[], actor: Actor, note?: string) {
-    const ids = [...new Set(applicationIds)];
-    const placeholders = ids.map(() => '?').join(',');
-    const [apps] = await this.apps.pool.query<any[]>(
-      `SELECT a.id, a.application_number, a.mkt_pic_id, p.company_name
-       FROM ${CRM.applications} a
-       LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
-       WHERE a.id IN (${placeholders}) AND a.deleted_at IS NULL`,
-      ids,
-    );
-    ensure(apps.length > 0, 'No matching applications found');
-
-    let sentCount = 0;
-    let skippedCount = 0;
-    const recipientIds = new Set<number>();
-    const senderLabel = actor.username || 'Team';
-
-    for (const app of apps) {
-      const picId = app.mkt_pic_id ? Number(app.mkt_pic_id) : null;
-      if (!picId) {
-        skippedCount += 1;
-        continue;
-      }
-      const companyLabel = app.company_name ? ` (${app.company_name})` : '';
-      const extraNote = note?.trim() ? ` Note: ${note.trim()}` : '';
-      await newNotification([picId], {
-        applicationId: app.id,
-        type: 'DOCUMENT_REMINDER',
-        title: `Document Reminder: ${app.application_number}`,
-        message: `Reminder from ${senderLabel}: Please don't forget to upload the required documents and send application ${app.application_number}${companyLabel} for approval.${extraNote}`,
-      });
-      sentCount += 1;
-      recipientIds.add(picId);
-    }
-
-    return {
-      sentCount,
-      skippedCount,
-      recipientCount: recipientIds.size,
     };
   }
 
@@ -1308,7 +1381,6 @@ export class ApplicationsService {
         actor,
       );
       await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
-      await this.apps.saveStageProgress(conn, id, stage.code, {}, actor);
       await this.documents.seedChecklist(conn, id, workflowFreezeId, by(actor));
     });
       } finally {
@@ -1322,17 +1394,15 @@ export class ApplicationsService {
     await recordActivity(
       {
         applicationId: id,
-        stageCode: stage.code,
         section: 'Customer & PIC',
         tabIndex: 0,
         actionType: 'CREATE',
         title: `Created new application ${applicationNumber} for ${company}`,
-        details: `Initiated ${stage.name}, Category: ${categoryName}. Application Number: ${applicationNumber}. Ready for data entry.`,
+        details: `Category: ${categoryName}. Application Number: ${applicationNumber}. Status: Not started.`,
         changes: [
           {label: 'Application Number', newValue: applicationNumber},
           {label: 'Customer Category', newValue: categoryName},
           {label: 'Company Name', newValue: company},
-          {label: 'Initial Stage', newValue: stage.name},
         ],
       },
       actor,
@@ -1534,7 +1604,10 @@ export class ApplicationsService {
         await this.apps.update(conn, id, {branch_id: branchId, customer_category: category}, by(actor));
         changed = true;
       }
-      if (changed) await this.apps.touch(conn, id, by(actor));
+      if (changed) {
+        await this.touchScreenStage(conn, id, 'FAP', actor);
+        await this.apps.touch(conn, id, by(actor));
+      }
     });
   }
 
@@ -1582,6 +1655,7 @@ export class ApplicationsService {
         );
         await this.statements.save(conn, id, body.financialStatements, by(actor));
       }
+      await this.touchScreenStage(conn, id, 'FAP', actor);
       await this.apps.touch(conn, id, by(actor));
     });
   }
@@ -1613,6 +1687,7 @@ export class ApplicationsService {
         await this.db.transaction(async conn => {
           fapNumber = await this.apps.nextFapNumber(conn, today);
           ensure(await this.apps.setFapNumber(conn, id, fapNumber, actor), 'This application already has a FAP number.', 409);
+          await this.touchScreenStage(conn, id, 'FAP', actor);
         });
       } finally {
         await lockConn.query('SELECT RELEASE_LOCK(?)', [lockName]);

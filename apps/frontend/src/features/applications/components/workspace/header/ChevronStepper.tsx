@@ -2,25 +2,24 @@
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {GroupedStepper} from '@/features/applications/components/GroupedStepper';
 import {screenOf, type WorkflowStage} from '@/features/applications/lib/workspace/stage';
+import {stageTabOrder} from '@/features/applications/lib/workspace/tabs';
 import {SCREEN, useMasterData, workflowStages} from '@/shared/master-data';
-import {useState} from 'react';
 
-/** The tab each screen opens on. */
+/** The tab each screen opens on when switching away from a stage-specific form tab. */
 const SCREEN_TAB: Record<string, number> = {[SCREEN.FAP]: 0, [SCREEN.PRE_ANALYSIS]: 8, [SCREEN.DOCUMENTS]: 6};
-/** Shared tabs that stay open when switching stages in the top stepper. */
-const CROSS_STAGE_TABS = new Set([6, 7, 9, 10, 11]);
 
 export function ChevronStepper() {
-  const {a, notify, activeStage, setActiveStage, tab, setTab, draft} = useWorkspace();
+  const {a, notify, activeStage, setActiveStage, activeStageCode, setActiveStageCode, tab, setTab, draft} =
+    useWorkspace();
   const master = useMasterData();
-  const [picked, setPicked] = useState('');
   // The stages of the application's workflow (an application without one falls back to the Master Data stages).
   const stages: WorkflowStage[] = a?.workflow?.stages?.length
     ? a.workflow.stages
     : workflowStages(master).map((s, i) => ({code: s.value, name: s.name, groupCode: '', formCode: null, order: i}));
   // Several stages can open the same screen: the one picked last is highlighted, else the first one with that screen.
   const current =
-    stages.find(s => s.code === picked && screenOf(s) === activeStage)?.code ?? stages.find(s => screenOf(s) === activeStage)?.code;
+    stages.find(s => s.code === activeStageCode && screenOf(s) === activeStage)?.code ??
+    stages.find(s => screenOf(s) === activeStage)?.code;
   return (
     <GroupedStepper
       stages={stages.map(s => ({value: s.code, name: s.name}))}
@@ -41,9 +40,12 @@ export function ChevronStepper() {
                 notify(`Please save the application first to open the ${stage.name} stage.`);
                 return;
               }
-              setPicked(stage.value);
+              setActiveStageCode(stage.value);
               setActiveStage(screen);
-              if (!CROSS_STAGE_TABS.has(tab) && SCREEN_TAB[screen] !== undefined) setTab(SCREEN_TAB[screen]);
+              // Stay on shared tabs (Document Checklist, Submit, Approvals, Document Comparison, Activity) when switching stages
+              if (!stageTabOrder(screen).includes(tab) && SCREEN_TAB[screen] !== undefined) {
+                setTab(SCREEN_TAB[screen]);
+              }
             }}
           >
             {stage.name}

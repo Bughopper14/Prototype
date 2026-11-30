@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   ArrowUpDown,
-  Bell,
   Calendar,
   Check,
   ChevronDown,
@@ -31,7 +30,7 @@ import {Modal} from '@/shared/ui/Modal';
 import './ApplicationTable.css';
 
 export interface ApplicationTableHandle {
-  exportCsv: () => void;
+  exportApplicationToExcel: () => void;
 }
 
 export interface ApplicationTableProps {
@@ -54,6 +53,8 @@ export type StageItem = {
   code: string;
   name: string;
   fullName?: string;
+  groupCode?: string;
+  groupOrder?: number;
   status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED';
   owner?: string;
   approval?: string;
@@ -74,6 +75,17 @@ export const STAGE_OPTIONS = [
   { key: 'Pre-analysis', label: 'Pre-analysis' },
   { key: 'ICLF', label: 'ICLF' },
 ];
+
+export function matchesStageOption(stage: StageItem, stageKey: string): boolean {
+  const codeUpper = stage.code.toUpperCase();
+  return (
+    stage.name.toLowerCase() === stageKey.toLowerCase() ||
+    stage.code.toLowerCase().replace(/[-_ ]/g, '') === stageKey.toLowerCase().replace(/[-_ ]/g, '') ||
+    (stageKey === 'Pre-analysis' && codeUpper.includes('PRE')) ||
+    (stageKey === 'FAP' && codeUpper.includes('FAP')) ||
+    (stageKey === 'ICLF' && (codeUpper.includes('ICLF') || codeUpper.includes('NEW-STAGE')))
+  );
+}
 
 export const STATUS_OPTIONS: {
   key: StageItem['status'];
@@ -368,12 +380,12 @@ function StageHoverCard({
           ? {
               bottom: `${Math.max(10, window.innerHeight - anchorRect.top + 8)}px`,
               top: 'auto',
-              maxHeight: `${Math.max(260, spaceAbove - 12)}px`,
+              maxHeight: `${Math.max(360, spaceAbove - 12)}px`,
             }
           : {
               top: `${anchorRect.bottom + 8}px`,
               bottom: 'auto',
-              maxHeight: `${Math.max(260, spaceBelow - 12)}px`,
+              maxHeight: `${Math.max(360, spaceBelow - 12)}px`,
             }),
       }}
       onMouseEnter={onCardMouseEnter}
@@ -533,11 +545,9 @@ function StageHoverCard({
           }}
         >
           <span>
-            {status === 'NOT_STARTED'
-              ? `Start ${stage.name}`
-              : status === 'IN_PROGRESS'
-                ? `Continue ${stage.name}`
-                : `Open ${stage.name}`}
+            {status === 'IN_PROGRESS'
+              ? `Continue ${stage.name}`
+              : `Open ${stage.name}`}
           </span>
           <ArrowRight size={13} />
         </button>
@@ -674,7 +684,7 @@ function QuickViewPanel({
         {
           code: 'FAP-STAGE',
           name: 'FAP',
-          status: app.status === 'APPROVED' ? 'APPROVED' : 'IN_PROGRESS',
+          status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
         },
         {
           code: 'PRE-ANALYSIS',
@@ -687,6 +697,21 @@ function QuickViewPanel({
           status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
         },
       ];
+
+  const allStagesNotStarted =
+    stages.length > 0 && stages.every((st: StageItem) => (st.status || 'NOT_STARTED') === 'NOT_STARTED');
+  if (rawStatus === 'IN_PROGRESS' && allStagesNotStarted) {
+    statusBadge = {
+      label: 'Not started',
+      colorClass: 'is-not-started',
+      dotColor: '#94a3b8',
+    };
+  }
+  const preferredStage =
+    stages.find((st: StageItem) => st.status === 'NEEDS_CHANGES') ||
+    stages.find((st: StageItem) => st.status === 'IN_PROGRESS') ||
+    stages.find((st: StageItem) => st.status === 'WAITING_APPROVAL') ||
+    stages[0];
 
   return (
     <aside className="app-quick-view-drawer" aria-label={`Quick view for ${companyName}`}>
@@ -720,10 +745,15 @@ function QuickViewPanel({
         <button
           type="button"
           className="app-quick-btn-primary"
-          onClick={() => onOpen(app.application_number || app.id)}
+          disabled={allStagesNotStarted}
+          title={allStagesNotStarted ? 'Choose FAP or Pre-analysis below to open' : undefined}
+          onClick={() => {
+            const targetTab = preferredStage ? getStageTargetTab(preferredStage) : undefined;
+            onOpen(app.application_number || app.id, targetTab);
+          }}
         >
           <ExternalLink size={14} />
-          <span>Open application</span>
+          <span>{allStagesNotStarted ? 'Choose stage below' : 'Open application'}</span>
         </button>
         <button
           type="button"
@@ -919,7 +949,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(() => new Date());
   const datePopoverRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(compact ? 5 : 8);
+  const [pageSize, setPageSize] = useState(compact ? 5 : 10);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [quickViewApp, setQuickViewApp] = useState<any | null>(null);
   const [changePicOpen, setChangePicOpen] = useState(false);
@@ -927,8 +957,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const [mktPicLoading, setMktPicLoading] = useState(false);
   const [selectedNewPicId, setSelectedNewPicId] = useState<number | ''>('');
   const [picSearch, setPicSearch] = useState('');
-  const [reminderOpen, setReminderOpen] = useState(false);
-  const [reminderNote, setReminderNote] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFeedback, setBulkFeedback] = useState<{type: 'success' | 'error'; message: string} | null>(null);
   const [sortField, setSortField] = useState<'company' | 'applied' | 'updated' | null>(null);
@@ -975,22 +1003,40 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       });
   }, []);
 
-  // Collect distinct branches from database master branch catalog + any branches from rows
+  // Collect distinct branches only from existing application rows
   const branchList = useMemo(() => {
     const set = new Set<string>();
-    // 1. From database master branch catalog (crm_master_branches)
-    if (Array.isArray(master.branchCode)) {
-      for (const b of master.branchCode) {
-        if (b.value) set.add(b.value);
-        else if (b.name) set.add(b.name);
-      }
-    }
-    // 2. Combine with rows if any
     for (const r of rows) {
       if (r.branch_code) set.add(r.branch_code);
     }
     return Array.from(set).sort();
-  }, [master.branchCode, rows]);
+  }, [rows]);
+
+  // Stage filter visibility rule: hide Step 2 (ICLF) when all apps are still in Step 1, and only show stages present in current rows.
+  const visibleStageOptions = useMemo(() => {
+    if (!rows.length) {
+      return STAGE_OPTIONS.filter(st => st.key !== 'ICLF');
+    }
+    const available = STAGE_OPTIONS.filter(st =>
+      rows.some(r => Array.isArray(r.stages) && r.stages.some((s: StageItem) => matchesStageOption(s, st.key))),
+    );
+    return available.length > 0 ? available : STAGE_OPTIONS.filter(st => st.key !== 'ICLF');
+  }, [rows]);
+
+  const defaultStageKey = useMemo(() => {
+    if (visibleStageOptions.some(s => s.key === 'Pre-analysis')) return 'Pre-analysis';
+    return visibleStageOptions[0]?.key || 'FAP';
+  }, [visibleStageOptions]);
+
+  useEffect(() => {
+    if (selectedStage && rows.length > 0 && !visibleStageOptions.some(st => st.key === selectedStage)) {
+      setSelectedStage(null);
+      setSelectedStatuses([]);
+    }
+    if (!visibleStageOptions.some(st => st.key === tempStage)) {
+      setTempStage(defaultStageKey);
+    }
+  }, [rows.length, visibleStageOptions, selectedStage, tempStage, defaultStageKey]);
 
   // Click outside to close branch popover
   useEffect(() => {
@@ -1050,7 +1096,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
   // Stage & Status Filter handlers
   const openStagePopover = () => {
-    setTempStage(selectedStage || 'Pre-analysis');
+    setTempStage(selectedStage && visibleStageOptions.some(st => st.key === selectedStage) ? selectedStage : defaultStageKey);
     setTempStatuses(new Set(selectedStatuses));
     setStagePopoverOpen(prev => !prev);
   };
@@ -1069,7 +1115,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       if (next.has(key)) next.delete(key);
       else next.add(key);
 
-      const stage = tempStage || selectedStage || 'Pre-analysis';
+      const stage = tempStage || selectedStage || defaultStageKey;
       if (next.size === 0) {
         setSelectedStage(null);
         setSelectedStatuses([]);
@@ -1091,7 +1137,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     }
     setTempStatuses(next);
 
-    const stage = tempStage || selectedStage || 'Pre-analysis';
+    const stage = tempStage || selectedStage || defaultStageKey;
     if (next.size === 0) {
       setSelectedStage(null);
       setSelectedStatuses([]);
@@ -1112,7 +1158,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       setSelectedStage(null);
       setSelectedStatuses([]);
     } else {
-      setSelectedStage(tempStage || 'Pre-analysis');
+      setSelectedStage(tempStage || defaultStageKey);
       setSelectedStatuses(Array.from(tempStatuses));
     }
     setStagePopoverOpen(false);
@@ -1682,14 +1728,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       // Stage & Status
       if (selectedStage) {
         const stages: StageItem[] = r.stages || [];
-        const targetStage = stages.find(
-          s =>
-            s.name.toLowerCase() === selectedStage.toLowerCase() ||
-            s.code.toLowerCase().replace(/[-_ ]/g, '') === selectedStage.toLowerCase().replace(/[-_ ]/g, '') ||
-            (selectedStage === 'Pre-analysis' && s.code.toUpperCase().includes('PRE')) ||
-            (selectedStage === 'FAP' && s.code.toUpperCase().includes('FAP')) ||
-            (selectedStage === 'ICLF' && (s.code.toUpperCase().includes('ICLF') || s.code.toUpperCase().includes('NEW-STAGE')))
-        );
+        const targetStage = stages.find(s => matchesStageOption(s, selectedStage));
         if (!targetStage) return false;
         if (selectedStatuses.length > 0 && !selectedStatuses.includes(targetStage.status)) {
           return false;
@@ -1800,9 +1839,9 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     NOT_STARTED: 'Not started',
   };
 
-  function exportSelectedExcel() {
-    if (!selectedRows.length) return;
-    const data = selectedRows.map(r => {
+  function exportApplicationsToExcel(targetRows: any[], filename: string) {
+    if (!targetRows.length) return;
+    const data = targetRows.map(r => {
       const stages: StageItem[] = Array.isArray(r.stages) ? r.stages : [];
       const stageLabel = (code: string, fallbackName: string) => {
         const found = stages.find(
@@ -1839,7 +1878,11 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     ];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Applications');
-    XLSX.writeFile(workbook, 'applications-selected.xlsx');
+    XLSX.writeFile(workbook, filename);
+  }
+
+  function exportSelectedExcel() {
+    exportApplicationsToExcel(selectedRows, 'applications-selected.xlsx');
   }
 
   async function openChangePicModal() {
@@ -1895,38 +1938,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     }
   }
 
-  function openReminderModal() {
-    setBulkFeedback(null);
-    setReminderNote('');
-    setReminderOpen(true);
-  }
-
-  async function handleConfirmReminder() {
-    if (!selectedIds.size) return;
-    setBulkBusy(true);
-    setBulkFeedback(null);
-    try {
-      const res = await api('/applications/bulk/document-reminder', 'POST', {
-        applicationIds: Array.from(selectedIds),
-        note: reminderNote.trim() || undefined,
-      });
-      setReminderOpen(false);
-      setSelectedIds(new Set());
-      const skippedText = res?.skippedCount ? ` (${res.skippedCount} skipped without Marketing PIC)` : '';
-      setBulkFeedback({
-        type: 'success',
-        message: `Document reminder sent to ${res?.recipientCount ?? 0} user(s) for ${res?.sentCount ?? 0} application(s)${skippedText}.`,
-      });
-    } catch (err: any) {
-      setBulkFeedback({
-        type: 'error',
-        message: err?.message || 'Failed to send document reminder.',
-      });
-    } finally {
-      setBulkBusy(false);
-    }
-  }
-
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -1945,43 +1956,12 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     }
   };
 
-  function exportCsv() {
-    const lines = [
-      ['Application', 'Company', 'Branch', 'PIC Marketing', 'Amount (IDR)', 'Applied Date', 'Updated Date'],
-      ...filtered.map(r => [
-        r.application_number || r.fap_number || '',
-        r.company_name || '',
-        r.branch_code || '',
-        r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : ''),
-        r.financing_value || 0,
-        formatDisplayDate(r.created_at || r.application_date),
-        formatDisplayDate(r.updated_at || r.created_at || r.application_date),
-      ]),
-    ];
-    const csv = lines
-      .map(r =>
-        r
-          .map(
-            v =>
-              '"' +
-              String(v)
-                .replace(/^[=+@-]/, "' $&")
-                .replaceAll('"', '""') +
-              '"'
-          )
-          .join(',')
-      )
-      .join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'}));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'applications-export.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+  function exportApplicationToExcel() {
+    exportApplicationsToExcel(sorted, 'applications-export.xlsx');
   }
 
   useImperativeHandle(ref, () => ({
-    exportCsv,
+    exportApplicationToExcel,
   }));
 
   return (
@@ -2051,15 +2031,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
             >
               <Users size={14} />
               <span>Change PIC</span>
-            </button>
-            <button
-              type="button"
-              className="app-bulk-btn"
-              onClick={openReminderModal}
-              disabled={bulkBusy}
-            >
-              <Bell size={14} />
-              <span>Send document reminder</span>
             </button>
             <span className="app-bulk-divider" />
             <button
@@ -2214,7 +2185,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 <div className="app-stage-popover-section">
                   <span className="app-stage-header-title">STAGE</span>
                   <div className="app-stage-segmented-control">
-                    {STAGE_OPTIONS.map(st => (
+                    {visibleStageOptions.map(st => (
                       <button
                         key={st.key}
                         type="button"
@@ -2833,7 +2804,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                     {
                       code: 'FAP-STAGE',
                       name: 'FAP',
-                      status: r.status === 'APPROVED' ? 'APPROVED' : 'IN_PROGRESS',
+                      status: r.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
                     },
                     {
                       code: 'PRE-ANALYSIS',
@@ -2985,10 +2956,11 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 setPage(0);
               }}
             >
-              <option value={8}>8</option>
-              <option value={16}>16</option>
-              <option value={24}>24</option>
+              {compact && <option value={5}>5</option>}
+              <option value={10}>10</option>
+              <option value={25}>25</option>
               <option value={50}>50</option>
+              <option value={100}>100</option>
             </select>
           </div>
 
@@ -3130,66 +3102,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
               disabled={!selectedNewPicId || bulkBusy}
             >
               {bulkBusy ? 'Updating...' : 'Update PIC'}
-            </button>
-          </div>
-        </div>
-      </Modal>
-    )}
-
-    {reminderOpen && (
-      <Modal
-        title={`Send Document Reminder (${selectedIds.size} selected)`}
-        onClose={() => !bulkBusy && setReminderOpen(false)}
-        className="app-bulk-modal"
-      >
-        <div className="app-bulk-modal-body">
-          <p className="app-bulk-modal-desc">
-            This will send a notification to the Marketing PIC of each selected application reminding them to upload the required documents and send it for approval.
-          </p>
-
-          <div className="app-bulk-reminder-summary">
-            {selectedRows.slice(0, 5).map(r => (
-              <div key={r.id} className="app-bulk-reminder-row">
-                <span className="app-bulk-reminder-num">{r.application_number || r.fap_number}</span>
-                <span className="app-bulk-reminder-company">{r.company_name || '—'}</span>
-                <span className="app-bulk-reminder-pic">
-                  {r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : 'No PIC')}
-                </span>
-              </div>
-            ))}
-            {selectedRows.length > 5 && (
-              <div className="app-bulk-reminder-more">
-                +{selectedRows.length - 5} more application(s)
-              </div>
-            )}
-          </div>
-
-          <label className="app-bulk-note-label">
-            <span>Additional note (optional)</span>
-            <textarea
-              rows={2}
-              placeholder="e.g. Please complete mandatory documents before Friday..."
-              value={reminderNote}
-              onChange={e => setReminderNote(e.target.value)}
-            />
-          </label>
-
-          <div className="app-bulk-modal-footer">
-            <button
-              type="button"
-              className="app-bulk-btn"
-              onClick={() => setReminderOpen(false)}
-              disabled={bulkBusy}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="app-bulk-btn app-bulk-btn--primary"
-              onClick={handleConfirmReminder}
-              disabled={bulkBusy}
-            >
-              {bulkBusy ? 'Sending...' : 'Send Reminder'}
             </button>
           </div>
         </div>

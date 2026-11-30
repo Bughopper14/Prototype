@@ -90,7 +90,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 290px;
+  grid-template-columns: 276px minmax(0, 1fr) 280px;
 }
 
 @media (max-width: 960px) {
@@ -681,7 +681,6 @@
 }
 
 
-.doc-inspect-pager,
 .doc-inspect-zoom-group {
   display: inline-flex;
   align-items: center;
@@ -715,14 +714,6 @@
   cursor: not-allowed;
 }
 
-.doc-inspect-pager-text {
-  padding: 0 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #475569;
-  white-space: nowrap;
-}
-
 .doc-pdf-page-wrap {
   display: flex;
   justify-content: center;
@@ -736,4 +727,199 @@
   border-radius: 4px;
   box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
   transition: opacity 0.15s ease;
+}
+
+.doc-pdf-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.doc-inspect-preview-canvas {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 16px 20px !important;
+}
+
+/* Per-deed grouping inside Stakeholder identity document inspect & drawer */
+.doc-inspect-deeds-badge {
+  font-weight: 600;
+  color: #475569;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.doc-inspect-deed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.doc-inspect-deed-group {
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.doc-inspect-deed-head {
+  width: 100%;
+  border: none;
+  background: #f8fafc;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-inspect-deed-head:hover {
+  background: #f1f5f9;
+}
+
+.doc-inspect-deed-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: #475569;
+}
+
+.doc-inspect-deed-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.doc-inspect-deed-type {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  flex-shrink: 0;
+}
+
+.doc-inspect-deed-type.is-fallback {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.doc-inspect-deed-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-inspect-deed-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.doc-inspect-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.doc-inspect-count-pill.is-total {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.doc-inspect-count-pill.is-ktp {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.doc-inspect-count-pill.is-passport {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.doc-inspect-count-pill.is-npwp {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.doc-inspect-count-pill.is-kitas {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.doc-inspect-count-pill.is-zero {
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
+}
+
+.doc-inspect-deed-body {
+  padding: 6px;
+  border-top: 1px solid #eef2f6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doc-inspect-deed-empty {
+  padding: 6px 4px;
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.doc-inspect-file-owner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.doc-inspect-kind-chip {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  color: #334155;
+  flex-shrink: 0;
+}
+
+.doc-inspect-kind-chip.is-ktp {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.doc-inspect-kind-chip.is-passport {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.doc-inspect-kind-chip.is-npwp {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.doc-inspect-kind-chip.is-ekitas {
+  background: #ede9fe;
+  color: #6d28d9;
 }

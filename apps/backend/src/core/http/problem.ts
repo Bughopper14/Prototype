@@ -33,9 +33,12 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
   } else if (UNPROCESSABLE_MYSQL.has(error?.code)) {
     status = 422;
     message = 'One or more fields contain an invalid value';
-  } else if (['ER_NO_REFERENCED_ROW_2', 'ER_ROW_IS_REFERENCED_2'].includes(error?.code)) {
+  } else if (error?.code === 'ER_NO_REFERENCED_ROW_2') {
     status = 422;
     message = 'Referenced record was not found';
+  } else if (error?.code === 'ER_ROW_IS_REFERENCED_2') {
+    status = 409;
+    message = 'Data masih dipakai oleh data lain sehingga tidak bisa dihapus.';
   }
   if (status >= 500) {
     console.error('API error:', error);

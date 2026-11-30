@@ -30,7 +30,7 @@ export async function call(path: string, method = 'GET', body?: unknown) {
       }
       return new Promise(() => {});
     }
-    throw new Error(data.error || data.message || 'Request failed');
+    throw new Error(data.message || data.error || 'Request failed');
   }
   return data;
 }

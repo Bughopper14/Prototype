@@ -1075,3 +1075,139 @@ body {
 .pt-field {
   margin-bottom: 4px;
 }
+
+.pt-role-picker {
+  position: relative;
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.pt-role-picker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e0;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-family: inherit;
+  background: #ffffff;
+  color: #1e293b;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.pt-role-picker-btn:hover {
+  border-color: #94a3b8;
+}
+
+.pt-role-picker-btn:focus,
+.pt-role-picker-btn.is-open {
+  outline: none;
+  border-color: #002c5f;
+  box-shadow: 0 0 0 3px rgba(0, 44, 95, 0.08);
+}
+
+.pt-role-picker-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-role-picker-value.is-empty {
+  color: #64748b;
+}
+
+.pt-role-picker-caret {
+  font-size: 0.72rem;
+  color: #64748b;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.pt-role-picker-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.pt-role-picker-menu {
+  position: fixed;
+  z-index: 1200;
+  background: #ffffff;
+  border: 1px solid #cbd5e0;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pt-role-picker-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pt-role-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.pt-role-picker-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.85rem;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.pt-role-picker-opt:hover {
+  background: #f1f5f9;
+}
+
+.pt-role-picker-opt.is-empty-opt {
+  color: #64748b;
+}
+
+.pt-role-picker-opt.is-selected {
+  background: #eff6ff;
+  color: #002c5f;
+  font-weight: 600;
+}
+
+.pt-role-picker-opt-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.pt-role-picker-check {
+  color: #002c5f;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.pt-role-picker-empty {
+  padding: 14px 10px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  font-style: italic;
+}

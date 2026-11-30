@@ -377,72 +377,6 @@
   color: #94a3b8;
 }
 
-.app-bulk-reminder-summary {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.app-bulk-reminder-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 8px;
-  align-items: center;
-  font-size: 12.5px;
-}
-
-.app-bulk-reminder-num {
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.app-bulk-reminder-company {
-  color: #475569;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-bulk-reminder-pic {
-  color: #2563eb;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.app-bulk-reminder-more {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.app-bulk-note-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #334155;
-}
-
-.app-bulk-note-label textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: inherit;
-  resize: vertical;
-  outline: none;
-}
-
-.app-bulk-note-label textarea:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
 .app-bulk-modal-footer {
   display: flex;
   justify-content: flex-end;
@@ -1898,6 +1832,13 @@
   filter: brightness(0.96);
 }
 
+.app-stage-pill--not-started:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  border-style: solid;
+}
+
 .app-stage-hover-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -2096,7 +2037,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 140px;
+  max-height: 280px;
   overflow-y: auto;
   padding-right: 4px;
   flex: 1;
@@ -2457,9 +2398,16 @@
   font-family: inherit;
 }
 
-.app-quick-btn-primary:hover {
+.app-quick-btn-primary:hover:not(:disabled) {
   background: #001f44;
   box-shadow: 0 2px 8px rgba(0, 44, 95, 0.25);
+}
+
+.app-quick-btn-primary:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
 }
 
 .app-quick-btn-secondary {

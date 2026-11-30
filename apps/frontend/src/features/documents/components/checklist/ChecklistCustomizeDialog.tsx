@@ -4,6 +4,7 @@
  */
 import {api} from '@/shared/lib/api';
 import {departmentLabel} from '@/shared/lib/departments';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import {Modal} from '@/shared/ui/Modal';
 import {ChevronDown, FilePlus2, Plus, Trash2, Undo2} from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -94,9 +95,9 @@ export function ChecklistCustomizeDialog({
     load().catch((e: any) => notify(e.message));
   }, [load, notify]);
 
-  // Default documents that can still be taken off this application (no file, not removed yet)
+  // Default documents that can still be taken off this application (no file, not removed yet, stage not approved)
   const removable = (application.documentChecks || []).filter(
-    (d: any) => d.source === 'DEFAULT' && !(d.files || []).length,
+    (d: any) => d.source === 'DEFAULT' && !(d.files || []).length && !isStageApproved(application, d.stageCode),
   );
 
   async function run(fn: () => Promise<unknown>, done: string) {
@@ -116,26 +117,33 @@ export function ChecklistCustomizeDialog({
   const post = (body: object) => api(`/applications/${application.id}/document-overrides`, 'POST', body);
 
   if (!options) return <Modal title="Customize checklist" onClose={onClose}><div className="loading-strip" /></Modal>;
-  const defaultStage = stage || options.stages[0]?.code || '';
+  const openStages = options.stages.filter(s => !isStageApproved(application, s.code));
+  const openPool = options.pool.filter(p => !isStageApproved(application, p.stageCode));
+  const defaultStage = stage && openStages.some(s => s.code === stage) ? stage : openStages[0]?.code || '';
   const stageDept = options.stages.find(x => x.code === defaultStage)?.departmentCode;
   const known = (code: string | null | undefined) => (code && options.departments.some(d => d.code === code) ? code : '');
   const department = known(dept) || known(stageDept) || options.departments[0]?.code || '';
   const stageName = (code: string) => options.stages.find(x => x.code === code)?.name ?? code;
   const sources = [
-    ...(options.pool.length ? [{key: 'POOL' as const, label: 'Offered by the workflow'}] : []),
+    ...(openPool.length ? [{key: 'POOL' as const, label: 'Offered by the workflow'}] : []),
     {key: 'MASTER' as const, label: 'Master data'},
   ];
   const src = sources.some(x => x.key === source) ? source : 'MASTER';
   // "Others" asks for a name; with an empty master list it is the only way to add a document of this kind
   const isOther = src === 'MASTER' && (!options.masters.length || otherOn);
   const typed = isOther ? customName.trim() : '';
-  const canAdd = !busy && !!department && (isOther ? !!typed : true) && (picked.length > 0 || !!typed);
+  const canAdd =
+    !busy &&
+    !!department &&
+    (src === 'POOL' || !!defaultStage) &&
+    (isOther ? !!typed : true) &&
+    (picked.length > 0 || !!typed);
   const toggle = (key: string) => setPicked(p => (p.includes(key) ? p.filter(x => x !== key) : [...p, key]));
   const add = async () => {
     const bodies: object[] = [
       ...picked.map(key => {
         if (src === 'POOL') {
-          const pool = options.pool.find(x => `${x.stageCode}|${x.code}` === key)!;
+          const pool = openPool.find(x => `${x.stageCode}|${x.code}` === key)!;
           return {action: 'ADD', stageCode: pool.stageCode, workflowDocumentCode: pool.code, departmentCode: department};
         }
         return {action: 'ADD', stageCode: defaultStage, documentCode: key, departmentCode: department};
@@ -188,7 +196,13 @@ export function ChecklistCustomizeDialog({
                       {o.reason ? ` · ${o.reason}` : ''}
                     </small>
                   </span>
-                  <button type="button" className="button small" disabled={busy} title="Back to the workflow's checklist" onClick={() => run(() => api(`/applications/${application.id}/document-overrides/${o.id}`, 'DELETE'), 'Customization cancelled')}>
+                  <button
+                    type="button"
+                    className="button small"
+                    disabled={busy || isStageApproved(application, o.stageCode)}
+                    title={isStageApproved(application, o.stageCode) ? 'Stage approved · locked' : 'Back to the workflow\'s checklist'}
+                    onClick={() => run(() => api(`/applications/${application.id}/document-overrides/${o.id}`, 'DELETE'), 'Customization cancelled')}
+                  >
                     <Undo2 size={13} /> Undo
                   </button>
                 </li>
@@ -269,7 +283,7 @@ export function ChecklistCustomizeDialog({
 
             {/* several documents can be ticked in the dropdown; each one is added to this application */}
             {(() => {
-              const list = src === 'POOL' ? options.pool.map(p => ({key: `${p.stageCode}|${p.code}`, label: `${p.name} (${stageName(p.stageCode)})`})) : options.masters.map(m => ({key: m.code, label: m.name}));
+              const list = src === 'POOL' ? openPool.map(p => ({key: `${p.stageCode}|${p.code}`, label: `${p.name} (${stageName(p.stageCode)})`})) : options.masters.map(m => ({key: m.code, label: m.name}));
               return list.length > 0 ? (
                 <>
                   <div className="cc-field">
@@ -325,8 +339,8 @@ export function ChecklistCustomizeDialog({
               {src !== 'POOL' && (
                 <label>
                   Stage
-                  <select value={defaultStage} onChange={e => setStage(e.target.value)}>
-                    {options.stages.map(s => (
+                  <select value={defaultStage} onChange={e => setStage(e.target.value)} disabled={openStages.length === 0}>
+                    {openStages.map(s => (
                       <option key={s.code} value={s.code}>
                         {s.name}
                       </option>

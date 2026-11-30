@@ -39,7 +39,7 @@ export function buildInspectRow(doc: any, scope?: Scope | null, fallbackName?: s
 
 /** Opens the screen a scope is about (the same way the stage stepper does) and says what it opens, for a button label. */
 export function useOpenView() {
-  const {a, setActiveStage, setTab} = useWorkspace();
+  const {a, selectWorkflowStage, setTab} = useWorkspace();
   const stages: any[] = a.workflow?.stages || [];
   const SCREEN_TAB: Record<string, number> = {[SCREEN.FAP]: 0, [SCREEN.PRE_ANALYSIS]: 8, [SCREEN.DOCUMENTS]: 6};
   return (scope: Scope): {label: string; go: () => void} | null => {
@@ -55,7 +55,7 @@ export function useOpenView() {
       label,
       go: () => {
         const screen = screenOf(stage);
-        setActiveStage(screen);
+        selectWorkflowStage(stage.code);
         setTab(tab ?? SCREEN_TAB[screen] ?? 0);
         window.scrollTo({top: 0, behavior: 'smooth'});
       },

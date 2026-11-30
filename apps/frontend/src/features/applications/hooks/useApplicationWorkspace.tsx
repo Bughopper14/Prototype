@@ -11,6 +11,7 @@ import {useNibOcr} from '@/features/applications/hooks/useNibOcr';
 import {useNpwpOcr} from '@/features/applications/hooks/useNpwpOcr';
 import {usePrintFap} from '@/features/applications/hooks/usePrintFap';
 import {useSaveApplication} from '@/features/applications/hooks/useSaveApplication';
+import {useStageMissingChecks} from '@/features/applications/hooks/useStageMissingChecks';
 import {useStageSync} from '@/features/applications/hooks/useStageSync';
 import {useWorkspaceAccess} from '@/features/applications/hooks/useWorkspaceAccess';
 import {initDraftBase} from '@/features/applications/lib/financing-proposal';
@@ -22,7 +23,7 @@ import {
 } from '@/features/applications/lib/master-customer-fill';
 import {draftFromApplication} from '@/features/applications/lib/workspace/draft-from-application';
 import {calculateInstallment} from '@/features/applications/lib/workspace/loan-calc';
-import {initialScreen, isPreAnalysisApplication} from '@/features/applications/lib/workspace/stage';
+import {isPreAnalysisApplication, screenOf, stageForTab} from '@/features/applications/lib/workspace/stage';
 import {selectMandatoryWorkflow, useMasterData} from '@/shared/master-data';
 import {blank, customerFields, proposalFields} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
@@ -85,7 +86,9 @@ export function useApplicationWorkspace({
   // Stage, tab and the draft being edited
   const isPreAnalysis = isPreAnalysisApplication(a);
   const resolvedInitialTab = initialTab === 0 && isPreAnalysis ? 8 : (initialTab ?? 0);
-  const [activeStage, setActiveStage] = useState<string>(() => initialScreen(a));
+  const initialStageState = stageForTab(a, initialTab !== undefined ? resolvedInitialTab : undefined);
+  const [activeStage, setActiveStage] = useState<string>(() => initialStageState.screen);
+  const [activeStageCode, setActiveStageCode] = useState<string>(() => initialStageState.code);
   const [approvalDeedId, setApprovalDeedId] = useState<string | null>(null);
   // "Edit" asked from the review dialog: the Legal editor opens that deed (or its stakeholder list)
   const [editRequest, setEditRequest] = useState<{id: string; what: 'deed' | 'stakeholders'} | null>(null);
@@ -101,7 +104,13 @@ export function useApplicationWorkspace({
     [saveConfirm, setSaveConfirm] = useState(false),
     [sideBySide, setSideBySide] = useState(true);
 
-  useStageSync({a, tab, setTab, setActiveStage, initialTab});
+  useStageSync({a, tab, setTab, setActiveStage, setActiveStageCode, initialTab});
+
+  const selectWorkflowStage = (stageCode: string) => {
+    setActiveStageCode(stageCode);
+    const wf = (a?.workflow?.stages || []).find((s: any) => s.code === stageCode);
+    if (wf) setActiveStage(screenOf(wf));
+  };
 
   function changeCategory(value: string) {
     setCustomerCategory(value);
@@ -235,6 +244,7 @@ export function useApplicationWorkspace({
   }, [a]);
 
   const access = useWorkspaceAccess({a, user, draft, activeStage, tab, setTab});
+  const {missingByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew);
 
   const [localActivities, setLocalActivities] = useState<SystemActivity[]>([]);
   const [localReadIds, setLocalReadIds] = useState<Set<string>>(() => getReadActivityIds());
@@ -356,6 +366,9 @@ export function useApplicationWorkspace({
     resolvedInitialTab,
     activeStage,
     setActiveStage,
+    activeStageCode,
+    setActiveStageCode,
+    selectWorkflowStage,
     approvalDeedId,
     setApprovalDeedId,
     editRequest,
@@ -414,6 +427,8 @@ export function useApplicationWorkspace({
     liveNibDate,
     liveDetailFapData,
     ...access,
+    missingByStage,
+    checkingMissing,
     localActivities,
     setLocalActivities,
     localReadIds,

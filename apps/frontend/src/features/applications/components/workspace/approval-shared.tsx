@@ -75,5 +75,3 @@ export function fileDecision(file: any, thing: Scope, approval: Approval, doc: a
   return round.steps.some(s => s.status === 'PENDING') ? 'IN_APPROVAL' : null;
 }
 
-/** A step that was approved and then marked rejected because its group was rejected and opened it again (no reject decision of its own). */
-export const reopenedStep = (s: Step) => !!s.reopened;

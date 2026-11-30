@@ -13,7 +13,7 @@ import {SCREEN} from '@/shared/master-data';
 import {ArrowRight, Check, FilePlus2, Loader2, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 
-type Gap = {target: string; label: string; detail?: string};
+export type Gap = {target: string; label: string; detail?: string};
 
 const REJECT_REASONS = [
   'Data does not match',
@@ -23,7 +23,7 @@ const REJECT_REASONS = [
   'Other',
 ];
 
-const GAP_PLACE: Record<string, {stage?: string; tab: number; name: string}> = {
+export const GAP_PLACE: Record<string, {stage?: string; tab: number; name: string}> = {
   FAP_FORM: {stage: SCREEN.FAP, tab: 0, name: 'FAP Form'},
   PRE_ANALYSIS: {stage: SCREEN.PRE_ANALYSIS, tab: 8, name: 'Pre-analysis form'},
   LEGAL: {stage: SCREEN.FAP, tab: 5, name: 'Legal'},
@@ -36,6 +36,10 @@ function formatStageTitle(name: string): string {
   return /\bstage\b/i.test(clean) ? clean : `${clean} Stage`;
 }
 
+/** Targets hidden from pre-submit checklists on UI; backend still enforces them and returns an error on Submit. */
+export const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL', 'PRE_ANALYSIS']);
+
+/** What is still missing for the final approval, with a button to the place that fixes each kind. */
 function GapList({gaps, onOpen}: {gaps: Gap[]; onOpen: (gap: Gap) => void}) {
   return (
     <div
@@ -466,10 +470,17 @@ export function SubmitStageDialog() {
   useEffect(() => {
     if (!submitStageCode) return;
     setComments('');
+    setError('');
+    setGaps([]);
     let alive = true;
     setChecking(true);
     api(`/applications/${a.id}/stages/${encodeURIComponent(submitStageCode)}/check`)
-      .then((r: any) => alive && setGaps(Array.isArray(r?.missing) ? r.missing : []))
+      .then((r: any) => {
+        if (!alive) return;
+        const list: Gap[] = Array.isArray(r?.missing) ? r.missing : [];
+        // Keep hidden mandatory targets out of the pre-check until user clicks Submit so backend reports them on submit.
+        setGaps(list.filter(g => !HIDDEN_PRE_SUBMIT_TARGETS.has(g.target)));
+      })
       .catch(() => alive && setGaps([]))
       .finally(() => alive && setChecking(false));
     return () => {

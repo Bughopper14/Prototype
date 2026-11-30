@@ -294,6 +294,11 @@ export function saveSingleDeed(previous: any, deedId: string, input: any) {
 
 export function deedBaseline(legal: any, deed: any) {
   if (deed.approvedSnapshot) return structuredClone(deed.approvedSnapshot);
+  const toMs = (v: any) => {
+    if (!v) return 0;
+    const ms = v instanceof Date ? v.getTime() : Date.parse(String(v));
+    return Number.isNaN(ms) ? 0 : ms;
+  };
   const prior = (legal?.deeds || [])
     .filter(
       (d: any) =>
@@ -304,6 +309,7 @@ export function deedBaseline(legal: any, deed: any) {
     .sort(
       (a: any, b: any) =>
         String(b.approvedSnapshot.deedDate || '').localeCompare(String(a.approvedSnapshot.deedDate || '')) ||
+        toMs(b.approvedAt) - toMs(a.approvedAt) ||
         String(b.approvedAt || '').localeCompare(String(a.approvedAt || '')),
     );
   return prior.length ? structuredClone(prior[0].approvedSnapshot) : null;
