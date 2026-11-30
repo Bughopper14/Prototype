@@ -1,8 +1,6 @@
 /** Evidence view: stage card, upload dropzone and the stage file deck. */
-import {useState} from 'react';
 import {Badge} from '@/shared/ui/Badge';
 import {Eye, FileText, Trash2, Upload} from 'lucide-react';
-import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 
@@ -18,20 +16,9 @@ export function StageSidebar() {
     handleDeleteFile,
   } = useDocumentsStudioContext();
 
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-
-  const isApproved =
-    activeItem.chk?.approvalStatus === 'APPROVED' ||
-    activeItem.chk?.approval?.state === 'APPROVED';
-
   const onFileChange = (f: File) => {
-    if (isApproved) {
-      setPendingFile(f);
-      setConfirmOpen(true);
-    } else {
-      handleFileUpload(activeItem, f);
-    }
+    if (!canUpload) return;
+    handleFileUpload(activeItem, f);
   };
   return (
     <div className="evidence-studio-sidebar">
@@ -70,24 +57,6 @@ export function StageSidebar() {
             />
           </label>
         )}
-
-        <ConfirmUploadBubble
-          open={confirmOpen}
-          title="Are you sure?"
-          message={`This document (${activeItem.name}) has already been approved. Uploading a new file will restart the approval process for this document.`}
-          onCancel={() => {
-            setPendingFile(null);
-            setConfirmOpen(false);
-          }}
-          onConfirm={() => {
-            if (pendingFile) {
-              handleFileUpload(activeItem, pendingFile);
-              setPendingFile(null);
-            }
-            setConfirmOpen(false);
-          }}
-          placement="center"
-        />
 
         {/* Stage Files Deck */}
         <div className="evidence-files-section">

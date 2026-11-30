@@ -55,6 +55,7 @@ export class LegalService {
       if (target) target.stakeholders = body.stakeholders;
     }
     await this.store(id, existing.legal || {deeds: []}, legal, actor);
+    await this.applications.touchScreenStage(null, id, 'FAP', actor);
     return this.applications.detailOr404(id, actor);
   }
 
@@ -65,6 +66,7 @@ export class LegalService {
     ensure(canEditLegal(actor, a), 'Akun/tahap ini tidak dapat mengubah akta.', 403);
     ensure(!a.fapFormLocked, 'Informasi legal terkunci karena aplikasi telah diajukan untuk persetujuan.', 409);
     await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor);
+    await this.applications.touchScreenStage(null, id, 'FAP', actor);
     await recordActivity(
       {
         applicationId: id,

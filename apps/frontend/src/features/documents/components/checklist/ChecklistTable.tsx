@@ -74,6 +74,7 @@ export function ChecklistTable({
     <ChecklistRowItem
       key={row.chkId || `${row.stage}_${row.code}_${idx}`}
       row={row}
+      application={application}
       index={idx}
       showStage={!grouped}
       isUploading={uploadingCode === (row.chkId || row.code)}

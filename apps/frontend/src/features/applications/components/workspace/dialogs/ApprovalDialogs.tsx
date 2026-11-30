@@ -26,7 +26,7 @@ export const GAP_PLACE: Record<string, {stage?: string; tab: number; name: strin
 };
 
 /** Targets hidden from pre-submit checklists on UI; backend still enforces them and returns an error on Submit. */
-export const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL']);
+export const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL', 'PRE_ANALYSIS']);
 
 /** What is still missing for the final approval, with a button to the place that fixes each kind. */
 function GapList({gaps, onOpen}: {gaps: Gap[]; onOpen: (gap: Gap) => void}) {

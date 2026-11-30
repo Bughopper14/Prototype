@@ -2,6 +2,7 @@
 import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
 import {isOcrOnlyDocumentCode} from '@/features/documents/lib/checklist/definitions';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronRight, Clock, Eye, MoreHorizontal, Paperclip, Upload, X} from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -16,6 +17,7 @@ function formatShortUpdated(iso?: string | null): string {
 
 export function ChecklistRowItem({
   row,
+  application,
   isUploading,
   deletingFileId,
   onInspect,
@@ -24,6 +26,7 @@ export function ChecklistRowItem({
   onRequestApproval,
 }: {
   row: ChecklistRow;
+  application?: any;
   index: number;
   showStage: boolean;
   isUploading: boolean;
@@ -59,9 +62,10 @@ export function ChecklistRowItem({
       approval?.state === 'APPROVED' ||
       (totalSteps > 0 && approvedSteps === totalSteps));
   const isInReview = !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
+  const isStageDone = isStageApproved(application, row.stage);
   const isOcrOnly = isOcrOnlyDocumentCode(row.code);
-  const canSubmit = hasFile && !!onRequestApproval && !!approval?.canRequest && !isInReview;
-  const isLocked = isInReview;
+  const isLocked = isInReview || isApproved || isStageDone;
+  const canSubmit = hasFile && !!onRequestApproval && !!approval?.canRequest && !isLocked;
 
   const tiers = useMemo(() => {
     const map = new Map<number, any[]>();
@@ -96,7 +100,9 @@ export function ChecklistRowItem({
         ? 'In review'
         : isRejected
           ? 'Needs changes'
-          : 'Ready to submit';
+          : totalSteps === 0
+            ? 'Proceed to Submit Tab'
+            : 'Ready to submit';
 
   const statusColor = !hasFile
     ? '#64748b'

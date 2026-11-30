@@ -255,8 +255,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       await reload();
       setRecentlyCreatedAppId(created.id);
       setCreatedAppBanner(created);
-      // Ensure the user sees the updated applications table if created from Customers or /new
-      if (pathname !== CRM_PAGES[1].href && pathname !== CRM_PAGES[0].href) {
+      // Ensure the user lands on All Applications without pre-selecting any stage
+      if (pathname !== CRM_PAGES[1].href) {
         navigate(CRM_PAGES[1].href);
       }
       setTimeout(() => {

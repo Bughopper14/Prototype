@@ -69,8 +69,14 @@ export function useWorkspaceAccess({
     fapCheck?.approvalStatus === 'APPROVED' ||
     fapCheck?.approval?.state === 'APPROVED';
 
-  // Submitting the stage that shows the FAP form or submitting document checklist locks the form (profile, contact person, legal deeds/stakeholders, and sections 05-08); a rejection of the stage/document opens it again.
-  const fapFormLocked = Boolean(a?.fapFormLocked) || isFapDocInApproval || isChecklistInApproval;
+  // Submitting or completing approval on the stage that shows the FAP form or document locks editing; a rejection opens it again.
+  const fapStageCodes = appStages.filter(s => screenOfStage(s) === SCREEN.FAP).map(s => s.code);
+  const isFapStageCompleted = (a?.stageProgress || []).some(
+    (s: any) => fapStageCodes.includes(s.stage) && Boolean(s.completed),
+  );
+  const isAppApproved = String(a?.status || '').toUpperCase() === 'APPROVED';
+  const fapFormLocked =
+    Boolean(a?.fapFormLocked) || isFapDocInApproval || isFapStageCompleted || isAppApproved || isChecklistInApproval;
   // What the user may edit comes from the authorities of their DB role and approval state
   const canLegal = hasAuthority(user, 'CRM_LEGAL_EDIT') && !fapFormLocked;
   const canEditCustomerPic = hasAuthority(user, 'CRM_CUSTOMER-PIC_EDIT') && !fapFormLocked;

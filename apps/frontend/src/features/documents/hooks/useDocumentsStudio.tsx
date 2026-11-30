@@ -1,5 +1,10 @@
 /** All state, derived values and handlers of Documents; shared with its sections through DocumentsContext. */
 import {screenOfForm} from '@liugong/shared';
+import {
+  isChecklistDocApproved,
+  isChecklistDocInReview,
+  isStageApproved,
+} from '@/features/documents/lib/checklist/lock';
 import {hasAuthority} from '@/shared/lib/auth';
 import {stageName, useMasterData} from '@/shared/master-data';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -171,7 +176,13 @@ export function useDocumentsStudio({
     return `${base}#toolbar=1&navpanes=0&${zoomParam}`;
   }, [activeFileUrl, activeFile?.mimeType, pdfZoom]);
 
-  const canUpload = hasAuthority(user, 'CRM_DOCUMENT_UPLOAD');
+  const activeStageCode =
+    activeItem.stageCode || (selectedCode === 'FAP' ? 'FAP-STAGE' : selectedCode === 'PREANALYSIS' ? 'PREANALYSIS' : 'ICLF');
+  const isItemFinalLocked =
+    isChecklistDocInReview(activeItem.chk) ||
+    isChecklistDocApproved(activeItem.chk) ||
+    isStageApproved(a, activeStageCode);
+  const canUpload = hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') && !isItemFinalLocked;
 
   // Automatically preview latest file if available and none selected
   useEffect(() => {

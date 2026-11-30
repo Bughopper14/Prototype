@@ -1,5 +1,6 @@
 /** Per-user application access dialog. */
 import {Dialog} from '@/features/user-management/components/ui/Dialog';
+import {SearchableRoleSelect} from '@/features/user-management/components/ui/SearchableRoleSelect';
 import {Row} from '@/features/user-management/lib/types';
 import {call} from '@/features/user-management/lib/um-api';
 import {useEffect, useState} from 'react';
@@ -33,23 +34,14 @@ export function PermissionsDialog({
         <p>Loading…</p>
       ) : (
         state.applications.map(a => (
-          <label key={a.id} className="pt-field">
+          <div key={a.id} className="pt-field">
             <span className="pt-form-label">{a.app_name}</span>
-            <select
-              className="pt-select"
+            <SearchableRoleSelect
               name={String(a.id)}
-              defaultValue={state.currentPermissions[a.id] ?? ''}
-            >
-              <option value="">— No Access —</option>
-              {state.roles
-                .filter(r => r.app_id === a.id)
-                .map(r => (
-                  <option key={r.id} value={r.id}>
-                    {r.role_name}
-                  </option>
-                ))}
-            </select>
-          </label>
+              roles={state.roles.filter(r => r.app_id === a.id)}
+              value={state.currentPermissions[a.id] ?? ''}
+            />
+          </div>
         ))
       )}
     </Dialog>

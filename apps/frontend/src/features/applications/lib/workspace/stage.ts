@@ -15,3 +15,26 @@ export type WorkflowStage = {code: string; name: string; groupCode: string; form
 
 /** The screen a workflow stage opens, decided by the form of the stage (see screenOfStage). The code or name of the stage never decides it. */
 export const screenOf = (stage: {code: string; formCode?: string | null}): string => screenOfStage(stage);
+
+/** Resolves the initial workspace screen and stage code when opening with an explicit tab (e.g. FAP tab 0 vs Pre-analysis tab 8). */
+export const stageForTab = (a: any, tab?: number): {screen: string; code: string} => {
+  const wfStages: WorkflowStage[] = a?.workflow?.stages || [];
+  const findCode = (scr: string) => wfStages.find(s => screenOf(s) === scr)?.code;
+  if (tab === 8) {
+    return {
+      screen: SCREEN.PRE_ANALYSIS,
+      code: findCode(SCREEN.PRE_ANALYSIS) || a?.stage || firstStageCode() || '',
+    };
+  }
+  if (tab !== undefined && [0, 1, 5].includes(tab)) {
+    return {
+      screen: SCREEN.FAP,
+      code: findCode(SCREEN.FAP) || a?.stage || firstStageCode() || '',
+    };
+  }
+  const screen = initialScreen(a);
+  return {
+    screen,
+    code: a?.stage || findCode(screen) || firstStageCode() || '',
+  };
+};

@@ -157,6 +157,52 @@ export class IdentityDocumentsController {
     }
   }
 
+  /** Refuses filing an OCR scan onto a document or stage that is already in approval or approved to completion. */
+  private async assertOcrTargetOpen(applicationId: string, docType: string, isStakeholder: boolean) {
+    const codes = checklistCodes(docType.toLowerCase(), isStakeholder);
+    let stageCode: string | null = null;
+    for (const code of codes) {
+      const row = await this.documents.checklistRow(this.db.pool, applicationId, code);
+      if (!row) continue;
+      ensure(
+        row.approval_status !== 'IN_APPROVAL',
+        'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.',
+        409,
+      );
+      ensure(
+        row.approval_status !== 'APPROVED' && row.status !== 'VERIFIED',
+        'Dokumen sudah disetujui sampai tahap akhir sehingga tidak dapat mengunggah berkas lagi.',
+        409,
+      );
+      stageCode = row.stage_code || null;
+      break;
+    }
+    if (!stageCode) {
+      const [[firstStage]] = await this.db.pool.query<any[]>(
+        `SELECT s.code
+         FROM ${CRM.applications} a
+         JOIN ${CRM.frozenWorkflowStages} s ON s.workflow_freeze_id = a.workflow_freeze_id
+         JOIN ${CRM.frozenWorkflowStageGroups} g ON g.workflow_freeze_id = s.workflow_freeze_id AND g.code = s.group_code
+         WHERE a.id = ? AND a.deleted_at IS NULL
+         ORDER BY g.sort_order, g.name, s.sort_order, s.name
+         LIMIT 1`,
+        [applicationId],
+      );
+      stageCode = firstStage?.code || null;
+    }
+    if (stageCode) {
+      const [[sp]] = await this.db.pool.query<any[]>(
+        `SELECT completed_at, approval_status FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1`,
+        [applicationId, stageCode],
+      );
+      ensure(
+        !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
+        'Tahap ini sudah selesai disetujui sehingga tidak dapat mengunggah berkas lagi.',
+        409,
+      );
+    }
+  }
+
   /**
    * Files a scan that is being used (the form it belongs to was saved or applied): the file is copied from the temp folder to the documents of its
    * application and added to the checklist. The scan stays in temp. Doing it again for the same scan gives the same result and does not copy twice.
@@ -182,6 +228,7 @@ export class IdentityDocumentsController {
     const folder = path.basename(path.dirname(abs!));
     const [apps] = await this.db.pool.execute<any[]>('SELECT id FROM crm_applications WHERE application_number = ? AND deleted_at IS NULL LIMIT 1', [folder]);
     ensure(apps[0], 'Application not found', 404);
+    await this.assertOcrTargetOpen(apps[0].id, docType, !!stakeholderId);
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
     const body = await fs.readFile(abs!);

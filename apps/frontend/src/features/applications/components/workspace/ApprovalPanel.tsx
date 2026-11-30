@@ -2,9 +2,8 @@
  * Submit tab: shows what is still missing for the active stage before it can be submitted for approval,
  * the approval levels that run after submission, and quick links to other stages.
  */
-import {useEffect, useMemo, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock} from 'lucide-react';
-import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {SCREEN} from '@/shared/master-data';
@@ -43,12 +42,30 @@ const TARGET_LABEL: Record<string, string> = {
 const FIELD_LIMIT = 8;
 
 export function ApprovalPanel() {
-  const {a, user, isAdminUser, setSubmitStageCode, activeStage, setActiveStage, setTab} = useWorkspace();
+  const {
+    a,
+    user,
+    isAdminUser,
+    setSubmitStageCode,
+    activeStage,
+    activeStageCode,
+    selectWorkflowStage,
+    setActiveStage,
+    setTab,
+    missingByStage,
+    checkingMissing: checking,
+  } = useWorkspace();
   const canSubmitRole = isAdminUser || hasAuthority(user, 'CREATE_EDIT_APPLICATION');
   const stages: StageProgressItem[] = a.stageProgress || [];
   const workflowStages: any[] = a.workflow?.stages || [];
 
-  const defaultStageCode = useMemo(() => {
+  const selectedStageCode = useMemo(() => {
+    if (activeStageCode) {
+      const pickedWf = workflowStages.find(w => w.code === activeStageCode);
+      if (pickedWf && screenOf(pickedWf) === activeStage && stages.some(st => st.stage === activeStageCode)) {
+        return activeStageCode;
+      }
+    }
     const matching = stages.filter(st => {
       const wf = workflowStages.find(w => w.code === st.stage);
       return wf && screenOf(wf) === activeStage;
@@ -59,50 +76,9 @@ export function ApprovalPanel() {
       stages.find(st => st.canSubmit && !st.submitted) ||
       stages[0];
     return pick?.stage || '';
-  }, [stages, workflowStages, activeStage]);
+  }, [stages, workflowStages, activeStage, activeStageCode]);
 
-  const [selectedStageCode, setSelectedStageCode] = useState<string>(defaultStageCode);
-  useEffect(() => {
-    setSelectedStageCode(defaultStageCode);
-  }, [defaultStageCode]);
-
-  const [missingByStage, setMissingByStage] = useState<Record<string, Gap[]>>({});
   const [expandedTargets, setExpandedTargets] = useState<Record<string, boolean>>({});
-  const [checking, setChecking] = useState(false);
-
-  const openStagesKey = stages
-    .filter(st => st.canSubmit && !st.submitted)
-    .map(st => st.stage)
-    .join(',');
-
-  useEffect(() => {
-    const toCheck = stages.filter(st => st.canSubmit && !st.submitted).map(st => st.stage);
-    if (!toCheck.length) {
-      setMissingByStage({});
-      return;
-    }
-    let alive = true;
-    setChecking(true);
-    Promise.all(
-      toCheck.map(code =>
-        api(`/applications/${a.id}/stages/${encodeURIComponent(code)}/check`)
-          .then((r: any) => [code, Array.isArray(r?.missing) ? (r.missing as Gap[]) : []] as const)
-          .catch(() => [code, [] as Gap[]] as const),
-      ),
-    )
-      .then(entries => {
-        if (!alive) return;
-        const next: Record<string, Gap[]> = {};
-        for (const [code, gaps] of entries) next[code] = gaps;
-        setMissingByStage(next);
-      })
-      .finally(() => {
-        if (alive) setChecking(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [a.id, a.updatedAt, openStagesKey]);
 
   const selectedStage = stages.find(st => st.stage === selectedStageCode) || stages[0];
   const selectedWfStage = workflowStages.find(w => w.code === selectedStage?.stage);
@@ -155,9 +131,7 @@ export function ApprovalPanel() {
   };
 
   const switchToStage = (st: StageProgressItem) => {
-    setSelectedStageCode(st.stage);
-    const wf = workflowStages.find(w => w.code === st.stage);
-    if (wf) setActiveStage(screenOf(wf));
+    selectWorkflowStage(st.stage);
   };
 
   const stageLabel = selectedStage?.name || 'Stage';
@@ -379,7 +353,7 @@ export function ApprovalPanel() {
         {/* Right Sidebar */}
         <aside className="sub-sidebar">
           <div className="sub-side-card">
-            <h3 className="sub-side-title">After you submit</h3>
+            <h3 className="sub-side-title">Stage Approval Flow</h3>
             {groupedLevels.length > 0 || groupPlace ? (
               <div className="sub-stepper">
                 {groupedLevels.map(([levelNo, roles]) => (

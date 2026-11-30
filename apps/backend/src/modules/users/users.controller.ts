@@ -2,6 +2,7 @@ import {Controller, Delete, Get, Post, Put, Res, UseGuards, UseInterceptors} fro
 import {ClearSessionCacheInterceptor, ManageSystemGuard} from './manage-system';
 import {z} from 'zod';
 import {exec, many, one, tx} from '../../core/db/query';
+import {CRM} from '../../core/db/crm-tables';
 import {USER_TABLES} from '../../core/db/user-tables';
 import {ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
@@ -426,6 +427,11 @@ export class UsersController {
   @Delete('authorities/:id')
   async deleteAuthority(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const id = Number(req.params.id);
+    const existing = await one<{id: number; app_id: number; authority_name: string}>(
+      `SELECT id, app_id, authority_name FROM ${USER_TABLES.authorities} WHERE id = ?`,
+      [id],
+    );
+    ensure(existing, 'Authority tidak ditemukan.', 404);
     const used = await many<{role_name: string}>(
       `SELECT r.role_name FROM ${USER_TABLES.role_authorities} ra JOIN ${USER_TABLES.roles} r ON r.id = ra.role_id WHERE ra.authority_id = ?`,
       [id],
@@ -435,8 +441,21 @@ export class UsersController {
       `Authority masih dipakai role: ${used.map(r => r.role_name).join(', ')}. Lepas dari role tersebut dulu.`,
       409,
     );
+    const usedInApprovals = await many<{name: string}>(
+      `SELECT DISTINCT COALESCE(ma.name, mal.approval_code) AS name
+       FROM ${CRM.masterApprovalLevels} mal
+       LEFT JOIN ${CRM.masterApprovals} ma ON ma.code = mal.approval_code
+       WHERE mal.app_id = ? AND mal.authority_name = ?
+       ORDER BY name`,
+      [existing.app_id, existing.authority_name],
+    );
+    ensure(
+      !usedInApprovals.length,
+      `Authority "${existing.authority_name}" masih dipakai di Master Approval: ${usedInApprovals.map(a => a.name).join(', ')}. Ganti atau lepas dari Master Approval tersebut dulu.`,
+      409,
+    );
     await exec(`DELETE FROM ${USER_TABLES.authorities} WHERE id = ?`, [id]);
-    await audit(req.actor, `Deleted Authority ID: ${id}`);
+    await audit(req.actor, `Deleted Authority: ${existing.authority_name} (ID: ${id})`);
     return {success: true};
   }
 }

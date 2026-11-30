@@ -107,7 +107,7 @@ export class ApplicationsRepository {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT a.*,
               u_pic.full_name AS mkt_pic_name, u_pic.username AS mkt_pic_username,
-              p.fap_registration_number,p.is_fap_doc_uploaded,p.is_fap_form_locked,p.latest_freeze_version,p.company_name,p.business_category_id,p.nib,p.nib_date,p.npwp,p.establishment_act_no,
+              p.fap_registration_number,p.is_fap_doc_uploaded,p.is_fap_form_locked,p.latest_freeze_version,p.updated_by AS profile_updated_by,p.company_name,p.business_category_id,p.nib,p.nib_date,p.npwp,p.establishment_act_no,
               p.establishment_date,p.company_full_address,p.company_address,p.city_id,p.province_id,p.postal_code_id,p.experience_years,
               p.experience_months,p.phone_fax,p.company_email,p.website,p.main_business,p.premise_status_id,
               p.repayment_source,p.latest_deed_no,p.latest_deed_date,p.industry_segment_id,p.business_role_id,
@@ -160,21 +160,23 @@ export class ApplicationsRepository {
     conn: Conn,
     applicationId: string,
     stageCode: string,
-    values: {isLocked?: boolean; submitted?: boolean; completed?: boolean; clearSubmitted?: boolean; clearCompleted?: boolean},
+    values: {isLocked?: boolean; submitted?: boolean; completed?: boolean; clearSubmitted?: boolean; clearCompleted?: boolean; touch?: boolean},
     actor: Actor,
   ) {
     const [rows] = await conn.execute<any[]>(
       `SELECT id FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? FOR UPDATE`,
       [applicationId, stageCode],
     );
+    const actorName = actor.username || null;
+    const touchedBy = values.touch || values.submitted || values.isLocked || values.completed ? (actorName || 'system') : null;
     if (!rows.length) {
       await conn.execute(
         `INSERT INTO ${CRM.applicationStageProgress}
-           (id,application_id,workflow_freeze_id,stage_code,is_locked,submitted_at,completed_at,created_by)
+           (id,application_id,workflow_freeze_id,stage_code,is_locked,submitted_at,completed_at,created_by,updated_by)
          SELECT ?,?,a.workflow_freeze_id,s.code,?,${values.submitted ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},
-                ${values.completed ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},?
+                ${values.completed ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},?,?
          FROM ${CRM.frozenWorkflowStages} s JOIN ${CRM.applications} a ON a.workflow_freeze_id=s.workflow_freeze_id AND a.id=? WHERE s.code=?`,
-        [crypto.randomUUID(), applicationId, values.isLocked ? 1 : 0, actor.username || null, applicationId, stageCode],
+        [crypto.randomUUID(), applicationId, values.isLocked ? 1 : 0, actorName, touchedBy, applicationId, stageCode],
       );
       return;
     }
@@ -184,7 +186,7 @@ export class ApplicationsRepository {
     if (values.clearSubmitted) sets.push('submitted_at=NULL');
     if (values.completed) sets.push('completed_at=CURRENT_TIMESTAMP(3)');
     if (values.clearCompleted) sets.push('completed_at=NULL');
-    await conn.execute(`UPDATE ${CRM.applicationStageProgress} SET ${[...sets, 'updated_by=?'].join(',')} WHERE id=?`, [actor.username || null, rows[0].id]);
+    await conn.execute(`UPDATE ${CRM.applicationStageProgress} SET ${[...sets, 'updated_by=?'].join(',')} WHERE id=?`, [actorName || 'system', rows[0].id]);
   }
 
   /**

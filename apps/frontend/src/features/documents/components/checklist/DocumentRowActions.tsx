@@ -1,23 +1,23 @@
 /** View, upload / replace and delete buttons of a document row matching the mockup. */
-import {useState} from 'react';
 import {Upload, Eye, Loader2} from 'lucide-react';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
-import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 
 export function DocumentRowActions({
   row,
+  application,
   isUploading,
   onPreview,
   onUpload,
 }: {
   row: ChecklistRow;
+  application?: any;
   isUploading: boolean;
   deletingFileId: string | null;
   onPreview: (row: ChecklistRow) => void;
   onUpload: (code: string, chkId?: string) => void;
   onDelete: (fileId: string, code: string) => void;
 }) {
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const hasFile = (row.files || []).length > 0;
   const canPreview = row.isAvailable && (hasFile || !!row.previewUrl);
   // The FAP has one current signed file (a new one replaces it); every other document keeps all its files.
@@ -34,15 +34,12 @@ export function DocumentRowActions({
     row.check?.approvalStatus === 'APPROVED' ||
     row.check?.approval_status === 'APPROVED' ||
     row.status === 'VERIFIED';
-  // Allow upload when approved (restarts approval), block only when actively pending in an ongoing round
-  const isLockedForUpload = isPendingApproval;
+  const isStageDone = isStageApproved(application, row.stage);
+  const isLockedForUpload = isPendingApproval || isApproved || isStageDone;
 
   const handleUploadClick = () => {
-    if (isApproved) {
-      setConfirmOpen(true);
-    } else {
-      onUpload(row.code, row.chkId);
-    }
+    if (isLockedForUpload) return;
+    onUpload(row.code, row.chkId);
   };
 
   if (!hasFile) {
@@ -51,25 +48,13 @@ export function DocumentRowActions({
         <button
           type="button"
           className="btn-action-primary"
-          title={isPendingApproval ? 'Document is currently in approval' : isApproved ? 'Document is approved (click to replace)' : 'Upload file now'}
+          title={isPendingApproval ? 'Document is currently in approval' : isApproved || isStageDone ? 'Approved · locked' : 'Upload file now'}
           disabled={isUploading || isLockedForUpload}
           onClick={handleUploadClick}
         >
           {isUploading ? <Loader2 size={13} className="spin" /> : <Upload size={13} />}
           <span>Upload</span>
         </button>
-
-        <ConfirmUploadBubble
-          open={confirmOpen}
-          title="Restart Document Approval?"
-          message={`This document (${row.name}) has already been approved. Uploading a new file will restart the approval process specifically for this document. Are you sure you want to proceed?`}
-          onCancel={() => setConfirmOpen(false)}
-          onConfirm={() => {
-            setConfirmOpen(false);
-            onUpload(row.code, row.chkId);
-          }}
-          placement="center"
-        />
       </div>
     );
   }
@@ -101,8 +86,8 @@ export function DocumentRowActions({
         title={
           isPendingApproval
             ? 'Document is currently in approval process'
-            : isApproved
-            ? 'Document has been approved. Click to upload a new version and restart approval.'
+            : isApproved || isStageDone
+            ? 'Approved · locked'
             : replaces
             ? 'Upload a new signed file (the current one is replaced)'
             : 'Upload an additional file'
@@ -113,18 +98,6 @@ export function DocumentRowActions({
         {isUploading ? <Loader2 size={13} className="spin" /> : <Upload size={13} />}
         <span>{replaces ? 'Replace' : 'Add file'}</span>
       </button>
-
-      <ConfirmUploadBubble
-        open={confirmOpen}
-        title="Restart Document Approval?"
-        message={`This document (${row.name}) has already been approved. Uploading a new file will restart the approval process specifically for this document. Are you sure you want to proceed?`}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          setConfirmOpen(false);
-          onUpload(row.code, row.chkId);
-        }}
-        placement="center"
-      />
     </div>
   );
 }

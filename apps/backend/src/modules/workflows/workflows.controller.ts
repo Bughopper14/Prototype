@@ -1,6 +1,7 @@
 import {Controller, Delete, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {CrmDatabase} from '../../core/db/crm-database';
+import {CRM} from '../../core/db/crm-tables';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {ensure} from '../../core/domain';
 import {recordActivity} from '../activity/activity-log';
@@ -195,6 +196,15 @@ export class WorkflowsController {
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     const stage = wf.stageByCode.get(body.stageCode);
     ensure(stage, 'Stage not found in the workflow of this application', 422);
+    const [[sp]] = await this.db.pool.query<any[]>(
+      `SELECT completed_at, approval_status FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1`,
+      [app.id, stage.code],
+    );
+    ensure(
+      !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
+      `Checklist pada tahap ${stage.name} tidak dapat diubah karena sudah selesai disetujui.`,
+      409,
+    );
     const userName = req.actor.name || req.actor.username;
     await this.db.transaction(async conn => {
       await this.documents.addOverride(conn, {
@@ -234,8 +244,24 @@ export class WorkflowsController {
     requireAuthority(req.actor, 'CRM_DOCUMENT_UPLOAD');
     const app = await this.apps.get(uuidParam(req.params.id));
     ensure(app, 'Application not found', 404);
+    const overrideId = uuidParam(req.params.overrideId);
+    const [[ov]] = await this.db.pool.query<any[]>(
+      `SELECT stage_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      [overrideId, app.id],
+    );
+    if (ov?.stage_code) {
+      const [[sp]] = await this.db.pool.query<any[]>(
+        `SELECT completed_at, approval_status FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1`,
+        [app.id, ov.stage_code],
+      );
+      ensure(
+        !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
+        'Checklist pada tahap yang sudah selesai disetujui tidak dapat diubah lagi.',
+        409,
+      );
+    }
     await this.db.transaction(conn =>
-      this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, uuidParam(req.params.overrideId), req.actor.username || 'system'),
+      this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, req.actor.username || 'system'),
     );
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }

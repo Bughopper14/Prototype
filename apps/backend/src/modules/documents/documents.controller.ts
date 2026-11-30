@@ -56,6 +56,30 @@ export class DocumentsController {
     return current;
   }
 
+  /** Rejects file upload or removal when the application, stage step, or document has completed final approval. */
+  private assertDocumentMutable(current: any, row: any, stageCodeHint?: string) {
+    if (String(current?.status || '').toUpperCase() === 'APPROVED') {
+      throw new Problem(409, 'Aplikasi ini telah disetujui selesai sehingga tidak dapat mengubah berkas apa pun.');
+    }
+    const stageCode = row?.stage_code || stageCodeHint || '';
+    if (stageCode) {
+      const sp = (current?.stageProgress || []).find((s: any) => s.stage === stageCode);
+      const wf = (current?.workflow?.stages || []).find((s: any) => s.code === stageCode);
+      if (sp?.completed || String(wf?.status || '').toUpperCase() === 'APPROVED') {
+        throw new Problem(
+          409,
+          `Tahap ${sp?.name || wf?.name || stageCode} sudah selesai disetujui sehingga tidak dapat mengunggah atau menghapus berkas.`,
+        );
+      }
+    }
+    if (row?.approval_status === 'IN_APPROVAL') {
+      throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengubah berkas.');
+    }
+    if (row?.approval_status === 'APPROVED' || row?.status === 'VERIFIED') {
+      throw new Problem(409, 'Dokumen sudah disetujui sampai tahap akhir sehingga tidak dapat mengubah berkas lagi.');
+    }
+  }
+
   @Get('document-desk')
   documentDesk(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT-DESK_VIEW');
@@ -80,11 +104,11 @@ export class DocumentsController {
     const current = await this.unlocked(id, req.actor);
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
-    if (row && row.approval_status === 'IN_APPROVAL') {
-      throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
-    }
-    const wasApproved = row && (row.approval_status === 'APPROVED' || row.status === 'VERIFIED');
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
+    const docEntry = (current.documentChecks || []).find(
+      (d: any) => (row?.id && d.id === row.id) || (checklistCode && String(d.documentCode || '').toUpperCase() === checklistCode),
+    );
+    this.assertDocumentMutable(current, row, String(req.body.stageCode || docEntry?.stageCode || ''));
 
     let jenisDoc = subType;
     if (!jenisDoc) {
@@ -172,12 +196,8 @@ export class DocumentsController {
     const current = await this.unlocked(id, req.actor);
     const removed = await this.documents.readFile(fileId);
     ensure(removed, 'File not found', 404);
-    if (removed.checklistId) {
-      const row = await this.documents.checklistRow(this.db.pool, id, removed.checklistId);
-      if (row && (row.approval_status === 'IN_APPROVAL' || row.approval_status === 'APPROVED')) {
-        throw new Problem(409, 'Dokumen sedang dalam proses persetujuan atau telah disetujui, tidak dapat menghapus berkas.');
-      }
-    }
+    const row = removed.checklistId ? await this.documents.checklistRow(this.db.pool, id, removed.checklistId) : null;
+    this.assertDocumentMutable(current, row);
     // the file moves while the delete is being saved: when the save fails it goes back, so its row never points at nothing
     const moved: {from: string; to: string}[] = [];
     try {

@@ -1,6 +1,9 @@
 import {PreAnalysisForm} from '@/features/crm/components/lazy';
+import {screenOf} from '@/features/applications/lib/workspace/stage';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
+import {SCREEN} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {
   ArrowRight,
@@ -98,13 +101,24 @@ export function PreAnalysisDocumentsView({
   const isApproved = approvalStatus === 'APPROVED';
   const isRejected = approvalStatus === 'REJECTED';
   const isUploaded = !!currentFile;
+  const preStageCode =
+    preDoc?.stageCode ||
+    (a?.workflow?.stages || []).find((s: any) => screenOf(s) === SCREEN.PRE_ANALYSIS)?.code ||
+    'PREANALYSIS';
+  const isStageDone = isStageApproved(a, preStageCode);
 
   const canUpload =
     (hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') ||
       hasAuthority(user, 'CRM_APPLICATION_CREATE') ||
       hasAuthority(user, 'CRM_APPLICATION_EDIT')) &&
-    !isInApproval;
-  const canSubmit = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && isUploaded && (approvalStatus === 'NOT_STARTED' || isRejected);
+    !isInApproval &&
+    !isApproved &&
+    !isStageDone;
+  const canSubmit =
+    hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') &&
+    isUploaded &&
+    !isStageDone &&
+    (approvalStatus === 'NOT_STARTED' || isRejected);
 
   const steps: any[] = approval?.steps || [];
 

@@ -79,7 +79,9 @@ export class PreAnalysisService {
     if (missing(data.fapNumber)) data.fapNumber = app.fapNumber || '';
     if (missing(data.customerProjectName) || data.customerProjectName === 'New Applicant')
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
-    return {data, version: await this.repo.save(id, data, by(actor), expectedVersion)};
+    const saved = {data, version: await this.repo.save(id, data, by(actor), expectedVersion)};
+    await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
+    return saved;
   }
 
   /**
@@ -97,7 +99,9 @@ export class PreAnalysisService {
       ensure(Number(lock[0]?.ok) === 1, 'Nomor pra-analisis sedang dibuat pengguna lain. Coba lagi.', 409);
       try {
         const data = {...form.data, preAnalysisNo: generatePreAnalysisNo(await this.repo.numbers(), today)};
-        return {data, version: await this.repo.save(id, data, by(actor))};
+        const saved = {data, version: await this.repo.save(id, data, by(actor))};
+        await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
+        return saved;
       } finally {
         await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
       }

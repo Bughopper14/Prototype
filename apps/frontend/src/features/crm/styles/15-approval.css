@@ -63,6 +63,7 @@
 .ap-fold:not([open]) .when-open, .ap-fold[open] > summary .when-closed { display: none; }
 .ap-scope.old { margin-top: 12px; opacity: .9; }
 .badge.in_approval, .badge.in_progress { background: #eff6ff; color: #1d4ed8; }
+.badge.not_started { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
 @media (max-width: 900px) { .ap-grid { grid-template-columns: 1fr; } }
 
 /* approval of one document, in the document checklist */

@@ -173,11 +173,10 @@ export function useNibOcrModal({
 
   const triggerProcessFile = (f: File) => {
     if (isApproved) {
-      setPendingFile(f);
-      setConfirmOpen(true);
-    } else {
-      processFile(f);
+      notify?.('Dokumen NIB sudah disetujui sampai tahap akhir sehingga tidak dapat mengunggah ulang.');
+      return;
     }
+    processFile(f);
   };
 
   const confirmPendingFile = () => {

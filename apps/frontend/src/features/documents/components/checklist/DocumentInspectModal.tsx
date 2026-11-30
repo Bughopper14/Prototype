@@ -2,6 +2,7 @@ import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCa
 import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
 import {isHistoricalDocumentCode, isOcrOnlyDocumentCode} from '@/features/documents/lib/checklist/definitions';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
+import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {
@@ -151,14 +152,16 @@ export function DocumentInspectModal({
   const isRejected = !approval?.reopened && (approval?.state === 'REJECTED' || steps.some((s: any) => s.status === 'REJECTED' && !s.reopened));
   const isApproved = !isRejected && !approval?.reopened && (approval?.state === 'APPROVED' || (totalSteps > 0 && approvedSteps === totalSteps));
   const isInReview = !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
+  const isStageDone = isStageApproved(application, row.stage);
+  const isFinalLocked = isInReview || isApproved || isStageDone;
   const isOcrOnly = isOcrOnlyDocumentCode(row.code);
   const isHistoricalDoc = isHistoricalDocumentCode(row.code);
   const visibleFiles = useMemo(() => {
     if (isHistoricalDoc && !showHistory && currentFile) return [currentFile];
     return files;
   }, [isHistoricalDoc, showHistory, currentFile, files]);
-  const canSubmit = !!onRequestApproval && !!approval?.canRequest && !isInReview;
-  const canReplace = !isInReview && !isOcrOnly;
+  const canSubmit = !!onRequestApproval && !!approval?.canRequest && !isFinalLocked;
+  const canReplace = !isFinalLocked && !isOcrOnly;
   const isSubmitting = approvalBusy === row.chkId;
 
   const statusText = isApproved
@@ -167,7 +170,9 @@ export function DocumentInspectModal({
       ? 'In review'
       : isRejected
         ? 'Needs changes'
-        : 'Ready to submit';
+        : totalSteps === 0
+          ? 'Proceed to Submit Tab'
+          : 'Ready to submit';
   const statusPillClass = isApproved
     ? 'is-approved'
     : isInReview
@@ -272,7 +277,7 @@ export function DocumentInspectModal({
                 <Plus size={14} />
                 <span>Add file</span>
               </button>
-            ) : isOcrOnly ? (
+            ) : isOcrOnly && !isFinalLocked ? (
               <div className="doc-inspect-ocr-note">
                 Upload &amp; replace via OCR section
               </div>
@@ -401,7 +406,7 @@ export function DocumentInspectModal({
                     >
                       Download this file
                     </button>
-                    {onDelete && !isInReview && (
+                    {onDelete && !isFinalLocked && (
                       <button
                         type="button"
                         className="doc-inspect-remove-link"
@@ -506,23 +511,11 @@ export function DocumentInspectModal({
                     <span>{isSubmitting ? 'Submitting...' : 'Submit for approval'}</span>
                   </button>
                 </>
-              ) : isApproved ? (
-                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 8}}>
-                  <span className="doc-inspect-locked-note">
-                    <CheckSquare size={14} />
-                    <span>Approved · locked</span>
-                  </span>
-                  {canReplace && (
-                    <button
-                      type="button"
-                      className="doc-inspect-btn"
-                      onClick={() => onUpload(row.code, row.chkId)}
-                    >
-                      <RefreshCw size={13} />
-                      <span>Re-upload</span>
-                    </button>
-                  )}
-                </div>
+              ) : isApproved || isStageDone ? (
+                <span className="doc-inspect-locked-note">
+                  <CheckSquare size={14} />
+                  <span>{isApproved ? 'Approved · locked' : 'Stage approved · locked'}</span>
+                </span>
               ) : isInReview ? (
                 <span className="doc-inspect-locked-note">
                   <Clock size={14} color="#d97706" />

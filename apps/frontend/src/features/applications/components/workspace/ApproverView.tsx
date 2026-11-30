@@ -51,7 +51,7 @@ type HistoryEvent = {
 };
 
 export function ApproverView() {
-  const {a, draft, activeStage, setDecision, setComments, setError} = useWorkspace();
+  const {a, draft, activeStage, activeStageCode, setDecision, setComments, setError} = useWorkspace();
   const [previewModal, setPreviewModal] = useState<PreviewState | null>(null);
   const [drawerScope, setDrawerScope] = useState<Scope | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'waiting' | 'approved'>('all');
@@ -61,18 +61,19 @@ export function ApproverView() {
   const stages: any[] = useMemo(() => a.stageProgress || [], [a.stageProgress]);
   const wfStages: any[] = useMemo(() => a.workflow?.stages || [], [a.workflow?.stages]);
 
-  const defaultStageCode = useMemo(() => {
+  const selectedStageCode = useMemo(() => {
+    if (activeStageCode) {
+      const pickedWf = wfStages.find(w => w.code === activeStageCode);
+      if (pickedWf && screenOf(pickedWf) === activeStage && stages.some(st => st.stage === activeStageCode)) {
+        return activeStageCode;
+      }
+    }
     const byScreen = stages.find(st => {
       const wf = wfStages.find(w => w.code === st.stage);
       return wf && screenOf(wf) === activeStage;
     });
     return byScreen?.stage || stages[0]?.stage || '';
-  }, [stages, wfStages, activeStage]);
-
-  const [selectedStageCode, setSelectedStageCode] = useState<string>(defaultStageCode);
-  useEffect(() => {
-    if (defaultStageCode) setSelectedStageCode(defaultStageCode);
-  }, [defaultStageCode]);
+  }, [stages, wfStages, activeStage, activeStageCode]);
 
   if (draft.isNew || !a.approval) {
     return (
@@ -94,26 +95,17 @@ export function ApproverView() {
     setDecision({stepId: step.id, step: step.name, kind});
   };
 
-  // Determine stage pill status for each stage sub-tab
-  const stageTabInfo = stages.map(st => {
-    const stRound = ap.current.find(c => c.scope === 'STAGE' && c.stageCode === st.stage);
-    const hasRej = stRound?.steps.some(s => shownStatus(s) === 'REJECTED');
-    const allDone = st.completed || (stRound && stRound.steps.length > 0 && stRound.steps.every(s => s.status === 'APPROVED'));
-    const waiting = !allDone && (st.submitted || Boolean(stRound && stRound.steps.some(s => s.status === 'PENDING')));
-    const pillTone = hasRej ? 'rejected' : allDone ? 'approved' : waiting ? 'waiting' : '';
-    const pillText = hasRej ? 'returned' : allDone ? 'approved' : waiting ? 'waiting' : '—';
-    return {stage: st.stage as string, name: st.name as string, st, stRound, pillTone, pillText};
-  });
-
-  const activeTab = stageTabInfo.find(t => t.stage === selectedStageCode) || stageTabInfo[0];
-  const stageRound = activeTab?.stRound || null;
+  const activeSt = stages.find(st => st.stage === selectedStageCode) || stages[0];
+  const stageRound = activeSt
+    ? ap.current.find(c => c.scope === 'STAGE' && c.stageCode === activeSt.stage) || null
+    : null;
 
   // Group approvals relevant to the selected stage's group (in case user needs to act on group approval)
   const groupRound = ap.current.find(
     c =>
       c.scope === 'GROUP' &&
-      (c.groupCode === activeTab?.st?.groupCode ||
-        (a.workflow?.groups || []).some((g: any) => g.code === c.groupCode && (g.stageCodes || []).includes(activeTab?.stage))),
+      (c.groupCode === activeSt?.groupCode ||
+        (a.workflow?.groups || []).some((g: any) => g.code === c.groupCode && (g.stageCodes || []).includes(activeSt?.stage))),
   );
 
   // Use stageRound as hero; if stageRound is done and groupRound has pending action for this user, surface groupRound below
@@ -130,7 +122,7 @@ export function ApproverView() {
   // Latest approval timestamp for subtitle
   const allHeroDecisions = heroRound ? heroRound.steps.flatMap(s => s.decisions) : [];
   const lastApprovedDec = [...allHeroDecisions].filter(d => d.decision === 'APPROVED').pop();
-  const stageName = activeTab?.name || 'FAP';
+  const stageName = activeSt?.name || 'FAP';
   const roundNo = heroRound?.roundNo || 1;
 
   const heroEyebrow = heroRound
@@ -150,14 +142,14 @@ export function ApproverView() {
             : `${stageName} stage in review`;
 
   const heroSubtitle = !heroRound
-    ? activeTab?.st?.blockedReason || 'Approval starts automatically once this stage is submitted.'
+    ? activeSt?.blockedReason || 'Approval starts automatically once this stage is submitted.'
     : heroAllApproved
       ? `All approvals complete${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''} · nothing is waiting on you`
       : `Submitted by ${a.picName || a.createdByName || 'Marketing'}${lastApprovedDec ? ` · ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
 
   // "Before you decide" summary metrics
   const stageItemScopes = ap.current.filter(
-    c => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && (!activeTab?.stage || !c.stageCode || c.stageCode === activeTab.stage),
+    c => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && (!activeSt?.stage || !c.stageCode || c.stageCode === activeSt.stage),
   );
   const docScopes = stageItemScopes.filter(c => c.scope === 'DOCUMENT');
   const deedScopes = stageItemScopes.filter(c => c.scope === 'SECTION');
@@ -213,26 +205,8 @@ export function ApproverView() {
 
   return (
     <section className="r1-wrap" aria-label="Approvals">
-      {/* HERO CARD: Stage sub-tabs + Level chain + Before you decide */}
+      {/* HERO CARD: Level chain + Before you decide (stage controlled by top chevron stepper) */}
       <div className="r1-card">
-        {stageTabInfo.length > 0 && (
-          <div className="r1-stage-tabs" role="tablist" aria-label="Approval stages">
-            {stageTabInfo.map(t => (
-              <button
-                key={t.stage}
-                type="button"
-                role="tab"
-                aria-selected={t.stage === activeTab?.stage}
-                className={`r1-stage-tab${t.stage === activeTab?.stage ? ' active' : ''}`}
-                onClick={() => setSelectedStageCode(t.stage)}
-              >
-                <span>{t.name}</span>
-                <span className={`r1-stage-pill${t.pillTone ? ` ${t.pillTone}` : ''}`}>{t.pillText}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
         <div className="r1-card-pad">
           <div className="r1-appr-hero-top">
             <div>

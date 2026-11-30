@@ -1,6 +1,7 @@
 /** Create / edit user dialog. */
 import {Dialog} from '@/features/user-management/components/ui/Dialog';
 import {Field} from '@/features/user-management/components/ui/Field';
+import {SearchableRoleSelect} from '@/features/user-management/components/ui/SearchableRoleSelect';
 import {Overview, Row} from '@/features/user-management/lib/types';
 import {useState} from 'react';
 
@@ -69,22 +70,13 @@ export function UserForm({
           const authorities = picked[a.id] ? authoritiesOf(picked[a.id]) : [];
           return (
             <div key={a.id} className="pt-field">
-              <label>
-                <span className="pt-form-label">Role · {a.app_name}</span>
-                <select
-                  className="pt-select"
-                  name={`access_${a.id}`}
-                  value={picked[a.id] || ''}
-                  onChange={e => setPicked({...picked, [a.id]: e.target.value})}
-                >
-                  <option value="">— No Access —</option>
-                  {roles.map(r => (
-                    <option key={r.id} value={r.id}>
-                      {r.role_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <span className="pt-form-label">Role · {a.app_name}</span>
+              <SearchableRoleSelect
+                name={`access_${a.id}`}
+                roles={roles}
+                value={picked[a.id] || ''}
+                onChange={next => setPicked({...picked, [a.id]: next})}
+              />
               {picked[a.id] && (
                 <small>
                   Authorities:{' '}

@@ -195,11 +195,10 @@ export function NpwpOcrModal({
 
   const triggerProcessFile = (f: File) => {
     if (isApproved) {
-      setPendingFile(f);
-      setConfirmOpen(true);
-    } else {
-      processFile(f);
+      notify?.('Dokumen NPWP sudah disetujui sampai tahap akhir sehingga tidak dapat mengunggah ulang.');
+      return;
     }
+    processFile(f);
   };
 
   const confirmPendingFile = () => {

@@ -1,7 +1,6 @@
 /** Compact top file card shown after a signed FAP form has been uploaded (Redesign 2, Screens 2-5). */
-import {useRef, useState} from 'react';
+import {useRef} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
-import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 
 function formatUploadedAt(raw?: string) {
@@ -28,8 +27,6 @@ export function FapFileHeaderCard() {
   } = useDocumentsStudioContext();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
   const isApproved =
     activeItem.chk?.approvalStatus === 'APPROVED' || activeItem.chk?.approval?.state === 'APPROVED';
@@ -48,12 +45,8 @@ export function FapFileHeaderCard() {
   ].filter(Boolean);
 
   const onSelectFile = (f: File) => {
-    if (isApproved) {
-      setPendingFile(f);
-      setConfirmOpen(true);
-    } else {
-      handleFileUpload(activeItem, f);
-    }
+    if (!canUpload) return;
+    handleFileUpload(activeItem, f);
   };
 
   return (
@@ -113,24 +106,6 @@ export function FapFileHeaderCard() {
           </>
         )}
       </div>
-
-      <ConfirmUploadBubble
-        open={confirmOpen}
-        title="Are you sure?"
-        message="This FAP document has already been approved. Uploading a new file will restart the approval process for this document."
-        onCancel={() => {
-          setPendingFile(null);
-          setConfirmOpen(false);
-        }}
-        onConfirm={() => {
-          if (pendingFile) {
-            handleFileUpload(activeItem, pendingFile);
-            setPendingFile(null);
-          }
-          setConfirmOpen(false);
-        }}
-        placement="center"
-      />
     </section>
   );
 }

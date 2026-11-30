@@ -1898,6 +1898,13 @@
   filter: brightness(0.96);
 }
 
+.app-stage-pill--not-started:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  border-style: solid;
+}
+
 .app-stage-hover-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -2457,9 +2464,16 @@
   font-family: inherit;
 }
 
-.app-quick-btn-primary:hover {
+.app-quick-btn-primary:hover:not(:disabled) {
   background: #001f44;
   box-shadow: 0 2px 8px rgba(0, 44, 95, 0.25);
+}
+
+.app-quick-btn-primary:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
 }
 
 .app-quick-btn-secondary {

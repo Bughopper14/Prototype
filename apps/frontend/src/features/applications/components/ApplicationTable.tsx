@@ -535,11 +535,9 @@ function StageHoverCard({
           }}
         >
           <span>
-            {status === 'NOT_STARTED'
-              ? `Start ${stage.name}`
-              : status === 'IN_PROGRESS'
-                ? `Continue ${stage.name}`
-                : `Open ${stage.name}`}
+            {status === 'IN_PROGRESS'
+              ? `Continue ${stage.name}`
+              : `Open ${stage.name}`}
           </span>
           <ArrowRight size={13} />
         </button>
@@ -676,7 +674,7 @@ function QuickViewPanel({
         {
           code: 'FAP-STAGE',
           name: 'FAP',
-          status: app.status === 'APPROVED' ? 'APPROVED' : 'IN_PROGRESS',
+          status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
         },
         {
           code: 'PRE-ANALYSIS',
@@ -689,6 +687,21 @@ function QuickViewPanel({
           status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
         },
       ];
+
+  const allStagesNotStarted =
+    stages.length > 0 && stages.every((st: StageItem) => (st.status || 'NOT_STARTED') === 'NOT_STARTED');
+  if (rawStatus === 'IN_PROGRESS' && allStagesNotStarted) {
+    statusBadge = {
+      label: 'Not started',
+      colorClass: 'is-not-started',
+      dotColor: '#94a3b8',
+    };
+  }
+  const preferredStage =
+    stages.find((st: StageItem) => st.status === 'NEEDS_CHANGES') ||
+    stages.find((st: StageItem) => st.status === 'IN_PROGRESS') ||
+    stages.find((st: StageItem) => st.status === 'WAITING_APPROVAL') ||
+    stages[0];
 
   return (
     <aside className="app-quick-view-drawer" aria-label={`Quick view for ${companyName}`}>
@@ -722,10 +735,15 @@ function QuickViewPanel({
         <button
           type="button"
           className="app-quick-btn-primary"
-          onClick={() => onOpen(app.application_number || app.id)}
+          disabled={allStagesNotStarted}
+          title={allStagesNotStarted ? 'Choose FAP or Pre-analysis below to open' : undefined}
+          onClick={() => {
+            const targetTab = preferredStage ? getStageTargetTab(preferredStage) : undefined;
+            onOpen(app.application_number || app.id, targetTab);
+          }}
         >
           <ExternalLink size={14} />
-          <span>Open application</span>
+          <span>{allStagesNotStarted ? 'Choose stage below' : 'Open application'}</span>
         </button>
         <button
           type="button"
@@ -2820,7 +2838,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                     {
                       code: 'FAP-STAGE',
                       name: 'FAP',
-                      status: r.status === 'APPROVED' ? 'APPROVED' : 'IN_PROGRESS',
+                      status: r.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
                     },
                     {
                       code: 'PRE-ANALYSIS',
