@@ -5,6 +5,8 @@
 import {createPreviewState, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {layersOf, shownStatus, whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {isStakeholderIdentityDocCode} from '@/features/documents/lib/checklist/definitions';
+import {groupStakeholderFilesByDeed} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {PreviewState} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronRight, X} from 'lucide-react';
 
@@ -304,33 +306,92 @@ export function ApprovalItemDrawer({
           )}
 
           {/* Files */}
-          <div>
-            <div className="r1-eyebrow" style={{marginBottom: 8}}>
-              FILES ({files.length})
-            </div>
-            {files.length > 0 ? (
-              <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
-                {files.map((f: any, idx: number) => {
-                  const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
-                  const ps = createPreviewState(doc || {documentName: displayTitle, files}, f);
-                  return (
-                    <div
-                      key={f.id || f.fileName || idx}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        border: '1px solid #e2e8f0',
-                        background: '#ffffff',
-                      }}
-                    >
-                      <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
-                        <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
-                          {isPdf ? 'PDF' : 'IMG'}
-                        </span>
+          {(() => {
+            const docCode = doc?.documentCode || scope.documentCode;
+            const stakeholderDeedGroups =
+              isDoc && isStakeholderIdentityDocCode(docCode)
+                ? groupStakeholderFilesByDeed(files, docCode, a)
+                : [];
+            const realDeedCount = stakeholderDeedGroups.filter(g => !g.isFallback).length;
+
+            const toneColors = (tone: string) =>
+              tone === 'passport'
+                ? {bg: '#fef3c7', fg: '#b45309'}
+                : tone === 'npwp'
+                  ? {bg: '#dcfce7', fg: '#15803d'}
+                  : tone === 'kitas'
+                    ? {bg: '#ede9fe', fg: '#6d28d9'}
+                    : tone === 'other'
+                      ? {bg: '#e2e8f0', fg: '#334155'}
+                      : {bg: '#dbeafe', fg: '#1d4ed8'};
+
+            const renderFileRow = (f: any, idx: number, ownerLabel?: string, docKind?: string) => {
+              const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+              const ps = createPreviewState(doc || {documentName: displayTitle, files}, f);
+              const kindTone = docKind ? toneColors(docKind.toLowerCase().replace(/[^a-z]/g, '')) : null;
+              return (
+                <div
+                  key={f.id || f.fileName || idx}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: '1px solid #e2e8f0',
+                    background: '#ffffff',
+                  }}
+                >
+                  <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
+                    <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
+                      {isPdf ? 'PDF' : 'IMG'}
+                    </span>
+                    <div style={{minWidth: 0}}>
+                      {ownerLabel ? (
+                        <>
+                          <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
+                            <span
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 700,
+                                color: '#0f172a',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {ownerLabel}
+                            </span>
+                            {docKind && docKind !== 'Other' && kindTone && (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  background: kindTone.bg,
+                                  color: kindTone.fg,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {docKind}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: '#64748b',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {f.fileName || 'Uploaded file'}
+                          </div>
+                        </>
+                      ) : (
                         <span
                           style={{
                             fontSize: 13,
@@ -339,29 +400,115 @@ export function ApprovalItemDrawer({
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
+                            display: 'block',
                           }}
                         >
                           {f.fileName || 'Uploaded file'}
                         </span>
-                      </div>
-                      <div style={{display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0}}>
-                        {f.fileSize ? (
-                          <span style={{fontSize: 12, color: '#64748b'}}>{fmtSize(f.fileSize)}</span>
-                        ) : null}
-                        {ps && (
-                          <button type="button" className="r1-link-btn" onClick={() => onPreview(ps)}>
-                            Preview
-                          </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0}}>
+                    {f.fileSize ? (
+                      <span style={{fontSize: 12, color: '#64748b'}}>{fmtSize(f.fileSize)}</span>
+                    ) : null}
+                    {ps && (
+                      <button type="button" className="r1-link-btn" onClick={() => onPreview(ps)}>
+                        Preview
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            };
+
+            return (
+              <div>
+                <div className="r1-eyebrow" style={{marginBottom: 8}}>
+                  FILES ({files.length})
+                  {stakeholderDeedGroups.length > 0 && ` · ${realDeedCount} ${realDeedCount === 1 ? 'DEED' : 'DEEDS'}`}
+                </div>
+                {stakeholderDeedGroups.length > 0 ? (
+                  <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+                    {stakeholderDeedGroups.map(grp => (
+                      <div
+                        key={grp.key}
+                        style={{
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 10,
+                          background: '#f8fafc',
+                          padding: 10,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
+                          <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: '2px 7px',
+                                borderRadius: 999,
+                                background: grp.isFallback ? '#e2e8f0' : '#e0f2fe',
+                                color: grp.isFallback ? '#475569' : '#0369a1',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              {grp.kindLabel}
+                            </span>
+                            <strong style={{fontSize: 12.5, color: '#0f172a'}}>{grp.title}</strong>
+                          </div>
+                          <div style={{display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap'}}>
+                            <span style={{fontSize: 11, fontWeight: 700, color: '#475569'}}>
+                              {grp.counts.total} {grp.counts.total === 1 ? 'doc' : 'docs'}
+                            </span>
+                            {grp.breakdownParts.map(p => {
+                              const c = toneColors(p.tone);
+                              return (
+                                <span
+                                  key={p.label}
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    padding: '1px 7px',
+                                    borderRadius: 999,
+                                    background: p.count === 0 ? '#ffffff' : c.bg,
+                                    color: p.count === 0 ? '#94a3b8' : c.fg,
+                                    border: p.count === 0 ? '1px solid #e2e8f0' : 'none',
+                                  }}
+                                >
+                                  {p.count} {p.label}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {grp.items.length === 0 ? (
+                          <div style={{fontSize: 12, color: '#94a3b8', padding: '2px 4px'}}>
+                            No stakeholder document uploaded
+                          </div>
+                        ) : (
+                          <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
+                            {grp.items.map(({file: f, stakeholderName, docKind}, idx) =>
+                              renderFileRow(f, idx, stakeholderName, docKind),
+                            )}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  );
-                })}
+                    ))}
+                  </div>
+                ) : files.length > 0 ? (
+                  <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                    {files.map((f: any, idx: number) => renderFileRow(f, idx))}
+                  </div>
+                ) : (
+                  <div style={{fontSize: 12.5, color: '#64748b', padding: '8px 0'}}>No files attached yet.</div>
+                )}
               </div>
-            ) : (
-              <div style={{fontSize: 12.5, color: '#64748b', padding: '8px 0'}}>No files attached yet.</div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Application Metadata */}
           <div>

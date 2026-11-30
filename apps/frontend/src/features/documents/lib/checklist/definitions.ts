@@ -47,11 +47,26 @@ const OCR_ONLY_CODES = new Set([
   'NPWP_PERUSAHAAN',
 ]);
 
+/** Document codes representing stakeholder personal identity scans (KTP/Passport/NPWP/e-KITAS). */
+const STAKEHOLDER_IDENTITY_CODES = new Set([
+  'KTP-PASSPORT',
+  'KTP',
+  'PASSPORT',
+  'NPWP-EKITAS',
+  'KITAS',
+  'NPWP_STAKEHOLDER',
+  'NPWPSTAKEHOLDER',
+]);
+
 /** Document codes that show only the latest file by default with a History toggle in View Document. */
 const HISTORICAL_CODES = new Set(['NIB', 'NPWP', 'NPWP_PERUSAHAAN']);
 
 export function isOcrOnlyDocumentCode(code?: string | null): boolean {
   return !!code && OCR_ONLY_CODES.has(code.toUpperCase());
+}
+
+export function isStakeholderIdentityDocCode(code?: string | null): boolean {
+  return !!code && STAKEHOLDER_IDENTITY_CODES.has(code.toUpperCase());
 }
 
 export function isHistoricalDocumentCode(code?: string | null): boolean {

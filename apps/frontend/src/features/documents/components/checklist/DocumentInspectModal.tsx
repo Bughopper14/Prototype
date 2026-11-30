@@ -1,13 +1,19 @@
 import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCanvas';
 import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
-import {isHistoricalDocumentCode, isOcrOnlyDocumentCode} from '@/features/documents/lib/checklist/definitions';
+import {
+  isHistoricalDocumentCode,
+  isOcrOnlyDocumentCode,
+  isStakeholderIdentityDocCode,
+} from '@/features/documents/lib/checklist/definitions';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import {isStageApproved} from '@/features/documents/lib/checklist/lock';
+import {groupStakeholderFilesByDeed} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {
   Check,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -64,6 +70,7 @@ export function DocumentInspectModal({
   );
   const [selectedFileId, setSelectedFileId] = useState<string | null>(() => currentFile?.id || null);
   const [showHistory, setShowHistory] = useState(false);
+  const [collapsedDeeds, setCollapsedDeeds] = useState<Set<string>>(() => new Set());
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState(false);
@@ -155,11 +162,36 @@ export function DocumentInspectModal({
   const isStageDone = isStageApproved(application, row.stage);
   const isFinalLocked = isInReview || isApproved || isStageDone;
   const isOcrOnly = isOcrOnlyDocumentCode(row.code);
+  const isStakeholderDoc = isStakeholderIdentityDocCode(row.code);
   const isHistoricalDoc = isHistoricalDocumentCode(row.code);
   const visibleFiles = useMemo(() => {
     if (isHistoricalDoc && !showHistory && currentFile) return [currentFile];
     return files;
   }, [isHistoricalDoc, showHistory, currentFile, files]);
+  const deedGroups = useMemo(() => {
+    if (!isStakeholderDoc) return [];
+    return groupStakeholderFilesByDeed(visibleFiles, row.code, application);
+  }, [isStakeholderDoc, visibleFiles, row.code, application]);
+  const realDeedCount = useMemo(
+    () => deedGroups.filter(g => !g.isFallback).length,
+    [deedGroups],
+  );
+  const activeFileMeta = useMemo(() => {
+    if (!activeFile || deedGroups.length === 0) return null;
+    for (const grp of deedGroups) {
+      const hit = grp.items.find(it => it.file?.id === activeFile.id);
+      if (hit) return {deedTitle: grp.title, kindLabel: grp.kindLabel, ...hit};
+    }
+    return null;
+  }, [activeFile, deedGroups]);
+  const toggleDeedGroup = (key: string) => {
+    setCollapsedDeeds(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
   const canSubmit = !!onRequestApproval && !!approval?.canRequest && !isFinalLocked;
   const canReplace = !isFinalLocked && !isOcrOnly;
   const isSubmitting = approvalBusy === row.chkId;
@@ -235,7 +267,14 @@ export function DocumentInspectModal({
           {/* Left: Files */}
           <div className="doc-inspect-files-pane">
             <div className="doc-inspect-files-head">
-              <div className="doc-inspect-section-label">FILES ({visibleFiles.length})</div>
+              <div className="doc-inspect-section-label">
+                FILES ({visibleFiles.length})
+                {deedGroups.length > 0 && (
+                  <span className="doc-inspect-deeds-badge">
+                    · {realDeedCount} {realDeedCount === 1 ? 'deed' : 'deeds'}
+                  </span>
+                )}
+              </div>
               {isHistoricalDoc && files.length > 0 && (
                 <button
                   type="button"
@@ -248,26 +287,113 @@ export function DocumentInspectModal({
                 </button>
               )}
             </div>
-            {visibleFiles.map((f: any) => {
-              const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
-              const active = activeFile?.id === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
-                  onClick={() => setSelectedFileId(f.id)}
-                >
-                  <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-                    {fPdf ? 'PDF' : 'IMG'}
-                  </span>
-                  <div style={{minWidth: 0, flex: 1}}>
-                    <div className="doc-inspect-file-name">{f.fileName}</div>
-                    <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
-                  </div>
-                </button>
-              );
-            })}
+            {deedGroups.length > 0 ? (
+              <div className="doc-inspect-deed-list">
+                {deedGroups.map(group => {
+                  const isOpen = !collapsedDeeds.has(group.key);
+                  return (
+                    <div key={group.key} className="doc-inspect-deed-group">
+                      <button
+                        type="button"
+                        className="doc-inspect-deed-head"
+                        aria-expanded={isOpen}
+                        onClick={() => toggleDeedGroup(group.key)}
+                      >
+                        <div className="doc-inspect-deed-top">
+                          <div className="doc-inspect-deed-title-wrap">
+                            <span className={`doc-inspect-deed-type ${group.isFallback ? 'is-fallback' : ''}`}>
+                              {group.kindLabel}
+                            </span>
+                            <span className="doc-inspect-deed-title" title={group.title}>
+                              {group.title}
+                            </span>
+                          </div>
+                          {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        </div>
+                        <div className="doc-inspect-deed-counts">
+                          <span className="doc-inspect-count-pill is-total">
+                            {group.counts.total} {group.counts.total === 1 ? 'doc' : 'docs'}
+                          </span>
+                          {group.breakdownParts.map(part => (
+                            <span
+                              key={part.label}
+                              className={`doc-inspect-count-pill is-${part.tone}${part.count === 0 ? ' is-zero' : ''}`}
+                            >
+                              {part.count} {part.label}
+                            </span>
+                          ))}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="doc-inspect-deed-body">
+                          {group.items.length === 0 ? (
+                            <div className="doc-inspect-deed-empty">
+                              No stakeholder document uploaded
+                            </div>
+                          ) : (
+                            group.items.map(({file: f, stakeholderName, docKind}) => {
+                              const fPdf =
+                                f.mimeType === 'application/pdf' ||
+                                String(f.fileName || '').toLowerCase().endsWith('.pdf');
+                              const active = activeFile?.id === f.id;
+                              return (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
+                                  onClick={() => setSelectedFileId(f.id)}
+                                >
+                                  <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
+                                    {fPdf ? 'PDF' : 'IMG'}
+                                  </span>
+                                  <div style={{minWidth: 0, flex: 1}}>
+                                    <div className="doc-inspect-file-owner-row">
+                                      <span className="doc-inspect-file-name" title={stakeholderName}>
+                                        {stakeholderName}
+                                      </span>
+                                      {docKind !== 'Other' && (
+                                        <span className={`doc-inspect-kind-chip is-${docKind.toLowerCase().replace(/[^a-z]/g, '')}`}>
+                                          {docKind}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="doc-inspect-file-size" title={f.fileName}>
+                                      {f.fileName} · {formatBytes(f.fileSize)}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              visibleFiles.map((f: any) => {
+                const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+                const active = activeFile?.id === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
+                    onClick={() => setSelectedFileId(f.id)}
+                  >
+                    <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
+                      {fPdf ? 'PDF' : 'IMG'}
+                    </span>
+                    <div style={{minWidth: 0, flex: 1}}>
+                      <div className="doc-inspect-file-name">{f.fileName}</div>
+                      <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
             {canReplace ? (
               <button
                 type="button"
@@ -389,6 +515,12 @@ export function DocumentInspectModal({
                 <div className="doc-inspect-meta-block">
                   <div className="doc-inspect-section-label">THIS FILE</div>
                   <div className="doc-inspect-meta-title">{activeFile.fileName}</div>
+                  {activeFileMeta && (
+                    <div className="doc-inspect-meta-sub" style={{color: '#1e293b', fontWeight: 600}}>
+                      {activeFileMeta.deedTitle} · {activeFileMeta.stakeholderName}
+                      {activeFileMeta.docKind !== 'Other' ? ` (${activeFileMeta.docKind})` : ''}
+                    </div>
+                  )}
                   <div className="doc-inspect-meta-sub">
                     {isPdf ? 'PDF document' : 'Image'} · {formatBytes(activeFile.fileSize)}
                   </div>

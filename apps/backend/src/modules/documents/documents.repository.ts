@@ -14,6 +14,7 @@ const fileModel = (f: any, isCurrent = true) => ({
   id: f.id,
   checklistId: f.checklist_id,
   applicationId: f.application_id,
+  stakeholderId: f.stakeholder_id ?? null,
   fileName: f.file_name,
   storagePath: f.storage_path,
   isCurrent,
