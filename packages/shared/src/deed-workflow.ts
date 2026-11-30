@@ -21,6 +21,8 @@ type DeedActor = {
   id?: string;
   name?: string;
   username?: string;
+  /** The id of the signed-in user (users table). */
+  portalUserId?: number;
   role?: string;
   isAdmin?: boolean;
   authorities?: string[];
@@ -232,7 +234,7 @@ export function deedTransition(
       if (err instanceof DeedWorkflowError) throw err;
       throw new DeedWorkflowError(err?.message || 'Data akta tidak valid.', 422);
     }
-    Object.assign(approval, {status: 'IN_APPROVAL', remarks: null, submittedBy: actor.username || actor.name, submittedAt: date});
+    Object.assign(approval, {status: 'IN_APPROVAL', remarks: null, submittedBy: actor.name || actor.username, submittedById: actor.portalUserId ?? null, submittedAt: date});
   } else if (action === 'APPROVE') {
     assert(
       isAdminActor(actor) ||
@@ -245,7 +247,7 @@ export function deedTransition(
     );
     assert(status === 'IN_APPROVAL', 'Akta belum diajukan untuk approval.', 409);
     if (!isAdminActor(actor))
-      assert(approval.submittedBy !== (actor.username || actor.name), 'Pengaju dan approver harus berbeda.', 403);
+      assert(Number(approval.submittedById) !== Number(actor.portalUserId), 'Pengaju dan approver harus berbeda.', 403);
     Object.assign(approval, {status: 'APPROVED', remarks: comments || null, decidedBy: actor.name || actor.username, decidedAt: date});
   } else if (action === 'REJECT' || action === 'REMARKS') {
     assert(

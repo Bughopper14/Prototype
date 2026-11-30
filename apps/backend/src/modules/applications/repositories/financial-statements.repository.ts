@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {money, ratios} from '../../../core/domain';
+import {type UserId} from '../../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -48,7 +49,7 @@ export class FinancialStatementsRepository {
   }
 
   /** Replaces the statements: years not sent are soft-deleted (deleted_at set, is_active NULL as the design asks). */
-  async save(conn: Conn, applicationId: string, input: unknown, by: string | null) {
+  async save(conn: Conn, applicationId: string, input: unknown, by: UserId) {
     // A year whose figures are all blank is an empty line of the form, not a statement: it is left out instead of failing the whole save.
     const blank = (v: unknown) => v === undefined || v === null || String(v).trim() === '';
     if (Array.isArray(input))

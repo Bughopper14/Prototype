@@ -32,11 +32,29 @@ export function withFileApproval(doc: any, roundsFor: (file: any) => Round[]) {
       .sort((a, b) => roundStart(b) - roundStart(a))[0];
     const approvalSteps = levels.map(level => {
       const step: any = round?.steps.find(s => s.code === level.code);
-      return {...level, status: step?.status ?? 'NOT_STARTED', reopened: !!step?.reopened, decisions: step?.decisions || []};
+      return {...level, status: step?.status ?? 'NOT_STARTED', reopened: !!step?.reopened, startedAt: step?.startedAt ?? null, decisions: step?.decisions || []};
     });
     const rejected = approvalSteps.some(s => s.status === 'REJECTED' && !s.reopened);
     const approved = !!round && approvalSteps.every(s => s.status === 'APPROVED');
     return {...file, approvalSteps, approvalOutcome: rejected ? 'REJECTED' : approved ? 'APPROVED' : null};
   };
   return {...doc, files: (doc.files || []).map(stamp), historicalFiles: (doc.historicalFiles || []).map(stamp)};
+}
+
+/**
+ * The files of the application that were ever submitted: in an approval round (also one of the stage or the deed it follows), decided, or
+ * handed in where there is no approval. A replaced file that is not among them was never submitted: it is a plain replace, not history.
+ */
+export function submittedFiles(documents: any[]): Set<string> {
+  const out = new Set<string>();
+  for (const d of documents)
+    for (const f of [...(d.files || []), ...(d.historicalFiles || [])])
+      if (
+        f.locked ||
+        (f.approvalStatus && f.approvalStatus !== 'NOT_STARTED') ||
+        f.approvalOutcome ||
+        (f.approvalSteps || []).some((s: any) => s.status && s.status !== 'NOT_STARTED')
+      )
+        out.add(f.id);
+  return out;
 }

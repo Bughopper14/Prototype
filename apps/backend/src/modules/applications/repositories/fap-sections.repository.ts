@@ -7,6 +7,7 @@ import {CRM} from '../../../core/db/crm-tables';
 import {installment} from '../../../core/domain';
 import {clean} from './company-record';
 import {MasterIdLookup, type CodeMaster} from './master-ids';
+import {type UserId} from '../../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string) => Object.assign(new Error(message), {status: 422});
@@ -213,7 +214,7 @@ export class FapSectionsRepository {
     section: RowSection,
     scope: Record<string, string>,
     rows: any[],
-    by: string | null,
+    by: UserId,
   ) {
     if (!Array.isArray(rows) || rows.length > 1000) throw bad('Maksimal 1000 baris per bagian.');
     const scopeSql = Object.keys(scope).map(k => `${k}=?`).join(' AND ');
@@ -248,7 +249,7 @@ export class FapSectionsRepository {
   }
 
   /** The active proposal row of the application, created when missing. */
-  private async proposalId(conn: Conn, applicationId: string, by: string | null) {
+  private async proposalId(conn: Conn, applicationId: string, by: UserId) {
     const [rows] = await conn.execute<any[]>(
       `SELECT id FROM ${CRM.fapFinancingProposals} WHERE application_id=? AND is_active=1 FOR UPDATE`,
       [applicationId],
@@ -277,7 +278,7 @@ export class FapSectionsRepository {
       financingProposal?: any;
       financingPurposeDetail?: string | string[] | null;
     },
-    by: string | null,
+    by: UserId,
   ) {
     if (input.projects) await this.saveRows(conn, PROJECTS, {application_id: applicationId}, input.projects, by);
     if (input.bankReferences)
@@ -326,7 +327,7 @@ export class FapSectionsRepository {
   }
 
   /** One row per document requirement of Master Data; keys of `checked` are requirement codes. */
-  private async saveDocRequirements(conn: Conn, applicationId: string, checked: Record<string, any>, by: string | null) {
+  private async saveDocRequirements(conn: Conn, applicationId: string, checked: Record<string, any>, by: UserId) {
     const [masters] = await conn.execute<any[]>(`SELECT id,code FROM ${CRM.masterFapDocumentRequirements}`);
     for (const m of masters) {
       if (!(m.code in checked)) continue;
@@ -339,7 +340,7 @@ export class FapSectionsRepository {
   }
 
   /** One row per financing purpose option of Master Data; `selected` lists option codes. */
-  private async savePurposes(conn: Conn, applicationId: string, selected: string | string[], by: string | null) {
+  private async savePurposes(conn: Conn, applicationId: string, selected: string | string[], by: UserId) {
     const codes = new Set(
       (Array.isArray(selected) ? selected : String(selected).split(','))
         .map(s => String(s).trim().toUpperCase())

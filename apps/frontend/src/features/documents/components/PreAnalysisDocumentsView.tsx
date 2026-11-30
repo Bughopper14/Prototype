@@ -17,6 +17,8 @@ import {
   Upload,
 } from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
 import './PreAnalysisDocumentsView.css';
 
 function formatBytes(bytes?: number | null): string {
@@ -222,17 +224,9 @@ export function PreAnalysisDocumentsView({
     }
   }
 
-  async function handleViewFile(fileId: string) {
-    setError('');
-    try {
-      const res = await api(`/files/${fileId}/url`);
-      if (res?.url) {
-        window.open(res.url, '_blank', 'noopener,noreferrer');
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Unable to open document.');
-    }
-  }
+  // the same document view as the checklist and the approvals, to look at only
+  const [viewFileId, setViewFileId] = useState<string | null>(null);
+  const viewRow = viewFileId && preDoc ? buildInspectRow(preDoc) : null;
 
   async function handleSubmitForApproval() {
     if (!preDoc) return;
@@ -560,7 +554,7 @@ export function PreAnalysisDocumentsView({
                   <button
                     type="button"
                     className="prea-docs-btn"
-                    onClick={() => handleViewFile(f.id)}
+                    onClick={() => setViewFileId(f.id)}
                   >
                     <ExternalLink size={13} />
                     <span>View</span>
@@ -578,6 +572,7 @@ export function PreAnalysisDocumentsView({
           </div>
         </Modal>
       )}
+      {viewRow && <DocumentInspectModal row={viewRow} application={a} initialFileId={viewFileId} onClose={() => setViewFileId(null)} />}
     </div>
   );
 }

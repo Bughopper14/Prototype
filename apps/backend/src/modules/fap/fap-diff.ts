@@ -1,7 +1,7 @@
 import {experienceFromEstablishmentDate} from '@liugong/shared';
 
-/** One difference between the system data and the signed FAP document; '' means the value is empty. */
-export type FapDiff = {field: string; label: string; oldValue: string; newValue: string; section?: string};
+/** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
+export type FapDiff = {field: string; label: string; oldValue: string; newValue: string; section?: string; matched?: boolean};
 
 /** Where the master form fields (crm_master_form_fields) name a field: its label and section. */
 export type FieldRule = {label: string; section: string};
@@ -188,8 +188,8 @@ const FIELDS: {key: string; label: string; rule?: string; anchor?: string; secti
 ];
 
 /**
- * Every FAP field whose value in the OCR result of the signed document differs from the application. A field the OCR
- * could not read (null / missing) is skipped; a field read as empty ('') is a difference.
+ * Every FAP field the OCR read on the signed document, with the system value of that moment and whether the two are the same. A field
+ * the OCR could not read (null / missing) is skipped; a field read as empty ('') is a difference.
  */
 const withRule = (f: (typeof FIELDS)[number], rule: RuleLookup, diff: FapDiff): FapDiff => {
   const found = f.rule ? rule(f.rule, f.anchor) : undefined;
@@ -198,38 +198,26 @@ const withRule = (f: (typeof FIELDS)[number], rule: RuleLookup, diff: FapDiff): 
   return {...diff, label, section: section || diff.section};
 };
 
-export function computeFapDiffs(app: any, extracted: any, rule: RuleLookup): FapDiff[] {
+export function computeFapFields(app: any, extracted: any, rule: RuleLookup): FapDiff[] {
   const diffs: FapDiff[] = [];
   for (const f of FIELDS) {
     if (extracted[f.key] === null || extracted[f.key] === undefined) continue;
     const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
     const document = f.key === 'stakeholders' ? formatStakeholders(extracted[f.key]) : text(extracted[f.key]);
-    if (differs(f.key, system, document, !!f.number))
-      diffs.push(
-        withRule(f, rule, {
-          field: f.key,
-          label: f.label,
-          oldValue: system || '',
-          newValue: document || '',
-        }),
-      );
+    diffs.push(
+      withRule(f, rule, {
+        field: f.key,
+        label: f.label,
+        oldValue: system || '',
+        newValue: document || '',
+        matched: !differs(f.key, system, document, !!f.number),
+      }),
+    );
   }
   return diffs;
 }
 
-/**
- * The stored differences that still exist against the current application data: a field drops out once the system
- * value equals the stored document value. The system value of the remaining ones is refreshed.
- */
-export function recheckFapDiffs(app: any, stored: FapDiff[]): FapDiff[] {
-  const byKey = new Map(FIELDS.map(f => [f.key, f]));
-  const out: FapDiff[] = [];
-  for (const d of stored) {
-    const f = byKey.get(d.field);
-    if (!f) continue;
-    const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
-    const docVal = d.newValue === '— (Kosong di dokumen)' ? '' : text(d.newValue);
-    if (differs(f.key, system, docVal, !!f.number)) out.push({...d, oldValue: system || '', newValue: docVal});
-  }
-  return out;
+/** The system value of every compared field (for comparisons made before the matching fields were stored). */
+export function systemValues(app: any): {key: string; label: string; rule?: string; anchor?: string; section?: string; value: string}[] {
+  return FIELDS.map(f => ({...f, value: f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app))}));
 }

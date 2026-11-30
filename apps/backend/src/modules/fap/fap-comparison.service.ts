@@ -5,16 +5,18 @@ import type {Actor} from '../auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrWorkerService} from '../ocr/ocr-worker.service';
-import {computeFapDiffs, recheckFapDiffs, type RuleLookup} from './fap-diff';
+import {computeFapFields, systemValues, type RuleLookup} from './fap-diff';
+import {FapFreezeRepository} from './fap-freeze.repository';
 import {FapOcrRepository, FINAL_COMPARISON} from './fap-ocr.repository';
+import {userId} from '../../core/db/user-id';
+import {recordActivity} from '../activity/activity-log';
 
 /**
  * Compares the signed FAP document (OCR) with the application data.
  *
- * The OCR runs when a FAP file is uploaded or on request ("Run comparison"). Only the fields that differ are stored
- * (crm_fap_document_ocr_discrepancies, system value + document value); the document side of the comparison is the
- * application data with those document values. While the review is open, a stored difference drops out as soon as
- * the application value equals the document value.
+ * Each upload of a signed FAP file freezes the FAP form (crm_frozen_fap_*, UPLOADED): the file is compared with that frozen data, so a
+ * comparison does not follow later changes of the form; a new file is frozen and compared with the data of its own moment. Only the
+ * differences are stored (crm_fap_document_ocr_discrepancies); a file uploaded before this has no such freeze and uses the current data.
  */
 @Injectable()
 export class FapComparisonService {
@@ -27,7 +29,39 @@ export class FapComparisonService {
     private readonly ocr: FapOcrRepository,
     private readonly worker: OcrWorkerService,
     private readonly storage: StorageService,
+    private readonly freezes: FapFreezeRepository,
   ) {}
+
+  /**
+   * The data a file is compared with: its frozen FAP form. A current file from before the upload freezes uses the current data; an earlier
+   * one has nothing else to go on (only its stored differences are shown).
+   */
+  private async formFor(id: string, fileId: string, actor?: Actor, current = true) {
+    return (await this.freezes.formOf(fileId)) ?? (current ? await this.withPrintedNames(await this.applications.detail(id, actor)) : {});
+  }
+
+  /** The comparison as the screen reads it: every field with the system value it was compared with (matched ones too). */
+  private async complete(stored: any, form: any) {
+    if (!stored) return stored;
+    const rule = await this.ruleLookup();
+    const differing = new Map<string, any>([...stored.diffs, ...stored.notedDiffs].map((d: any) => [d.field, d]));
+    const all = systemValues(form);
+    const matched = all
+      .filter(f => f.value && !differing.has(f.key))
+      .map(f => {
+        const found = f.rule ? rule(f.rule, f.anchor) : undefined;
+        return {field: f.key, label: found?.label || f.label, section: found?.section || f.section || 'FAP', oldValue: f.value, newValue: f.value};
+      });
+    const values = [...matched, ...differing.values()];
+    return {
+      ...stored,
+      matched,
+      // every field as frozen, an empty one too (it was empty then, whatever the form says now)
+      systemValues: {...Object.fromEntries(all.map(f => [f.key, f.value])), ...Object.fromEntries(values.map(d => [d.field, d.oldValue]))},
+      documentValues: Object.fromEntries(values.map(d => [d.field, d.newValue])),
+      frozenAt: form.frozenAt ?? null,
+    };
+  }
 
   /** The application with the names printed on the signed FAP instead of ids / codes (province, city, PIC position). */
   private async withPrintedNames(app: any) {
@@ -55,7 +89,8 @@ export class FapComparisonService {
   /** The FAP file a request is about: the one asked for (it must be a file of this application's FAP), else the current one. */
   private async fapFile(id: string, fileId?: string) {
     const {fap, file: current} = await this.documents.currentFapFile(id);
-    const file = fileId ? fap?.files.find((f: any) => f.id === fileId) : current;
+    // an earlier file (in the history) has its own comparison too
+    const file = fileId ? [...(fap?.files || []), ...(fap?.historicalFiles || [])].find((f: any) => f.id === fileId) : current;
     return {file, current};
   }
 
@@ -76,13 +111,14 @@ export class FapComparisonService {
   }
 
   /** Runs the OCR of a FAP file (the current one unless `fileId` is given; once per file at a time) and stores the differences. */
-  async run(id: string, actor?: Actor, fileId?: string, preExtracted?: Record<string, any> | null) {
+  async run(id: string, actor?: Actor, fileId?: string, preExtracted?: Record<string, any> | null, rescan = false) {
     const {file, current: currentFile} = await this.fapFile(id, fileId);
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
     // a comparison that was handed in, and the one of an earlier file, are read only
     if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, hasil perbandingan tidak dapat diubah.', 409);
-    else ensure(!(await this.ocr.read(id, file.id)), 'Hasil perbandingan file lama hanya dapat dibaca.', 409);
+    // an earlier file is not scanned again: it would be compared with the data of today
+    else throw new Problem(409, 'File lama tidak dapat di-scan ulang; hasil perbandingannya hanya dapat dibaca.');
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
@@ -106,10 +142,26 @@ export class FapComparisonService {
         // The review of this file was closed while the OCR ran (approved / dismissed): the decision stands.
         const current = await this.ocr.read(id, file.id);
         if (current && FINAL_COMPARISON.includes(current.status)) return {...current, isCurrent};
-        const application = await this.withPrintedNames(await this.applications.detail(id, actor));
-        const diffs = computeFapDiffs(application, extractedData, await this.ruleLookup()).map(d => ({...d, section: d.section || 'FAP'}));
-        await this.ocr.saveResult(id, file.id, diffs, actor?.username || null);
-        return {...(await this.ocr.read(id, file.id)), isCurrent};
+        const form = await this.formFor(id, file.id, actor);
+        const fields = computeFapFields(form, extractedData, await this.ruleLookup()).map(d => ({...d, section: d.section || 'FAP'}));
+        await this.ocr.saveResult(id, file.id, fields, userId(actor));
+        // the audit trail: every field the scan read, the system value it was compared with and what the document says
+        if (actor) {
+          const differing = fields.filter(f => !f.matched).length;
+          await recordActivity(
+            {
+              applicationId: id,
+              section: 'Documents',
+              tabIndex: 6,
+              actionType: 'OCR_SCAN',
+              title: `${rescan ? 'Re-scan OCR' : 'OCR scan'} of the signed FAP: ${file.fileName}`,
+              details: `${fields.length} fields read, ${differing} differ from the system data`,
+              changes: fields.map(f => ({section: f.section, field: f.field, label: `${f.label}${f.matched ? '' : ' (differs)'}`, oldValue: f.oldValue, newValue: f.newValue})),
+            },
+            actor,
+          );
+        }
+        return {...(await this.complete(await this.ocr.read(id, file.id), form)), isCurrent};
       } catch (err) {
         if (err instanceof Problem) throw err;
         console.warn('FAP OCR comparison error:', err);
@@ -133,20 +185,13 @@ export class FapComparisonService {
     if (this.running.has(`${id}:${file.id}`))
       return {...(stored || {isFap: true, hasDifferences: false, diffs: [], notedDiffs: []}), status: 'processing', isCurrent};
     if (!stored) return null;
-    if (!isCurrent || FINAL_COMPARISON.includes(stored.status)) return {...stored, isCurrent};
+    const form = await this.formFor(id, file.id, actor, isCurrent);
+    const full = await this.complete(stored, form);
+    if (!isCurrent || FINAL_COMPARISON.includes(stored.status)) return {...full, isCurrent};
     const detail: any = await this.applications.detail(id, actor);
-    if (detail.comparisonLocked) return {...stored, isCurrent};
-    const remaining = recheckFapDiffs(await this.withPrintedNames(detail), stored.diffs);
-    const changed =
-      remaining.length !== stored.diffs.length || remaining.some((d, i) => d.oldValue !== stored.diffs[i].oldValue);
-    let latest = stored;
-    if (changed) {
-      await this.ocr.saveResult(id, stored.fileId, remaining, actor?.username || null, false);
-      latest = (await this.ocr.read(id, file.id)) || stored;
-    }
-    // Only the stored differences are re-checked; a field that matched at the scan and was changed since is not
-    // seen until the OCR runs again, so the screen warns when the data is newer than the scan.
-    return {...latest, isCurrent, needsRerun: new Date(detail.updatedAt).getTime() > new Date(latest.comparedAt).getTime()};
+    if (detail.comparisonLocked) return {...full, isCurrent};
+    // compared with the data frozen at the upload: the screen says when the form changed since
+    return {...full, isCurrent, needsRerun: new Date(detail.updatedAt).getTime() > new Date(form.frozenAt || stored.comparedAt).getTime()};
   }
 
   /** The review is closed or edited on the current file only: an earlier file is history. */
@@ -159,7 +204,7 @@ export class FapComparisonService {
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
     ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, catatan verifikasi tidak dapat diubah.', 409);
-    return this.ocr.saveRemarks(id, file.id, remarks, actor.username || null);
+    return this.ocr.saveRemarks(id, file.id, remarks, userId(actor));
   }
 
   /** A FAP file was removed: its stored comparison goes with it. */

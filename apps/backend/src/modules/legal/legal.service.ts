@@ -14,8 +14,9 @@ import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {LegalRepository} from './legal.repository';
+import {userId} from '../../core/db/user-id';
 
-const by = (actor: Actor) => actor.username || null;
+const by = (actor: Actor) => userId(actor);
 
 /** Legal tab: deeds with their stakeholders, and the deed approval (submit → approve, or reject). */
 @Injectable()
@@ -56,6 +57,7 @@ export class LegalService {
     }
     const merged = mergeLegal(previous, incoming);
     await this.db.transaction(conn => this.legal.save(conn, id, merged, by(actor), new Set(frozen.map(d => d.id))));
+    if ((incoming.deeds || []).some((d: any) => !known.has(d.id))) await this.applications.restartStageApproval(id, actor);
   }
 
   /** Whole legal tab (deeds and the stakeholders of the selected deed). */
@@ -129,8 +131,8 @@ export class LegalService {
     );
     const where = [a.companyName, `Akta ${deed.deedNumber}`].filter(Boolean).join(' · ');
     // The deed was decided: the user who submitted it acts next.
-    if (body.action !== 'SUBMIT' && deed.approval?.submittedBy)
-      await notifyUsers([deed.approval.submittedBy], actor, {
+    if (body.action !== 'SUBMIT' && deed.approval?.submittedById)
+      await notifyUsers([Number(deed.approval.submittedById)], actor, {
         applicationId: id,
         deedId,
         type: 'DEED_APPROVAL',

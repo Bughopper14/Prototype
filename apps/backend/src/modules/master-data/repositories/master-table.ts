@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
+import {type UserId} from '../../../core/db/user-id';
 
 /**
  * A plain code / name / is_active / sort_order master table of the crm_liugong design, read into one catalog group.
@@ -48,7 +49,7 @@ export class MasterTableRepository {
    * Inserts new codes and updates changed ones. Rows are never deleted: the design hides masters with is_active, and
    * the Master Data screen refuses saves that drop an existing code. New rows go to the end of the list (sort_order).
    */
-  async save(defs: MasterTable[], catalog: MasterCatalog, by: string | null) {
+  async save(defs: MasterTable[], catalog: MasterCatalog, by: UserId) {
     await this.db.transaction(async c => {
       for (const def of defs) {
         if (def.readOnly) continue;

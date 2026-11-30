@@ -5,6 +5,7 @@ import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {uniqueCode} from '../../../core/domain/code';
 import {CRM} from '../../../core/db/crm-tables';
+import {type UserId} from '../../../core/db/user-id';
 
 /**
  * Location masters: country → province → city → district → village, plus postal codes per city.
@@ -26,7 +27,7 @@ const equal = (a: any, b: any) =>
   JSON.stringify([a?.value, a?.name, a?.active, a?.parentValue || '', a?.region || '', a?.zipCode || '']) ===
   JSON.stringify([b?.value, b?.name, b?.active, b?.parentValue || '', b?.region || '', b?.zipCode || '']);
 
-async function saveCountries(c: PoolConnection, catalog: MasterCatalog, by: string | null) {
+async function saveCountries(c: PoolConnection, catalog: MasterCatalog, by: UserId) {
   const [stored] = await c.query<any[]>(`SELECT id,code,name,is_active FROM ${CRM.masterCountries} FOR UPDATE`);
   for (const row of catalog.country || []) {
     const old = stored.find(x => x.code === row.value);
@@ -46,7 +47,7 @@ async function saveCountries(c: PoolConnection, catalog: MasterCatalog, by: stri
   }
 }
 
-async function savePostalCodes(c: PoolConnection, catalog: MasterCatalog, by: string | null) {
+async function savePostalCodes(c: PoolConnection, catalog: MasterCatalog, by: UserId) {
   const [stored] = await c.query<any[]>(`SELECT id,city_id,postal_code,name,is_active FROM ${CRM.masterPostalCodes} FOR UPDATE`);
   const lookup = new Map(stored.map(row => [`${row.city_id}|${row.postal_code}`, row]));
   for (const row of catalog.postalCode || []) {
@@ -123,7 +124,7 @@ export class LocationRepository {
     return result;
   }
 
-  async save(catalog: MasterCatalog, previous: MasterCatalog, by: string | null) {
+  async save(catalog: MasterCatalog, previous: MasterCatalog, by: UserId) {
     await this.db.transaction(async c => {
       await saveCountries(c, catalog, by);
       const [countries] = await c.query<any[]>(`SELECT id,code FROM ${CRM.masterCountries}`);

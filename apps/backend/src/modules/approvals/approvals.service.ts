@@ -7,6 +7,7 @@ import {newNotification, notifyHolders} from '../activity/notifications';
 import type {Actor} from '../auth/session';
 import {ApprovalsRepository, type AppStep, type Decision, type ScopeRef, type StepStatus, type TemplateStep} from './approvals.repository';
 import {UsersNamesLookup} from './users-names.lookup';
+import {userId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -34,7 +35,7 @@ const isAdmin = (actor: Actor) => !!actor.isAdmin || actor.role === 'ADMIN';
 /** May this person act on the step: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. Administrators always. */
 const canActOn = (actor: Actor, s: {isPicMarketing: boolean; approverUserId: number | null; authorityName: string}) =>
   isAdmin(actor) || (s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName));
-const by = (actor: Actor) => actor.username || null;
+const by = (actor: Actor) => userId(actor);
 
 const scopeOf = (s: AppStep): ScopeRef => ({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId});
 /** One key per place: only the columns that name that kind of place count (a row keeps the codes of its whole path, a scope ref only its own). */

@@ -2,12 +2,14 @@ import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {Problem, ensure} from '../../core/domain';
+import {userName} from '../../core/db/user-names';
+import {type UserId} from '../../core/db/user-id';
 
 export type StoredPreAnalysis = {
   data: any;
   /** Time of the last change (ISO, milliseconds): the screen sends it back to show which version it edited. */
   version: string;
-  changedBy: string | null;
+  changedBy: UserId;
 };
 
 const iso = (v: unknown) => new Date(v as string).toISOString();
@@ -36,7 +38,7 @@ export class PreAnalysisRepository {
    * that someone else changed since is refused (409), so two people editing at the same time never overwrite each
    * other silently. The user's own earlier saves (also from another tab) never count as a conflict.
    */
-  async save(applicationId: string, data: unknown, by: string | null, expectedVersion?: string | null) {
+  async save(applicationId: string, data: unknown, by: UserId, expectedVersion?: string | null) {
     return this.db.transaction(async conn => {
       const [rows] = await conn.execute<any[]>(
         `SELECT COALESCE(updated_at,created_at) AS version,COALESCE(updated_by,created_by) AS changed_by
@@ -48,11 +50,13 @@ export class PreAnalysisRepository {
         const seen = new Date(expectedVersion).getTime();
         ensure(Number.isFinite(seen), 'Versi pra-analisis tidak valid.', 422);
         const time = new Date(current.version).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'});
-        if (seen !== new Date(current.version).getTime() && current.changed_by !== by)
+        if (seen !== new Date(current.version).getTime() && Number(current.changed_by) !== by) {
+          const other = (await userName(current.changed_by, conn)) || 'pengguna lain';
           throw new Problem(
             409,
-            `Pra-analisis ini sudah diubah oleh ${current.changed_by || 'pengguna lain'} pada pukul ${time}. Perubahan Anda belum tersimpan; salin isian yang perlu, lalu muat ulang halaman untuk melihat data terbaru.`,
+            `Pra-analisis ini sudah diubah oleh ${other} pada pukul ${time}. Perubahan Anda belum tersimpan; salin isian yang perlu, lalu muat ulang halaman untuk melihat data terbaru.`,
           );
+        }
       }
       await conn.execute(
         `INSERT INTO ${CRM.prototypePreanalysis} (application_id,form_data,created_by) VALUES (?,?,?)

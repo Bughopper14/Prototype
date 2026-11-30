@@ -11,6 +11,10 @@ import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
 import {requireAuthority} from '../auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
+import {userId} from '../../core/db/user-id';
+import {recordActivity} from '../activity/activity-log';
+import {submittedFiles} from '../applications/workflow/file-approval';
+import {type UserId} from '../../core/db/user-id';
 
 /** Reading an identity document with OCR is part of filling in a company, its PIC, its deeds or its stakeholders. */
 const OCR_AUTHORITIES = [
@@ -56,15 +60,16 @@ export class IdentityDocumentsController {
     docType: string,
     stored: {key: string; fileName: string},
     file: {originalname?: string; mimetype: string; size: number},
-    by: string,
+    by: UserId,
     stakeholderId: string | null,
-    userId: number | null = null,
   ) {
     try {
+      // a replaced file that was never submitted is a plain replace (bin); one that was submitted stays as history
+      const bin = {toBin: (key: string) => this.storage.moveToBin(key), submitted: submittedFiles(((await this.applications.detail(applicationId)) as any)?.documentChecks || [])};
       const replaceRule = stakeholderId && IDENTITY_FILE_PREFIX[docType]
-        ? {mode: 'STAKEHOLDER_PREFIX' as const, prefix: IDENTITY_FILE_PREFIX[docType]}
+        ? {mode: 'STAKEHOLDER_PREFIX' as const, prefix: IDENTITY_FILE_PREFIX[docType], ...bin}
         : !stakeholderId && (docType === 'nib' || docType === 'npwp')
-          ? {mode: 'SINGLE_DOC' as const}
+          ? {mode: 'SINGLE_DOC' as const, ...bin}
           : undefined;
       await this.db.transaction(async conn => {
         const codes = checklistCodes(docType, !!stakeholderId);
@@ -128,8 +133,7 @@ export class IdentityDocumentsController {
             departmentCode,
             isMandatory: false,
             reason,
-            userId,
-            userName: by,
+            by,
           });
         } else {
           const [[master]] = await conn.execute<any[]>(
@@ -146,8 +150,7 @@ export class IdentityDocumentsController {
             departmentCode,
             isMandatory: false,
             reason,
-            userId,
-            userName: by,
+            by,
           });
           if (!master) {
             const [[created]] = await conn.execute<any[]>(
@@ -192,7 +195,7 @@ export class IdentityDocumentsController {
    * Files a scan that is being used (the form it belongs to was saved or applied): the file is copied from the temp folder to the documents of its
    * application and added to the checklist. The scan stays in temp. Doing it again for the same scan gives the same result and does not copy twice.
    */
-  private async keepScan(tempKey: string, docType: string, by: string, stakeholderId: string | null = null, userId: number | null = null) {
+  private async keepScan(tempKey: string, docType: string, by: UserId, stakeholderId: string | null = null) {
     const abs = this.storage.tempAbsolute(tempKey);
     const exists = abs ? await fs.stat(abs).then(i => i.isFile(), () => false) : false;
     ensure(abs && exists, 'The scanned file was not found. Scan it again.', 404);
@@ -246,8 +249,8 @@ export class IdentityDocumentsController {
       {originalname: info.originalName, mimetype: mime[named![3].toLowerCase()] || 'application/octet-stream', size: body.length},
       by,
       stakeholderId,
-      userId,
     );
+    await this.applications.syncChecklistStatus(apps[0].id);
     const out = {fileName: stored.fileName, documentPath: `documents/${stored.key}`, fileUrl: `/documents/${stored.key}`};
     await fs.writeFile(sidecar, JSON.stringify({...info, ...out}));
     return out;
@@ -262,9 +265,7 @@ export class IdentityDocumentsController {
     const kept = await this.keepScan(
       tempKey,
       String(req.body?.doc_type || ''),
-      req.actor.username || req.actor.name || 'system',
-      null,
-      Number.isInteger(req.actor.portalUserId) ? req.actor.portalUserId : null,
+      userId(req.actor),
     );
     return {file_name: kept.fileName, document_path: kept.documentPath, fileUrl: kept.fileUrl};
   }
@@ -346,6 +347,25 @@ export class IdentityDocumentsController {
         code: 'WRONG_DOCUMENT_TYPE',
       };
     }
+    // the audit trail: what the scan read, for a saved application (a scan made before the first save has nowhere to go)
+    if (savedApplication) {
+      const read = result.data && typeof result.data === 'object' ? result.data : result;
+      const skip = new Set(['status', 'type_mismatch', 'temp_key', 'fileName', 'file_name', 'filePath', 'document_path', 'fileUrl', 'raw_text', 'rawText', 'confidence']);
+      const changes = Object.entries(read as Record<string, unknown>)
+        .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && v !== '' && typeof v !== 'object')
+        .map(([k, v]) => ({section: 'OCR', field: k, label: k, newValue: String(v)}));
+      await recordActivity(
+        {
+          applicationId: appId,
+          section: stakeholderId ? 'Stakeholders' : 'Customer & PIC',
+          actionType: 'OCR_SCAN',
+          title: `OCR scan of ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
+          details: `${changes.length} fields read${tempKey ? ` · ${tempKey}` : ''}`,
+          changes,
+        },
+        req.actor,
+      );
+    }
     // The scan stays in the temp folder. It is filed under the application (documents + checklist) when it is used: ocr/keep, or saving the stakeholder.
     Object.assign(result, {fileName: null, file_name: null, filePath: null, document_path: null, fileUrl: null, temp_key: tempKey});
     return result;
@@ -377,9 +397,8 @@ export class IdentityDocumentsController {
     const kept = await this.keepScan(
       tempKey,
       type,
-      req.actor.username || req.actor.name || 'system',
+      userId(req.actor),
       String(stakeholder_id),
-      Number.isInteger(req.actor.portalUserId) ? req.actor.portalUserId : null,
     );
     return {status: 'saved', stakeholder_id, doc_type: type, file_name: kept.fileName, document_path: kept.documentPath};
   }

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import {CRM} from '../../core/db/crm-tables';
 import {pool} from '../../core/db/pool';
 import type {ActivityActor} from './activity-log';
-import {holdersOf, idsOf} from './users/recipients';
+import {activeOf, holdersOf} from './users/recipients';
 
 export type NewNotification = {
   applicationId: string;
@@ -32,10 +32,10 @@ export async function notifyHolders(authorities: string[], except: ActivityActor
   }
 }
 
-/** Notifies the given users (by username), except the actor. Never fails the triggering action. */
-export async function notifyUsers(usernames: string[], except: ActivityActor, n: NewNotification) {
+/** Notifies the given users (by id) who are still active, except the actor. Never fails the triggering action. */
+export async function notifyUsers(userIds: number[], except: ActivityActor, n: NewNotification) {
   try {
-    await newNotification((await idsOf(usernames)).filter(id => id !== Number(except.portalUserId)), n);
+    await newNotification((await activeOf(userIds)).filter(id => id !== Number(except.portalUserId)), n);
   } catch (e) {
     console.error('Notification failed:', (e as Error).message);
   }

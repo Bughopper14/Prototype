@@ -5,6 +5,7 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
+import {userNames} from '../../core/db/user-names';
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
 type Row = Record<string, unknown>;
@@ -12,8 +13,8 @@ type Row = Record<string, unknown>;
 /** The user who freezes (frozen_by_user_id refers to users_users.id, without a foreign key). */
 export type FreezeActor = {portalUserId?: number; name?: string; username?: string; role?: string; displayRole?: string};
 
-/** Why a freeze was made: the stage was submitted, or its approval was decided. */
-export type FreezeResult = 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+/** Why a freeze was made: a signed FAP file was uploaded (the data it is compared with), the stage was submitted, or its approval was decided. */
+export type FreezeResult = 'UPLOADED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
 
 const num = (v: unknown) => Number(v) || 0;
 const pct = (part: number, total: number) => (total ? Math.round((part * 10000) / total) / 100 : 0);
@@ -122,10 +123,10 @@ export class FapFreezeRepository {
       workflow_freeze_id: app.workflow_freeze_id,
       freeze_version: version,
       is_latest_freeze: 1,
-      fap_registration_number: p.fap_registration_number,
+      fap_registration_number: p.fap_registration_number ?? '',
       application_date: app.application_date,
-      customer_category: app.customer_category,
-      stage_code_at_freeze: stageCode,
+      customer_category: app.customer_category ?? 'NEW',
+      stage_code_at_freeze: stageCode || '',
       // an application has no stored status; the frozen copy records whether the stage was submitted, approved or rejected
       status_code_at_freeze: result,
       uploaded_fap_file_id: fapFile?.id,
@@ -526,12 +527,12 @@ export class FapFreezeRepository {
         id: frozenChecklistId,
         ...base,
         stage_code: c.stage_code,
-        document_code: c.code,
-        document_name: c.name,
+        document_code: c.code ?? '',
+        document_name: String(c.name ?? c.code ?? '').slice(0, 150),
         source_type: c.source_type,
-        assigned_role: c.assigned_role,
+        assigned_role: c.assigned_role ?? '',
         is_mandatory: c.is_mandatory ? 1 : 0,
-        status: c.status,
+        status: c.status ?? 'PENDING',
         approval_status: c.approval_status,
         approval_remarks: c.approval_remarks,
         decided_by: c.decided_by,
@@ -691,6 +692,97 @@ export class FapFreezeRepository {
     }
   }
 
+  /**
+   * The FAP form as frozen for one signed FAP file, in the shape the comparison reads (see fap-diff): the freeze made when the file was
+   * uploaded, else the first one made while it was the current file. Null when the file has none.
+   */
+  async formOf(fileId: string) {
+    const q = async (sql: string, args: unknown[]) => (await this.db.pool.query<any[]>(sql, args))[0];
+    const [h] = await q(
+      `SELECT * FROM ${CRM.frozenFapApplications} WHERE uploaded_fap_file_id=? ORDER BY status_code_at_freeze='UPLOADED' DESC, freeze_version LIMIT 1`,
+      [fileId],
+    );
+    if (!h) return null;
+    const day = (v: any) => (v ? new Date(v).toLocaleDateString('en-CA', {timeZone: 'Asia/Jakarta'}) : '');
+    const amount = (v: any) => (v === null || v === undefined ? '' : String(v).replace(/\.0+$/, ''));
+    const [pic = {}] = await q(`SELECT * FROM ${CRM.frozenFapPrimaryContacts} WHERE fap_freeze_id=? LIMIT 1`, [h.id]);
+    const [p = {}] = await q(`SELECT * FROM ${CRM.frozenFapFinancingProposals} WHERE fap_freeze_id=? LIMIT 1`, [h.id]);
+    const [deed] = await q(`SELECT id FROM ${CRM.frozenFapLegalDeeds} WHERE fap_freeze_id=? ORDER BY is_selected DESC, deed_date DESC LIMIT 1`, [h.id]);
+    const people = deed
+      ? await q(
+          `SELECT first_name firstName,middle_name middleName,last_name lastName,share_percentage sharePercentage FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=?`,
+          [deed.id],
+        )
+      : [];
+    return {
+      freezeId: h.id as string,
+      frozenAt: h.frozen_at,
+      applicationDate: day(h.application_date),
+      branchCode: h.branch_code,
+      customerStatus: h.customer_category,
+      companyType: h.business_category_code,
+      companyName: h.company_name,
+      nib: h.nib,
+      npwp: h.npwp,
+      companyAddress: h.company_address,
+      city: h.city_name,
+      province: h.province_name,
+      postalCode: h.postal_code,
+      phoneFax: h.phone_fax,
+      email: h.company_email,
+      website: h.website,
+      mainBusiness: h.main_business,
+      establishmentActNo: h.establishment_act_no,
+      establishmentDate: day(h.establishment_date),
+      experienceYears: h.experience_years,
+      experienceMonths: h.experience_months,
+      latestDeedNo: h.latest_deed_no,
+      latestDeedDate: day(h.latest_deed_date),
+      repaymentSource: h.repayment_source,
+      locationStatus: h.premise_status_code,
+      pic: {picName: pic.pic_name, position: pic.position_name, phone: pic.phone, email: pic.email, currentAddress: pic.current_address, city: pic.city_name, province: pic.province_name, postalCode: pic.postal_code},
+      proposal: {
+        financingValue: amount(p.financing_value),
+        downPaymentValue: amount(p.down_payment_value),
+        tenorMonths: p.tenor_months,
+        interestRate: amount(p.interest_rate),
+        facilityPurpose: p.facility_purpose_code,
+        financingMethod: p.financing_method_code,
+        paymentMethod: p.payment_timing_code,
+        currency: p.currency_code,
+        applicationSource: p.application_source_code,
+      },
+      stakeholders: people.map((x: any) => ({...x, sharePercentage: amount(x.sharePercentage)})),
+    };
+  }
+
+  /** Removes the snapshots made when a signed FAP file was uploaded (UPLOADED), for a file thrown away before it was submitted. */
+  async dropUploaded(fileId: string) {
+    await this.db.transaction(async conn => {
+      const [heads] = await conn.query<any[]>(
+        `SELECT id,source_application_id FROM ${CRM.frozenFapApplications} WHERE uploaded_fap_file_id=? AND status_code_at_freeze='UPLOADED'`,
+        [fileId],
+      );
+      if (!heads.length) return;
+      const ids = heads.map(h => h.id);
+      // children first (some point at the frozen checklists and deeds)
+      for (const table of [
+        CRM.frozenFapApprovalSteps, CRM.frozenFapDocumentFiles, CRM.frozenFapLegalDeedRemarkCategories, CRM.frozenFapLegalStakeholders,
+        CRM.frozenFapOcrDiscrepancies, CRM.frozenFapBankFacilities, CRM.frozenFapDocRequirements, CRM.frozenFapEquipmentUnits,
+        CRM.frozenFapFinancialStatements, CRM.frozenFapFinancingProposals, CRM.frozenFapFinancingPurposes, CRM.frozenFapGroupProgress,
+        CRM.frozenFapPrimaryContacts, CRM.frozenFapProjectContracts, CRM.frozenFapStageProgress, CRM.frozenFapLegalDeeds, CRM.frozenFapDocumentChecklists,
+      ])
+        await conn.query(`DELETE FROM ${table} WHERE fap_freeze_id IN (?)`, [ids]);
+      await conn.query(`DELETE FROM ${CRM.frozenFapApplications} WHERE id IN (?)`, [ids]);
+      const app = heads[0].source_application_id;
+      await conn.query(
+        `UPDATE ${CRM.frozenFapApplications} f JOIN (SELECT MAX(freeze_version) v FROM ${CRM.frozenFapApplications} WHERE source_application_id=?) m
+         SET f.is_latest_freeze=(f.freeze_version=m.v) WHERE f.source_application_id=?`,
+        [app, app],
+      );
+    });
+  }
+
   /** Every freeze of an application, newest first, each with its sections. */
   async list(applicationId: string) {
     const [heads] = await this.db.pool.query<any[]>(
@@ -703,7 +795,11 @@ export class FapFreezeRepository {
   private async assemble(head: any) {
     const rows = async (table: string, order = 'id') => {
       const [r] = await this.db.pool.query<any[]>(`SELECT * FROM ${table} WHERE fap_freeze_id=? ORDER BY ${order}`, [head.id]);
-      return r.map(({fap_freeze_id, source_application_id, ...rest}: any) => rest);
+      const who = await userNames(r.flatMap(x => Object.keys(x).filter(k => k.endsWith('_by')).map(k => x[k])));
+      // the user columns of a snapshot are read as names
+      return r.map(({fap_freeze_id, source_application_id, ...rest}: any) =>
+        Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k.endsWith('_by') ? who(v) : v])),
+      ) as any[];
     };
     const [
       primaryContacts, financingPurposes, projectContracts, bankFacilities, financingProposals,

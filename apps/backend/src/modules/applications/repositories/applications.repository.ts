@@ -4,12 +4,13 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {USER_TABLES} from '../../../core/db/user-tables';
+import {userId} from '../../../core/db/user-id';
+import {type UserId} from '../../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 export type Actor = {id?: string; portalUserId?: number; name?: string; username?: string; role?: string};
 
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-const actorName = (actor: Actor) => actor.name || actor.username || 'System';
 
 /**
  * Application header (crm_applications) and its progress: one stage_progress row per stage (locked / submitted / completed).
@@ -52,7 +53,7 @@ export class ApplicationsRepository {
   async setFapNumber(conn: Conn, id: string, fapNumber: string, actor: Actor) {
     const [res] = await conn.execute<any>(
       `UPDATE ${CRM.fapApplicationProfiles} SET fap_registration_number=?,updated_by=? WHERE application_id=? AND fap_registration_number IS NULL`,
-      [fapNumber, actorName(actor), id],
+      [fapNumber, userId(actor), id],
     );
     return Number(res.affectedRows) === 1;
   }
@@ -85,7 +86,7 @@ export class ApplicationsRepository {
         app.branchId,
         app.workflowFreezeId,
         app.mktPicId ?? null,
-        actor.username || null,
+        userId(actor),
       ],
     );
   }
@@ -120,7 +121,7 @@ export class ApplicationsRepository {
     return rows;
   }
 
-  async update(conn: Conn, id: string, values: Record<string, any>, by: string | null) {
+  async update(conn: Conn, id: string, values: Record<string, any>, by: UserId) {
     const keys = Object.keys(values);
     if (!keys.length) return;
     await conn.execute(
@@ -130,7 +131,7 @@ export class ApplicationsRepository {
   }
 
   /** Updates FAP-only values (is_fap_form_locked, ...) that live on the FAP profile of the application. */
-  async updateFap(conn: Conn, applicationId: string, values: Record<string, any>, by: string | null) {
+  async updateFap(conn: Conn, applicationId: string, values: Record<string, any>, by: UserId) {
     const keys = Object.keys(values);
     if (!keys.length) return;
     await conn.execute(
@@ -140,7 +141,7 @@ export class ApplicationsRepository {
   }
 
   /** Marks the application as changed (updated_at) without changing data. */
-  async touch(conn: Conn, id: string, by: string | null) {
+  async touch(conn: Conn, id: string, by: UserId) {
     await conn.execute(`UPDATE ${CRM.applications} SET updated_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`, [
       by,
       id,
@@ -167,8 +168,8 @@ export class ApplicationsRepository {
       `SELECT id FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? FOR UPDATE`,
       [applicationId, stageCode],
     );
-    const actorName = actor.username || null;
-    const touchedBy = values.touch || values.submitted || values.isLocked || values.completed ? (actorName || 'system') : null;
+    const actorId = userId(actor);
+    const touchedBy = values.touch || values.submitted || values.isLocked || values.completed ? actorId : null;
     if (!rows.length) {
       await conn.execute(
         `INSERT INTO ${CRM.applicationStageProgress}
@@ -176,7 +177,7 @@ export class ApplicationsRepository {
          SELECT ?,?,a.workflow_freeze_id,s.code,?,${values.submitted ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},
                 ${values.completed ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},?,?
          FROM ${CRM.frozenWorkflowStages} s JOIN ${CRM.applications} a ON a.workflow_freeze_id=s.workflow_freeze_id AND a.id=? WHERE s.code=?`,
-        [crypto.randomUUID(), applicationId, values.isLocked ? 1 : 0, actorName, touchedBy, applicationId, stageCode],
+        [crypto.randomUUID(), applicationId, values.isLocked ? 1 : 0, actorId, touchedBy, applicationId, stageCode],
       );
       return;
     }
@@ -186,14 +187,14 @@ export class ApplicationsRepository {
     if (values.clearSubmitted) sets.push('submitted_at=NULL');
     if (values.completed) sets.push('completed_at=CURRENT_TIMESTAMP(3)');
     if (values.clearCompleted) sets.push('completed_at=NULL');
-    await conn.execute(`UPDATE ${CRM.applicationStageProgress} SET ${[...sets, 'updated_by=?'].join(',')} WHERE id=?`, [actorName || 'system', rows[0].id]);
+    await conn.execute(`UPDATE ${CRM.applicationStageProgress} SET ${[...sets, 'updated_by=?'].join(',')} WHERE id=?`, [actorId, rows[0].id]);
   }
 
   /**
    * The approval result of a stage (crm_application_stage_progress.approval_status ...). Written next to the decision, in its transaction.
    * `NOT_STARTED` clears the result; IN_APPROVAL keeps no decider.
    */
-  async setStageApproval(conn: Conn, applicationId: string, stageCode: string, status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: string | null, remarks: string | null = null) {
+  async setStageApproval(conn: Conn, applicationId: string, stageCode: string, status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: UserId, remarks: string | null = null) {
     const decided = status === 'REJECTED' || status === 'APPROVED';
     await conn.execute(
       `UPDATE ${CRM.applicationStageProgress}
@@ -203,7 +204,7 @@ export class ApplicationsRepository {
   }
 
   /** The approval result of a group (crm_application_group_progress): the row is made when the group is first touched. */
-  async setGroupApproval(conn: Conn, applicationId: string, workflowFreezeId: string, groupCode: string, status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: string | null, remarks: string | null = null) {
+  async setGroupApproval(conn: Conn, applicationId: string, workflowFreezeId: string, groupCode: string, status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: UserId, remarks: string | null = null) {
     const decided = status === 'REJECTED' || status === 'APPROVED';
     await conn.execute(
       `INSERT INTO ${CRM.applicationGroupProgress} (id,application_id,workflow_freeze_id,group_code,approval_status,approval_remarks,decided_by,decided_at,created_by)

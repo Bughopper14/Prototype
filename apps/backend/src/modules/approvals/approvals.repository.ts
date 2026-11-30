@@ -3,6 +3,7 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
+import {type UserId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -219,7 +220,7 @@ export class ApprovalsRepository {
     roundNo: number,
     scope: ScopeRef,
     steps: {template: TemplateStep; status: StepStatus}[],
-    by: string | null,
+    by: UserId,
     picUserId: number | null = null,
   ): Promise<AppStep[]> {
     const out: AppStep[] = [];
@@ -237,7 +238,7 @@ export class ApprovalsRepository {
     return out;
   }
 
-  async setStatus(conn: Conn, ids: string[], status: StepStatus, by: string | null) {
+  async setStatus(conn: Conn, ids: string[], status: StepStatus, by: UserId) {
     if (!ids.length) return;
     const stamps = status === 'PENDING' ? ',started_at=CURRENT_TIMESTAMP(3)' : ['APPROVED', 'REJECTED', 'CANCELLED'].includes(status) ? ',completed_at=CURRENT_TIMESTAMP(3)' : '';
     await conn.execute(`UPDATE ${CRM.applicationApprovalSteps} SET status=?${stamps},updated_by=? WHERE id IN (${ids.map(() => '?').join(',')})`, [status, by, ...ids]);
@@ -246,7 +247,7 @@ export class ApprovalsRepository {
   /* ---------- the decision of a step (columns of crm_application_approval_steps) ---------- */
 
   /** A step is closed by ONE decision: its status becomes the decision, and who / when / from where / why are kept on the step. */
-  async recordDecision(conn: Conn, stepId: string, d: {userId: number; decision: 'APPROVED' | 'REJECTED'; remarks: string | null; via: 'WEB' | 'LARK'}, by: string | null) {
+  async recordDecision(conn: Conn, stepId: string, d: {userId: number; decision: 'APPROVED' | 'REJECTED'; remarks: string | null; via: 'WEB' | 'LARK'}, by: UserId) {
     await conn.execute(
       `UPDATE ${CRM.applicationApprovalSteps}
        SET status=?,completed_at=CURRENT_TIMESTAMP(3),decision=?,decided_by_user_id=?,decided_at=CURRENT_TIMESTAMP(3),decided_via=?,decision_remarks=?,updated_by=? WHERE id=?`,

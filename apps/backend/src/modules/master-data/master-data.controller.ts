@@ -3,6 +3,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/
 import {requireAuthority} from '../auth/session';
 import {MasterDataService} from './master-data.service';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
+import {userId} from '../../core/db/user-id';
 
 @Controller(API_PREFIX)
 export class MasterDataController {
@@ -28,7 +29,7 @@ export class MasterDataController {
   @Put('master-data')
   saveCatalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE', 'CRM_MASTER-DATA_QUICK-ADD');
-    const by = req.actor?.username || null;
+    const by = userId(req.actor);
     if (req.body.group && Array.isArray(req.body.items))
       return this.masterData.saveGroup(String(req.body.group), req.body.items, req.body.revision, by);
     return this.masterData.saveCatalog(req.body.catalog, req.body.revision, by);

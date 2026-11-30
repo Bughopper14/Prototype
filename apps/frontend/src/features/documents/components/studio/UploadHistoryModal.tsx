@@ -14,12 +14,14 @@ export function UploadHistoryModal() {
     showHistoryModal,
     setShowHistoryModal,
     activeItem,
-    activeFiles,
+    activeFiles: currentFiles,
     canUpload,
     previewFile,
     handleDeleteFile,
     setError,
   } = useDocumentsStudioContext();
+  // every file of the document, newest first: the current one and the earlier ones it replaced
+  const activeFiles: any[] = [...currentFiles, ...(activeItem.chk?.historicalFiles || [])].sort((x: any, y: any) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')));
 
   async function openOriginalFile(f: any) {
     try {
@@ -146,7 +148,8 @@ export function UploadHistoryModal() {
                         >
                           <Download size={13} />
                         </button>
-                        {canUpload && (
+                        {/* only a current file that was never handed in can be deleted */}
+                        {canUpload && f.isActive !== false && !f.locked && f.approvalStatus !== 'APPROVED' && (
                           <button
                             type="button"
                             className="button small"

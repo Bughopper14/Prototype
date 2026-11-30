@@ -6,7 +6,7 @@
 import {ApprovalItemDrawer} from '@/features/applications/components/workspace/ApprovalItemDrawer';
 import {buildInspectRow, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {asShown, documentOfScope, isDocumentScope, layersOf, shownStatus, whoOf, type Approval, type Scope, type Shown, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {asShown, documentOfScope, isDocumentScope, layersOf, shownStatus, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
@@ -309,7 +309,7 @@ export function ApproverView() {
       rounds.push({
         roundNo: rNo,
         statusTone: roundAllApproved ? 'green' : roundHasRejected ? 'amber' : 'blue',
-        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected ? 'Returned' : 'In approval',
+        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected ? 'Returned' : steps.some(s => s.status === 'PENDING' || s.status === 'WAITING') ? 'In approval' : 'Started again',
         events,
         latestTime,
         latestTimeText:
@@ -380,7 +380,7 @@ export function ApproverView() {
             </div>
             {hasEarlierRounds && (
               <button type="button" className="r1-link-btn" onClick={jumpToHistory}>
-                Round {Math.max(1, roundNo - 1)} was returned (see history)
+                Round {Math.max(1, roundNo - 1)} {stageHistory.some(h => h.scope === 'STAGE' && h.roundNo === roundNo - 1 && h.steps.some(s => shownStatus(s) === 'REJECTED')) ? 'was returned' : 'was replaced'} (see history)
               </button>
             )}
           </div>
@@ -709,7 +709,7 @@ export function ApproverView() {
               const isDeed = !isDoc;
               const doc = isDoc ? documentOfScope(docs, sc) : null;
               const deed = isDeed && sc.subjectId ? deeds.find(d => d.id === sc.subjectId) : null;
-              const files: any[] = doc?.files || deed?.files || [];
+              const files: any[] = doc?.files || (deed ? filesOfDeed(sc, docs, deed) : []);
               const firstFile = files[0];
               const isPdf = (firstFile?.mimeType || '').includes('pdf') || String(firstFile?.fileName || '').toLowerCase().endsWith('.pdf');
 
@@ -760,7 +760,7 @@ export function ApproverView() {
                               className="r1-file-chip"
                               onClick={e => {
                                 e.stopPropagation();
-                                const row = buildInspectRow(doc || {documentName: title, files}, sc, title);
+                                const row = firstFile?.document ? buildInspectRow(firstFile.document) : buildInspectRow(doc || {documentName: title, files}, sc, title);
                                 if (row) setInspectModal({row, fileId: firstFile?.id || null});
                               }}
                             >

@@ -2,6 +2,7 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {experienceFromEstablishmentDate} from '@liugong/shared';
 import {MasterIdLookup} from './master-ids';
+import {type UserId} from '../../../core/db/user-id';
 
 type Db = Pick<PoolConnection, 'query'>;
 
@@ -145,7 +146,7 @@ export async function upsertRow(
   table: string,
   id: string,
   values: Record<string, any>,
-  by: string | null,
+  by: UserId,
   insertExtras: Record<string, any> = {},
 ): Promise<boolean> {
   const [old] = await db.execute<any[]>(`SELECT * FROM ${table} WHERE id=? FOR UPDATE`, [id]);

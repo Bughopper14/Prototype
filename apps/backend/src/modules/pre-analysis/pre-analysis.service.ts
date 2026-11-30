@@ -7,10 +7,11 @@ import type {Actor} from '../auth/session';
 import {PreAnalysisRepository} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
 import {generatePreAnalysisNo} from './store/numbering';
+import {userId} from '../../core/db/user-id';
 
 /** A value the form has not filled in yet (empty, or the "Auto (generated on save)" placeholder). */
 const missing = (v: unknown) => !v || String(v).includes('Auto') || String(v).trim() === '';
-const by = (actor: Actor) => actor.username || null;
+const by = (actor: Actor) => userId(actor);
 
 /** The form and its version (the time of its last change, to be sent back when saving). */
 export type PreAnalysisForm = {data: any; version: string};

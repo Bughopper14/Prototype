@@ -1,12 +1,11 @@
 import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCanvas';
-import {getShortRoleLabel} from '@/features/documents/components/checklist/DocumentApprovalCell';
+import {ApprovalChain} from '@/features/applications/components/workspace/ApprovalChain';
 import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {
-  Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -185,19 +184,12 @@ export function DocumentInspectModal({
 
   // the approval levels as they stand for the chosen file (an earlier file keeps its own decisions, a new one has none yet)
   const paneSteps: any[] = activeFile?.approvalSteps || steps;
-  // Group steps into tiers by order/sortOrder so vertical rail connects consecutive tiers
-  const tiers = useMemo(() => {
-    const map = new Map<number, any[]>();
-    paneSteps.forEach((s: any, idx: number) => {
-      const ord = Number(s.order ?? s.sortOrder ?? idx + 1);
-      const arr = map.get(ord) || [];
-      arr.push({...s, _idx: idx});
-      map.set(ord, arr);
-    });
-    return Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([order, items]) => ({order, items}));
-  }, [paneSteps]);
+  // the same chain as on the Approvals tab; a file nobody was asked about reads as not submitted
+  const chainOf = (list: any[]) => list.map((s, i) => ({...s, id: s.id || s.code || String(i), sortOrder: s.sortOrder ?? s.order ?? i + 1, decisions: s.decisions || []}));
+  const chain = chainOf(paneSteps);
+  const notAsked = chain.every(s => !s.status || s.status === 'NOT_STARTED');
+  // approved on its own, held until another approval (the Document Comparison): that one's levels and notes are shown too
+  const waitingChain = chainOf((activeFile && files.some((f: any) => f.id === activeFile.id) && approval?.waitingSteps) || []);
 
   const deedGroups = stakeholderDeedGroups(files, row.code, application);
   const realDeedCount = deedGroups.filter(g => !g.isFallback).length;
@@ -612,60 +604,20 @@ export function DocumentInspectModal({
 
               <div>
                 <div className="doc-inspect-section-label" style={{marginBottom: 10}}>
-                  APPROVAL (THIS FILE)
+                  APPROVAL CHAIN (THIS FILE)
                 </div>
-                {tiers.length > 0 ? (
-                  <div className="doc-inspect-stepper">
-                    {tiers.map((tier, tIdx) => {
-                      const allTierApproved = tier.items.every((s: any) => s.status === 'APPROVED');
-                      const anyTierRejected = tier.items.some((s: any) => s.status === 'REJECTED' && !s.reopened);
-                      const anyTierPending = tier.items.some((s: any) => s.status === 'PENDING');
-                      const tierClass = allTierApproved
-                        ? 'is-approved'
-                        : anyTierRejected
-                          ? 'is-rejected'
-                          : anyTierPending
-                            ? 'is-pending'
-                            : '';
-
-                      const rolesLabel = tier.items
-                        .map((s: any) => s.roleLabel || s.name || getShortRoleLabel(s, s._idx))
-                        .join(' + ');
-
-                      const decidedStep = tier.items.find((s: any) => s.decidedBy || s.decidedAt);
-                      const subDesc = allTierApproved
-                        ? `Approved${decidedStep?.decidedBy ? ` by ${decidedStep.decidedBy}` : ''}${decidedStep?.decidedAt ? ` · ${formatShortDate(decidedStep.decidedAt)}` : ''}`
-                        : anyTierRejected
-                          ? `Rejected${decidedStep?.decidedBy ? ` by ${decidedStep.decidedBy}` : ''}`
-                          : anyTierPending
-                            ? 'In approval'
-                            : 'Not submitted yet';
-
-                      return (
-                        <div key={tier.order} className={`doc-inspect-step ${tierClass}`}>
-                          <div className="doc-inspect-step-rail">
-                            <span className="doc-inspect-step-node">
-                              {allTierApproved ? (
-                                <Check size={12} strokeWidth={3} />
-                              ) : anyTierRejected ? (
-                                <X size={12} strokeWidth={3} />
-                              ) : anyTierPending ? (
-                                <Clock size={12} />
-                              ) : (
-                                tIdx + 1
-                              )}
-                            </span>
-                          </div>
-                          <div className="doc-inspect-step-info">
-                            <span className="doc-inspect-step-role">{rolesLabel}</span>
-                            <span className="doc-inspect-step-desc">{subDesc}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                {chain.length > 0 ? (
+                  <ApprovalChain steps={chain} notSubmitted={notAsked} />
                 ) : (
                   <div className="doc-inspect-meta-sub">No approval needed for this document.</div>
+                )}
+                {waitingChain.length > 0 && (
+                  <>
+                    <div className="doc-inspect-section-label" style={{margin: '18px 0 10px'}}>
+                      {String(waitingFor || '').toUpperCase()}
+                    </div>
+                    <ApprovalChain steps={waitingChain} />
+                  </>
                 )}
               </div>
             </div>

@@ -3,6 +3,7 @@ import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {MasterTableRepository, type MasterTable} from './master-table';
+import {type UserId} from '../../../core/db/user-id';
 
 const tables: MasterTable[] = [
   {key: 'facilityPurpose', table: CRM.masterFacilityPurposes},
@@ -74,7 +75,7 @@ export class FinanceMastersRepository {
     };
   }
 
-  save(catalog: MasterCatalog, by: string | null) {
+  save(catalog: MasterCatalog, by: UserId) {
     return this.masterTables.save(tables, catalog, by);
   }
 }

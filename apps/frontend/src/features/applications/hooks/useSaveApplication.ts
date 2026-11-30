@@ -164,12 +164,15 @@ export function useSaveApplication({
                 stakeholders: (draft.stakeholders || []).map(stakeholderForSave),
               };
 
-      const v = await api(`/applications/${a.id}/page-${tab === 5 ? 'legal' : 1}`, 'PUT', {
+      let v = await api(`/applications/${a.id}/page-${tab === 5 ? 'legal' : 1}`, 'PUT', {
         ...body,
         // The server refuses the save when someone else changed the application after it was loaded here
         ...(tab === 5 ? {} : {expectedUpdatedAt: a.updatedAt}),
       });
-      if (tab === 5) await saveStakeholderScans(deedsWithStakeholders.flatMap((d: any) => d.stakeholders || []));
+      // scans filed after the save change the checklist and stakeholder document links: read the application again
+      if (tab === 5 && (await saveStakeholderScans(deedsWithStakeholders.flatMap((d: any) => d.stakeholders || [])))) {
+        v = await api(`/applications/${a.id}`);
+      }
       const nextApp = {
         ...a,
         ...v,

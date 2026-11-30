@@ -227,14 +227,11 @@ function toText(v: any): string {
   return s;
 }
 
-function normMatch(s: string): string {
-  return s.replace(/\s+/g, ' ').trim().toLowerCase();
-}
 
 export function buildComparisonRows(
   fapComparison: any,
-  liveFapData: Record<string, any> | null,
-  ocrFapData: Record<string, any> | null,
+  _liveFapData?: Record<string, any> | null,
+  _ocrFapData?: Record<string, any> | null,
 ): ComparisonRow[] {
   const diffs: any[] = Array.isArray(fapComparison?.diffs) ? fapComparison.diffs : [];
   const diffByField = new Map<string, any>();
@@ -242,6 +239,7 @@ export function buildComparisonRows(
     if (d?.field) diffByField.set(d.field, d);
   }
 
+  const matchedByField = new Map<string, any>((Array.isArray(fapComparison?.matched) ? fapComparison.matched : []).map((m: any) => [m.field, m]));
   const rows: ComparisonRow[] = [];
   const seen = new Set<string>();
 
@@ -260,11 +258,12 @@ export function buildComparisonRows(
         status: diff.noted ? 'noted' : 'different',
       });
       seen.add(def.field);
-    } else if (liveFapData && ocrFapData) {
-      const sysVal = toText(liveFapData[def.field]);
-      const ocrVal = toText(ocrFapData[def.field]);
-      // Only include as Match when both sides exist and genuinely match (not missing/mismatched keys)
-      if (sysVal && ocrVal && normMatch(sysVal) === normMatch(ocrVal)) {
+    } else if (matchedByField.has(def.field)) {
+      // stored when it was compared: it does not follow later changes of the form
+      const m = matchedByField.get(def.field);
+      const sysVal = toText(m.oldValue);
+      const ocrVal = toText(m.newValue);
+      if (sysVal || ocrVal) {
         const sec = FAP_SECTIONS.find(s => s.id === def.sectionId) || FAP_SECTIONS[0];
         rows.push({
           field: def.field,

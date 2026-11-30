@@ -1,6 +1,6 @@
 /** Labels, colours and filtering used by the activity page. */
 import type {SystemActivity} from '@/features/activity/lib/types';
-import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon} from 'lucide-react';
+import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon, ScanLine} from 'lucide-react';
 
 export interface ActionBadge {
   bg: string;
@@ -17,6 +17,8 @@ export const getActionBadge = (type: string): ActionBadge => {
       return {bg: '#dcfce7', text: '#15803d', icon: ShieldCheck, label: 'Approved'};
     case 'SUBMIT':
       return {bg: '#e0e7ff', text: '#4338ca', icon: ArrowUpRight, label: 'Submitted'};
+    case 'OCR_SCAN':
+      return {bg: '#f3e8ff', text: '#7e22ce', icon: ScanLine, label: 'OCR scan'};
     case 'VERIFY':
       return {bg: '#ccfbf1', text: '#0f766e', icon: FolderCheck, label: 'Verified'};
     default:

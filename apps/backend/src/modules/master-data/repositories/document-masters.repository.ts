@@ -4,6 +4,7 @@ import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {toCode} from '../../../core/domain/code';
+import {type UserId} from '../../../core/db/user-id';
 
 /** Document types for the checklist (a catalog; which stage lists which document is set in Workflow setup). */
 @Injectable()
@@ -33,7 +34,7 @@ export class DocumentMastersRepository {
   }
 
   /** The Master Data screen edits the name of a document type. A new type gets its name as title. */
-  async save(catalog: MasterCatalog, by: string | null) {
+  async save(catalog: MasterCatalog, by: UserId) {
     await this.db.transaction(async c => {
       for (const item of catalog.documents || []) {
         const [rows] = await c.execute<any[]>(`SELECT name FROM ${CRM.masterDocumentTypes} WHERE code=? FOR UPDATE`, [item.value]);

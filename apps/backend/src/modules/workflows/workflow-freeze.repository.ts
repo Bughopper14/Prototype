@@ -3,6 +3,8 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
+import {userName} from '../../core/db/user-names';
+import {type UserId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const uuid = () => crypto.randomUUID();
@@ -32,7 +34,7 @@ export class WorkflowFreezeRepository {
   }
 
   /** Freezes a master approval (always a new freeze). Returns the freeze id. */
-  async freezeApproval(conn: Conn, code: string, by: string | null): Promise<string> {
+  async freezeApproval(conn: Conn, code: string, by: UserId): Promise<string> {
     const [[a]] = await conn.query<any[]>(`SELECT * FROM ${CRM.masterApprovals} WHERE code=?`, [code]);
     const [levels] = await conn.query<any[]>(`SELECT level_no,app_id,authority_name,is_pic_marketing FROM ${CRM.masterApprovalLevels} WHERE approval_code=? ORDER BY level_no,is_pic_marketing,authority_name`, [code]);
     const [[max]] = await conn.query<any[]>(`SELECT COALESCE(MAX(freeze_version),0) AS v FROM ${CRM.frozenApprovals} WHERE source_approval_code=?`, [code]);
@@ -40,7 +42,7 @@ export class WorkflowFreezeRepository {
     const id = uuid();
     await conn.execute(
       `INSERT INTO ${CRM.frozenApprovals} (id,source_approval_code,freeze_version,is_latest_freeze,name,approval_type,description,frozen_by_name) VALUES (?,?,?,?,?,?,?,?)`,
-      [id, code, Number(max.v) + 1, 1, a.name, a.approval_type, a.description ?? null, by],
+      [id, code, Number(max.v) + 1, 1, a.name, a.approval_type, a.description ?? null, await userName(by, conn)],
     );
     for (const l of levels)
       await conn.execute(`INSERT INTO ${CRM.frozenApprovalLevels} (id,approval_freeze_id,level_no,app_id,authority_name,is_pic_marketing) VALUES (?,?,?,?,?,?)`, [uuid(), id, l.level_no, l.app_id, l.authority_name, l.is_pic_marketing]);
@@ -48,7 +50,7 @@ export class WorkflowFreezeRepository {
   }
 
   /** The newest approval freeze when it still equals the master, else a new one (a workflow freeze does not copy an unchanged approval again). */
-  private async approvalFreezeFor(conn: Conn, code: string, by: string | null): Promise<string> {
+  private async approvalFreezeFor(conn: Conn, code: string, by: UserId): Promise<string> {
     const [[latest]] = await conn.query<any[]>(`SELECT * FROM ${CRM.frozenApprovals} WHERE source_approval_code=? AND is_latest_freeze=1`, [code]);
     if (latest) {
       const [[a]] = await conn.query<any[]>(`SELECT name,approval_type,description FROM ${CRM.masterApprovals} WHERE code=?`, [code]);
@@ -61,7 +63,7 @@ export class WorkflowFreezeRepository {
   }
 
   /** Freezes a master workflow with the approvals it points at. Returns the new freeze id. */
-  async freezeWorkflow(conn: Conn, workflowCode: string, by: string | null): Promise<string> {
+  async freezeWorkflow(conn: Conn, workflowCode: string, by: UserId): Promise<string> {
     const [[w]] = await conn.query<any[]>(`SELECT * FROM ${CRM.workflows} WHERE code=?`, [workflowCode]);
     const [[max]] = await conn.query<any[]>(`SELECT COALESCE(MAX(freeze_version),0) AS v FROM ${CRM.frozenWorkflows} WHERE source_workflow_code=?`, [workflowCode]);
     // the approvals first, so the workflow freeze can point at their freezes
@@ -73,7 +75,7 @@ export class WorkflowFreezeRepository {
     const id = uuid();
     await conn.execute(
       `INSERT INTO ${CRM.frozenWorkflows} (id,source_workflow_code,freeze_version,is_latest_freeze,name,description,frozen_by_name) VALUES (?,?,?,?,?,?,?)`,
-      [id, workflowCode, Number(max.v) + 1, 1, w.name, w.description ?? null, by],
+      [id, workflowCode, Number(max.v) + 1, 1, w.name, w.description ?? null, await userName(by, conn)],
     );
     const copy = async (table: string, from: string, cols: string[]) => {
       const [rows] = await conn.query<any[]>(`SELECT ${cols.join(',')} FROM ${from} WHERE workflow_code=?`, [workflowCode]);
@@ -94,12 +96,12 @@ export class WorkflowFreezeRepository {
 
   /** Freezes every master workflow that points at an approval (after the approval was edited), so new applications get the change. */
   /** Writes one line of the workflow log (who did what, when). The log stays when the workflow is deleted. */
-  async logWorkflow(conn: Conn, code: string, name: string | null, action: 'CREATE' | 'EDIT' | 'RENAME' | 'ACTIVATE' | 'DEACTIVATE' | 'DELETE', summary: string, by: string | null) {
+  async logWorkflow(conn: Conn, code: string, name: string | null, action: 'CREATE' | 'EDIT' | 'RENAME' | 'ACTIVATE' | 'DEACTIVATE' | 'DELETE', summary: string, by: UserId) {
     const [[v]] = await conn.query<any[]>(`SELECT MAX(freeze_version) AS v FROM ${CRM.frozenWorkflows} WHERE source_workflow_code=?`, [code]);
-    await conn.execute(`INSERT INTO ${CRM.workflowLogs} (id,workflow_code,workflow_name,action,summary,freeze_version,actor_name) VALUES (?,?,?,?,?,?,?)`, [uuid(), code, name, action, summary.slice(0, 500), v?.v == null ? null : Number(v.v), by]);
+    await conn.execute(`INSERT INTO ${CRM.workflowLogs} (id,workflow_code,workflow_name,action,summary,freeze_version,actor_name) VALUES (?,?,?,?,?,?,?)`, [uuid(), code, name, action, summary.slice(0, 500), v?.v == null ? null : Number(v.v), await userName(by, conn)]);
   }
 
-  async refreezeWorkflowsUsing(conn: Conn, approvalCode: string, by: string | null) {
+  async refreezeWorkflowsUsing(conn: Conn, approvalCode: string, by: UserId) {
     const [rows] = await conn.query<any[]>(`SELECT DISTINCT a.workflow_code,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code WHERE a.approval_code=?`, [approvalCode]);
     for (const r of rows) {
       await this.freezeWorkflow(conn, r.workflow_code, by);

@@ -8,7 +8,11 @@ import {recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority, signFileToken, verifyFileToken} from '../auth/session';
 import {FapComparisonService} from '../fap/fap-comparison.service';
+import {FapFreezeRepository} from '../fap/fap-freeze.repository';
+import {submittedFiles} from '../applications/workflow/file-approval';
+import {screenOfForm} from '@liugong/shared';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
+import {userId} from '../../core/db/user-id';
 
 const IMAGE_SIGNATURES = {
   png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -31,6 +35,7 @@ export class DocumentsController {
     private readonly documents: DocumentsRepository,
     private readonly comparisons: FapComparisonService,
     private readonly storage: StorageService,
+    private readonly freezes: FapFreezeRepository,
   ) {}
 
   @Get('document-desk')
@@ -129,9 +134,9 @@ export class DocumentsController {
     const stored = await this.storage.saveDocument(appNumber, jenisDoc, documentExtension(file.originalname, file.mimetype), file.buffer);
     const fileName = stored.fileName;
     const storagePath = stored.key;
-    const by = req.actor.username || req.actor.name;
+    const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || jenisDoc === FAP_DOCUMENT_CODE;
-    let saved!: {id: string; checklistId: string; documentCode: string};
+    let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]};
     saved = await this.db.transaction(conn =>
       this.documents.addFile(
         conn,
@@ -139,7 +144,7 @@ export class DocumentsController {
         String(req.body.checklistId || req.body.documentCode || ''),
         {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: file.mimetype},
         by,
-        isSingleDoc ? {mode: 'SINGLE_DOC'} : undefined,
+        isSingleDoc ? {mode: 'SINGLE_DOC', toBin: key => this.storage.moveToBin(key), submitted: submittedFiles(current.documentChecks || [])} : undefined,
       ),
     );
     await recordActivity(
@@ -157,11 +162,24 @@ export class DocumentsController {
       req.actor,
     );
 
+    // a file added under a stage that waits for its approval (only what is connected to a section can be) starts that approval again
+    if (onComparison || (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === saved.documentCode && d.mappedSection))
+      await this.applications.restartStageApproval(id, req.actor);
+
     // Note: Do not auto-submit document approval here.
     // The user must manually click "Submit for Approval" on the document card to start the approval flow.
 
+    // the signed FAP it replaced was never submitted: its comparison and its upload snapshot go with it (the activity log keeps what happened)
+    for (const old of saved.removed) {
+      await this.comparisons.forget(old);
+      await this.freezes.dropUploaded(old);
+    }
+
     let fapComparison: unknown = null;
     if (saved.documentCode === FAP_DOCUMENT_CODE) {
+      // the FAP form as it is now is frozen with the new file: the file is compared with this, also when the form changes later
+      const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
+      await this.db.transaction(conn => this.freezes.freeze(conn, id, fapStage, req.actor, null, 'UPLOADED'));
       // Give the OCR comparison a few seconds (reuses preExtractedFap when already validated above).
       fapComparison = await Promise.race([
         this.comparisons.run(id, req.actor, undefined, preExtractedFap),
@@ -205,7 +223,7 @@ export class DocumentsController {
     const moved: {from: string; to: string}[] = [];
     try {
       await this.db.transaction(async conn => {
-        await this.documents.deleteFile(conn, id, fileId, req.actor.username || null, async from => {
+        await this.documents.deleteFile(conn, id, fileId, userId(req.actor), async from => {
           const to = await this.storage.moveToBin(from);
           moved.push({from, to});
           return to;

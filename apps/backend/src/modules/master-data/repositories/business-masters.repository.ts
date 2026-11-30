@@ -2,6 +2,7 @@ import {Injectable} from '@nestjs/common';
 import type {MasterCatalog} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {MasterTableRepository, type MasterTable} from './master-table';
+import {type UserId} from '../../../core/db/user-id';
 
 const tables: MasterTable[] = [
   {
@@ -23,7 +24,7 @@ export class BusinessMastersRepository {
     return this.masterTables.read(tables, catalog);
   }
 
-  save(catalog: MasterCatalog, by: string | null) {
+  save(catalog: MasterCatalog, by: UserId) {
     return this.masterTables.save(tables, catalog, by);
   }
 }

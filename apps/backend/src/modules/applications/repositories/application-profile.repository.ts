@@ -5,6 +5,7 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {clean, CompanyRecordMapper, upsertRow} from './company-record';
 import {MasterIdLookup} from './master-ids';
+import {type UserId} from '../../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -49,7 +50,7 @@ export class ApplicationProfileRepository {
     applicationId: string,
     customer: Record<string, any>,
     profile: Record<string, any>,
-    by: string | null,
+    by: UserId,
   ) {
     const values: Record<string, any> = {
       ...(await this.companies.columns(customer, profile, conn, 'company_email')),
@@ -87,7 +88,7 @@ export class ApplicationProfileRepository {
   }
 
   /** Saves the contact; nothing is stored while every field is still empty. */
-  async saveContact(conn: Conn, applicationId: string, pic: Record<string, any>, by: string | null) {
+  async saveContact(conn: Conn, applicationId: string, pic: Record<string, any>, by: UserId) {
     const values: Record<string, any> = {};
     for (const [key, column] of CONTACT_COLUMNS) values[column] = clean(pic[key]);
     values.position_id = await this.ids.idOf('picPosition', pic.position, conn);

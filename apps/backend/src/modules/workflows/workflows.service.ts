@@ -17,6 +17,7 @@ import {
   type Issue,
   type WorkflowDefinition,
 } from './workflow-definition';
+import {type UserId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const uuid = () => crypto.randomUUID();
@@ -212,7 +213,7 @@ export class WorkflowsService {
   }
 
   /** A new empty workflow (frozen right away). */
-  async create(input: {name: string; description?: string | null}, by: string | null) {
+  async create(input: {name: string; description?: string | null}, by: UserId) {
     ensure(String(input.name || '').trim(), 'Give the workflow a name', 422);
     const id = uuid();
     await this.db.transaction(async conn => {
@@ -225,7 +226,7 @@ export class WorkflowsService {
     return this.get(id);
   }
 
-  async rename(id: string, input: {name?: string; description?: string | null}, by: string | null) {
+  async rename(id: string, input: {name?: string; description?: string | null}, by: UserId) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
       if (input.name !== undefined) ensure(String(input.name).trim(), 'Give the workflow a name', 422);
@@ -243,7 +244,7 @@ export class WorkflowsService {
   }
 
   /** Replaces the whole definition of a workflow, then freezes it. */
-  async saveDefinition(id: string, raw: unknown, by: string | null) {
+  async saveDefinition(id: string, raw: unknown, by: UserId) {
     const parsed = definitionSchema.safeParse(raw);
     if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
     const def = parsed.data;
@@ -319,7 +320,7 @@ export class WorkflowsService {
   }
 
   /** Writes a definition for a draft (deleting what was there). */
-  private async write(conn: Conn, workflowCode: string, def: WorkflowDefinition, by: string | null) {
+  private async write(conn: Conn, workflowCode: string, def: WorkflowDefinition, by: UserId) {
     await this.clear(conn, workflowCode);
     const groupCodes = new Map<string, string>();
     const groupTaken = new Set<string>();
@@ -399,7 +400,7 @@ export class WorkflowsService {
   }
 
   /** The workflow becomes the one new applications start in (the newest freeze of it); the one that was active is switched off. */
-  async activate(id: string, by: string | null) {
+  async activate(id: string, by: UserId) {
     const result = await this.validate(id);
     if (!result.ok)
       throw new Problem(
@@ -420,7 +421,7 @@ export class WorkflowsService {
   }
 
   /** Switches the active workflow off. New applications cannot start until another one is set active. */
-  async deactivate(id: string, by: string | null) {
+  async deactivate(id: string, by: UserId) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
       ensure(row.is_active, 'Only the active workflow can be switched off', 409);
@@ -431,7 +432,7 @@ export class WorkflowsService {
   }
 
   /** Deletes the master workflow. Its freezes stay (frozen tables have no foreign keys), so applications on them keep running. */
-  async remove(id: string, by: string | null = null) {
+  async remove(id: string, by: UserId = null) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
       ensure(!row.is_active, 'The active workflow cannot be deleted. Set another workflow active first.', 409);

@@ -53,6 +53,24 @@ export function filesOfRound(round: Scope, doc: any): any[] {
   });
 }
 
+/**
+ * The documents behind the approval of a deed: from the documents connected to that section (crm_master_mapping_documents), the files that were
+ * there when it was asked; a stakeholder's own file only when the deed holds that stakeholder. Each file carries its checklist document.
+ */
+export function filesOfDeed(round: Scope, docs: any[], deed: any): any[] {
+  const people = new Set((deed?.stakeholders || []).map((s: any) => s.id));
+  return docs
+    .filter(d => d.mappedSection === round.sectionCode)
+    .flatMap(d =>
+      filesOfRound(round, d)
+        .filter(f => !f.stakeholderId || people.has(f.stakeholderId))
+        .map(f => {
+          const person = (deed?.stakeholders || []).find((s: any) => s.id === f.stakeholderId);
+          return {...f, document: d, label: person ? `${person.name || [person.firstName, person.lastName].filter(Boolean).join(' ')} · ${d.documentName}` : d.documentName};
+        }),
+    );
+}
+
 /** A round as it stands now. `earlier` is set when the round is finished and a file was added since: nothing is decided about the document as it is. */
 export type Shown = Scope & {earlier?: Scope};
 export function asShown(c: Scope, docs: any[]): Shown {

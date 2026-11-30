@@ -10,6 +10,7 @@ import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {GAP_PLACE, HIDDEN_PRE_SUBMIT_TARGETS, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
+import {whoOf, type Step} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
 
 type StageProgressItem = {
@@ -108,7 +109,8 @@ export function ApprovalPanel() {
     const map = new Map<number, string[]>();
     for (const lv of stagePlace?.levels || []) {
       const list = map.get(lv.levelNo) || [];
-      if (lv.authorityName && !list.includes(lv.authorityName)) list.push(lv.authorityName);
+      const who = whoOf({authorityName: lv.authorityName || ''} as Step);
+      if (!list.includes(who)) list.push(who);
       map.set(lv.levelNo, list);
     }
     return [...map.entries()].sort((x, y) => x[0] - y[0]);
@@ -204,14 +206,14 @@ export function ApprovalPanel() {
                       : isBlocked
                         ? selectedStage?.blockedReason || `Complete the prerequisite stage before submitting ${stageLabel}.`
                         : missingCount > 0
-                          ? `Finish these items, then send ${stageLabel} for approval. The stage is locked while it is being reviewed.`
+                          ? `Finish these items, then send ${stageLabel} for approval. The stage is locked while it is in approval.`
                           : `Everything needed is complete. Send ${stageLabel} for approval.`}
                 </p>
               </div>
               {isDone ? (
                 <span className="sub-pill green">Approved</span>
               ) : isSubmitted ? (
-                <span className="sub-pill blue">In review</span>
+                <span className="sub-pill blue">In approval</span>
               ) : isBlocked ? (
                 <span className="sub-pill muted">Locked</span>
               ) : missingCount > 0 ? (
@@ -329,7 +331,7 @@ export function ApprovalPanel() {
             {isDone ? (
               <span className="sub-footer-hint">Stage approved</span>
             ) : isSubmitted ? (
-              <span className="sub-footer-hint">Waiting for approval review</span>
+              <span className="sub-footer-hint">Waiting for approval</span>
             ) : isBlocked ? (
               <span className="sub-footer-hint">{selectedStage?.blockedReason || 'Not ready to submit yet'}</span>
             ) : (
@@ -415,7 +417,7 @@ export function ApprovalPanel() {
                             {st.completed
                               ? 'Approved'
                               : st.submitted
-                                ? 'In review'
+                                ? 'In approval'
                                 : st.canSubmit
                                   ? stMissing > 0
                                     ? `${stMissing} items left`

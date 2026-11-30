@@ -6,6 +6,7 @@ import {uniqueCode} from '../../core/domain/code';
 import {CRM} from '../../core/db/crm-tables';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
 import {MasterIdLookup} from '../applications/repositories/master-ids';
+import {type UserId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -68,7 +69,7 @@ export class BusinessPartnersRepository {
    * Creates a customer from the "new debtor" form, or returns the existing one with the same NPWP (the design keeps
    * NPWP unique through the backend). Registration numbers may still be blank on a draft.
    */
-  async create(input: Record<string, any>, by: string | null) {
+  async create(input: Record<string, any>, by: UserId) {
     const companyName = clean(input.companyName);
     if (!companyName) throw Object.assign(new Error('Company name is required'), {status: 422});
     const nib = clean(input.nib) as string | null;
@@ -116,7 +117,7 @@ export class BusinessPartnersRepository {
     id: string,
     customer: Record<string, any>,
     profile: Record<string, any>,
-    by: string | null,
+    by: UserId,
   ) {
     const values: Record<string, any> = {
       ...(await this.companies.columns(customer, profile, conn, 'email')),

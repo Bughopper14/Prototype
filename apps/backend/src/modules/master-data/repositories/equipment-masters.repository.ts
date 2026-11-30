@@ -3,6 +3,7 @@ import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
+import {type UserId} from '../../../core/db/user-id';
 
 /**
  * Five-level equipment hierarchy. Each child row points at its parent by id (parentColumn); the catalog keeps using the
@@ -46,7 +47,7 @@ export class EquipmentMastersRepository {
     return result;
   }
 
-  async save(catalog: MasterCatalog, by: string | null) {
+  async save(catalog: MasterCatalog, by: UserId) {
     await this.db.transaction(async c => {
       for (const [i, level] of levels.entries()) {
         const parentLevel = i > 0 ? levels[i - 1] : null;

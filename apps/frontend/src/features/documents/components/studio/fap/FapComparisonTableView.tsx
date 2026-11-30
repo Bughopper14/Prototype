@@ -1,5 +1,5 @@
 /** Screens 2 & 3 of Redesign 2: Data comparison table with row hover "View on document" action. */
-import {AlertTriangle, CheckCircle2, Columns2, HelpCircle, Loader2, RefreshCw} from 'lucide-react';
+import {AlertTriangle, CheckCircle2, Columns2, HelpCircle, Loader2} from 'lucide-react';
 import {FapDiffActions} from '@/features/documents/components/studio/fap/FapDiffActions';
 import {FapVerificationRemarks} from '@/features/documents/components/studio/fap/FapVerificationRemarks';
 import {RerunOcrNotice} from '@/features/fap/components/RerunOcrNotice';
@@ -28,7 +28,7 @@ export function FapComparisonTableView({
   viewMode: 'comparison' | 'side-by-side';
   setViewMode: (v: 'comparison' | 'side-by-side') => void;
 }) {
-  const {busy, activeFile, fapComparison, isFapOcrScanning, handleRunFapComparison} = useDocumentsStudioContext();
+  const {activeFile, fapComparison, isFapOcrScanning} = useDocumentsStudioContext();
 
   const diffRows = rows.filter(r => r.status !== 'match');
   const matchRows = rows.filter(r => r.status === 'match');
@@ -129,17 +129,9 @@ export function FapComparisonTableView({
           <div className="fap-r2-banner-left">
             <AlertTriangle size={16} />
             <span>
-              <strong>Earlier file:</strong> {activeFile.fileName} has no OCR comparison yet.
+              <strong>Earlier file:</strong> {activeFile.fileName} was never compared. An earlier file is not scanned again (it would be compared with the data of today).
             </span>
           </div>
-          <button
-            type="button"
-            className="fap-r2-btn-outline"
-            disabled={busy}
-            onClick={handleRunFapComparison}
-          >
-            <RefreshCw size={13} /> Scan this file
-          </button>
         </div>
       )}
 

@@ -16,6 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import './InboxPage.css';
 
 type InboxTab = 'documents' | 'submit' | 'approvals';
@@ -84,6 +87,7 @@ export default function InboxPage() {
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{row: ChecklistRow; application: any; fileId: string} | null>(null);
   const [banner, setBanner] = useState<{type: 'success' | 'error'; message: string} | null>(null);
   const [stageChecks, setStageChecks] = useState<
     Record<string, {canSubmit: boolean; missing: (string | {target?: string; label?: string; detail?: string})[]; loading: boolean}>
@@ -243,13 +247,15 @@ export default function InboxPage() {
     }
   }
 
-  async function handleViewFile(fileId: string) {
+  // the same document view as the checklist and the approvals, to look at only
+  async function handleViewFile(appId: string, fileId: string) {
     setBanner(null);
     try {
-      const res = await api(`/files/${fileId}/url`);
-      if (res?.url) {
-        window.open(res.url, '_blank', 'noopener,noreferrer');
-      }
+      const application = await api(`/applications/${appId}`);
+      const doc = (application.documentChecks || []).find((d: any) => [...(d.files || []), ...(d.historicalFiles || [])].some((f: any) => f.id === fileId));
+      const row = doc ? buildInspectRow(doc) : null;
+      if (!row) throw new Error('Unable to open document.');
+      setViewer({row, application, fileId});
     } catch (err: any) {
       setBanner({type: 'error', message: err?.message || 'Unable to open document.'});
     }
@@ -586,8 +592,8 @@ export default function InboxPage() {
                   {tab === 'documents' && (() => {
                     const docs: any[] = selectedApp.docs || [];
                     const fixDocs = docs.filter(d => d.approvalStatus === 'REJECTED');
-                    const missingDocs = docs.filter(d => d.status !== 'UPLOADED' && d.approvalStatus !== 'REJECTED');
-                    const uploadedDocs = docs.filter(d => d.status === 'UPLOADED' && d.approvalStatus !== 'REJECTED');
+                    const missingDocs = docs.filter(d => d.status === 'PENDING' && d.approvalStatus !== 'REJECTED');
+                    const uploadedDocs = docs.filter(d => d.status !== 'PENDING' && d.approvalStatus !== 'REJECTED');
 
                     return (
                       <>
@@ -826,7 +832,7 @@ export default function InboxPage() {
                                           <button
                                             type="button"
                                             className="inbox-btn"
-                                            onClick={() => handleViewFile(doc.currentFile.id)}
+                                            onClick={() => handleViewFile(selectedApp.id, doc.currentFile.id)}
                                           >
                                             <ExternalLink size={13} />
                                             <span>View</span>
@@ -996,6 +1002,7 @@ export default function InboxPage() {
           </div>
         )}
       </div>
+      {viewer && <DocumentInspectModal row={viewer.row} application={viewer.application} initialFileId={viewer.fileId} onClose={() => setViewer(null)} />}
     </AccessGate>
   );
 }

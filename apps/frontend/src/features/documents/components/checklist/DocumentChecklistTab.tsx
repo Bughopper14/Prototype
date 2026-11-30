@@ -28,6 +28,7 @@ const STAGE_STATUS_META: Record<string, {label: string; color: string}> = {
   WAITING_APPROVAL: {label: 'In approval', color: '#d97706'},
   NEEDS_CHANGES: {label: 'Needs changes', color: '#dc2626'},
   IN_PROGRESS: {label: 'In progress', color: '#2563eb'},
+  SUBMITTED: {label: 'Submitted', color: '#0d9488'},
   NOT_STARTED: {label: 'Not started', color: '#64748b'},
 };
 
@@ -88,12 +89,16 @@ export function DocumentChecklistTab({
   const stageSummary = useMemo(() => {
     const required = stageRows.filter(r => r.isMandatory).length;
     const isMissing = (r: any) => !r.isAvailable || r.files.length === 0;
-    const isApproved = (r: any) => !isMissing(r) && (r.check?.approvalStatus === 'APPROVED' || r.check?.approval?.state === 'APPROVED');
-    const isInReview = (r: any) => !isMissing(r) && !isApproved(r) && ['IN_APPROVAL', 'WAITING'].includes(r.check?.approval?.state);
-    const isReadyToSubmit = (r: any) => !isMissing(r) && !isApproved(r) && !isInReview(r) && !r.check?.submitted;
+    // the status of the document says the same as its row (see the backend's checklist-status)
+    const isApproved = (r: any) => !isMissing(r) && r.check?.status === 'APPROVED';
+    // handed in where there is no approval; every other submitted document waits for one
+    const isSubmitted = (r: any) => !isMissing(r) && r.check?.status === 'SUBMITTED' && !!r.check?.submitted;
+    const isInReview = (r: any) => !isMissing(r) && r.check?.status === 'SUBMITTED' && !r.check?.submitted;
+    const isReadyToSubmit = (r: any) => !isMissing(r) && !isApproved(r) && !isInReview(r) && !isSubmitted(r);
 
     const approved = stageRows.filter(isApproved).length;
     const inReview = stageRows.filter(isInReview).length;
+    const submitted = stageRows.filter(isSubmitted).length;
     const readyToSubmit = stageRows.filter(isReadyToSubmit).length;
     const missing = stageRows.filter(isMissing).length;
     const progressPct = stageRows.length > 0 ? Math.round((approved / stageRows.length) * 100) : 0;
@@ -103,11 +108,13 @@ export function DocumentChecklistTab({
       required,
       approved,
       inReview,
+      submitted,
       readyToSubmit,
       missing,
       progressPct,
       isApproved,
       isInReview,
+      isSubmitted,
       isReadyToSubmit,
       isMissing,
     };
@@ -116,6 +123,7 @@ export function DocumentChecklistTab({
   const displayedStageRows = useMemo(() => {
     if (c.quickFilter === 'APPROVED') return stageRows.filter(stageSummary.isApproved);
     if (c.quickFilter === 'IN_REVIEW') return stageRows.filter(stageSummary.isInReview);
+    if (c.quickFilter === 'SUBMITTED') return stageRows.filter(stageSummary.isSubmitted);
     if (c.quickFilter === 'ACTION_REQUIRED') return stageRows.filter(stageSummary.isReadyToSubmit);
     if (c.quickFilter === 'MISSING') return stageRows.filter(stageSummary.isMissing);
     return stageRows;
@@ -127,9 +135,17 @@ export function DocumentChecklistTab({
       : `${activeStageTab.name} stage`
     : 'Stage';
 
-  const stageStatusMeta = STAGE_STATUS_META[activeStageTab?.status || 'NOT_STARTED'] || STAGE_STATUS_META.NOT_STARTED;
+  const stageStatus = (() => {
+    const progress = stageProgressList.find((p: any) => p.stage === activeStageCode);
+    const rounds: any[] = (application?.approval?.current || []).filter((r: any) => r.scope === 'STAGE' && r.stageCode === activeStageCode);
+    if (progress?.completed) return rounds.length ? 'APPROVED' : 'SUBMITTED';
+    if (progress?.submitted) return 'WAITING_APPROVAL';
+    if (rounds.some(r => r.steps.some((s: any) => s.status === 'REJECTED'))) return 'NEEDS_CHANGES';
+    return stageRows.some(r => !stageSummary.isMissing(r)) ? 'IN_PROGRESS' : 'NOT_STARTED';
+  })();
+  const stageStatusMeta = STAGE_STATUS_META[stageStatus];
 
-  const toggleQuickFilter = (key: 'ALL' | 'ACTION_REQUIRED' | 'IN_REVIEW' | 'APPROVED' | 'MISSING') => {
+  const toggleQuickFilter = (key: typeof c.quickFilter) => {
     c.setQuickFilter(c.quickFilter === key ? 'ALL' : key);
   };
 
@@ -233,6 +249,14 @@ export function DocumentChecklistTab({
             >
               <span className="doc-legend-dot" style={{background: '#d97706'}} />
               <strong>{stageSummary.inReview}</strong> In approval
+            </button>
+            <button
+              type="button"
+              className={`doc-stage-legend-item ${c.quickFilter === 'SUBMITTED' ? 'is-active' : ''}`}
+              onClick={() => toggleQuickFilter('SUBMITTED')}
+            >
+              <span className="doc-legend-dot" style={{background: '#0d9488'}} />
+              <strong>{stageSummary.submitted}</strong> Submitted
             </button>
             <button
               type="button"

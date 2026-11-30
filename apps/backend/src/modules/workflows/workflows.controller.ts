@@ -10,6 +10,7 @@ import {WorkflowConfigRepository} from '../applications/workflow/workflow-config
 import {requireAuthority, type Actor} from '../auth/session';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {WorkflowsService} from './workflows.service';
+import {userId} from '../../core/db/user-id';
 
 /** Workflow setup is for administrators (Super Admin); the authorities below are checked for the rest. */
 const WORKFLOW_VIEW = 'CRM_WORKFLOW_VIEW';
@@ -62,7 +63,7 @@ export class WorkflowsController {
       })
       .parse(req.body || {});
     res.status(201);
-    return this.workflows.create(body, req.actor.username || null);
+    return this.workflows.create(body, userId(req.actor));
   }
 
   @Get('workflows/:id')
@@ -75,13 +76,13 @@ export class WorkflowsController {
   rename(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
     const body = z.object({name: z.string().trim().min(1).max(150).optional(), description: z.string().trim().max(500).nullish()}).parse(req.body || {});
-    return this.workflows.rename(uuidParam(req.params.id), body, req.actor.username || null);
+    return this.workflows.rename(uuidParam(req.params.id), body, userId(req.actor));
   }
 
   @Put('workflows/:id/definition')
   saveDefinition(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    return this.workflows.saveDefinition(uuidParam(req.params.id), req.body, req.actor.username || null);
+    return this.workflows.saveDefinition(uuidParam(req.params.id), req.body, userId(req.actor));
   }
 
   @Post('workflows/:id/validate')
@@ -95,21 +96,21 @@ export class WorkflowsController {
   activate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
     res.status(200);
-    return this.workflows.activate(uuidParam(req.params.id), req.actor.username || null);
+    return this.workflows.activate(uuidParam(req.params.id), userId(req.actor));
   }
 
   @Post('workflows/:id/deactivate')
   deactivate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
     res.status(200);
-    return this.workflows.deactivate(uuidParam(req.params.id), req.actor.username || null);
+    return this.workflows.deactivate(uuidParam(req.params.id), userId(req.actor));
   }
 
   /** Deletes the master workflow; its freezes stay. */
   @Delete('workflows/:id')
   remove(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    return this.workflows.remove(uuidParam(req.params.id), req.actor.username || null);
+    return this.workflows.remove(uuidParam(req.params.id), userId(req.actor));
   }
 
   /** The log of one workflow. */
@@ -189,7 +190,6 @@ export class WorkflowsController {
       `Checklist pada tahap ${stage.name} tidak dapat diubah karena sudah selesai disetujui.`,
       409,
     );
-    const userName = req.actor.name || req.actor.username;
     await this.db.transaction(async conn => {
       await this.documents.addOverride(conn, {
         applicationId: app.id,
@@ -203,8 +203,7 @@ export class WorkflowsController {
         departmentCode: body.departmentCode,
         isMandatory: body.isMandatory,
         reason: body.reason,
-        userId: Number.isInteger(req.actor.portalUserId) ? req.actor.portalUserId : null,
-        userName,
+        by: userId(req.actor),
       });
     });
     await recordActivity(
@@ -245,7 +244,7 @@ export class WorkflowsController {
       );
     }
     await this.db.transaction(conn =>
-      this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, req.actor.username || 'system'),
+      this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, userId(req.actor)),
     );
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }

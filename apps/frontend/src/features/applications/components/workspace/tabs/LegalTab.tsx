@@ -7,6 +7,7 @@ export function LegalTab() {
   const {
     a,
     user,
+    refreshDocuments,
     notify,
     setCustomerDraft,
     tab,
@@ -28,6 +29,7 @@ export function LegalTab() {
           disabled={!canLegal}
           user={user}
           onOpenApproval={openDeedApproval}
+          onDocumentsChanged={refreshDocuments}
           notify={notify}
           editRequest={editRequest}
           onEditRequestHandled={() => setEditRequest(null)}

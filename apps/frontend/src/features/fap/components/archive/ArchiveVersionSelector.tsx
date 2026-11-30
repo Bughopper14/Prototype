@@ -32,7 +32,7 @@ export function ArchiveVersionSelector({
             {archives.map((arc, idx) => (
               <option key={arc.id || idx} value={idx}>
                 Snapshot #{archives.length - idx} —{' '}
-                {arc.statusCode === 'APPROVED' ? 'Approved' : arc.statusCode === 'REJECTED' ? 'Rejected' : 'Submitted'}{' '}
+                {arc.statusCode === 'APPROVED' ? 'Approved' : arc.statusCode === 'REJECTED' ? 'Rejected' : arc.statusCode === 'UPLOADED' ? 'FAP uploaded' : 'Submitted'}{' '}
                 {new Date(arc.frozenAt).toLocaleString('en-GB')} by{' '}
                 {arc.frozenByName}
               </option>

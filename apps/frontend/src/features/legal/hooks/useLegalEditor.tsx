@@ -27,6 +27,8 @@ export type LegalEditorProps = {
   /** Called with the deed id once an editor opened through editRequest has been closed (saved or cancelled). */
   onEditFinished?: (deedId: string) => void;
   notify?: (msg: string) => void;
+  /** The application as stored now, after scanned documents were filed under it (its checklist changed). */
+  onDocumentsChanged?: (application: any) => void;
 };
 
 export function useLegalEditor({
@@ -42,6 +44,7 @@ export function useLegalEditor({
   onEditRequestHandled,
   onEditFinished,
   notify,
+  onDocumentsChanged,
 }: LegalEditorProps) {
   const [formError, setFormError] = useState('');
   const [actionMenu, setActionMenu] = useState<any>(null);
@@ -140,7 +143,7 @@ export function useLegalEditor({
     onStakeholdersChange(nextLegal, rows);
     if (application?.id && !application.isNew) {
       try {
-        const res = await api(`/applications/${application.id}/page-legal`, 'PUT', {
+        let res = await api(`/applications/${application.id}/page-legal`, 'PUT', {
           legal: {
             ...nextLegal,
             deeds: updated.map(x => (x.id === deedId ? {...x, stakeholders: savedRows} : x)),
@@ -148,7 +151,10 @@ export function useLegalEditor({
           stakeholders: savedRows,
         });
         if (res && res.legal) {
-          await saveStakeholderScans(rows);
+          if (await saveStakeholderScans(rows)) {
+            res = await api(`/applications/${application.id}`);
+            onDocumentsChanged?.(res);
+          }
           onChange(res.legal);
           // The server may give a browser-built deed its stored id: find it by id, number or type
           const target = deeds.find(d => d.id === deedId);
@@ -252,9 +258,12 @@ export function useLegalEditor({
     onChange(nextLegal);
     if (application?.id && !application.isNew) {
       try {
-        const res = await api(`/applications/${application.id}/page-legal`, 'PUT', {legal: nextLegal});
+        let res = await api(`/applications/${application.id}/page-legal`, 'PUT', {legal: nextLegal});
         if (res && res.legal) {
-          await saveStakeholderScans(currentStakeholders);
+          if (await saveStakeholderScans(currentStakeholders)) {
+            res = await api(`/applications/${application.id}`);
+            onDocumentsChanged?.(res);
+          }
           onChange(res.legal);
           const currentDeed = res.legal.deeds?.find((d: any) => d.id === editing.id) || res.legal.deeds?.[0];
           if (currentDeed && currentDeed.stakeholders) {

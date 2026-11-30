@@ -2,6 +2,7 @@ import {Controller, Get, Post, Res} from '@nestjs/common';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
 import {BusinessPartnersRepository} from './business-partners.repository';
+import {userId} from '../../core/db/user-id';
 
 @Controller(API_PREFIX)
 export class CustomersController {
@@ -17,7 +18,7 @@ export class CustomersController {
   @Post('customers')
   async create(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_CUSTOMER_MANAGE');
-    const created = await this.partners.create(req.body || {}, req.actor?.username || null);
+    const created = await this.partners.create(req.body || {}, userId(req.actor));
     return {...created!.customer, id: created!.id};
   }
 }

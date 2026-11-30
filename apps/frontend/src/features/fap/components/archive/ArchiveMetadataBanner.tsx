@@ -1,7 +1,7 @@
 /** Who submitted the archive, when, and the key facts of the submission. */
 
 export function ArchiveMetadataBanner({current}: {current: any}) {
-  const happened = current.statusCode === 'APPROVED' ? 'Approved' : current.statusCode === 'REJECTED' ? 'Rejected' : 'Submitted';
+  const happened = current.statusCode === 'APPROVED' ? 'Approved' : current.statusCode === 'REJECTED' ? 'Rejected' : current.statusCode === 'UPLOADED' ? 'FAP uploaded' : 'Submitted';
   return (
     <div
       style={{

@@ -85,7 +85,10 @@ export function SubmitApprovalConfirmModal({
           <p className="doc-confirm-note">
             <AlertTriangle size={13} style={{flexShrink: 0, marginTop: '2px'}} />
             <span>
-              Once submitted, {locks} cannot be changed or deleted. {levels.length ? 'Only a rejection opens it again.' : 'Only a rejection of the stage opens it again.'}
+              Once submitted, {locks} cannot be edited or deleted.{' '}
+              {levels.length
+                ? 'To make changes, upload a new file after it is approved or rejected.'
+                : 'To make changes, upload a new file or wait until the stage is rejected.'}
             </span>
           </p>
 

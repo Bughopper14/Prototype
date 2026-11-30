@@ -19,6 +19,7 @@ import {LegalMastersRepository} from './repositories/legal-masters.repository';
 import {LocationRepository} from './repositories/location.repository';
 import {WorkflowMastersRepository} from './repositories/workflow-masters.repository';
 import {PreanalysisMastersRepository} from './repositories/preanalysis-masters.repository';
+import {type UserId} from '../../core/db/user-id';
 
 type Queryable = Pick<PoolConnection, 'query'>;
 type CatalogData = {catalog: MasterCatalog; revision: number};
@@ -135,7 +136,7 @@ export class MasterDataService {
   }
 
   /** Saves the whole catalog (Master Data screen, "save all"). */
-  async saveCatalog(input: unknown, revision: unknown, by: string | null): Promise<CatalogData> {
+  async saveCatalog(input: unknown, revision: unknown, by: UserId): Promise<CatalogData> {
     let catalog: MasterCatalog;
     try {
       catalog = validateMasterCatalog(input);
@@ -160,7 +161,7 @@ export class MasterDataService {
   }
 
   /** Saves one group only (adding an option from a form, or one list in Master Data). */
-  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: string | null): Promise<CatalogData> {
+  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: UserId): Promise<CatalogData> {
     // Only a group with a repository behind it can be saved. Others are read only here (derived from the workflow or from the FAP form) or do not exist:
     // answering 200 for them would look like a save that never happened.
     const editable = [

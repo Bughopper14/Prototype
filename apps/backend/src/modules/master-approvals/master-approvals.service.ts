@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import {z} from 'zod';
@@ -8,6 +9,8 @@ import {Problem, ensure} from '../../core/domain';
 import {toCode} from '../../core/domain/code';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
 import {WorkflowFreezeRepository} from '../workflows/workflow-freeze.repository';
+import {userName} from '../../core/db/user-names';
+import {type UserId} from '../../core/db/user-id';
 
 export const approvalInput = z.object({
   name: z.string().trim().min(1, 'Give the approval a name').max(100),
@@ -164,7 +167,7 @@ export class MasterApprovalsService {
     return [...levels].sort((a, b) => a.levelNo - b.levelNo).map(l => `${l.levelNo}: ${l.isPicMarketing ? 'PIC Marketing' : l.authorityName}`).join('; ');
   }
 
-  async create(raw: unknown, by: string | null) {
+  async create(raw: unknown, by: UserId) {
     const parsed = approvalInput.safeParse(raw);
     if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
     const input = parsed.data;
@@ -185,7 +188,7 @@ export class MasterApprovalsService {
     return this.get(code);
   }
 
-  async update(code: string, raw: unknown, by: string | null) {
+  async update(code: string, raw: unknown, by: UserId) {
     const parsed = approvalInput.safeParse(raw);
     if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
     const input = parsed.data;
@@ -203,7 +206,7 @@ export class MasterApprovalsService {
   }
 
   /** An approval that a master workflow still points at cannot be removed. Its freezes stay. */
-  async remove(code: string, by: string | null) {
+  async remove(code: string, by: UserId) {
     const before = await this.get(code);
     ensure(before.usedIn === 0, `This approval is used in ${before.usedIn} place(s) of workflows, so it cannot be removed. Point those places at another approval first.`, 409);
     await this.db.transaction(async conn => {
@@ -213,7 +216,7 @@ export class MasterApprovalsService {
     return {removed: code};
   }
 
-  private async writeLevels(conn: {execute: (sql: string, args: any[]) => Promise<unknown>}, code: string, input: ApprovalInput, apps: Map<string, number>, by: string | null) {
+  private async writeLevels(conn: {execute: (sql: string, args: any[]) => Promise<unknown>}, code: string, input: ApprovalInput, apps: Map<string, number>, by: UserId) {
     for (const l of input.levels)
       await conn.execute(
         `INSERT INTO ${CRM.masterApprovalLevels} (id,approval_code,level_no,app_id,authority_name,is_pic_marketing,created_by) VALUES (?,?,?,?,?,?,?)`,
@@ -221,10 +224,10 @@ export class MasterApprovalsService {
       );
   }
 
-  private async log(conn: {execute: (sql: string, args: any[]) => Promise<unknown>}, code: string, action: 'CREATE' | 'UPDATE' | 'DELETE', summary: string, before: string | null, after: string | null, by: string | null) {
+  private async log(conn: PoolConnection, code: string, action: 'CREATE' | 'UPDATE' | 'DELETE', summary: string, before: string | null, after: string | null, by: UserId) {
     await conn.execute(
       `INSERT INTO ${CRM.masterApprovalLogs} (id,approval_code,action,summary,before_text,after_text,actor_name) VALUES (?,?,?,?,?,?,?)`,
-      [crypto.randomUUID(), code, action, summary.slice(0, 500), before, after, by],
+      [crypto.randomUUID(), code, action, summary.slice(0, 500), before, after, await userName(by, conn)],
     );
   }
 

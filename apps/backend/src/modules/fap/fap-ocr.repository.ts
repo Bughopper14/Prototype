@@ -2,15 +2,17 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
-import {USER_TABLES} from '../../core/db/user-tables';
 import type {FapDiff} from './fap-diff';
+import {userName} from '../../core/db/user-names';
+import {type UserId} from '../../core/db/user-id';
 
 /** Statuses of crm_fap_document_ocr_comparisons that end the review (the FAP stage was submitted): differences are no longer recomputed. */
 export const FINAL_COMPARISON = ['APPROVED'];
 
 /**
  * Comparison of the signed FAP document (OCR) with the system data: one header per uploaded FAP file
- * (crm_fap_document_ocr_comparisons) and one row per differing field (crm_fap_document_ocr_discrepancies). Only the comparison
+ * (crm_fap_document_ocr_comparisons) and one row per differing field (crm_fap_document_ocr_discrepancies). The system data the file was
+ * compared with is the frozen FAP made when it was uploaded (see FapComparisonService). Only the comparison
  * of the current file can be closed (approved / dismissed); the comparisons of earlier files are kept as history.
  */
 @Injectable()
@@ -39,16 +41,7 @@ export class FapOcrRepository {
       oldValue: d.system_value ?? '',
       newValue: d.ocr_value ?? '',
     });
-    let reviewedByName: string | null = c.reviewed_by ?? null;
-    if (c.reviewed_by) {
-      const [uRows] = await this.db.pool.execute<any[]>(
-        `SELECT full_name FROM ${USER_TABLES.users} WHERE username = ? LIMIT 1`,
-        [c.reviewed_by],
-      );
-      if (uRows[0]?.full_name) {
-        reviewedByName = String(uRows[0].full_name);
-      }
-    }
+    const reviewedByName = await userName(c.reviewed_by);
     return {
       id: c.id,
       fileId: c.document_file_id,
@@ -67,11 +60,10 @@ export class FapOcrRepository {
   }
 
   /**
-   * Stores a comparison of one FAP file: the header and the open differences (replacing earlier ones). `scanned` is
-   * true for a new OCR scan; false when stored differences were only re-checked against changed data, which keeps
-   * the scan time (updated_at) so the screen can tell the scan is older than the data.
+   * Stores a comparison of one FAP file: the header and the open differences (replacing earlier ones; what was noted at a submit stays).
    */
-  async saveResult(applicationId: string, fileId: string, diffs: FapDiff[], by: string | null, scanned = true) {
+  async saveResult(applicationId: string, fileId: string, fields: FapDiff[], by: UserId) {
+    const diffs = fields.filter(d => !d.matched);
     await this.db.transaction(async conn => {
       const [old] = await conn.execute<any[]>(
         `SELECT id,remarks FROM ${CRM.fapDocumentOcrComparisons} WHERE application_id=? AND document_file_id=? FOR UPDATE`,
@@ -82,9 +74,7 @@ export class FapOcrRepository {
       if (old.length) {
         id = old[0].id;
         await conn.execute(
-          `UPDATE ${CRM.fapDocumentOcrComparisons} SET comparison_status=?,has_differences=?,updated_by=?${
-            scanned ? ',updated_at=CURRENT_TIMESTAMP(3)' : ',updated_at=updated_at'
-          } WHERE id=?`,
+          `UPDATE ${CRM.fapDocumentOcrComparisons} SET comparison_status=?,has_differences=?,updated_by=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`,
           [status, diffs.length ? 1 : 0, by, id],
         );
         await conn.execute(
@@ -109,7 +99,7 @@ export class FapOcrRepository {
     });
   }
 
-  async saveRemarks(applicationId: string, fileId: string, remarks: string, by: string | null) {
+  async saveRemarks(applicationId: string, fileId: string, remarks: string, by: UserId) {
     await this.db.pool.execute(
       `UPDATE ${CRM.fapDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=?`,
       [remarks, by, applicationId, fileId],

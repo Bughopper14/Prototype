@@ -1,6 +1,6 @@
 /**
- * FAP sheet data for the two panes: live from the application, and the signed FAP document. Only the fields where the
- * document differed are stored (comparison.documentValues); every other field of the document matched the system.
+ * FAP sheet data for the two panes: the system data and the signed FAP document. The compared fields are taken from the stored comparison
+ * (systemValues / documentValues), so a later change of the form does not move them; what was not compared comes from the application.
  */
 import {useMasterData} from '@/shared/master-data';
 import {type FapSheetData} from '@/features/fap/lib/types';
@@ -26,7 +26,7 @@ export function useFapSheetData({
   master: ReturnType<typeof useMasterData>;
   a: any;
 }) {
-  const liveFapData: FapSheetData = useMemo(() => {
+  const formFapData: FapSheetData = useMemo(() => {
     const docPic = a.pic || a.customer?.pic || {};
     const estDate = a.customer?.establishmentDate || a.establishmentDate || '';
     const autoExp = estDate ? calculateAgeYearsMonths(estDate) : null;
@@ -120,6 +120,19 @@ export function useFapSheetData({
       financialStatements: a.financialStatements || [],
     };
   }, [a, master]);
+
+  // the system side as it was when the document was compared
+  const liveFapData: FapSheetData = useMemo(() => {
+    const stored: Record<string, any> = fapComparison?.systemValues || {};
+    const own = (key: string) => (key in stored ? stripEmptySentinel(stored[key]) : undefined);
+    const keyOnSheet: Record<string, string> = {picPosition: 'position', picPhone: 'phone', picAddress: 'currentAddress'};
+    const out: any = {...formFapData};
+    for (const key of Object.keys(stored)) {
+      if (key === 'stakeholders') continue;
+      out[keyOnSheet[key] || key] = own(key);
+    }
+    return out;
+  }, [formFapData, fapComparison]);
 
   const ocrFapData: FapSheetData = useMemo(() => {
     const cleanDocValues = Object.fromEntries(

@@ -32,14 +32,47 @@ export function FapFileHeaderCard() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
 
-  const isApproved =
-    activeItem.chk?.approvalStatus === 'APPROVED' || activeItem.chk?.approval?.state === 'APPROVED';
+  const isEarlier =
+    fapComparison?.isCurrent === false || activeFile?.isCurrent === false || activeFile?.isActive === false;
 
-  const statusPill = isFapOcrScanning
-    ? {label: 'Scanning…', tone: 'info'}
-    : isApproved || (fapComparison && !fapComparison.hasDifferences)
-      ? {label: 'Verified', tone: 'verified'}
-      : {label: 'Needs review', tone: 'warn'};
+  const isApproved =
+    activeItem.chk?.approvalStatus === 'APPROVED' ||
+    activeItem.chk?.approval?.state === 'APPROVED' ||
+    a.comparisonApproval?.state === 'APPROVED';
+
+  const isRejected =
+    a.comparisonApproval?.state === 'REJECTED' ||
+    a.comparisonApproval?.state === 'REOPENED' ||
+    activeItem.chk?.approvalStatus === 'REJECTED' ||
+    activeItem.chk?.approval?.state === 'REJECTED';
+
+  const inApproval =
+    activeItem.chk?.approvalStatus === 'IN_APPROVAL' ||
+    activeItem.chk?.approval?.state === 'IN_APPROVAL' ||
+    a.comparisonApproval?.state === 'OPEN';
+
+  const earlierPill =
+    activeFile?.approvalStatus === 'APPROVED'
+      ? {label: 'Approved', tone: 'verified'}
+      : activeFile?.approvalStatus === 'REJECTED'
+        ? {label: 'Rejected', tone: 'danger'}
+        : {label: 'Earlier file', tone: 'muted'};
+
+  const statusPill = isEarlier
+    ? earlierPill
+    : isFapOcrScanning
+      ? {label: 'Scanning…', tone: 'info'}
+      : isApproved
+        ? {label: 'Approved', tone: 'verified'}
+        : inApproval
+          ? {label: 'In approval', tone: 'info'}
+          : isRejected
+            ? {label: 'Rejected', tone: 'danger'}
+            : fapComparison && !fapComparison.hasDifferences
+              ? {label: 'No differences', tone: 'verified'}
+              : {label: 'Needs review', tone: 'warn'};
+  // every file of the FAP, the earlier ones too
+  const historyCount = activeFiles.length + (activeItem.chk?.historicalFiles || []).length;
 
   // handed in (or an earlier file): the result stays as it is
   const scanLocked = fapComparison?.isCurrent === false || !!a.comparisonLocked;
@@ -78,7 +111,7 @@ export function FapFileHeaderCard() {
       <div className="fap-r2-file-actions">
         <button type="button" className="fap-r2-btn-outline" onClick={() => setShowHistoryModal(true)}>
           <CheckSquare size={14} />
-          <span>Upload history ({activeFiles.length})</span>
+          <span>Upload history ({historyCount})</span>
         </button>
 
         <button
@@ -101,7 +134,8 @@ export function FapFileHeaderCard() {
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload size={14} />
-              <span>Replace file</span>
+              {/* an approved file stays in the history: the new one is another file, not a correction of it */}
+              <span>{isApproved ? 'Upload new file' : 'Replace file'}</span>
             </button>
             <input
               ref={fileInputRef}

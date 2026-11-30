@@ -31,7 +31,7 @@ export function useDocumentChecklist({
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('ALL');
   const [selectedStage, setSelectedStage] = useState<string>('ALL');
-  const [quickFilter, setQuickFilter] = useState<'ALL' | 'ACTION_REQUIRED' | 'IN_REVIEW' | 'APPROVED' | 'MISSING'>('ALL');
+  const [quickFilter, setQuickFilter] = useState<'ALL' | 'ACTION_REQUIRED' | 'IN_REVIEW' | 'SUBMITTED' | 'APPROVED' | 'MISSING'>('ALL');
   const [zipping, setZipping] = useState(false);
   const [grouped, setGrouped] = useState(true);
   const [collapsedStages, setCollapsedStages] = useState<Set<string>>(new Set());

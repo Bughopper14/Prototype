@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority, type Actor} from '../auth/session';
 import {MasterApprovalsService} from './master-approvals.service';
+import {userId} from '../../core/db/user-id';
 
 /** Master approval is set up by administrators (Super Admin), like Workflow setup. */
 const MASTER_APPROVAL_VIEW = 'CRM_MASTER-APPROVAL_VIEW';
@@ -34,7 +35,7 @@ export class MasterApprovalsController {
   create(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
     res.status(201);
-    return this.approvals.create(req.body || {}, req.actor.username || null);
+    return this.approvals.create(req.body || {}, userId(req.actor));
   }
 
   @Get('master-approvals/:code')
@@ -46,13 +47,13 @@ export class MasterApprovalsController {
   @Put('master-approvals/:code')
   update(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    return this.approvals.update(codeParam(req.params.code), req.body || {}, req.actor.username || null);
+    return this.approvals.update(codeParam(req.params.code), req.body || {}, userId(req.actor));
   }
 
   @Delete('master-approvals/:code')
   remove(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    return this.approvals.remove(codeParam(req.params.code), req.actor.username || null);
+    return this.approvals.remove(codeParam(req.params.code), userId(req.actor));
   }
 
   @Get('master-approvals/:code/history')

@@ -2,7 +2,7 @@ import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
 
 /**
- * Read-only bridge to the users tables: which active users hold an authority, and the id of a username. Used to pick
+ * Read-only bridge to the users tables: which active users hold an authority, and which ids are active. Used to pick
  * notification recipients. This file names only users tables (through USER_TABLES), never a CRM table, and never writes.
  */
 
@@ -21,13 +21,10 @@ export async function holdersOf(authorityNames: string[]): Promise<number[]> {
   return rows.map(r => Number(r.id));
 }
 
-/** Ids of active users by username (the CRM tables record who acted by username). */
-export async function idsOf(usernames: string[]): Promise<number[]> {
-  const names = [...new Set(usernames.filter(Boolean))];
-  if (!names.length) return [];
-  const [rows] = await pool.query<any[]>(
-    `SELECT id FROM ${USER_TABLES.users} WHERE is_active = 1 AND username IN (${names.map(() => '?').join(',')})`,
-    names,
-  );
+/** Those of the given user ids that belong to an active user. */
+export async function activeOf(userIds: number[]): Promise<number[]> {
+  const ids = [...new Set(userIds.filter(id => Number.isInteger(id) && id > 0))];
+  if (!ids.length) return [];
+  const [rows] = await pool.query<any[]>(`SELECT id FROM ${USER_TABLES.users} WHERE is_active = 1 AND id IN (${ids.map(() => '?').join(',')})`, ids);
   return rows.map(r => Number(r.id));
 }

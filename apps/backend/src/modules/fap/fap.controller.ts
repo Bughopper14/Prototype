@@ -41,7 +41,7 @@ export class FapController {
   async runComparison(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
     await this.applications.detailOr404(req.params.id, req.actor);
-    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined);
+    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true);
     ensure(comparison, 'Belum ada dokumen FAP yang diunggah', 400);
     return {success: true, comparison};
   }

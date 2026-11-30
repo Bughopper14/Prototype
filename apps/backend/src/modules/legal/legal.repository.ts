@@ -8,6 +8,8 @@ import {clean} from '../applications/repositories/company-record';
 import {MasterIdLookup, type CodeMaster} from '../applications/repositories/master-ids';
 import {parseAmount} from '../applications/repositories/fap-sections.repository';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
+import {userNames} from '../../core/db/user-names';
+import {type UserId} from '../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string, status = 422) => Object.assign(new Error(message), {status});
@@ -132,6 +134,7 @@ export class LegalRepository {
       [applicationId],
     );
     const deeds = [];
+    const who = await userNames(rows.flatMap(r => [r.created_by, r.updated_by, r.decided_by]));
     for (const row of rows) {
       const codes = categories.filter(c => c.deed_id === row.id).map(c => c.code);
       const deedStakeholders = await Promise.all(
@@ -157,7 +160,7 @@ export class LegalRepository {
         infoAdded: deedStakeholders.length > 0,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
-        ...this.approvalOf(row),
+        ...this.approvalOf(row, who),
       });
     }
     const [hidden] = await this.db.pool.execute<any[]>(
@@ -176,7 +179,7 @@ export class LegalRepository {
    * The revision used for "deed changed meanwhile" checks is the time of the last change of the row.
    * The submitter is the user that last moved the deed to IN_APPROVAL (updated_by).
    */
-  private approvalOf(row: any) {
+  private approvalOf(row: any, who: (id: unknown) => string | null) {
     const changed = row.updated_at || row.created_at;
     let approvedSnapshot = null;
     try {
@@ -187,8 +190,9 @@ export class LegalRepository {
         status: row.approval_status,
         revision: changed ? new Date(changed).getTime() : 1,
         remarks: row.approval_remarks,
-        submittedBy: row.approval_status === 'IN_APPROVAL' ? row.updated_by || row.created_by : null,
-        decidedBy: row.decided_by,
+        submittedById: row.approval_status === 'IN_APPROVAL' ? row.updated_by || row.created_by : null,
+        submittedBy: row.approval_status === 'IN_APPROVAL' ? who(row.updated_by || row.created_by) : null,
+        decidedBy: who(row.decided_by),
         decidedAt: row.decided_at,
       },
       ...(approvedSnapshot ? {approvedSnapshot, approvedAt: row.decided_at} : {}),
@@ -275,7 +279,7 @@ export class LegalRepository {
     return crypto.randomUUID();
   }
 
-  private async upsert(conn: Conn, table: string, id: string, values: Record<string, any>, by: string | null) {
+  private async upsert(conn: Conn, table: string, id: string, values: Record<string, any>, by: UserId) {
     const [old] = await conn.execute<any[]>(`SELECT id FROM ${table} WHERE id=? FOR UPDATE`, [id]);
     const cols = Object.keys(values);
     if (old.length)
@@ -296,7 +300,7 @@ export class LegalRepository {
    * `stakeholders` keeps its stored stakeholders. Afterwards the latest deed is flagged and the profile's
    * establishment and latest deed numbers follow the deeds.
    */
-  async save(conn: Conn, applicationId: string, legal: any, by: string | null, frozen: Set<string> = new Set()) {
+  async save(conn: Conn, applicationId: string, legal: any, by: UserId, frozen: Set<string> = new Set()) {
     const deeds: any[] = Array.isArray(legal?.deeds) ? structuredClone(legal.deeds) : [];
     const numbers = new Set<string>();
     for (const d of deeds) {
@@ -409,7 +413,7 @@ export class LegalRepository {
   }
 
   /** Flags the newest deed (is_latest_deed) and copies establishment / latest deed numbers to the FAP profile. */
-  private async syncLatestDeed(conn: Conn, applicationId: string, by: string | null) {
+  private async syncLatestDeed(conn: Conn, applicationId: string, by: UserId) {
     const [rows] = await conn.execute<any[]>(
       `SELECT id,deed_type,deed_number,deed_date FROM ${CRM.fapLegalDeeds}
        WHERE application_id=? AND deleted_at IS NULL ORDER BY deed_date DESC,created_at DESC`,
@@ -440,14 +444,14 @@ export class LegalRepository {
   }
 
   /** Stores the approval produced by deedTransition on the deed row. */
-  async saveApproval(conn: Conn, applicationId: string, deed: any, by: string | null) {
+  async saveApproval(conn: Conn, applicationId: string, deed: any, by: UserId) {
     const approval = deed.approval || {};
     const approved = approval.status === 'APPROVED',
       rejected = approval.status === 'REJECTED';
     await this.setApproval(conn, applicationId, deed.id, approval.status, {
       remarks: approval.remarks ?? null,
       snapshot: approved ? JSON.stringify(deed.approvedSnapshot ?? deedData(deed)) : null,
-      decidedBy: approved ? approval.decidedBy ?? by : rejected ? by : null,
+      decidedBy: approved || rejected ? by : null,
       decidedAt: approved ? new Date(approval.decidedAt || Date.now()) : rejected ? new Date() : null,
       by,
     });
@@ -462,7 +466,7 @@ export class LegalRepository {
     applicationId: string,
     deedId: string,
     status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED',
-    v: {remarks?: string | null; snapshot?: string | null; decidedBy?: string | null; decidedAt?: Date | null; by: string | null},
+    v: {remarks?: string | null; snapshot?: string | null; decidedBy?: UserId; decidedAt?: Date | null; by: UserId},
   ) {
     await conn.execute(
       `UPDATE ${CRM.fapLegalDeeds}

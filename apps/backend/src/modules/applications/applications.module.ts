@@ -1,4 +1,6 @@
 import {Module} from '@nestjs/common';
+import {APP_INTERCEPTOR} from '@nestjs/core';
+import {ChecklistStatusInterceptor} from './checklist-status.interceptor';
 import {ActivityModule} from '../activity/activity.module';
 import {ApprovalsModule} from '../approvals/approvals.module';
 import {CustomersModule} from '../customers/customers.module';
@@ -21,6 +23,7 @@ import {WorkflowConfigRepository} from './workflow/workflow-config.repository';
   controllers: [ApplicationsController],
   providers: [
     ApplicationsService,
+    {provide: APP_INTERCEPTOR, useClass: ChecklistStatusInterceptor},
     MktPicLookup,
     ApplicationsRepository,
     ApplicationProfileRepository,
