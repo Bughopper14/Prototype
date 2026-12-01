@@ -1,104 +1,137 @@
-/** Indonesian Region tab: province → city → district → village editor. */
-import {useCanManageMasterData} from '@/features/master-data/hooks/useCanManageMasterData';
-import {MasterItemDialog, useMasterData} from '@/shared/master-data';
+/** Indonesian Region 5-column editor: Province > City / Regency > District > Sub-District / Village > ZIP code. */
+import {currentMasterData, MasterItemDialog, useMasterData} from '@/shared/master-data';
 import type {MasterItem} from '@liugong/shared';
-import {ChevronRight, MapPin, Plus, Search} from 'lucide-react';
+import {ChevronRight, MapPin, Search} from 'lucide-react';
 import {useState} from 'react';
 import {LOCATION_LEVELS, useLocationLevels} from '../../hooks/useLocationLevels';
 import {LocationColumn} from './LocationColumn';
 import {LocationCountryPicker} from './LocationCountryPicker';
+import {LocationZipColumn} from './LocationZipColumn';
 
-export function LocationConfiguration() {
+export function LocationConfiguration({embedded = false}: {embedded?: boolean} = {}) {
   const data = useMasterData();
-  const canManage = useCanManageMasterData();
-  const {countries, country, levels, select, selectCountry} = useLocationLevels(data);
   const [editing, setEditing] = useState<{key: string; item?: MasterItem; parent?: string} | null>(null);
   const [search, setSearch] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+
+  const {
+    countries,
+    country,
+    levels,
+    postalCodes,
+    selectedCity,
+    selectedVillage,
+    childCounts,
+    select,
+    clearSelection,
+    selectCountry,
+    selectResolvedPath,
+  } = useLocationLevels(data, {search});
+
+  const breadcrumbs = levels
+    .map(lvl => ({key: lvl.key, item: lvl.selected}))
+    .filter((x): x is {key: (typeof LOCATION_LEVELS)[number]; item: MasterItem} => !!x.item);
 
   return (
     <div className="location-config">
-      <div className="location-config-toolbar">
-        <div>
-          <span className="location-eyebrow">
-            <MapPin size={14} />
-            INDONESIAN REGION
-          </span>
-          <h3>Indonesian Region</h3>
-          <p>Select regions from left to right to manage nested location data.</p>
-        </div>
-        <LocationCountryPicker
-          countries={countries}
-          country={country}
-          onChange={selectCountry}
-          onEdit={() => setEditing({key: 'country', item: country})}
-          onAdd={() => setEditing({key: 'country'})}
-        />
-      </div>
-      <div className="location-config-controls">
-        <div className="location-breadcrumb">
-          {[country, ...levels.map(x => x.selected)].filter(Boolean).map((x, i) => (
-            <span key={i}>
-              {i > 0 && <ChevronRight size={12} />}
-              <b>{x?.name}</b>
+      {!embedded && (
+        <div className="location-config-toolbar">
+          <div>
+            <span className="location-eyebrow">
+              <MapPin size={14} />
+              INDONESIAN REGION
             </span>
-          ))}
-        </div>
-        <div className="location-search">
-          <Search size={14} />
-          <input
-            aria-label="Search region"
-            placeholder="Search region..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
+            <h3>Indonesian Region</h3>
+            <p>Province → City / Regency → District → Sub-District / Village → ZIP code. Used in every address field.</p>
+          </div>
+          <LocationCountryPicker
+            countries={countries}
+            country={country}
+            onChange={selectCountry}
+            onEdit={() => setEditing({key: 'country', item: country})}
+            onAdd={() => setEditing({key: 'country'})}
           />
         </div>
-        <label className="checkbox">
-          <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />
-          Show inactive
-        </label>
+      )}
+
+      <div className="region-controls-bar">
+        <div className="region-controls-left">
+          <div className="master-search-box region-search-box">
+            <Search size={15} />
+            <input
+              type="search"
+              aria-label="Search in all levels"
+              placeholder="Search in all levels"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="region-trail-breadcrumb" role="navigation" aria-label="Selected region path">
+            {breadcrumbs.map((b, i) => (
+              <span key={b.key} className="region-trail-seg">
+                {i > 0 && <ChevronRight size={13} className="region-trail-sep" aria-hidden="true" />}
+                <button
+                  type="button"
+                  className={`region-trail-btn ${i === breadcrumbs.length - 1 ? 'current' : ''}`}
+                  onClick={() => select(b.key, b.item.value)}
+                >
+                  {b.item.name}
+                </button>
+              </span>
+            ))}
+            {breadcrumbs.length > 0 && (
+              <button type="button" className="region-trail-clear" onClick={clearSelection}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {embedded && countries.length > 1 && (
+          <div className="region-controls-right">
+            <LocationCountryPicker
+              countries={countries}
+              country={country}
+              onChange={selectCountry}
+              onEdit={() => setEditing({key: 'country', item: country})}
+              onAdd={() => setEditing({key: 'country'})}
+            />
+          </div>
+        )}
       </div>
-      <div className="location-columns">
-        {levels.map((level, index) => (
+
+      <div className="region-columns-grid">
+        {levels.map(level => (
           <LocationColumn
             key={level.key}
             level={level}
-            index={index}
-            search={search}
-            showInactive={showInactive}
-            postalCodes={data.postalCode}
-            onSelect={value => select(level.key, value)}
+            childCountMap={level.key === 'village' ? undefined : childCounts[level.key]}
+            hasSearch={!!search.trim()}
+            onSelect={value => select(level.key, value, {toggle: true})}
             onAdd={() => setEditing({key: level.key, parent: level.parent?.value})}
-            onEdit={item => setEditing({key: level.key, item, parent: level.parent?.value})}
+            onEdit={item => setEditing({key: level.key, item, parent: item.parentValue || level.parent?.value})}
           />
         ))}
+        <LocationZipColumn
+          items={postalCodes}
+          selectedCity={selectedCity}
+          selectedVillage={selectedVillage}
+          hasSearch={!!search.trim()}
+          onAdd={() => setEditing({key: 'postalCode', parent: selectedCity?.value})}
+          onEdit={item => setEditing({key: 'postalCode', item, parent: item.parentValue || selectedCity?.value})}
+        />
       </div>
-      <div className="location-config-footer">
-        <span>
-          Active options are available in application forms. Use Edit to update data or deactivate regions.
-        </span>
-        {canManage && (
-          <button
-            className="button small"
-            onClick={() =>
-              setEditing({key: 'postalCode', parent: levels.find(x => x.key === 'city')?.selected?.value})
-            }
-          >
-            <Plus size={14} />
-            Add ZIP code
-          </button>
-        )}
-      </div>
+
       {editing && (
         <MasterItemDialog
-          key={editing.key + ':' + (editing.item?.value || 'new')}
+          key={`${editing.key}:${editing.item?.value || 'new'}:${editing.parent || ''}`}
           groupKey={editing.key}
           item={editing.item}
           parentValue={editing.parent}
           onClose={() => setEditing(null)}
           onSaved={item => {
             if (editing.key === 'country') selectCountry(item.value);
-            else if (LOCATION_LEVELS.includes(editing.key)) select(editing.key, item.value);
+            else selectResolvedPath(currentMasterData(), editing.key, item);
           }}
         />
       )}

@@ -8,13 +8,11 @@ import {Modal} from '@/shared/ui/Modal';
 import {stakeholderFields} from '@liugong/shared';
 import {Trash2} from 'lucide-react';
 
-import {ActiveDeedsHeading} from '@/features/legal/components/legal-editor/ActiveDeedsHeading';
 import {DeedActionMenu} from '@/features/legal/components/legal-editor/DeedActionMenu';
 import {DeedTable} from '@/features/legal/components/legal-editor/DeedTable';
 import {DeedEditorModal} from '@/features/legal/components/legal-editor/DeedEditorModal';
 import {DeedStakeholdersModal} from '@/features/legal/components/legal-editor/DeedStakeholdersModal';
 import {DeleteStakeholderModal} from '@/features/legal/components/legal-editor/DeleteStakeholderModal';
-import {HistoricalDeedsHeading} from '@/features/legal/components/legal-editor/HistoricalDeedsHeading';
 import {LegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
 import {ShareholderCountModal} from '@/features/legal/components/legal-editor/ShareholderCountModal';
 import {useLegalEditor, type LegalEditorProps} from '@/features/legal/hooks/useLegalEditor';
@@ -22,6 +20,7 @@ import {useLegalEditor, type LegalEditorProps} from '@/features/legal/hooks/useL
 export function LegalEditor(props: LegalEditorProps) {
   const state = useLegalEditor(props);
   const {
+    application,
     formError,
     deleting,
     setDeleting,
@@ -41,25 +40,64 @@ export function LegalEditor(props: LegalEditorProps) {
     removeDeed,
     saveStakeholder,
     latestAmendmentDeed,
+    draftDeeds,
+    waitingDeeds,
     activeDeeds,
     historicalDeeds,
   } = state;
+
+  const sections = [
+    {
+      section: 'drafts' as const,
+      title: 'Drafts',
+      subtitle: 'Saved but not sent to Legal yet, or sent back by Legal to edit.',
+      emptyLabel: 'No drafts',
+      list: draftDeeds,
+    },
+    {
+      section: 'waiting' as const,
+      title: 'Waiting for Legal review',
+      subtitle: 'Sent to Legal. Read only until Legal decides.',
+      emptyLabel: 'Nothing waiting',
+      list: waitingDeeds,
+    },
+    {
+      section: 'active' as const,
+      title: 'Active deeds',
+      subtitle: "The establishment deed and the latest amendment — the company's legal reference today.",
+      emptyLabel: 'No active deeds',
+      list: activeDeeds,
+    },
+    {
+      section: 'history' as const,
+      title: 'History',
+      subtitle: 'Older amendments that were replaced. Kept for reference — read only.',
+      emptyLabel: 'No replaced amendments',
+      list: historicalDeeds,
+    },
+  ];
+
   return (
     <LegalEditorContext.Provider value={state}>
       <>
-        {/* 1. TOP TABLE: ACTIVE DEEDS & CURRENT REFERENCE */}
-        <ActiveDeedsHeading />
-
-        <DeedTable list={activeDeeds} isHistory={false} emptyMsg="No active deeds recorded." />
-
-        {/* 2. BOTTOM TABLE: PREVIOUS DEED HISTORY (HISTORICAL DATA) */}
-        <HistoricalDeedsHeading />
-
-        <DeedTable
-          list={historicalDeeds}
-          isHistory
-          emptyMsg="No previous deed history. All deeds are recorded in the active reference table."
-        />
+        <div className="legal-sections-stack">
+          {deeds.length === 0 && (
+            <div className="legal-empty-callout" role="note">
+              <strong>Add at least one legal deed to submit the FAP Stage</strong>
+              <p>Start with the establishment deed. Ownership and board are filled in from the deed.</p>
+            </div>
+          )}
+          {sections.map(cfg => (
+            <DeedTable
+              key={cfg.section}
+              section={cfg.section}
+              title={cfg.title}
+              subtitle={cfg.subtitle}
+              emptyLabel={cfg.emptyLabel}
+              list={cfg.list}
+            />
+          ))}
+        </div>
 
         <DeedActionMenu />
         <DeedEditorModal />

@@ -1,127 +1,94 @@
-/** All / unread tabs and the search box. */
-import {type SystemActivity} from '@/features/activity/lib/types';
+/** View All + per-stage filter pills for activities. */
+import {type ActivityStageOption} from '@/features/activity/lib/activity-format';
+
+function StageFilterPill({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        padding: '6px 14px',
+        fontSize: 13,
+        fontWeight: 700,
+        borderRadius: 20,
+        border: '1px solid',
+        borderColor: active ? '#002c5f' : '#cbd5e1',
+        background: active ? '#002c5f' : '#ffffff',
+        color: active ? '#ffffff' : '#475569',
+        cursor: 'pointer',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        transition: 'all 0.15s ease',
+      }}
+    >
+      <span>{label}</span>
+      <span
+        style={{
+          background: active ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
+          color: active ? '#ffffff' : '#334155',
+          padding: '1px 7px',
+          borderRadius: 999,
+          fontSize: 11,
+          fontWeight: 700,
+        }}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
 
 export function ActivityFilters({
-  filter,
-  setFilter,
-  search,
-  setSearch,
-  unreadList,
-  activities,
+  stageFilter,
+  setStageFilter,
+  stages,
+  totalCount,
+  stageCounts,
 }: {
-  filter: 'all' | 'unread';
-  setFilter: (v: 'all' | 'unread') => void;
-  search: string;
-  setSearch: (v: string) => void;
-  unreadList: SystemActivity[];
-  activities: SystemActivity[];
+  stageFilter: string;
+  setStageFilter: (v: string) => void;
+  stages: ActivityStageOption[];
+  totalCount: number;
+  stageCounts: Record<string, number>;
 }) {
   return (
     <div
       style={{
         display: 'flex',
-        justifyContent: 'space-between',
         alignItems: 'center',
         flexWrap: 'wrap',
-        gap: 12,
+        gap: 8,
         marginBottom: 20,
       }}
+      role="tablist"
+      aria-label="Filter activities by stage"
     >
-      <div style={{display: 'flex', gap: 8}}>
-        {/* 1. Unread Activities on the Left */}
-        <button
-          type="button"
-          onClick={() => setFilter('unread')}
-          style={{
-            padding: '6px 14px',
-            fontSize: 13,
-            fontWeight: 700,
-            borderRadius: 20,
-            border: '1px solid',
-            borderColor: filter === 'unread' ? '#002c5f' : '#cbd5e1',
-            background: filter === 'unread' ? '#002c5f' : '#ffffff',
-            color: filter === 'unread' ? '#ffffff' : '#475569',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <span>Unread Activities</span>
-          <span
-            style={{
-              background:
-                filter === 'unread'
-                  ? unreadList.length > 0
-                    ? '#ff9900'
-                    : 'rgba(255,255,255,0.25)'
-                  : unreadList.length > 0
-                    ? '#ff9900'
-                    : '#e2e8f0',
-              color: filter === 'unread' ? '#ffffff' : unreadList.length > 0 ? '#ffffff' : '#334155',
-              padding: '1px 7px',
-              borderRadius: 999,
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            {unreadList.length}
-          </span>
-        </button>
-
-        {/* 2. All Activity History on the Right */}
-        <button
-          type="button"
-          onClick={() => setFilter('all')}
-          style={{
-            padding: '6px 14px',
-            fontSize: 13,
-            fontWeight: 700,
-            borderRadius: 20,
-            border: '1px solid',
-            borderColor: filter === 'all' ? '#002c5f' : '#cbd5e1',
-            background: filter === 'all' ? '#002c5f' : '#ffffff',
-            color: filter === 'all' ? '#ffffff' : '#475569',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <span>All Activity History</span>
-          <span
-            style={{
-              background: filter === 'all' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
-              color: filter === 'all' ? '#ffffff' : '#334155',
-              padding: '1px 7px',
-              borderRadius: 999,
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            {activities.length}
-          </span>
-        </button>
-      </div>
-
-      <div>
-        <input
-          type="text"
-          placeholder="Filter activities..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          style={{
-            padding: '6px 12px',
-            fontSize: 13,
-            borderRadius: 6,
-            border: '1px solid #cbd5e1',
-            width: 220,
-            outline: 'none',
-          }}
+      <StageFilterPill
+        label="View All"
+        count={totalCount}
+        active={stageFilter === 'ALL'}
+        onClick={() => setStageFilter('ALL')}
+      />
+      {stages.map(st => (
+        <StageFilterPill
+          key={st.code}
+          label={st.name}
+          count={stageCounts[st.code] || 0}
+          active={stageFilter === st.code}
+          onClick={() => setStageFilter(st.code)}
         />
-      </div>
+      ))}
     </div>
   );
 }

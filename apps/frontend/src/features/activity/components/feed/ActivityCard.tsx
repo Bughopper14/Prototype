@@ -1,4 +1,4 @@
-/** One activity: icon, title, details, field changes, who / when, and the open / mark-read buttons. */
+/** One activity: icon, title, details, field changes, who / when, and open-section button. */
 import {ActivityActions} from '@/features/activity/components/feed/card/ActivityActions';
 import {ActivityFooter} from '@/features/activity/components/feed/card/ActivityFooter';
 import {ActivityChanges} from '@/features/activity/components/feed/card/ActivityChanges';
@@ -8,14 +8,10 @@ import {getActionBadge} from '@/features/activity/lib/activity-format';
 
 export function ActivityCard({
   item,
-  isUnread,
   onOpen,
-  onMarkRead,
 }: {
   item: SystemActivity;
-  isUnread: boolean;
   onOpen: (applicationId: string, tabIndex?: number) => void;
-  onMarkRead: (id: string) => void;
 }) {
   const badge = getActionBadge(item.actionType);
   const BadgeIcon = badge.icon;
@@ -23,11 +19,11 @@ export function ActivityCard({
     <article
       key={item.id}
       style={{
-        background: isUnread ? '#f8fafc' : '#ffffff',
-        border: isUnread ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
         borderRadius: 10,
         padding: '16px 20px',
-        boxShadow: isUnread ? '0 2px 8px rgba(59, 130, 246, 0.08)' : '0 1px 3px rgba(0, 0, 0, 0.03)',
+        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
         display: 'flex',
         gap: 16,
         alignItems: 'flex-start',
@@ -55,7 +51,7 @@ export function ActivityCard({
 
       {/* Main Card Body */}
       <div style={{flex: 1, minWidth: 0}}>
-        <ActivityCardTopRow item={item} isUnread={isUnread} badge={badge} />
+        <ActivityCardTopRow item={item} badge={badge} />
 
         {/* Title */}
         <h4
@@ -91,8 +87,8 @@ export function ActivityCard({
         <ActivityFooter item={item} />
       </div>
 
-      {/* Action buttons on the right: Direct Link to section & Mark as read */}
-      <ActivityActions item={item} isUnread={isUnread} onOpen={onOpen} onMarkRead={onMarkRead} />
+      {/* Action button on the right: Direct Link to section */}
+      <ActivityActions item={item} onOpen={onOpen} />
     </article>
   );
 }

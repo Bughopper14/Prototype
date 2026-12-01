@@ -149,18 +149,13 @@ a:focus-visible {
   color: #64748b !important;
 }
 
-.legal-table-wrap {
-  border: 1px solid #e2e8f0 !important;
-  box-shadow: 0 2px 8px rgba(0, 31, 66, 0.04) !important;
+.legal-section-card .legal-deed-table thead {
+  background: #ffffff !important;
 }
 
-.legal-deed-table thead {
-  background: #f8fafc !important;
-}
-
-.legal-deed-table th {
+.legal-section-card .legal-deed-table th {
   color: #64748b !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
 }
 
 .legal-deed-table td {
@@ -177,37 +172,16 @@ a:focus-visible {
   box-shadow: inset 3px 0 #001f42 !important;
 }
 
-/* Dual Legal Deed Tables (Active vs Historical) */
-.legal-table-history {
-  border-color: #cbd5e1 !important;
-  background: #fbfcfd;
-}
-.legal-table-history thead {
+/* Legal Deed Section Counts */
+.legal-count.drafts-count {
   background: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid #e2e8f0 !important;
 }
-.legal-table-history tr.selected {
-  background: #f1f5f9 !important;
-}
-.legal-history-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-  margin-left: 5px;
-}
-.legal-role-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  margin-left: 5px;
+.legal-count.waiting-count {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fde68a !important;
 }
 .legal-count.active-count {
   background: #eff6ff !important;

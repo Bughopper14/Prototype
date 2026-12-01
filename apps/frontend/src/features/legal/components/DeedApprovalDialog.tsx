@@ -5,13 +5,11 @@ import {DeedApprovalComments} from '@/features/legal/components/deed-approval/De
 import {DeedApprovalShareholders} from '@/features/legal/components/deed-approval/DeedApprovalShareholders';
 import {DeedApprovalDocument} from '@/features/legal/components/deed-approval/DeedApprovalDocument';
 import {DeedApprovalSummary} from '@/features/legal/components/deed-approval/DeedApprovalSummary';
-import {DeedApprovalNotices} from '@/features/legal/components/deed-approval/DeedApprovalNotices';
 import {DeedApprovalHeader} from '@/features/legal/components/deed-approval/DeedApprovalHeader';
-import {useMasterData} from '@/shared/master-data';
+import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
 import {
   DEED_EDIT_AUTHORITY,
   DEED_SECTION,
-  label,
   deedApprovalStatus,
   stakeholderFields,
 } from '@liugong/shared';
@@ -47,18 +45,16 @@ export function DeedApprovalDialog({
     [url, setUrl] = useState(''),
     [error, setError] = useState(''),
     [comments, setComments] = useState(''),
-    [closedRows, setClosedRows] = useState<Record<number, boolean>>({}),
+    [openRows, setOpenRows] = useState<Record<number, boolean>>({}),
     [busy, setBusy] = useState(false);
   const holders: any[] = deed?.stakeholders || [];
   // Every stored field of a stakeholder that has a value, labelled the way the stakeholder form labels it.
   const detailRows = (r: any) =>
     stakeholderFields
       .map(f => {
-        const raw = r[f.key];
-        if (raw === undefined || raw === null || raw === '') return null;
-        const shown = f.optionLabels?.[raw] ?? (f.type === 'select' ? label(String(raw)) : String(raw));
-        const money = ['depositedCapital', 'primaryCapital'].includes(f.key) && !Number.isNaN(Number(raw));
-        return [f.label, money ? Number(raw).toLocaleString('id-ID') : shown] as const;
+        const raw = r[f.key] ?? (f.key === 'cityRegency' ? r.city : undefined);
+        const shown = formatFieldDisplayValue(f, raw, master);
+        return shown ? ([f.label, shown] as const) : null;
       })
       .filter(Boolean) as (readonly [string, string])[];
   // One deed, one approval: when the workflow configures a deed-section approval, that section approval decides via ApprovalSlot.
@@ -139,11 +135,27 @@ export function DeedApprovalDialog({
   }, [hidden]);
   if (!deed) return null;
   return createPortal(
-    <div className={'modal-scrim deed-approval-scrim' + (hidden ? ' is-hidden' : '')}>
-      <section className="modal deed-approval-modal" role="dialog" aria-modal="true" aria-label="Deed review">
+    <div
+      className={'modal-scrim deed-approval-scrim deed-drawer-scrim' + (hidden ? ' is-hidden' : '')}
+      onClick={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <aside
+        className="deed-approval-modal deed-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Deed detail"
+        onClick={e => e.stopPropagation()}
+      >
         <DeedApprovalHeader application={application} deed={deed} busy={busy} onClose={onClose} />
-        <div className="modal-body">
-          <DeedApprovalNotices deed={deed} status={status} />
+        <div className="deed-drawer-body">
+          {status === 'REJECTED' && deed.approval?.remarks && (
+            <div className="error">
+              <b>Rejected: </b>
+              {deed.approval.remarks}
+            </div>
+          )}
           <DeedApprovalSummary deed={deed} master={master} />
           {deed.type === 'amendment' && <DeedComparison legal={application.legal} deed={deed} />}
           <DeedApprovalDocument
@@ -160,11 +172,17 @@ export function DeedApprovalDialog({
             onUpdated={onUpdated}
           />
           <DeedApprovalShareholders
-            closedRows={closedRows}
-            setClosedRows={setClosedRows}
+            openRows={openRows}
+            setOpenRows={setOpenRows}
             detailRows={detailRows}
             holders={holders}
           />
+          {status === 'APPROVED' && (
+            <div className="deed-drawer-locked-box">
+              <strong>Approved deeds are locked</strong>
+              <p>To change owners or board, add an amendment deed — people are copied over.</p>
+            </div>
+          )}
           <DeedApprovalComments
             canApprove={canApprove || canDecide}
             withRemarks={!masterApproves}
@@ -189,7 +207,7 @@ export function DeedApprovalDialog({
           onEdit={onEdit}
           action={action}
         />
-      </section>
+      </aside>
     </div>,
     document.body,
   );

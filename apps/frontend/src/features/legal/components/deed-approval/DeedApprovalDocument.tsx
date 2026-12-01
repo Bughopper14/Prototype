@@ -1,6 +1,12 @@
-/** The deed document: choose or upload it and view it. */
-import {ExternalLink, FileText, Upload} from 'lucide-react';
+/** The deed document card: compact file card with Open link + picker/upload when editable. */
+import {Upload} from 'lucide-react';
 import {api} from '@/shared/lib/api';
+
+function fmtSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export function DeedApprovalDocument({
   application,
@@ -27,13 +33,18 @@ export function DeedApprovalDocument({
   checklist: any;
   onUpdated: (a: any) => void;
 }) {
+  const fileObj = documentId ? files.find((f: any) => f.id === documentId) : null;
+  const isPdf = (fileObj?.mimeType || '').includes('pdf') || String(fileObj?.fileName || '').toLowerCase().endsWith('.pdf');
+  const sizeText = fmtSize(fileObj?.fileSize);
+
+  if (!canSubmit && !documentId) return null;
+
   return (
-    <>
-      <h3>Deed document (optional)</h3>
+    <section className="deed-drawer-section">
       {canSubmit && (
         <div className="deed-approval-document-picker">
           <label>
-            Select document to submit
+            Deed document (optional)
             <select
               aria-label="Deed document"
               value={documentId}
@@ -51,13 +62,13 @@ export function DeedApprovalDocument({
               ))}
             </select>
           </label>
-          <label className="button small upload-label">
+          <label className={`button small upload-label${busy ? ' disabled' : ''}`}>
             <Upload size={14} />
-            {busy ? 'Uploading...' : 'Upload document'}
+            {busy ? 'Uploading...' : 'Upload'}
             <input
               type="file"
               accept="application/pdf,image/png,image/jpeg"
-              disabled={busy || !checklist}
+              disabled={busy}
               onChange={async e => {
                 const f = e.target.files?.[0];
                 if (!f) return;
@@ -65,7 +76,8 @@ export function DeedApprovalDocument({
                 setError('');
                 try {
                   const data = new FormData();
-                  data.append('checklistId', checklist.id);
+                  if (checklist?.id) data.append('checklistId', checklist.id);
+                  else data.append('documentCode', 'DEED');
                   data.append('file', f);
                   const saved = await api(`/applications/${application.id}/documents/upload`, 'POST', data);
                   onUpdated(await api(`/applications/${application.id}`));
@@ -81,31 +93,24 @@ export function DeedApprovalDocument({
           </label>
         </div>
       )}
-      {documentId ? (
-        <>
-          <div className="deed-approval-file-name">
-            <FileText size={16} />
-            {files.find((f: any) => f.id === documentId)?.fileName || 'Deed document'}
-            {url && (
-              <a className="text-link" href={url} target="_blank" rel="noreferrer">
-                Open document
-                <ExternalLink size={13} />
-              </a>
-            )}
+      {documentId && (
+        <div className="deed-drawer-doc-card">
+          <div className="deed-drawer-doc-left">
+            <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
+              {isPdf ? 'PDF' : 'IMG'}
+            </span>
+            <div className="deed-drawer-doc-info">
+              <strong className="deed-drawer-doc-name">{fileObj?.fileName || 'Deed document'}</strong>
+              <span className="deed-drawer-doc-meta">{sizeText || 'Deed file'}</span>
+            </div>
           </div>
           {url && (
-            <div className="deed-approval-preview">
-              {files.find((f: any) => f.id === documentId)?.mimeType === 'application/pdf' ? (
-                <iframe title="Deed document preview" src={url} />
-              ) : (
-                <img src={url} alt="Deed document" />
-              )}
-            </div>
+            <a className="deed-drawer-doc-open" href={url} target="_blank" rel="noreferrer">
+              Open
+            </a>
           )}
-        </>
-      ) : (
-        <p className="muted">No attachment. The deed can still be submitted, verified, and approved.</p>
+        </div>
       )}
-    </>
+    </section>
   );
 }

@@ -187,24 +187,42 @@ const PRE_ANALYSIS: Section = {
 /** The reader of a section: by the section code, and for a form that has no reader of its own the reader of its screen (so a new Pre-Analysis section needs no code). */
 const sectionFor = (r: FieldRule): Section | undefined => SECTIONS[r.sectionCode] ?? (screenOfForm(r.formCode) === 'PRE_ANALYSIS' ? PRE_ANALYSIS : undefined);
 
+export type MandatoryBucketCounts = {total: number; completed: number};
+
+export type MandatoryEvaluation = {
+  gaps: Gap[];
+  counts: {
+    form: MandatoryBucketCounts;
+    legal: MandatoryBucketCounts;
+    documents: MandatoryBucketCounts;
+  };
+};
+
 const isEmpty = (v: unknown, boolean: boolean) =>
   boolean ? !v : v === undefined || v === null || (Array.isArray(v) ? v.length === 0 : String(v).trim() === '');
 
 /**
- * What is missing for the mandatory field rules of a workflow. `detail` is the application detail
- * (customer, profile, pic, projects, bankReferences, financingProposal, proposal.units, financialStatements, legal).
+ * Evaluates all enforceable mandatory field rules of a workflow and returns both the missing gaps and per-target
+ * completion counts (`form`, `legal`, `documents`) so progress bars stay aligned with the exact check rules.
  */
-export function mandatoryGaps(detail: any, rules: FieldRule[], stageName: (code: string) => string | undefined): Gap[] {
+export function evaluateMandatoryRules(detail: any, rules: FieldRule[], stageName: (code: string) => string | undefined): MandatoryEvaluation {
   const gaps: Gap[] = [];
+  const counts = {
+    form: {total: 0, completed: 0},
+    legal: {total: 0, completed: 0},
+    documents: {total: 0, completed: 0},
+  };
   const noRows = new Set<string>();
   for (const r of rules) {
     const section = sectionFor(r);
     // The master decides what is enforceable (is_enforceable); a reader that lists its keys can still refuse one it cannot read.
     if (!section || !r.enforceable || (section.has && !section.has(r.fieldKey))) continue;
+    const bucket = section.target === 'LEGAL' ? counts.legal : section.target === 'DOCUMENTS' ? counts.documents : counts.form;
     // A value of the application itself (not of a row) is read from the detail, whether or not the section has rows.
     const appLevel = !!section.appKeys?.has(r.fieldKey);
     // A required field on a section of repeating rows means the section needs at least one row (one gap per section, not per field).
     if (!appLevel && section.noRows?.(detail)) {
+      bucket.total += 1;
       if (!noRows.has(r.sectionCode)) {
         noRows.add(r.sectionCode);
         gaps.push({target: section.target, label: `At least one entry in ${r.section}`, detail: stageName(r.stageCode)});
@@ -212,8 +230,11 @@ export function mandatoryGaps(detail: any, rules: FieldRule[], stageName: (code:
       continue;
     }
     const entries = appLevel ? [{item: null, value: get(detail, r.fieldKey)}] : section.read(detail, r.fieldKey);
+    if (!entries.length) continue;
     const boolean = (section.booleanKeys?.has(r.fieldKey) ?? false) || (section.isBoolean?.(r.fieldKey) ?? false);
     const missing = entries.filter(e => isEmpty(e.value, boolean));
+    bucket.total += 1;
+    bucket.completed += (entries.length - missing.length) / entries.length;
     if (!missing.length) continue;
     const items = missing.map(e => e.item).filter(Boolean);
     gaps.push({
@@ -222,5 +243,13 @@ export function mandatoryGaps(detail: any, rules: FieldRule[], stageName: (code:
       detail: [r.section, items.length ? items.join(', ') : null, stageName(r.stageCode)].filter(Boolean).join(' · '),
     });
   }
-  return gaps;
+  return {gaps, counts};
+}
+
+/**
+ * What is missing for the mandatory field rules of a workflow. `detail` is the application detail
+ * (customer, profile, pic, projects, bankReferences, financingProposal, proposal.units, financialStatements, legal).
+ */
+export function mandatoryGaps(detail: any, rules: FieldRule[], stageName: (code: string) => string | undefined): Gap[] {
+  return evaluateMandatoryRules(detail, rules, stageName).gaps;
 }

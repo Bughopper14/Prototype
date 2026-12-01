@@ -426,7 +426,6 @@ export class FapFreezeRepository {
         deed_type: d.deed_type,
         deed_number: d.deed_number,
         deed_date: d.deed_date,
-        notary_name: d.notary_name,
         deed_status: d.deed_status,
         valid_until: d.valid_until,
         ministerial_decree_number: d.ministerial_decree_number,

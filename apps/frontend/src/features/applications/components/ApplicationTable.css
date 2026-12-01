@@ -1984,8 +1984,6 @@
   border-top: 1px solid #f1f5f9;
   padding-top: 12px;
   margin-bottom: 12px;
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -2037,28 +2035,21 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 280px;
-  overflow-y: auto;
-  padding-right: 4px;
-  flex: 1;
-  min-height: 0;
+  overflow: visible;
 }
 
-.app-stage-hover-docs-list::-webkit-scrollbar {
-  width: 4px;
+.app-stage-hover-docs-list.is-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 5px;
 }
 
-.app-stage-hover-docs-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.app-stage-hover-docs-list::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.app-stage-hover-docs-list::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+.app-stage-hover-docs-list.is-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 5px;
 }
 
 .app-stage-hover-doc-item {
@@ -2067,6 +2058,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
+  min-width: 0;
 }
 
 .app-stage-hover-doc-name-wrap {
@@ -2075,6 +2067,7 @@
   gap: 8px;
   color: #334155;
   overflow: hidden;
+  min-width: 0;
 }
 
 .app-stage-hover-doc-circle {
@@ -2211,6 +2204,72 @@
 .app-stage-hover-action-btn:hover {
   color: #0369a1;
   text-decoration: underline;
+}
+
+.app-stage-hover-card.is-compact {
+  padding: 10px 14px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-header {
+  margin-bottom: 8px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-meta {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-docs-section {
+  padding-top: 8px;
+  margin-bottom: 8px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-docs-header {
+  margin-bottom: 6px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-docs-list {
+  gap: 4px;
+  row-gap: 4px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-doc-item {
+  font-size: 11.5px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-callout {
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.app-stage-hover-card.is-compact .app-stage-hover-footer {
+  margin-top: 2px;
+}
+
+.app-stage-hover-card.is-narrow {
+  padding: 11px 12px;
+}
+
+.app-stage-hover-card.is-narrow .app-stage-hover-meta-row {
+  grid-template-columns: 62px 1fr;
+  font-size: 11.5px;
+}
+
+.app-stage-hover-card.is-narrow .app-stage-hover-docs-header {
+  gap: 6px;
+}
+
+.app-stage-hover-card.is-narrow .app-stage-hover-progress-bar {
+  width: 24px;
+}
+
+.app-stage-hover-card.is-narrow .app-stage-hover-docs-progress {
+  gap: 6px;
+}
+
+.app-stage-hover-card.is-narrow .app-stage-hover-doc-item {
+  font-size: 11.5px;
 }
 
 /* ==========================================================================
@@ -2499,6 +2558,22 @@
   border-radius: 8px;
   padding: 12px 14px;
   transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.app-quick-stage-card:hover {
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.app-quick-stage-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.app-quick-stage-card.is-not-started:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
 .app-quick-stage-card.is-approved {
@@ -2621,7 +2696,8 @@
   font-family: inherit;
 }
 
-.app-quick-stage-open-btn:hover {
+.app-quick-stage-open-btn:hover,
+.app-quick-stage-card:hover .app-quick-stage-open-btn {
   color: #1d4ed8;
   text-decoration: underline;
 }

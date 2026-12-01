@@ -173,9 +173,10 @@ export class IdentityDocumentsController {
    */
   private async assertNotLocked(applicationId: string, docType: string, stakeholderId: string | null) {
     const detail: any = await this.applications.detail(applicationId);
-    const doc = checklistCodes(docType, !!stakeholderId)
-      .map(code => (detail.documentChecks as any[]).find(d => d.documentCode === code))
-      .find(Boolean);
+    const matchingDocs = checklistCodes(docType, !!stakeholderId).flatMap(code =>
+      (detail.documentChecks as any[]).filter(d => String(d.documentCode).toUpperCase() === code),
+    );
+    const doc = matchingDocs.find(d => !d.addLocked) || matchingDocs[0];
     if (detail.fapFormLocked) {
       // a stakeholder's document opens with their deed, a company document with its own checklist row
       const open = stakeholderId

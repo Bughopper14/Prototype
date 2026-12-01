@@ -4,7 +4,8 @@ import {DocumentChecklistTab} from '@/features/documents/components/checklist/Do
 import {StageLockedPanel, useLockedStageState} from '@/features/documents/components/checklist/StageLockedCard';
 import {FapArchiveModal} from '@/features/fap/components/FapArchiveModal';
 import {DeedApprovalDialog} from '@/features/legal/components/DeedApprovalDialog';
-import {ArrowLeft, ShieldCheck} from 'lucide-react';
+import {legalDeedList} from '@/features/legal/components/DeedViews';
+import {ArrowLeft, Plus, ShieldCheck} from 'lucide-react';
 
 import {FormBottomActions} from '@/features/applications/components/workspace/FormBottomActions';
 import {ApprovalPanel} from '@/features/applications/components/workspace/ApprovalPanel';
@@ -62,10 +63,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     canLegal,
     canEdit,
     canFinance,
-    localReadIds,
     applicationActivities,
-    handleMarkAppActivityRead,
-    handleMarkAllAppActivitiesRead,
     handleOpenSectionFromActivity,
   } = state;
   const lockedStage = useLockedStageState({
@@ -78,9 +76,9 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   return (
     <WorkspaceContext.Provider value={state}>
       <>
-        <button className="text-link back-link" onClick={onBack}>
+        <button type="button" className="btn-workspace-back back-link" onClick={onBack}>
           <ArrowLeft size={15} />
-          Back to workspace
+          <span>Back</span>
         </button>
         <DetailHeading />
         <ChevronStepper />
@@ -109,18 +107,39 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                             0: 'Company profile, FAP physical form, and application details',
                             1: 'View ownership and stakeholder information. Edit these fields in Legal.',
                             4: 'Three years of financial performance. All figures in IDR.',
-                            5: 'Deeds, related parties, and ownership structure.',
+                            5: a?.fapStageApproved
+                              ? 'Who owns and manages the company, based on its deeds. Approved by Legal — read-only.'
+                              : "The company's deeds and who owns and manages it.",
                           } as Record<number, string>
                         )[tab]
                       }
                     </p>
                   </div>
-                  {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? canEdit : canFinance) && (
-                    <span className="subtle-chip">
-                      <ShieldCheck size={14} />
-                      Read only
-                    </span>
-                  )}
+                  <div className="legal-panel-head-actions">
+                    {tab === 5 &&
+                      canLegal &&
+                      !a?.fapStageApproved &&
+                      (() => {
+                        const legalDeeds = legalDeedList(state.draft?.legal || {}, a);
+                        const hasEstablishment = legalDeeds.some((d: any) => d.type === 'establishment');
+                        return (
+                          <button
+                            type="button"
+                            className="r1-btn-navy sm"
+                            onClick={() => setEditRequest({id: 'new', what: 'add'})}
+                          >
+                            <Plus size={14} />
+                            {hasEstablishment ? 'Add amendment deed' : 'Add establishment deed'}
+                          </button>
+                        );
+                      })()}
+                    {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? canEdit : canFinance) && (
+                      <span className="subtle-chip">
+                        <ShieldCheck size={14} />
+                        Read only
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="form-body">
                   <CustomerTab />
@@ -168,10 +187,8 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
               <div style={{display: 'flex', flexDirection: 'column', gap: 16}}>
                 <ActivityPage
                   activities={applicationActivities}
-                  readActivityIds={localReadIds}
+                  stages={a?.workflow?.stages}
                   onOpen={handleOpenSectionFromActivity}
-                  onMarkRead={handleMarkAppActivityRead}
-                  onMarkAllRead={handleMarkAllAppActivitiesRead}
                   title="Recent System Activity"
                   subtitle={`Live record of application changes, form submissions, and section updates for ${liveCompanyName || 'this application'}.`}
                   emptyMessage="No activity history for this application yet"

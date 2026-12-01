@@ -57,6 +57,8 @@ export function App() {
           <Route path="customers" element={<CustomersPage />} />
           <Route path="customers/:customerKey" element={<CustomersPage />} />
           <Route path="master-data" element={<MasterDataPage />} />
+          <Route path="master-data/:category" element={<MasterDataPage />} />
+          <Route path="master-data/:category/:level" element={<MasterDataPage />} />
           <Route path="workflows" element={<WorkflowPage />} />
           <Route path="workflow-pipeline" element={<Navigate to="/crm-dashboard/workflows" replace />} />
           <Route path="notifications" element={<NotificationsPage />} />

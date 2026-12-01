@@ -44,6 +44,12 @@ export class MasterApprovalsController {
     return this.approvals.get(codeParam(req.params.code));
   }
 
+  @Get('master-approvals/:code/usage')
+  usage(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireView(req.actor);
+    return this.approvals.usageDetails(codeParam(req.params.code));
+  }
+
   @Put('master-approvals/:code')
   update(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);

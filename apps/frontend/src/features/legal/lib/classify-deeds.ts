@@ -1,55 +1,97 @@
-/** Splits the deeds of an application into the active ones (shown on top) and the historical ones. */
-import {deedValidity} from '@/shared/lib/format';
+/**
+ * Splits an application's deeds into the four Legal sections:
+ * 1. draftDeeds      - NOT_STARTED or REJECTED deeds (not yet submitted or returned for revision)
+ * 2. waitingDeeds    - IN_APPROVAL deeds awaiting reviewer decision
+ * 3. activeDeeds     - Fully APPROVED latest amendment (first) + primary establishment (second)
+ * 4. historicalDeeds - Older fully APPROVED amendments superseded by a newer amendment
+ */
+import {deedApprovalStatus} from '@liugong/shared';
+
+function deedTime(d: any) {
+  return Date.parse(String(d?.deedDate || d?.createdAt || '')) || 0;
+}
+
+function compareNewestDeed(a: any, b: any) {
+  const diff = deedTime(b) - deedTime(a);
+  if (diff !== 0) return diff;
+  if (a?.type !== b?.type) {
+    if (a?.type === 'amendment') return -1;
+    if (b?.type === 'amendment') return 1;
+  }
+  return String(b?.approvedAt || b?.createdAt || '').localeCompare(String(a?.approvedAt || a?.createdAt || ''));
+}
+
+function compareOldestDeed(a: any, b: any) {
+  const diff = deedTime(a) - deedTime(b);
+  if (diff !== 0) return diff;
+  return String(a?.createdAt || '').localeCompare(String(b?.createdAt || ''));
+}
 
 export function classifyDeeds(deeds: any[], application: any) {
   const establishmentDeeds = deeds.filter((d: any) => d.type === 'establishment');
   const amendmentDeeds = deeds.filter((d: any) => d.type === 'amendment');
 
-  // 1. Primary establishment deed: matches number in customer profile, or the oldest
-  const matchedEst = establishmentDeeds.find(
-    (d: any) =>
-      (application.customer?.establishmentActNo &&
-        d.deedNumber === application.customer.establishmentActNo) ||
-      (application.establishmentActNo && d.deedNumber === application.establishmentActNo),
-  );
+  // 1. Drafts: not submitted yet or returned/rejected for revision
+  const draftDeeds = deeds
+    .filter((d: any) => {
+      const s = deedApprovalStatus(d);
+      return s !== 'IN_APPROVAL' && s !== 'APPROVED';
+    })
+    .slice()
+    .sort(compareNewestDeed);
+
+  // 2. Waiting for Legal review: submitted and currently IN_APPROVAL
+  const waitingDeeds = deeds
+    .filter((d: any) => deedApprovalStatus(d) === 'IN_APPROVAL')
+    .slice()
+    .sort(compareNewestDeed);
+
+  // 3. Approved deeds -> split strictly into Active deeds & History
+  const approvedDeeds = deeds.filter((d: any) => deedApprovalStatus(d) === 'APPROVED');
+  const approvedEstablishments = approvedDeeds.filter((d: any) => d.type === 'establishment');
+  const approvedAmendments = approvedDeeds.filter((d: any) => d.type === 'amendment');
+
+  const matchesCustomerEst = (d: any) =>
+    Boolean(
+      (application?.customer?.establishmentActNo && d.deedNumber === application.customer.establishmentActNo) ||
+        (application?.establishmentActNo && d.deedNumber === application.establishmentActNo),
+    );
+
+  const matchedEst = approvedEstablishments.find(matchesCustomerEst) || establishmentDeeds.find(matchesCustomerEst);
   const primaryEstablishmentDeed =
-    matchedEst ||
-    establishmentDeeds.slice().sort((a: any, b: any) => {
-      const ad = Date.parse(String(a.deedDate || '')) || 0;
-      const bd = Date.parse(String(b.deedDate || '')) || 0;
-      return ad - bd;
-    })[0] ||
+    approvedEstablishments.find(matchesCustomerEst) ||
+    approvedEstablishments.slice().sort(compareOldestDeed)[0] ||
     null;
 
-  // 2. Latest amendment deed: sorted by most recent date
-  const sortedAmendments = amendmentDeeds.slice().sort((a: any, b: any) => {
-    const ad = Date.parse(String(a.deedDate || a.createdAt || '')) || 0;
-    const bd = Date.parse(String(b.deedDate || b.createdAt || '')) || 0;
-    return bd - ad;
-  });
-  const latestAmendmentDeed = sortedAmendments[0] || null;
+  const sortedAmendments = approvedAmendments.slice().sort(compareNewestDeed);
+  const latestAmendmentDeed = sortedAmendments[0] || amendmentDeeds.slice().sort(compareNewestDeed)[0] || null;
+  const activeAmendmentDeed = sortedAmendments[0] || null;
 
-  // 3. Active Deeds (Top Table): 1 Primary Establishment Deed + 1 Latest Amendment Deed (active)
+  // Active deeds: latest fully approved Amendment FIRST, then primary fully approved Establishment SECOND
   const activeDeeds: any[] = [];
-  if (primaryEstablishmentDeed) {
+  if (activeAmendmentDeed) {
+    activeDeeds.push(activeAmendmentDeed);
+  }
+  if (primaryEstablishmentDeed && primaryEstablishmentDeed.id !== activeAmendmentDeed?.id) {
     activeDeeds.push(primaryEstablishmentDeed);
   }
-  if (latestAmendmentDeed && latestAmendmentDeed.id !== primaryEstablishmentDeed?.id) {
-    const validity = deedValidity(latestAmendmentDeed.deedDate);
-    if (validity.active !== false) {
-      activeDeeds.push(latestAmendmentDeed);
+  for (const d of approvedDeeds) {
+    if (d.type !== 'establishment' && d.type !== 'amendment' && !activeDeeds.some(a => a.id === d.id)) {
+      activeDeeds.push(d);
     }
   }
 
-  // 4. Historical Deeds (Bottom Table): All deeds other than active ones
+  // History: older fully approved amendment deeds (empty when <= 1 approved amendment exists)
   const activeIdSet = new Set(activeDeeds.map((d: any) => d.id));
-  const historicalDeeds = deeds
-    .filter((d: any) => !activeIdSet.has(d.id))
-    .sort((a: any, b: any) => {
-      const ad = Date.parse(String(a.deedDate || a.createdAt || '')) || 0;
-      const bd = Date.parse(String(b.deedDate || b.createdAt || '')) || 0;
-      return bd - ad;
-    });
+  const olderApprovedAmendments = sortedAmendments.slice(1);
+  const replacedByMap: Record<string, string> = {};
+  olderApprovedAmendments.forEach((d: any, idx: number) => {
+    const newer = idx === 0 ? activeAmendmentDeed : olderApprovedAmendments[idx - 1];
+    if (newer?.deedNumber) replacedByMap[d.id] = newer.deedNumber;
+  });
+
+  const extraApprovedEstablishments = approvedEstablishments.filter((d: any) => d.id !== primaryEstablishmentDeed?.id);
+  const historicalDeeds = [...olderApprovedAmendments, ...extraApprovedEstablishments].sort(compareNewestDeed);
 
   return {
     establishmentDeeds,
@@ -58,8 +100,12 @@ export function classifyDeeds(deeds: any[], application: any) {
     primaryEstablishmentDeed,
     sortedAmendments,
     latestAmendmentDeed,
+    activeAmendmentDeed,
+    draftDeeds,
+    waitingDeeds,
     activeDeeds,
     activeIdSet,
     historicalDeeds,
+    replacedByMap,
   };
 }

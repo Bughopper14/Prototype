@@ -1,15 +1,21 @@
-import {Controller, Get, Put, Res} from '@nestjs/common';
+import {Controller, Delete, Get, Put, Res} from '@nestjs/common';
+import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
 import {MasterDataService} from './master-data.service';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
+import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {userId} from '../../core/db/user-id';
+
+const groupKeyParam = (v: string) => z.string().trim().min(1).max(60).parse(v);
+const valueParam = (v: string) => z.string().trim().min(1).max(150).parse(v);
 
 @Controller(API_PREFIX)
 export class MasterDataController {
   constructor(
     private readonly masterData: MasterDataService,
     private readonly mandatoryRules: MandatoryRulesRepository,
+    private readonly usage: MasterUsageRepository,
   ) {}
 
   @Get('master-data')
@@ -24,6 +30,40 @@ export class MasterDataController {
       return res.send(this.masterData.gzip(data));
     }
     return data;
+  }
+
+  @Get('master-data/overview')
+  overview(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.usage.overview();
+  }
+
+  @Get('master-data/groups/:groupKey/usage')
+  groupUsage(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.usage.groupUsage(groupKeyParam(req.params.groupKey));
+  }
+
+  @Get('master-data/groups/:groupKey/items/:value/usage')
+  itemUsage(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    const parentValue = req.query?.parentValue ? String(req.query.parentValue) : undefined;
+    return this.usage.itemDetails(
+      groupKeyParam(req.params.groupKey),
+      valueParam(req.params.value),
+      parentValue,
+    );
+  }
+
+  @Delete('master-data/groups/:groupKey/items/:value')
+  deleteItem(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    const parentValue = req.query?.parentValue ? String(req.query.parentValue) : undefined;
+    return this.masterData.deleteItem(
+      groupKeyParam(req.params.groupKey),
+      valueParam(req.params.value),
+      parentValue,
+    );
   }
 
   @Put('master-data')

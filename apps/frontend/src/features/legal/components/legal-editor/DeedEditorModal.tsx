@@ -1,236 +1,276 @@
-/** Add / edit deed dialog. */
-import {DeedRemarksTinyMCE} from '@/features/legal/components/DeedRemarksTinyMCE';
-import {normalizeRemarksToHtml} from '@/features/legal/lib/remarks-html';
-import {date} from '@/shared/lib/format';
-import {Fields} from '@/shared/ui/Fields';
-import {Modal} from '@/shared/ui/Modal';
-import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {legalDeedFields, FORM_SECTION} from '@liugong/shared';
-import {Save} from 'lucide-react';
-
+/** Add / edit deed slide-over right drawer with 2 steps: 1. Deed details, 2. People on this deed (+ More detail & KTP OCR). */
+import {DeedEditorStepDetails} from '@/features/legal/components/legal-editor/DeedEditorStepDetails';
+import {DeedEditorStepPeople} from '@/features/legal/components/legal-editor/DeedEditorStepPeople';
+import {DeedEditorStepPersonDetail} from '@/features/legal/components/legal-editor/DeedEditorStepPersonDetail';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
+import {Check, ChevronRight, X} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 
 export function DeedEditorModal() {
   const {
-    value,
-    application,
     formError,
     setFormError,
     editing,
     setEditing,
-    amendmentRemarkCategories,
-    getDeedCategoryIds,
     deeds,
     editorLocked,
+    validateDeedStep1,
     saveDeed,
+    saveEditingStakeholder,
     isDuplicateDeedNumber,
-    complete,
-    establishmentDeedCat,
-    isTypeMandatory,
-    isRemarksMandatory,
+    safeUUID,
   } = useLegalEditorContext();
-  return (
-    <>
-      {editing &&
-        (() => {
-          const availableChips =
-            editing.type === 'amendment'
-              ? amendmentRemarkCategories
-              : [...(establishmentDeedCat ? [establishmentDeedCat] : []), ...amendmentRemarkCategories];
-          const currentSelectedCategoryIds = getDeedCategoryIds(editing);
-          const toggleCategory = (catId: string) => {
-            if (editorLocked) return;
-            setEditing((prev: any) => {
-              if (!prev) return prev;
-              const currentCats = getDeedCategoryIds(prev);
-              const isSelected = currentCats.includes(catId);
-              const next = isSelected ? currentCats.filter(id => id !== catId) : [...currentCats, catId];
-              return {...prev, remarkCategoryIds: next, remarkCategoryId: next[0] || ''};
-            });
-          };
-          return (
-            <Modal
-              title={
-                deeds.some(x => x.id === editing.id)
-                  ? editorLocked
-                    ? 'Deed Details'
-                    : 'Edit Deed'
-                  : 'Add Deed'
-              }
-              onClose={() => setEditing(null)}
-              className="modal-legal-deed-wide"
-            >
-              <div className="modal-body legal-deed-modal">
-                {formError && (
-                  <div className="error" role="alert">
-                    {formError}
-                  </div>
-                )}
-                {(() => {
-                  const hasExistingEstablishment = deeds.some(
-                    (x: any) => x.type === 'establishment' && x.id !== editing.id,
-                  );
-                  return (
-                    <label className="legal-deed-select">
-                      Deed type{isTypeMandatory && <span className="field-required">*</span>}
-                      <select
-                        aria-label="Deed type"
-                        disabled={editorLocked}
-                        value={editing.type}
-                        onChange={e => {
-                          const newType = e.target.value;
-                          const nextCats =
-                            newType === 'establishment'
-                              ? establishmentDeedCat
-                                ? [establishmentDeedCat.id]
-                                : []
-                              : editing.remarkCategoryIds?.filter(
-                                  (x: string) => x !== establishmentDeedCat?.id,
-                                ) || [];
-                          setEditing({
-                            ...editing,
-                            type: newType,
-                            remarkCategoryIds: nextCats,
-                            remarkCategoryId: nextCats[0] || '',
-                          });
-                        }}
-                      >
-                        <option
-                          value="establishment"
-                          disabled={hasExistingEstablishment}
-                          style={
-                            hasExistingEstablishment
-                              ? {color: '#94a3b8', backgroundColor: '#f1f5f9', cursor: 'not-allowed'}
-                              : undefined
-                          }
-                        >
-                          Establishment Deed{hasExistingEstablishment ? ' (Already exists)' : ''}
-                        </option>
-                        <option value="amendment">Amendment Deed</option>
-                      </select>
-                    </label>
-                  );
-                })()}
-                <Fields
-                  fields={legalDeedFields}
-                  section="Legal Deeds & Amendments"
-                ruleSection={FORM_SECTION.DEEDS}
-                  value={editing}
-                  disabled={editorLocked}
-                  customErrors={
-                    isDuplicateDeedNumber
-                      ? {deedNumber: 'This deed number has already been entered in this application.'}
-                      : undefined
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [editingPersonIndex, setEditingPersonIndex] = useState<number | null>(null);
+  const [personSnapshot, setPersonSnapshot] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const isOpen = Boolean(editing);
+    if (!isOpen || !wasOpenRef.current) {
+      setStep(1);
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
+      setSaving(false);
+    }
+    wasOpenRef.current = isOpen;
+  }, [editing]);
+
+  if (!editing) return null;
+
+  const isExisting = deeds.some((x: any) => x.id === editing.id);
+  const eyebrow = isExisting ? (editorLocked ? 'DEED DETAILS' : 'EDIT DEED') : 'NEW DEED';
+  const title = isExisting
+    ? `${editing.type === 'establishment' ? 'Establishment deed' : 'Amendment deed'}${editing.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
+    : editing.type === 'establishment'
+      ? 'Add establishment deed'
+      : 'Add amendment deed';
+
+  const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
+  const totalShares =
+    Math.round(people.reduce((sum, r) => sum + (parseFloat(String(r.sharePercentage || 0)) || 0), 0) * 100) / 100;
+  const isTotalValid = people.length > 0 && Math.abs(totalShares - 100) < 0.01;
+
+  const goStep2 = () => {
+    if (!validateDeedStep1()) return;
+    if (!people.length && !editorLocked) {
+      setEditing((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              stakeholders: [
+                {
+                  id: safeUUID(),
+                  name: '',
+                  firstName: '',
+                  middleName: '',
+                  lastName: '',
+                  positions: '',
+                  sharePercentage: 0,
+                  stakeholderType: 'INDIVIDUAL',
+                  representativeType: 'SHAREHOLDER',
+                  citizenship: 'INDONESIAN',
+                },
+              ],
+            }
+          : prev,
+      );
+    }
+    setStep(2);
+    setEditingPersonIndex(null);
+  };
+
+  const handleOpenMore = (idx: number) => {
+    setFormError('');
+    setPersonSnapshot(structuredClone(people[idx]));
+    setEditingPersonIndex(idx);
+  };
+
+  const handleCancelPerson = () => {
+    setFormError('');
+    if (editingPersonIndex !== null && personSnapshot) {
+      setEditing((prev: any) => {
+        if (!prev) return prev;
+        const list = Array.isArray(prev.stakeholders) ? prev.stakeholders : [];
+        return {...prev, stakeholders: list.map((r: any, i: number) => (i === editingPersonIndex ? personSnapshot : r))};
+      });
+    }
+    setEditingPersonIndex(null);
+    setPersonSnapshot(null);
+  };
+
+  const handleSaveDeedClick = async () => {
+    setSaving(true);
+    try {
+      await saveDeed();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      className="modal-scrim deed-drawer-scrim deed-editor-scrim"
+      onClick={() => {
+        if (!saving) setEditing(null);
+      }}
+    >
+      <aside
+        className="deed-drawer deed-editor-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={e => e.stopPropagation()}
+      >
+        <header className="deed-drawer-head">
+          <div className="deed-drawer-head-main">
+            <span className="deed-drawer-eyebrow">{eyebrow}</span>
+            <h2 className="deed-editor-drawer-title">{title}</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            disabled={saving}
+            onClick={() => setEditing(null)}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </header>
+
+        {/* 2-Step Stepper */}
+        <div className="deed-editor-stepper">
+          <button
+            type="button"
+            className={`deed-step-item${step === 1 ? ' is-current' : ' is-done'}`}
+            disabled={saving}
+            onClick={() => {
+              setFormError('');
+              setEditingPersonIndex(null);
+              setStep(1);
+            }}
+          >
+            <span className="deed-step-dot">{step === 1 ? '1' : <Check size={12} strokeWidth={3} />}</span>
+            <span>Deed details</span>
+          </button>
+          <span className={`deed-step-line${step === 2 ? ' is-done' : ''}`} aria-hidden="true" />
+          <button
+            type="button"
+            className={`deed-step-item${step === 2 ? ' is-current' : ''}`}
+            disabled={saving}
+            onClick={() => {
+              if (step === 1) goStep2();
+            }}
+          >
+            <span className="deed-step-dot">2</span>
+            <span>People on this deed</span>
+          </button>
+        </div>
+
+        <div className="deed-drawer-body">
+          {step === 1 && formError && (
+            <div className="error" role="alert">
+              {formError}
+            </div>
+          )}
+          {step === 2 && editingPersonIndex === null && formError && (
+            <div className="error" role="alert">
+              {formError}
+            </div>
+          )}
+
+          {step === 1 ? (
+            <DeedEditorStepDetails />
+          ) : editingPersonIndex !== null && people[editingPersonIndex] ? (
+            <DeedEditorStepPersonDetail
+              personIndex={editingPersonIndex}
+              person={people[editingPersonIndex]}
+              allPeople={people}
+              onChangePerson={nextPerson => {
+                setEditing((prev: any) => {
+                  if (!prev) return prev;
+                  const list = Array.isArray(prev.stakeholders) ? prev.stakeholders : [];
+                  return {
+                    ...prev,
+                    stakeholders: list.map((r: any, i: number) => (i === editingPersonIndex ? nextPerson : r)),
+                  };
+                });
+              }}
+              onDone={async nextPerson => {
+                if (editingPersonIndex === null) return false;
+                setSaving(true);
+                try {
+                  const ok = await saveEditingStakeholder(editingPersonIndex, nextPerson);
+                  if (ok) {
+                    setEditingPersonIndex(null);
+                    setPersonSnapshot(null);
                   }
-                  onChange={next => {
-                    setEditing({...editing, ...next});
-                    const estDeed = deeds.find((x: any) => x.type === 'establishment' && x.id !== editing.id);
-                    const estDate =
-                      estDeed?.deedDate || value.establishmentDate || application.customer?.establishmentDate;
-                    const dDate = next.deedDate || editing.deedDate;
-                    if (
-                      editing.type === 'amendment' &&
-                      dDate &&
-                      estDate &&
-                      String(dDate).slice(0, 10) < String(estDate).slice(0, 10)
-                    ) {
-                      setFormError(
-                        `Amendment deed date (${date(dDate)}) cannot be before the establishment deed date (${date(estDate)}).`,
-                      );
-                    } else if (
-                      formError &&
-                      formError.includes('cannot be before the establishment deed date')
-                    ) {
-                      setFormError('');
-                    }
-                  }}
-                />
-                <>
-                  <div className="legal-remarks-category-group">
-                    <span className="field-label">
-                      Remarks Categories
-                      <RequiredStar field="remarkCategoryIds" section={FORM_SECTION.DEEDS} />
-                    </span>
-                    <div className="legal-remarks-chips" role="group" aria-label="Remarks Categories">
-                      {availableChips.map(cat => {
-                        const isSelected = currentSelectedCategoryIds.includes(cat.id);
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={isSelected}
-                            disabled={editorLocked}
-                            className={`legal-remark-chip ${isSelected ? 'selected' : ''}`}
-                            onClick={() => toggleCategory(cat.id)}
-                          >
-                            <span className="legal-chip-check">{isSelected ? '✓' : '+'}</span>
-                            <span>{cat.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="legal-unified-remarks-box">
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '8px',
+                  return ok;
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              onCancel={handleCancelPerson}
+            />
+          ) : (
+            <DeedEditorStepPeople onOpenMore={handleOpenMore} />
+          )}
+        </div>
+
+        {/* Drawer Footer (hidden while editing person detail which has its own Cancel / Done bar) */}
+        {editingPersonIndex === null && (
+          <footer className="deed-drawer-foot">
+            <div className="deed-editor-foot-row">
+              <div>
+                {step === 2 && !isTotalValid && !editorLocked && (
+                  <span className="deed-shares-fix-hint">Fix the total to save</span>
+                )}
+              </div>
+              <div className="deed-drawer-foot-buttons">
+                {step === 1 ? (
+                  <>
+                    <button type="button" className="button" onClick={() => setEditing(null)}>
+                      {editorLocked ? 'Close' : 'Cancel'}
+                    </button>
+                    <button type="button" className="button primary" onClick={goStep2}>
+                      Next: people on this deed
+                      <ChevronRight size={14} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setFormError('');
+                        setStep(1);
                       }}
                     >
-                      <div>
-                        <span
-                          className="field-label"
-                          style={{fontSize: '13px', fontWeight: 700, color: '#002060'}}
-                        >
-                          Notes / Deed Remarks
-                          {isRemarksMandatory && <span className="field-required">*</span>}
-                        </span>
-                        <p
-                          className="legal-remarks-hint"
-                          style={{fontSize: '11px', color: '#64748b', margin: '2px 0 0 0'}}
-                        >
-                          Write notes and details of deed changes below (rich text TinyMCE format supported):
-                        </p>
-                      </div>
-                      <span
-                        className="subtle-chip"
-                        style={{background: '#eff6ff', color: '#1d4ed8', fontSize: '10.5px', fontWeight: 700}}
+                      Back
+                    </button>
+                    {!editorLocked && (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={!isTotalValid || isDuplicateDeedNumber || saving}
+                        onClick={handleSaveDeedClick}
                       >
-                        TinyMCE Editor
-                      </span>
-                    </div>
-                    <DeedRemarksTinyMCE
-                      key={editing.id}
-                      initialContent={normalizeRemarksToHtml(editing.remarks)}
-                      disabled={editorLocked}
-                      onChange={newContent => {
-                        setEditing((prev: any) => (prev ? {...prev, remarks: newContent} : prev));
-                      }}
-                    />
-                  </div>
-                </>
-              </div>
-              <div className="modal-actions">
-                <button className="button" onClick={() => setEditing(null)}>
-                  {editorLocked ? 'Close' : 'Cancel'}
-                </button>
-                {!editorLocked && (
-                  <button
-                    className="button primary"
-                    onClick={saveDeed}
-                    disabled={!complete || isDuplicateDeedNumber}
-                  >
-                    <Save size={15} />
-                    Save Deed
-                  </button>
+                        {saving ? 'Saving...' : 'Save deed'}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
-            </Modal>
-          );
-        })()}
-    </>
+            </div>
+          </footer>
+        )}
+      </aside>
+    </div>,
+    document.body,
   );
 }

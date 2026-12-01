@@ -33,11 +33,8 @@ export function DeedApprovalActions({
   action: (action: string) => void;
 }) {
   return (
-    <>
-      <div className="modal-actions">
-        <button className="button" disabled={busy} onClick={onClose}>
-          Close
-        </button>
+    <footer className="deed-drawer-foot">
+      <div className="modal-actions deed-drawer-actions">
         {legacyApproval && canApprove && (
           <button
             className="button"
@@ -92,7 +89,7 @@ export function DeedApprovalActions({
         {legacyApproval && canSubmit && (
           <button className="button primary" disabled={busy} onClick={() => action('SUBMIT')}>
             <Send size={14} />
-            {status === 'REJECTED' ? 'Resubmit for Legal Approval' : 'Submit for Legal Approval'}
+            {status === 'REJECTED' ? 'Resubmit' : 'Submit'}
           </button>
         )}
         {legacyApproval && canApprove && (
@@ -102,10 +99,13 @@ export function DeedApprovalActions({
             onClick={() => action('APPROVE')}
           >
             <Check size={14} />
-            Approve deed
+            Approve
           </button>
         )}
+        <button className="button" disabled={busy} onClick={onClose}>
+          Close
+        </button>
       </div>
-    </>
+    </footer>
   );
 }

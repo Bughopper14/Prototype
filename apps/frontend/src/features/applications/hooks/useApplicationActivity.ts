@@ -1,10 +1,6 @@
-/** Activity feed of this application: live sync, read markers, jump to the changed section. */
-import {
-  ACTIVITY_EVENT,
-  fetchApplicationActivities,
-  getReadActivityIds,
-  saveReadActivityIds,
-} from '@/features/activity/lib/activity-store';
+/** Activity feed of this application: live sync and jump to the changed section. */
+import {ACTIVITY_EVENT, fetchApplicationActivities} from '@/features/activity/lib/activity-store';
+import {type SystemActivity} from '@/features/activity/lib/types';
 import {SCREEN} from '@/shared/master-data';
 import {useEffect, useMemo} from 'react';
 
@@ -16,22 +12,16 @@ export function useApplicationActivity({
   isPreAnalysisReached,
   localActivities,
   setLocalActivities,
-  setLocalReadIds,
   a,
-  notify,
 }: {
   activeStage: string;
   setActiveStage: React.Dispatch<React.SetStateAction<string>>;
   setTab: React.Dispatch<React.SetStateAction<number>>;
   setError: React.Dispatch<React.SetStateAction<string>>;
   isPreAnalysisReached: boolean;
-  localActivities: import('@/features/activity/lib/types').SystemActivity[];
-  setLocalActivities: React.Dispatch<
-    React.SetStateAction<import('@/features/activity/lib/types').SystemActivity[]>
-  >;
-  setLocalReadIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+  localActivities: SystemActivity[];
+  setLocalActivities: React.Dispatch<React.SetStateAction<SystemActivity[]>>;
   a: any;
-  notify: (s: string) => void;
 }) {
   // The application's feed comes from the server (crm_application_activity_logs), refreshed after each recorded change.
   useEffect(() => {
@@ -42,15 +32,11 @@ export function useApplicationActivity({
       fetchApplicationActivities(String(a.id))
         .then(list => live && setLocalActivities(list))
         .catch(() => {});
-    const handleActivitySync = () => {
-      load();
-      setLocalReadIds(getReadActivityIds());
-    };
     load();
-    window.addEventListener(ACTIVITY_EVENT, handleActivitySync);
+    window.addEventListener(ACTIVITY_EVENT, load);
     return () => {
       live = false;
-      window.removeEventListener(ACTIVITY_EVENT, handleActivitySync);
+      window.removeEventListener(ACTIVITY_EVENT, load);
     };
   }, [a.id]);
 
@@ -59,27 +45,6 @@ export function useApplicationActivity({
     () => [...localActivities].sort((x, y) => new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime()),
     [localActivities],
   );
-
-  const handleMarkAppActivityRead = (id: string) => {
-    setLocalReadIds(prev => {
-      const next = new Set(prev);
-      next.add(id);
-      saveReadActivityIds(next);
-      return next;
-    });
-  };
-
-  const handleMarkAllAppActivitiesRead = () => {
-    setLocalReadIds(prev => {
-      const next = new Set(prev);
-      for (const act of applicationActivities) {
-        next.add(act.id);
-      }
-      saveReadActivityIds(next);
-      return next;
-    });
-    notify('All activities for this application marked as seen');
-  };
 
   const handleOpenSectionFromActivity = (_appId: string, targetTabIndex?: number) => {
     if (targetTabIndex !== undefined) {
@@ -99,8 +64,6 @@ export function useApplicationActivity({
 
   return {
     applicationActivities,
-    handleMarkAppActivityRead,
-    handleMarkAllAppActivitiesRead,
     handleOpenSectionFromActivity,
   };
 }

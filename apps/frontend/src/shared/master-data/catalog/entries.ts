@@ -1,7 +1,41 @@
-/** Helpers for reading master-data entries and resetting dependent fields. */
-import {masterGroups, masterKey, type MasterCatalog} from '@liugong/shared';
+/** Helpers for reading master-data entries, resolving display names, and resetting dependent fields. */
+import {label, masterGroups, masterKey, type Field, type MasterCatalog} from '@liugong/shared';
 import {equipmentChildren} from './store';
 import {matchesMasterItem} from '../wilayah';
+
+/** Resolves a stored master ID / code (e.g. province, city, district, village UUID or code) to its display name. */
+export function masterDisplayValue(data: MasterCatalog, key: string, raw: unknown): string {
+  const str = String(raw ?? '').trim();
+  if (!str) return '';
+  if (key === 'postalCode') return str;
+  const list = data?.[masterKey(key)];
+  if (!Array.isArray(list) || !list.length) return str;
+  const low = str.toLowerCase();
+  const found = list.find(x => x.value.toLowerCase() === low || x.name.toLowerCase() === low);
+  return found?.name || str;
+}
+
+/** Formats a field value for read-only display, resolving optionLabels, master catalog names, select labels, and money amounts. */
+export function formatFieldDisplayValue(
+  f: Field,
+  raw: unknown,
+  master: MasterCatalog,
+  moneyKeys: ReadonlySet<string> = new Set(['depositedCapital', 'primaryCapital']),
+): string {
+  if (raw === undefined || raw === null) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (moneyKeys.has(f.key) && !Number.isNaN(Number(raw))) {
+    return Number(raw).toLocaleString('id-ID');
+  }
+  if (f.optionLabels?.[str]) return f.optionLabels[str];
+  const mKey = masterKey(f.key);
+  if (f.key !== 'postalCode' && Array.isArray(master?.[mKey]) && master[mKey].length > 0) {
+    const resolved = masterDisplayValue(master, f.key, str);
+    if (resolved !== str) return resolved;
+  }
+  return f.type === 'select' || f.options ? label(str) : str;
+}
 
 /** Alphabetical order for dropdown choices (Indonesian collation, numbers by value); "Other" style choices go last. */
 const isOther = (label: string) => /(other|others|lainnya)/i.test(label);

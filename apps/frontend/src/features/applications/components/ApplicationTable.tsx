@@ -20,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import {forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import * as XLSX from 'xlsx';
 import {useCrm} from '@/features/crm/components/CrmProvider';
@@ -239,6 +239,47 @@ function getStageTargetTab(stage: StageItem): number {
   return 0; // FAP Form
 }
 
+type HoverDocColumns = 1 | 2 | 3;
+type HoverCardDensity = 'default' | 'compact';
+type HoverLayoutTier = 0 | 1 | 2 | 3;
+type HoverPlacement = 'bottom' | 'top' | 'left' | 'right';
+
+const HOVER_SIDE_MARGIN = 12;
+const HOVER_TOP_MARGIN = 16;
+const HOVER_BOTTOM_MARGIN = 22;
+const HOVER_GAP = 8;
+const HOVER_DEFAULT_WIDTH = 330;
+const HOVER_MIN_SIDE_WIDTH = 230;
+
+function getHoverLayoutConfig(
+  tier: HoverLayoutTier,
+  docCount: number,
+  viewportWidth: number,
+  singleColWidth: number
+): {columns: HoverDocColumns; density: HoverCardDensity; cardWidth: number} {
+  const canTwoCol = docCount >= 4 && viewportWidth >= 500;
+  const canThreeCol = docCount >= 9 && viewportWidth >= 740;
+  const clampW = (w: number) =>
+    Math.min(w, Math.max(HOVER_MIN_SIDE_WIDTH, viewportWidth - 2 * HOVER_SIDE_MARGIN));
+
+  if (tier === 0) {
+    return {columns: 1, density: 'default', cardWidth: singleColWidth};
+  }
+  if (tier === 1) {
+    return {columns: 1, density: 'compact', cardWidth: singleColWidth};
+  }
+  if (tier === 2) {
+    return canTwoCol
+      ? {columns: 2, density: 'compact', cardWidth: clampW(560)}
+      : {columns: 1, density: 'compact', cardWidth: singleColWidth};
+  }
+  return canThreeCol
+    ? {columns: 3, density: 'compact', cardWidth: clampW(740)}
+    : canTwoCol
+      ? {columns: 2, density: 'compact', cardWidth: clampW(560)}
+      : {columns: 1, density: 'compact', cardWidth: singleColWidth};
+}
+
 function StageHoverCard({
   stage,
   row,
@@ -254,18 +295,6 @@ function StageHoverCard({
   onCardMouseLeave: () => void;
   onOpen?: (row: any, stage: StageItem) => void;
 }) {
-  const cardWidth = 330;
-  let left = anchorRect.left;
-
-  if (left + cardWidth > window.innerWidth - 16) {
-    left = window.innerWidth - cardWidth - 16;
-  }
-  if (left < 16) {
-    left = 16;
-  }
-
-  const spaceBelow = window.innerHeight - anchorRect.bottom - 16;
-  const spaceAbove = anchorRect.top - 16;
 
   const status = stage.status || 'NOT_STARTED';
   const statusLabels: Record<StageItem['status'], string> = {
@@ -339,16 +368,157 @@ function StageHoverCard({
     }));
   }
 
-  // Estimated full card height with documents
-  const estimatedCardHeight = docs.length > 2 ? 420 : (docs.length > 0 ? 360 : 280);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  const [tier, setTier] = useState<HoverLayoutTier>(0);
+  const [position, setPosition] = useState<{
+    left: number;
+    top: number;
+    placement: HoverPlacement;
+  } | null>(null);
 
-  // If space below cannot comfortably fit full card and there's room above, or if above has more room, flip to top
-  const isAbove =
-    (spaceBelow < estimatedCardHeight && spaceAbove >= 180) ||
-    (spaceBelow < 320 && spaceAbove > spaceBelow) ||
-    spaceBelow < 240;
+  const stageNorm = (stage.code || stage.name || '').toUpperCase().replace(/[-_ ]/g, '');
+  const preferredSide: 'left' | 'right' = stageNorm.includes('PRE') ? 'right' : 'left';
+  const availLeft = Math.floor(anchorRect.left - HOVER_GAP - HOVER_SIDE_MARGIN);
+  const availRight = Math.floor(viewportWidth - HOVER_SIDE_MARGIN - (anchorRect.right + HOVER_GAP));
+  const preferredSpace = preferredSide === 'right' ? availRight : availLeft;
+  const singleColWidth =
+    preferredSpace >= HOVER_MIN_SIDE_WIDTH
+      ? Math.min(HOVER_DEFAULT_WIDTH, preferredSpace)
+      : Math.min(
+          HOVER_DEFAULT_WIDTH,
+          Math.max(HOVER_MIN_SIDE_WIDTH, viewportWidth - 2 * HOVER_SIDE_MARGIN)
+        );
 
-  const caretLeft = Math.max(16, Math.min(cardWidth - 16, anchorRect.left + anchorRect.width / 2 - left));
+  useLayoutEffect(() => {
+    setTier(0);
+  }, [anchorRect, stage.code, stage.name, docs.length]);
+
+  const layout = getHoverLayoutConfig(tier, docs.length, viewportWidth, singleColWidth);
+
+  useLayoutEffect(() => {
+    const updatePosition = () => {
+      const cardEl = cardRef.current;
+      if (!cardEl) return;
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (vw !== viewportWidth) {
+        setViewportWidth(vw);
+        return;
+      }
+
+      const navEl = document.querySelector('.crm-top-navbar');
+      const navRect = navEl?.getBoundingClientRect();
+      const navSafeTop =
+        navRect && navRect.bottom > 0 && navRect.top <= HOVER_TOP_MARGIN
+          ? Math.min(Math.round(navRect.bottom) + 10, Math.floor(vh * 0.28))
+          : HOVER_TOP_MARGIN;
+
+      const cardW = cardEl.offsetWidth || layout.cardWidth;
+      const cardH = cardEl.offsetHeight;
+      const usableBelowNav = vh - navSafeTop - HOVER_BOTTOM_MARGIN;
+      const usableViewport = vh - HOVER_TOP_MARGIN - HOVER_BOTTOM_MARGIN;
+
+      // Upgrade layout density/columns before painting so documents never scroll or clip
+      const maxTierForState: HoverLayoutTier =
+        docs.length >= 9 && vw >= 740
+          ? 3
+          : docs.length >= 4 && vw >= 500
+            ? 2
+            : 1;
+      const targetHeightLimit = usableBelowNav >= 240 ? usableBelowNav : usableViewport;
+      if (cardH > targetHeightLimit && tier < maxTierForState) {
+        setTier(prev => (prev < maxTierForState ? ((prev + 1) as HoverLayoutTier) : prev));
+        return;
+      }
+
+      const clamp = (val: number, min: number, max: number) =>
+        Math.max(min, Math.min(val, max));
+
+      const topBound = cardH <= usableBelowNav ? navSafeTop : HOVER_TOP_MARGIN;
+      const bottomBound = vh - HOVER_BOTTOM_MARGIN;
+      const maxTop = Math.max(topBound, bottomBound - cardH);
+
+      const horizontalAlignedLeft = clamp(
+        anchorRect.left,
+        HOVER_SIDE_MARGIN,
+        Math.max(HOVER_SIDE_MARGIN, vw - cardW - HOVER_SIDE_MARGIN)
+      );
+
+      const spaceLeft = anchorRect.left - HOVER_GAP - HOVER_SIDE_MARGIN;
+      const spaceRight = vw - HOVER_SIDE_MARGIN - (anchorRect.right + HOVER_GAP);
+      const spaceBelow = bottomBound - (anchorRect.bottom + HOVER_GAP);
+      const spaceAbove = anchorRect.top - HOVER_GAP - topBound;
+
+      const fitsLeft = spaceLeft >= cardW;
+      const fitsRight = spaceRight >= cardW;
+      const fitsBelow = anchorRect.bottom + HOVER_GAP + cardH <= bottomBound;
+      const fitsAbove = anchorRect.top - HOVER_GAP - cardH >= topBound;
+      const centeredTop = anchorRect.top + anchorRect.height / 2 - cardH / 2;
+
+      let top: number;
+      let left: number;
+      let placement: HoverPlacement;
+
+      if (preferredSide === 'left' && fitsLeft) {
+        placement = 'left';
+        left = anchorRect.left - HOVER_GAP - cardW;
+        top = clamp(centeredTop, topBound, maxTop);
+      } else if (preferredSide === 'right' && fitsRight) {
+        placement = 'right';
+        left = anchorRect.right + HOVER_GAP;
+        top = clamp(centeredTop, topBound, maxTop);
+      } else if (fitsRight) {
+        placement = 'right';
+        left = anchorRect.right + HOVER_GAP;
+        top = clamp(centeredTop, topBound, maxTop);
+      } else if (fitsLeft) {
+        placement = 'left';
+        left = anchorRect.left - HOVER_GAP - cardW;
+        top = clamp(centeredTop, topBound, maxTop);
+      } else if (fitsBelow) {
+        placement = 'bottom';
+        top = anchorRect.bottom + HOVER_GAP;
+        left = horizontalAlignedLeft;
+      } else if (fitsAbove) {
+        placement = 'top';
+        top = anchorRect.top - HOVER_GAP - cardH;
+        left = horizontalAlignedLeft;
+      } else {
+        placement = spaceBelow >= spaceAbove ? 'bottom' : 'top';
+        const rawTop =
+          placement === 'bottom'
+            ? anchorRect.bottom + HOVER_GAP
+            : anchorRect.top - HOVER_GAP - cardH;
+        top = clamp(rawTop, topBound, maxTop);
+        left = horizontalAlignedLeft;
+      }
+
+      setPosition(prev =>
+        prev &&
+        prev.left === left &&
+        prev.top === top &&
+        prev.placement === placement
+          ? prev
+          : {left, top, placement}
+      );
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    return () => window.removeEventListener('resize', updatePosition);
+  }, [anchorRect, docs.length, layout.cardWidth, preferredSide, status, tier, viewportWidth]);
+
+  const docsColsClass =
+    layout.columns === 3
+      ? 'is-three-col'
+      : layout.columns === 2
+        ? 'is-two-col'
+        : '';
+  const isNarrowCard = layout.cardWidth < 300;
 
   const mandatoryOnly = docs.filter(d => d.isMandatory !== false && d.status !== 'Optional');
   const requiredCount = stage.requiredCount ?? (mandatoryOnly.length || docs.length);
@@ -369,24 +539,17 @@ function StageHoverCard({
 
   return createPortal(
     <div
-      className={`app-stage-hover-card ${isAbove ? 'placement-top' : 'placement-bottom'}`}
+      ref={cardRef}
+      className={`app-stage-hover-card ${position ? `placement-${position.placement}` : ''} ${
+        layout.density === 'compact' ? 'is-compact' : ''
+      } ${isNarrowCard ? 'is-narrow' : ''}`}
       style={{
         position: 'fixed',
-        left: `${left}px`,
-        width: `${cardWidth}px`,
+        left: `${position ? position.left : -9999}px`,
+        top: `${position ? position.top : -9999}px`,
+        width: `${layout.cardWidth}px`,
+        visibility: position ? 'visible' : 'hidden',
         zIndex: 99999,
-        ['--caret-left' as any]: `${caretLeft}px`,
-        ...(isAbove
-          ? {
-              bottom: `${Math.max(10, window.innerHeight - anchorRect.top + 8)}px`,
-              top: 'auto',
-              maxHeight: `${Math.max(360, spaceAbove - 12)}px`,
-            }
-          : {
-              top: `${anchorRect.bottom + 8}px`,
-              bottom: 'auto',
-              maxHeight: `${Math.max(360, spaceBelow - 12)}px`,
-            }),
       }}
       onMouseEnter={onCardMouseEnter}
       onMouseLeave={onCardMouseLeave}
@@ -491,7 +654,7 @@ function StageHoverCard({
           </div>
         </div>
 
-        <div className="app-stage-hover-docs-list">
+        <div className={`app-stage-hover-docs-list ${docsColsClass}`}>
           {docs.length > 0 ? (
             docs.map(doc => {
               const isUp = doc.status === 'Uploaded' || doc.isUploaded;
@@ -638,6 +801,22 @@ function QuickViewPanel({
   onClose: () => void;
   onOpen: (id: string, tab?: number) => void;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target || !drawerRef.current || drawerRef.current.contains(target)) return;
+      // Clicking another table row switches QuickView directly without close-and-reopen flicker
+      if (target.closest('.app-table-row') && !target.closest('.td-checkbox')) return;
+      onCloseRef.current();
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const appNumber = app.application_number || app.fap_number || app.id;
   const companyName = app.company_name || '–';
   const branch = app.branch_code || '–';
@@ -711,10 +890,11 @@ function QuickViewPanel({
     stages.find((st: StageItem) => st.status === 'NEEDS_CHANGES') ||
     stages.find((st: StageItem) => st.status === 'IN_PROGRESS') ||
     stages.find((st: StageItem) => st.status === 'WAITING_APPROVAL') ||
+    stages.find((st: StageItem) => (st.status || 'NOT_STARTED') !== 'APPROVED') ||
     stages[0];
 
   return (
-    <aside className="app-quick-view-drawer" aria-label={`Quick view for ${companyName}`}>
+    <aside ref={drawerRef} className="app-quick-view-drawer" aria-label={`Quick view for ${companyName}`}>
       {/* Top Header */}
       <div className="app-quick-header">
         <div className="app-quick-top-line">
@@ -856,8 +1036,26 @@ function QuickViewPanel({
               docsText = 'Documents 0 optional';
             }
 
+            const handleOpenStage = () => {
+              const targetTab = getStageTargetTab(st);
+              onOpen(app.application_number || app.id, targetTab);
+            };
+
             return (
-              <div key={st.code} className={`app-quick-stage-card ${cardClass}`}>
+              <div
+                key={st.code}
+                className={`app-quick-stage-card ${cardClass}`}
+                role="button"
+                tabIndex={0}
+                onClick={handleOpenStage}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenStage();
+                  }
+                }}
+                aria-label={`Open ${st.name}`}
+              >
                 <div className="app-quick-stage-card-top">
                   <div className="app-quick-stage-card-title-group">
                     <span className={`app-quick-stage-icon-wrap ${cardClass}`}>
@@ -875,17 +1073,9 @@ function QuickViewPanel({
                     <FileText size={13} className="app-quick-stage-docs-icon" />
                     <span>{docsText}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="app-quick-stage-open-btn"
-                    onClick={e => {
-                      e.stopPropagation();
-                      const targetTab = getStageTargetTab(st);
-                      onOpen(app.application_number || app.id, targetTab);
-                    }}
-                  >
+                  <span className="app-quick-stage-open-btn" aria-hidden="true">
                     Open
-                  </button>
+                  </span>
                 </div>
               </div>
             );

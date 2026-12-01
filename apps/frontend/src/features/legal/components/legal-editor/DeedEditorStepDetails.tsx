@@ -1,0 +1,323 @@
+/** Step 1 of DeedEditorModal: deed type toggle, core fields, categories, deed file upload, and notes. */
+import {DeedRemarksTinyMCE} from '@/features/legal/components/DeedRemarksTinyMCE';
+import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
+import {normalizeRemarksToHtml} from '@/features/legal/lib/remarks-html';
+import {api} from '@/shared/lib/api';
+import {date} from '@/shared/lib/format';
+import {Fields} from '@/shared/ui/Fields';
+import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {FORM_SECTION, legalDeedFields} from '@liugong/shared';
+import {Check, Plus, Upload} from 'lucide-react';
+import {useRef, useState} from 'react';
+
+function fmtSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function DeedEditorStepDetails() {
+  const {
+    value,
+    application,
+    formError,
+    setFormError,
+    editing,
+    setEditing,
+    amendmentRemarkCategories,
+    establishmentDeedCat,
+    getDeedCategoryIds,
+    deeds,
+    editorLocked,
+    isDuplicateDeedNumber,
+    isTypeMandatory,
+    isRemarksMandatory,
+    onDocumentsChanged,
+    notify,
+  } = useLegalEditorContext();
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+
+  if (!editing) return null;
+
+  const hasExistingEstablishment = deeds.some(
+    (x: any) => x.type === 'establishment' && x.id !== editing.id,
+  );
+  const availableChips =
+    editing.type === 'amendment'
+      ? amendmentRemarkCategories
+      : [...(establishmentDeedCat ? [establishmentDeedCat] : []), ...amendmentRemarkCategories];
+  const selectedCats = getDeedCategoryIds(editing);
+
+  const toggleCategory = (catId: string) => {
+    if (editorLocked) return;
+    setEditing((prev: any) => {
+      if (!prev) return prev;
+      const cur = getDeedCategoryIds(prev);
+      const next = cur.includes(catId) ? cur.filter(id => id !== catId) : [...cur, catId];
+      return {...prev, remarkCategoryIds: next, remarkCategoryId: next[0] || ''};
+    });
+  };
+
+  const setDeedType = (newType: 'establishment' | 'amendment') => {
+    if (editorLocked) return;
+    if (newType === 'establishment' && hasExistingEstablishment) return;
+    const nextCats =
+      newType === 'establishment'
+        ? establishmentDeedCat
+          ? [establishmentDeedCat.id]
+          : []
+        : editing.remarkCategoryIds?.filter((x: string) => x !== establishmentDeedCat?.id) || [];
+    setEditing({
+      ...editing,
+      type: newType,
+      remarkCategoryIds: nextCats,
+      remarkCategoryId: nextCats[0] || '',
+    });
+  };
+
+  const deedChecklist = (application?.documentChecks || []).find((d: any) => d.documentCode === 'DEED');
+  const deedFiles: any[] = deedChecklist?.files || [];
+  const attachedId = editing.documentId || editing.approval?.documentId || '';
+  const attachedFile = editing.uploadedDeedFile || deedFiles.find((f: any) => f.id === attachedId) || null;
+  const canUploadFile = !editorLocked && Boolean(application?.id) && !application?.isNew && Boolean(deedChecklist);
+
+  const handleDeedFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f || !canUploadFile) return;
+    setUploadBusy(true);
+    setFormError('');
+    try {
+      const fd = new FormData();
+      fd.append('checklistId', deedChecklist.id);
+      fd.append('file', f);
+      const saved = await api(`/applications/${application.id}/documents/upload`, 'POST', fd);
+      const updatedApp = await api(`/applications/${application.id}`);
+      onDocumentsChanged?.(updatedApp);
+      setEditing((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              documentId: saved.id,
+              uploadedDeedFile: {id: saved.id, fileName: saved.fileName, fileSize: saved.fileSize, mimeType: saved.mimeType},
+              approval: {...(prev.approval || {}), documentId: saved.id},
+            }
+          : prev,
+      );
+      notify?.(`Deed file "${saved.fileName}" uploaded.`);
+    } catch (err: any) {
+      setFormError(err?.message || 'Could not upload deed file.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  return (
+    <div className="deed-editor-step">
+      {/* Deed Type Segmented Selector */}
+      <div className="deed-editor-block">
+        <span className="field-label">
+          Deed type{isTypeMandatory && <span className="field-required">*</span>}
+        </span>
+        <div className="deed-type-toggle" role="radiogroup" aria-label="Deed type">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={editing.type === 'establishment'}
+            disabled={editorLocked || hasExistingEstablishment}
+            title={hasExistingEstablishment ? 'Only 1 establishment deed is allowed per company' : undefined}
+            className={`deed-type-option${editing.type === 'establishment' ? ' is-active' : ''}`}
+            onClick={() => setDeedType('establishment')}
+          >
+            <span>Establishment deed</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={editing.type === 'amendment'}
+            disabled={editorLocked}
+            className={`deed-type-option${editing.type === 'amendment' ? ' is-active' : ''}`}
+            onClick={() => setDeedType('amendment')}
+          >
+            <span>Amendment deed</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Core Deed Fields (No Notary) */}
+      <div className="deed-editor-fields-2col">
+        <Fields
+          fields={legalDeedFields}
+          section="Legal Deeds & Amendments"
+          ruleSection={FORM_SECTION.DEEDS}
+          value={editing}
+          disabled={editorLocked}
+          customErrors={
+            isDuplicateDeedNumber
+              ? {deedNumber: 'This deed number has already been entered in this application.'}
+              : undefined
+          }
+          onChange={next => {
+            setEditing({...editing, ...next});
+            const estDeed = deeds.find((x: any) => x.type === 'establishment' && x.id !== editing.id);
+            const estDate =
+              estDeed?.deedDate || value.establishmentDate || application.customer?.establishmentDate;
+            const dDate = next.deedDate || editing.deedDate;
+            if (
+              editing.type === 'amendment' &&
+              dDate &&
+              estDate &&
+              String(dDate).slice(0, 10) < String(estDate).slice(0, 10)
+            ) {
+              setFormError(
+                `Amendment deed date (${date(dDate)}) cannot be before the establishment deed date (${date(estDate)}).`,
+              );
+            } else if (formError && formError.includes('cannot be before the establishment deed date')) {
+              setFormError('');
+            }
+          }}
+        />
+      </div>
+
+      {/* What does this deed cover? (Master Legal Remark Categories) */}
+      <div className="deed-editor-block">
+        <span className="field-label">
+          What does this deed cover?
+          <RequiredStar field="remarkCategoryIds" section={FORM_SECTION.DEEDS} />
+        </span>
+        <div className="legal-remarks-chips" role="group" aria-label="What does this deed cover?">
+          {availableChips.map(cat => {
+            const isSelected = selectedCats.includes(cat.id);
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="checkbox"
+                aria-checked={isSelected}
+                disabled={editorLocked}
+                className={`legal-remark-chip ${isSelected ? 'selected' : ''}`}
+                onClick={() => toggleCategory(cat.id)}
+              >
+                <span className="legal-chip-check">
+                  {isSelected ? <Check size={10} strokeWidth={3} /> : <Plus size={10} />}
+                </span>
+                <span>{cat.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Deed file upload */}
+      <div className="deed-editor-block">
+        <span className="field-label">Deed file</span>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/pdf,image/png,image/jpeg,image/webp"
+          onChange={handleDeedFileUpload}
+          style={{display: 'none'}}
+        />
+        {attachedFile ? (
+          <div className="deed-drawer-doc-card">
+            <div className="deed-drawer-doc-left">
+              <span
+                className={`r1-file-badge ${
+                  (attachedFile.mimeType || '').includes('pdf') ||
+                  String(attachedFile.fileName || '').toLowerCase().endsWith('.pdf')
+                    ? 'pdf'
+                    : 'img'
+                }`}
+              >
+                {(attachedFile.mimeType || '').includes('pdf') ||
+                String(attachedFile.fileName || '').toLowerCase().endsWith('.pdf')
+                  ? 'PDF'
+                  : 'IMG'}
+              </span>
+              <div className="deed-drawer-doc-info">
+                <strong className="deed-drawer-doc-name">{attachedFile.fileName}</strong>
+                <span className="deed-drawer-doc-meta">
+                  Uploaded{fmtSize(attachedFile.fileSize) ? ` · ${fmtSize(attachedFile.fileSize)}` : ''}
+                </span>
+              </div>
+            </div>
+            {canUploadFile && (
+              <button
+                type="button"
+                className="deed-drawer-doc-open"
+                disabled={uploadBusy}
+                onClick={() => fileRef.current?.click()}
+              >
+                {uploadBusy ? 'Uploading...' : 'Replace'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="deed-file-upload-bar">
+            <div>
+              <strong>Upload deed scan (PDF or image)</strong>
+              <small>
+                {application?.isNew || !deedChecklist
+                  ? 'Save the application first to upload deed documents.'
+                  : 'Optional — you can also upload or attach files before submitting.'}
+              </small>
+            </div>
+            <button
+              type="button"
+              className="button small"
+              disabled={!canUploadFile || uploadBusy}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Upload size={13} />
+              {uploadBusy ? 'Uploading...' : 'Upload file'}
+            </button>
+          </div>
+        )}
+        {!attachedFile && deedFiles.length > 0 && !editorLocked && (
+          <select
+            aria-label="Attach existing deed file"
+            className="deed-existing-file-select"
+            value={attachedId}
+            onChange={e => {
+              const id = e.target.value;
+              setEditing((prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      documentId: id,
+                      approval: {...(prev.approval || {}), documentId: id},
+                    }
+                  : prev,
+              );
+            }}
+          >
+            <option value="">Or choose already-uploaded deed file...</option>
+            {deedFiles.map((f: any) => (
+              <option key={f.id} value={f.id}>
+                {f.fileName}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {/* Notes */}
+      <div className="deed-editor-block legal-unified-remarks-box">
+        <span className="field-label">
+          Notes <small className="muted">(optional)</small>
+          {isRemarksMandatory && <span className="field-required">*</span>}
+        </span>
+        <DeedRemarksTinyMCE
+          key={editing.id}
+          initialContent={normalizeRemarksToHtml(editing.remarks)}
+          disabled={editorLocked}
+          onChange={newContent => {
+            setEditing((prev: any) => (prev ? {...prev, remarks: newContent} : prev));
+          }}
+        />
+      </div>
+    </div>
+  );
+}

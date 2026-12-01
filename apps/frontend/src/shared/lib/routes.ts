@@ -28,3 +28,9 @@ export const pageHref = (name: string) => CRM_PAGES.find(page => page.name === n
 
 export const applicationHref = (id: string, tab?: number) =>
   `${CRM_BASE}/applications/${id}${tab === undefined ? '' : `?tab=${tab}`}`;
+
+export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
+  if (!categorySlug) return `${CRM_BASE}/master-data`;
+  if (levelSlug) return `${CRM_BASE}/master-data/${encodeURIComponent(categorySlug)}/${encodeURIComponent(levelSlug)}`;
+  return `${CRM_BASE}/master-data/${encodeURIComponent(categorySlug)}`;
+};

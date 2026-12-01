@@ -20,14 +20,14 @@ export function diffLegal({beforeApp, draft, changes}: DiffContext) {
     }
   };
   checkLegal(
-    'Deed Review & Notary Records',
+    'Deed Review & Legal Records',
     'Nomor Akta Terakhir',
     'latestDeedNo',
     oldLegal.latestDeedNo,
     newLegal.latestDeedNo || draft.latestDeedNo,
   );
   checkLegal(
-    'Deed Review & Notary Records',
+    'Deed Review & Legal Records',
     'Tanggal Akta Terakhir',
     'latestDeedDate',
     oldLegal.latestDeedDate,

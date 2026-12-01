@@ -61,7 +61,17 @@ export function useWorkspaceAccess({
   // Legal stays open for a new deed until the FAP stage is approved; a submitted or approved deed is locked on its own (deed.frozen)
   const deedNeedsChanges = (a?.legal?.deeds || []).some((d: any) => !d.frozen);
   const canLegal = hasAuthority(user, 'CRM_LEGAL_EDIT') && (!a?.fapStageApproved || deedNeedsChanges);
-  const canEditCustomerPic = hasAuthority(user, 'CRM_CUSTOMER-PIC_EDIT') && !fapFormLocked;
+  const hasCustPicAuth = hasAuthority(user, 'CRM_CUSTOMER-PIC_EDIT');
+  const docNeedsChanges = (codes: string[]) =>
+    ((a?.documentChecks || []) as any[]).some(
+      d =>
+        codes.includes(String(d.documentCode || '').toUpperCase()) &&
+        !d.addLocked &&
+        (d.approvalStatus === 'REJECTED' || d.approval?.state === 'REJECTED' || !!d.approval?.afterRejection),
+    );
+  const canEditCustomerPic = hasCustPicAuth && !fapFormLocked;
+  const canUploadNib = hasCustPicAuth && (!fapFormLocked || docNeedsChanges(['NIB']));
+  const canUploadNpwp = hasCustPicAuth && (!fapFormLocked || docNeedsChanges(['NPWP', 'NPWPUSAHA']));
   const canEdit = hasAuthority(user, 'CRM_BUSINESS-BANK_EDIT') && !fapFormLocked;
   const canFinance =
     hasAuthority(user, 'CRM_FINANCIAL_EDIT') || hasAuthority(user, 'CRM_FINANCING-UNIT_EDIT');
@@ -78,6 +88,8 @@ export function useWorkspaceAccess({
     isAdminUser,
     canLegal,
     canEditCustomerPic,
+    canUploadNib,
+    canUploadNpwp,
     canEdit,
     canFinance,
     canProposal,

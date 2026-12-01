@@ -29,6 +29,8 @@ export function DebtorIdentitySection() {
     toggleSection,
     liveCompanyName,
     canEditCustomerPic,
+    canUploadNib,
+    canUploadNpwp,
     customers,
     customerId,
     setCustomerId,
@@ -331,8 +333,8 @@ export function DebtorIdentitySection() {
           <div className="new-customer-fields-block" style={{marginTop: 12}}>
             <Fields
               fields={fapCustomerFields}
-              onNibOcr={canEditCustomerPic && !chosen ? () => setNibOcrOpen(true) : undefined}
-              onNpwpOcr={canEditCustomerPic && !chosen ? () => setNpwpOcrOpen(true) : undefined}
+              onNibOcr={canUploadNib && !chosen ? () => setNibOcrOpen(true) : undefined}
+              onNpwpOcr={canUploadNpwp && !chosen ? () => setNpwpOcrOpen(true) : undefined}
               value={customerDraft}
               disabled={!canEditCustomerPic || !!chosen}
               section="customer"

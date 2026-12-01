@@ -205,12 +205,120 @@ export class MasterApprovalsService {
     return this.get(code);
   }
 
-  /** An approval that a master workflow still points at cannot be removed. Its freezes stay. */
+  async usageDetails(code: string) {
+    const [[head]] = await this.db.pool.query<any[]>(
+      `SELECT name FROM ${CRM.masterApprovals} WHERE code=?`,
+      [code],
+    );
+    ensure(head, 'Approval not found', 404);
+
+    const workflowPlaces = await this.usedBy(code);
+
+    const [frozenWorkflowRows] = await this.db.pool.query<any[]>(
+      `SELECT DISTINCT w.id AS freeze_id, w.name AS workflow_name, w.freeze_version,
+              (SELECT COUNT(*) FROM ${CRM.applications} ap WHERE ap.deleted_at IS NULL AND ap.workflow_freeze_id = w.id) AS app_count
+       FROM ${CRM.frozenWorkflowApprovalAssignments} x
+       JOIN ${CRM.frozenWorkflows} w ON w.id = x.workflow_freeze_id
+       WHERE x.approval_code = ?
+          OR x.approval_freeze_id IN (SELECT fa.id FROM ${CRM.frozenApprovals} fa WHERE fa.source_approval_code = ?)
+       ORDER BY w.name, w.freeze_version DESC`,
+      [code, code],
+    );
+
+    const frozenWorkflows = frozenWorkflowRows.map(r => ({
+      freezeId: String(r.freeze_id),
+      workflowName: String(r.workflow_name),
+      freezeVersion: Number(r.freeze_version),
+      applicationsCount: Number(r.app_count || 0),
+    }));
+
+    const freezeIds = frozenWorkflows.map(w => w.freezeId);
+    let runningApplications: {
+      id: string;
+      applicationNumber: string;
+      companyName: string;
+      workflowName: string;
+      freezeVersion: number;
+    }[] = [];
+    let runningApplicationsCount = 0;
+
+    if (freezeIds.length > 0) {
+      const marks = freezeIds.map(() => '?').join(',');
+      const [appRows] = await this.db.pool.query<any[]>(
+        `SELECT ap.id,
+                COALESCE(NULLIF(ap.application_number, ''), ap.id) AS application_number,
+                COALESCE(NULLIF(fp.company_name, ''), NULLIF(bp.company_name, ''), 'Unnamed customer') AS company_name,
+                w.name AS workflow_name,
+                w.freeze_version
+         FROM ${CRM.applications} ap
+         JOIN ${CRM.frozenWorkflows} w ON w.id = ap.workflow_freeze_id
+         LEFT JOIN ${CRM.fapApplicationProfiles} fp ON fp.application_id = ap.id
+         LEFT JOIN ${CRM.masterBusinessPartners} bp ON bp.id = ap.business_partner_id
+         WHERE ap.deleted_at IS NULL AND ap.workflow_freeze_id IN (${marks})
+         ORDER BY ap.created_at DESC`,
+        freezeIds,
+      );
+      runningApplicationsCount = appRows.length;
+      runningApplications = appRows.slice(0, 50).map(r => ({
+        id: String(r.id),
+        applicationNumber: String(r.application_number),
+        companyName: String(r.company_name),
+        workflowName: String(r.workflow_name),
+        freezeVersion: Number(r.freeze_version),
+      }));
+    }
+
+    const blockReasons: string[] = [];
+    if (workflowPlaces.length > 0) {
+      blockReasons.push(
+        workflowPlaces.length === 1 ? '1 active workflow assignment' : `${workflowPlaces.length} active workflow assignments`,
+      );
+    }
+    if (frozenWorkflows.length > 0) {
+      blockReasons.push(
+        frozenWorkflows.length === 1 ? '1 frozen workflow version' : `${frozenWorkflows.length} frozen workflow versions`,
+      );
+    }
+    if (runningApplicationsCount > 0) {
+      blockReasons.push(runningApplicationsCount === 1 ? '1 application' : `${runningApplicationsCount} applications`);
+    }
+
+    return {
+      code,
+      name: String(head.name),
+      usedInWorkflowsCount: workflowPlaces.length,
+      workflowPlaces: workflowPlaces.map(p => ({
+        workflowCode: p.workflowCode,
+        workflowName: p.workflowName,
+        place: p.place,
+      })),
+      frozenWorkflowsCount: frozenWorkflows.length,
+      frozenWorkflows,
+      runningApplicationsCount,
+      runningApplications,
+      canDelete: workflowPlaces.length === 0 && frozenWorkflows.length === 0 && runningApplicationsCount === 0,
+      blockReasons,
+    };
+  }
+
+  /** An approval used in active workflows, frozen workflow versions, or applications cannot be removed. */
   async remove(code: string, by: UserId) {
     const before = await this.get(code);
-    ensure(before.usedIn === 0, `This approval is used in ${before.usedIn} place(s) of workflows, so it cannot be removed. Point those places at another approval first.`, 409);
+    const usage = await this.usageDetails(code);
+    ensure(
+      usage.canDelete,
+      `This approval is used in ${usage.blockReasons.join(', ')}, so it cannot be deleted.`,
+      409,
+    );
     await this.db.transaction(async conn => {
-      await conn.execute(`DELETE FROM ${CRM.masterApprovals} WHERE code=?`, [code]);
+      try {
+        await conn.execute(`DELETE FROM ${CRM.masterApprovals} WHERE code=?`, [code]);
+      } catch (e: any) {
+        if (e?.errno === 1451 || e?.code === 'ER_ROW_IS_REFERENCED_2' || e?.sqlState === '23000') {
+          throw new Problem(409, 'This approval is referenced by workflow assignments and cannot be deleted.');
+        }
+        throw e;
+      }
       await this.log(conn, code, 'DELETE', `Removed ${before.name}`, this.describe(before.levels), null, by);
     });
     return {removed: code};

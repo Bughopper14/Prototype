@@ -183,6 +183,17 @@ export function validateMasterGroupItems(
       ...(groupKey === 'remarkCategoryId' && ['ALL', 'ESTABLISHMENT', 'AMENDMENT'].includes(row.deedScope)
         ? {deedScope: row.deedScope}
         : {}),
+      ...(groupKey === 'documents'
+        ? {
+            ...(typeof row.title === 'string' && row.title.trim() ? {title: row.title.trim().slice(0, 200)} : {}),
+            ...(typeof row.section === 'string' && row.section.trim()
+              ? {section: row.section.trim().slice(0, 150)}
+              : {}),
+            ...(typeof row.description === 'string' && row.description.trim()
+              ? {description: row.description.trim().slice(0, 500)}
+              : {}),
+          }
+        : {}),
     };
   });
 

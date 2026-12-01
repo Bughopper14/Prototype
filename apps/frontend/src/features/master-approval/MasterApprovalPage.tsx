@@ -2,8 +2,20 @@ import {useCrm} from '@/features/crm/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
 import {levelsOf} from '@/features/workflow/editor/ApprovalList';
 import {Modal} from '@/shared/ui/Modal';
-import {AlertTriangle, ExternalLink, History, Pencil, Plus, ShieldCheck, Trash2, Users} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {
+  AlertTriangle,
+  ChevronRight,
+  ExternalLink,
+  History,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {pageHref} from '@/shared/lib/routes';
 import {useNavigate} from 'react-router';
 import {AuthorityPicker} from './AuthorityPicker';
@@ -27,40 +39,33 @@ const blank = (): Draft => ({
   levels: [{levelNo: 1, authorityName: ''}],
 });
 
-/** The steps of an approval in one row: 1 → 2. Everyone named in a step must approve it before the next step starts. */
+/** Single-row approval chain: Step badge -> authority pills (& for parallel approvers in the same step). */
 function LevelsText({approval}: {approval: MasterApproval}) {
   const layers = levelsOf(approval);
   return (
-    <ol className="ma-flow">
+    <ol className="ma-table-flow">
       {layers.map((layer, i) => (
-        <li key={layer.levelNo}>
-          {i > 0 && (
-            <span className="ma-arrow" aria-hidden>
-              →
-            </span>
-          )}
-          <div className="ma-level">
-            <span className="ma-level-no" title={`Step ${i + 1}`}>
-              {i + 1}
-            </span>
-            <div className="ma-level-chips">
-              {layer.authorities.map((a, k) => (
-                <span key={a} className="ma-chip-wrap">
-                  {k > 0 && <small>and</small>}
-                  <span className="ma-chip" title={a}>
-                    {a}
-                  </span>
+        <li key={layer.levelNo} className="ma-table-flow-item">
+          {i > 0 && <ChevronRight size={13} className="ma-table-flow-arrow" aria-hidden="true" />}
+          <span className="ma-table-step-no" title={`Step ${i + 1}`}>
+            {i + 1}
+          </span>
+          <span className="ma-table-chips">
+            {layer.authorities.map((a, k) => (
+              <span key={a} className="ma-table-chip-wrap">
+                {k > 0 && <span className="ma-table-amp">&amp;</span>}
+                <span className="ma-table-chip" title={a}>
+                  {a}
                 </span>
-              ))}
-            </div>
-          </div>
+              </span>
+            ))}
+          </span>
         </li>
       ))}
     </ol>
   );
 }
 
-/** The steps of a draft: one list of approvers per step (the step number is its position, never typed). */
 /** In the editor a row that PIC Marketing approves holds this marker instead of an authority name. */
 const PIC = '@PIC_MARKETING';
 const stepsOfDraft = (levels: ApprovalLevelInput[]): string[][] => {
@@ -89,6 +94,14 @@ function ApprovalEditor({
   const [busy, setBusy] = useState(false);
   const known = useMemo(() => new Set(authorities.map(a => a.name)), [authorities]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
+
   const setApprover = (si: number, ai: number, value: string) =>
     setSteps(steps.map((st, i) => (i === si ? st.map((a, k) => (k === ai ? value : a)) : st)));
   const addApprover = (si: number) => setSteps(steps.map((st, i) => (i === si ? [...st, ''] : st)));
@@ -101,7 +114,6 @@ function ApprovalEditor({
   const save = async () => {
     setBusy(true);
     try {
-      // the data stays as it was: the number of a step is its position
       const levels = steps.flatMap((st, i) =>
         st.map(v => ({levelNo: i + 1, authorityName: v === PIC ? '' : v, isPicMarketing: v === PIC})),
       );
@@ -117,114 +129,156 @@ function ApprovalEditor({
     }
   };
 
-  return (
-    <Modal
-      title={draft.code ? `Edit approval ${draft.code}` : 'New approval'}
-      onClose={onClose}
-      className="wf-apl-modal"
+  return createPortal(
+    <div
+      className="modal-scrim master-drawer-scrim"
+      onClick={e => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
     >
-      <div className="wf-apl-modal-body">
-        <label className="ma-field">
-          <span>Name</span>
-          <input
-            value={name}
-            onChange={e => setName(e.target.value)}
-            maxLength={100}
-            placeholder="For example: Legal first, then Business Partner and Credit Analyst"
-          />
-        </label>
-        <label className="ma-field">
-          <span>Description (optional)</span>
-          <input value={description} onChange={e => setDescription(e.target.value)} maxLength={500} />
-        </label>
-
-        <div className="ma-steps-help">
-          <b>Who approves, step by step</b>
-          <small>
-            Step 1 is asked first. When everyone in a step has approved, the next step is asked. Put more than
-            one approver in a step when all of them must approve it. An application that already started keeps
-            the steps it started with.
-          </small>
+      <aside
+        className="master-item-drawer master-approval-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={draft.code ? `Edit approval ${draft.code}` : 'New approval'}
+      >
+        <div className="master-drawer-head">
+          <div>
+            <h2>{draft.code ? `Edit approval ${draft.code}` : 'New approval'}</h2>
+          </div>
+          <button
+            type="button"
+            className="master-drawer-close"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        {steps.map((st, si) => (
-          <section className="ma-step" key={si}>
-            <header>
-              <span className="ma-level-no">{si + 1}</span>
-              <b>{si === 0 ? 'Step 1: asked first' : `Step ${si + 1}: after step ${si} is approved`}</b>
-              {steps.length > 1 && (
-                <button
-                  type="button"
-                  className="wf-icon-btn danger"
-                  title={`Remove step ${si + 1}`}
-                  onClick={() => removeStep(si)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </header>
-            {st.map((a, ai) => (
-              <div className="ma-approver" key={ai}>
-                {a === PIC ? (
-                  <div className="ma-pic-row">
-                    <Users size={16} /> <b>PIC Marketing of the application approves this</b>
+        <form
+          className="master-drawer-form"
+          onSubmit={e => {
+            e.preventDefault();
+            if (complete && !busy) void save();
+          }}
+        >
+          <div className="master-drawer-body ma-drawer-body">
+            <label className="ma-field">
+              <span>Name</span>
+              <input
+                autoFocus
+                value={name}
+                onChange={e => setName(e.target.value)}
+                maxLength={100}
+                placeholder="For example: Legal first, then Business Partner and Credit Analyst"
+              />
+            </label>
+            <label className="ma-field">
+              <span>Description (optional)</span>
+              <input value={description} onChange={e => setDescription(e.target.value)} maxLength={500} />
+            </label>
+
+            <div className="ma-steps-help">
+              <b>Who approves, step by step</b>
+              <small>
+                Step 1 is asked first. When everyone in a step has approved, the next step is asked. Put more
+                than one approver in a step when all of them must approve it. An application that already started
+                keeps the steps it started with.
+              </small>
+            </div>
+
+            {steps.map((st, si) => (
+              <section className="ma-step" key={si}>
+                <header>
+                  <span className="ma-level-no">{si + 1}</span>
+                  <b>{si === 0 ? 'Step 1: asked first' : `Step ${si + 1}: after step ${si} is approved`}</b>
+                  {steps.length > 1 && (
+                    <button
+                      type="button"
+                      className="wf-icon-btn danger"
+                      title={`Remove step ${si + 1}`}
+                      onClick={() => removeStep(si)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </header>
+                {st.map((a, ai) => (
+                  <div className="ma-approver" key={ai}>
+                    {a === PIC ? (
+                      <div className="ma-pic-row">
+                        <Users size={16} /> <b>PIC Marketing of the application approves this</b>
+                      </div>
+                    ) : (
+                      <AuthorityPicker
+                        value={a}
+                        options={authorities}
+                        taken={st}
+                        onChange={v => setApprover(si, ai, v)}
+                      />
+                    )}
+                    <label className="ma-pic-check">
+                      <input
+                        type="checkbox"
+                        checked={a === PIC}
+                        onChange={e => setApprover(si, ai, e.target.checked ? PIC : '')}
+                      />{' '}
+                      PIC MKT
+                    </label>
+                    <button
+                      type="button"
+                      className="wf-icon-btn danger"
+                      title="Remove this approver"
+                      disabled={st.length < 2 && steps.length < 2}
+                      onClick={() => removeApprover(si, ai)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                    {a && a !== PIC && !known.has(a) && (
+                      <p className="wf-apl-warn block">
+                        <AlertTriangle size={14} /> This authority is not in User Management (or does not start
+                        with CRM_ and end with APPROVE, APPROVAL or APPROVER).
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <AuthorityPicker
-                    value={a}
-                    options={authorities}
-                    taken={st}
-                    onChange={v => setApprover(si, ai, v)}
-                  />
-                )}
-                <label className="ma-pic-check">
-                  <input
-                    type="checkbox"
-                    checked={a === PIC}
-                    onChange={e => setApprover(si, ai, e.target.checked ? PIC : '')}
-                  />{' '}
-                  PIC MKT
-                </label>
-                <button
-                  type="button"
-                  className="wf-icon-btn danger"
-                  title="Remove this approver"
-                  disabled={st.length < 2 && steps.length < 2}
-                  onClick={() => removeApprover(si, ai)}
-                >
-                  <Trash2 size={16} />
+                ))}
+                <button type="button" className="wf-apl-add" onClick={() => addApprover(si)}>
+                  <Users size={14} /> Add an approver to step {si + 1} (all must approve)
                 </button>
-                {a && a !== PIC && !known.has(a) && (
-                  <p className="wf-apl-warn block">
-                    <AlertTriangle size={14} /> This authority is not in User Management (or does not start
-                    with CRM_ and end with APPROVE, APPROVAL or APPROVER).
-                  </p>
-                )}
-              </div>
+              </section>
             ))}
-            <button type="button" className="wf-apl-add" onClick={() => addApprover(si)}>
-              <Users size={14} /> Add an approver to step {si + 1} (all must approve)
-            </button>
-          </section>
-        ))}
 
-        <button type="button" className="wf-apl-add" onClick={addStep}>
-          <Plus size={14} /> Add step {steps.length + 1} (asked after step {steps.length})
-        </button>
-        <p className="wf-muted">
-          Need a new authority? Create it in User Management (its name must start with CRM_ and end with
-          APPROVE, APPROVAL or APPROVER), then it appears in the list.
-        </p>
-        <div className="wf-apl-foot">
-          <button type="button" className="wf-btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="wf-btn primary" disabled={busy || !complete} onClick={save}>
-            Save
-          </button>
-        </div>
-      </div>
-    </Modal>
+            <button type="button" className="wf-apl-add" onClick={addStep}>
+              <Plus size={14} /> Add step {steps.length + 1} (asked after step {steps.length})
+            </button>
+            <p className="wf-muted">
+              Need a new authority? Create it in User Management (its name must start with CRM_ and end with
+              APPROVE, APPROVAL or APPROVER), then it appears in the list.
+            </p>
+          </div>
+
+          <div className="master-drawer-footer">
+            <div className="master-drawer-footer-status" />
+            <div className="master-drawer-footer-actions">
+              <button
+                type="button"
+                className="master-drawer-btn-secondary"
+                disabled={busy}
+                onClick={onClose}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="master-add-primary-btn" disabled={busy || !complete}>
+                {busy ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </aside>
+    </div>,
+    document.body,
   );
 }
 
@@ -357,10 +411,17 @@ function HistoryDialog({code, onClose}: {code: string; onClose: () => void}) {
   );
 }
 
-/** Master approval: the body of the "Master Approval" category of Customize master data. */
-export function MasterApprovals() {
+/** Master approval: single-row approval table with inline ORDER OF APPROVERS, USED IN, RUNNING, and right side drawer editor. */
+export function MasterApprovals({
+  hideHeaderActions = false,
+  externalAddTrigger = 0,
+  onChanged,
+}: {
+  hideHeaderActions?: boolean;
+  externalAddTrigger?: number;
+  onChanged?: () => void;
+} = {}) {
   const {notify, user} = useCrm();
-  // Reading needs CRM_MASTER-APPROVAL_VIEW; creating, changing and removing need CRM_MASTER-APPROVAL_EDIT
   const canEdit = hasAuthority(user, 'CRM_MASTER-APPROVAL_EDIT');
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof masterApprovalApi.list>>>([]);
@@ -368,16 +429,33 @@ export function MasterApprovals() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [q, setQ] = useState('');
   const [historyOf, setHistoryOf] = useState<string | null>(null);
-  // the card whose list of workflows is open (it closes when you click anywhere else)
   const [wfMenu, setWfMenu] = useState<string | null>(null);
+  const prevTriggerRef = useRef(externalAddTrigger);
+
+  useEffect(() => {
+    if (externalAddTrigger !== prevTriggerRef.current) {
+      prevTriggerRef.current = externalAddTrigger;
+      setDraft(blank());
+    }
+  }, [externalAddTrigger]);
+
   useEffect(() => {
     if (!wfMenu) return;
-    const close = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.ma-menu')) setWfMenu(null);
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.ma-wf-wrap')) setWfMenu(null);
     };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWfMenu(null);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [wfMenu]);
+
   const reload = useCallback(
     () =>
       masterApprovalApi
@@ -394,104 +472,179 @@ export function MasterApprovals() {
       .catch(e => notify(e.message));
   }, [reload, notify]);
 
+  const query = q.trim().toLowerCase();
   const shown = rows.filter(
     a =>
-      !q.trim() ||
-      `${a.code} ${a.name} ${a.levels.map(l => l.authorityName).join(' ')}`
+      !query ||
+      `${a.code} ${a.name} ${a.description || ''} ${a.levels
+        .map(l => (l.isPicMarketing ? 'PIC Marketing' : l.authorityName))
+        .join(' ')}`
         .toLowerCase()
-        .includes(q.trim().toLowerCase()),
+        .includes(query),
   );
 
+  function openEdit(a: MasterApproval) {
+    setDraft({
+      code: a.code,
+      name: a.name,
+      description: a.description || '',
+      levels: a.levels.map(l => ({
+        levelNo: l.levelNo,
+        authorityName: l.authorityName,
+        isPicMarketing: l.isPicMarketing,
+      })),
+    });
+  }
+
   return (
-    <div className="wf-page" style={{padding: '0 32px 32px'}}>
-      <div className="ma-toolbar">
-        <input
-          type="search"
-          value={q}
-          onChange={e => setQ(e.target.value)}
-          placeholder="Search an approval or an authority…"
-          aria-label="Search approvals"
-        />
-        <small className="wf-muted">
-          {shown.length} of {rows.length} approvals
-        </small>
-        {canEdit && (
-          <button type="button" className="wf-btn primary" onClick={() => setDraft(blank())}>
-            <Plus size={16} /> New approval
-          </button>
-        )}
+    <div className="ma-workspace">
+      <div className="master-table-toolbar">
+        <div className="master-search-box ma-search-box">
+          <Search size={15} />
+          <input
+            type="search"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            placeholder="Search an approval or an authority"
+            aria-label="Search approvals"
+          />
+        </div>
+
+        <div className="ma-toolbar-right">
+          <span className="master-cell-muted">
+            {query
+              ? `${shown.length} of ${rows.length} approvals`
+              : `${rows.length} ${rows.length === 1 ? 'approval' : 'approvals'}`}
+          </span>
+          {!hideHeaderActions && canEdit && (
+            <button type="button" className="master-add-primary-btn" onClick={() => setDraft(blank())}>
+              <Plus size={15} />
+              <span>New approval</span>
+            </button>
+          )}
+        </div>
       </div>
-      {!shown.length && <p className="wf-muted">No approval found.</p>}
-      <div className="ma-grid">
-        {shown.map(a => (
-          <section className="ma-card" key={a.code}>
-            <div className="ma-card-head">
-              <ShieldCheck size={18} />
-              <div className="ma-card-title" title={a.code}>
-                <b>{a.name}</b>
-                {a.description && <small>{a.description}</small>}
-              </div>
-            </div>
-            <LevelsText approval={a} />
-            <footer className="ma-actions">
-              {canEdit && (
-                <button
-                  type="button"
-                  className="wf-btn small"
-                  onClick={() =>
-                    setDraft({
-                      code: a.code,
-                      name: a.name,
-                      description: a.description || '',
-                      levels: a.levels.map(l => ({levelNo: l.levelNo, authorityName: l.authorityName})),
-                    })
-                  }
-                >
-                  <Pencil size={14} /> Edit
-                </button>
-              )}
-              <button type="button" className="wf-btn small" onClick={() => setHistoryOf(a.code)}>
-                <History size={14} /> History
-              </button>
-              {a.workflows.length > 0 && (
-                <span className="ma-menu">
-                  <button
-                    type="button"
-                    className="wf-btn small"
-                    aria-expanded={wfMenu === a.code}
-                    onClick={() => setWfMenu(wfMenu === a.code ? null : a.code)}
-                  >
-                    <ExternalLink size={14} /> Workflows ({a.workflows.length})
-                  </button>
-                  {wfMenu === a.code && (
-                    <ul className="ma-menu-list" role="menu">
-                      {a.workflows.map(w => (
-                        <li key={w.id}>
+
+      <div className="master-table-card">
+        <div className="master-table-scroll">
+          <table className="master-modern-table ma-modern-table">
+            <thead>
+              <tr>
+                <th>APPROVAL</th>
+                <th>ORDER OF APPROVERS</th>
+                <th>USED IN</th>
+                <th>RUNNING</th>
+                <th className="master-col-menu" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(a => {
+                const wfOpen = wfMenu === a.code;
+                return (
+                  <tr key={a.code}>
+                    <td className="ma-cell-approval">
+                      <div className="ma-table-title" title={a.code}>
+                        {a.name}
+                      </div>
+                      {a.description && <div className="ma-table-sub">{a.description}</div>}
+                    </td>
+
+                    <td className="ma-cell-flow">
+                      <LevelsText approval={a} />
+                    </td>
+
+                    <td className="ma-cell-used-in">
+                      {a.workflows.length === 0 ? (
+                        <span className="master-cell-muted">Not used</span>
+                      ) : (
+                        <div className="ma-wf-wrap">
                           <button
                             type="button"
-                            role="menuitem"
-                            onClick={() => navigate(`${pageHref('Workflow')}?open=${w.id}`)}
+                            className="ma-wf-trigger"
+                            aria-expanded={wfOpen}
+                            onClick={() => setWfMenu(wfOpen ? null : a.code)}
                           >
-                            <span>{w.name}</span>
+                            <span>
+                              {a.workflows.length} workflow{a.workflows.length === 1 ? '' : 's'}
+                            </span>
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </span>
+                          {wfOpen && (
+                            <div className="ma-wf-popover" role="menu">
+                              {a.workflows.map(w => (
+                                <button
+                                  key={w.id}
+                                  type="button"
+                                  role="menuitem"
+                                  className="master-row-menu-item"
+                                  onClick={() => {
+                                    setWfMenu(null);
+                                    navigate(`${pageHref('Workflow')}?open=${w.id}`);
+                                  }}
+                                >
+                                  <ExternalLink size={13} />
+                                  <span>{w.name}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="ma-cell-running">
+                      {(a.applications ?? 0) > 0 ? (
+                        <span className="master-cell-used">
+                          {a.applications} app{a.applications === 1 ? '' : 's'}
+                        </span>
+                      ) : (
+                        <span className="master-cell-muted">—</span>
+                      )}
+                    </td>
+
+                    <td className="master-col-menu">
+                      <div className="master-row-actions">
+                        <button
+                          type="button"
+                          className="master-row-action-btn"
+                          aria-label={`History for ${a.name}`}
+                          onClick={() => setHistoryOf(a.code)}
+                        >
+                          <History size={13} />
+                          <span>History</span>
+                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="master-row-action-btn"
+                            aria-label={`Edit ${a.name}`}
+                            onClick={() => openEdit(a)}
+                          >
+                            <Pencil size={13} />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {!shown.length && (
+                <tr>
+                  <td colSpan={5} className="master-table-empty">
+                    No approval found.
+                  </td>
+                </tr>
               )}
-              {(a.applications ?? 0) > 0 && (
-                <small className="wf-muted">
-                  {a.applications} application{a.applications === 1 ? '' : 's'} running
-                </small>
-              )}
-            </footer>
-          </section>
-        ))}
+            </tbody>
+          </table>
+        </div>
       </div>
+
       {historyOf && <HistoryDialog code={historyOf} onClose={() => setHistoryOf(null)} />}
       {draft && (
         <ApprovalEditor
+          key={draft.code || 'new'}
           draft={draft}
           authorities={authorities}
           notify={notify}
@@ -499,6 +652,7 @@ export function MasterApprovals() {
           onSaved={() => {
             setDraft(null);
             void reload();
+            onChanged?.();
           }}
         />
       )}

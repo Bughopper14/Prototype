@@ -1,37 +1,63 @@
-/** One table of deeds (the active ones or the history) with its empty message. */
+/** One Legal deed section card (Drafts, Waiting for Legal review, Active deeds, or History). */
+import type {ReactNode} from 'react';
 import {DeedRow} from '@/features/legal/components/legal-editor/DeedRow';
 
-export function DeedTable({list, isHistory, emptyMsg}: {list: any[]; isHistory: boolean; emptyMsg: string}) {
-  if (!list.length) {
-    return (
-      <div className={`table-scroll legal-table-wrap ${isHistory ? 'legal-table-history' : ''}`}>
-        <div className="empty-small" style={{padding: '24px 20px', color: '#64748b', textAlign: 'center'}}>
-          {emptyMsg}
-        </div>
-      </div>
-    );
-  }
+export type LegalSectionKind = 'drafts' | 'waiting' | 'active' | 'history';
+
+export function DeedTable({
+  section,
+  title,
+  subtitle,
+  emptyLabel,
+  list,
+  headerAction,
+}: {
+  section: LegalSectionKind;
+  title: string;
+  subtitle: string;
+  emptyLabel: string;
+  list: any[];
+  headerAction?: ReactNode;
+}) {
+  const isEmpty = list.length === 0;
   return (
-    <div className={`table-scroll legal-table-wrap ${isHistory ? 'legal-table-history' : ''}`}>
-      <table className="data-table legal-deed-table">
-        <thead>
-          <tr>
-            <th>DEED</th>
-            <th>DATE</th>
-            <th>STATUS</th>
-            <th>VALID UNTIL</th>
-            <th>MINISTERIAL DECREE</th>
-            <th>REMARKS CATEGORIES</th>
-            <th>STAKEHOLDERS</th>
-            <th>ACTION</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((x: any) => (
-            <DeedRow key={x.id} deed={x} isHistory={isHistory} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className={`legal-section-card legal-section-${section}`}>
+      <div className={`legal-section-head${isEmpty ? ' is-empty' : ''}`}>
+        <div className="legal-section-head-main">
+          <div className="legal-list-heading">
+            <h3>{title}</h3>
+            {list.length > 0 && <span className={`legal-count ${section}-count`}>{list.length}</span>}
+          </div>
+          <p className="legal-section-subtitle">{subtitle}</p>
+        </div>
+        {(isEmpty || headerAction) && (
+          <div className="legal-section-head-side">
+            {isEmpty && <span className="legal-empty-hint">{emptyLabel}</span>}
+            {headerAction}
+          </div>
+        )}
+      </div>
+      {!isEmpty && (
+        <div className="table-scroll legal-section-table-wrap">
+          <table className="data-table legal-deed-table">
+            <thead>
+              <tr>
+                <th>DEED</th>
+                <th>DATE</th>
+                <th>MINISTERIAL DECREE</th>
+                <th>WHAT CHANGED</th>
+                <th>STATUS</th>
+                <th aria-label="Action" />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((x: any) => (
+                <DeedRow key={x.id} deed={x} section={section} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

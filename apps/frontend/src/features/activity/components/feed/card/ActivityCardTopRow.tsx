@@ -1,14 +1,12 @@
-/** First row of an activity: action badge, section and the unread dot. */
+/** First row of an activity: action badge, section and application number. */
 import {type SystemActivity} from '@/features/activity/lib/types';
 import type {ActionBadge} from '@/features/activity/lib/activity-format';
 
 export function ActivityCardTopRow({
   item,
-  isUnread,
   badge,
 }: {
   item: SystemActivity;
-  isUnread: boolean;
   badge: ActionBadge;
 }) {
   return (
@@ -62,21 +60,6 @@ export function ActivityCardTopRow({
           }}
         >
           {item.applicationNumber || item.applicationId}
-        </span>
-      )}
-
-      {isUnread && (
-        <span
-          style={{
-            background: '#0284c7',
-            color: '#ffffff',
-            fontSize: 10,
-            fontWeight: 700,
-            padding: '2px 6px',
-            borderRadius: 999,
-          }}
-        >
-          NEW
         </span>
       )}
     </div>

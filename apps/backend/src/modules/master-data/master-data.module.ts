@@ -11,6 +11,7 @@ import {LegalMastersRepository} from './repositories/legal-masters.repository';
 import {LocationRepository} from './repositories/location.repository';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
 import {MasterTableRepository} from './repositories/master-table';
+import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {PreanalysisMastersRepository} from './repositories/preanalysis-masters.repository';
 import {WorkflowMastersRepository} from './repositories/workflow-masters.repository';
 
@@ -21,6 +22,7 @@ import {WorkflowMastersRepository} from './repositories/workflow-masters.reposit
   providers: [
     MasterDataService,
     MasterTableRepository,
+    MasterUsageRepository,
     CustomerMastersRepository,
     BusinessMastersRepository,
     LegalMastersRepository,

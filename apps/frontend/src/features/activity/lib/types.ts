@@ -20,6 +20,7 @@ export interface SystemActivity {
   applicationId?: string;
   applicationNumber?: string | null;
   companyName: string;
+  stage?: string | null;
   section: string;
   tabIndex: number;
   actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT';

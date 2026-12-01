@@ -3,8 +3,26 @@ import type {Gap} from '@/features/applications/components/workspace/dialogs/App
 import {api} from '@/shared/lib/api';
 import {useEffect, useMemo, useState} from 'react';
 
-export function useStageMissingChecks(a: any, isNew?: boolean) {
+function fallbackProgress(gaps: Gap[]): number {
+  if (!gaps.length) return 100;
+  const formMissing = gaps.filter(g => g.target === 'FAP_FORM' || g.target === 'PRE_ANALYSIS').length;
+  const formPenalty = Math.min(20, formMissing * 2);
+  const legalGaps = gaps.filter(g => g.target === 'LEGAL');
+  const legalPenalty = !legalGaps.length
+    ? 0
+    : legalGaps.every(g => /is still in approval/i.test(g.label))
+      ? 12
+      : legalGaps.some(g => /Minimum 1 Establishment Deed/i.test(g.label))
+        ? 40
+        : 25;
+  const docMissing = gaps.filter(g => g.target === 'DOCUMENTS').length;
+  const docPenalty = docMissing > 0 ? Math.min(40, Math.max(12, docMissing * 15)) : 0;
+  return Math.max(0, Math.min(99, 100 - formPenalty - legalPenalty - docPenalty));
+}
+
+export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boolean) {
   const [missingByStage, setMissingByStage] = useState<Record<string, Gap[]>>({});
+  const [progressByStage, setProgressByStage] = useState<Record<string, number>>({});
   const [checkingMissing, setCheckingMissing] = useState(false);
 
   const stages: any[] = a?.stageProgress || [];
@@ -20,20 +38,40 @@ export function useStageMissingChecks(a: any, isNew?: boolean) {
   const docsKey = useMemo(
     () =>
       (a?.documentChecks || [])
-        .map((d: any) => `${d.id}:${(d.files || []).length}:${d.isMandatory ? 1 : 0}:${d.approvalStatus || ''}`)
+        .map((d: any) => {
+          const ownApprovedSteps = (d.approval?.steps || []).filter((s: any) => s.status === 'APPROVED').length;
+          const waitApprovedSteps = (d.approval?.waitingSteps || []).filter((s: any) => s.status === 'APPROVED').length;
+          return `${d.id}:${(d.files || []).length}:${d.isMandatory ? 1 : 0}:${d.status || ''}:${d.approvalStatus || ''}:${d.approval?.state || ''}:${ownApprovedSteps}:${waitApprovedSteps}`;
+        })
         .join(','),
     [a?.documentChecks],
   );
 
+  const legalKey = useMemo(() => {
+    const deeds = (a?.legal?.deeds || [])
+      .map((d: any) => {
+        const shareSum = (d.stakeholders || []).reduce((sum: number, s: any) => sum + Number(s.sharePercentage || 0), 0);
+        return `${d.id}:${d.type}:${(d.stakeholders || []).length}:${shareSum.toFixed(2)}:${d.approval?.status || ''}`;
+      })
+      .join(',');
+    const approvalRounds = (a?.approval?.current || [])
+      .filter((c: any) => c.scope === 'SECTION')
+      .map((c: any) => `${c.sectionCode}:${c.subjectId || ''}:${(c.steps || []).map((s: any) => s.status).join('/')}`)
+      .join(',');
+    return `${deeds}|${approvalRounds}`;
+  }, [a?.legal?.deeds, a?.approval?.current]);
+
   useEffect(() => {
     if (isNew || !a?.id) {
       setMissingByStage({});
+      setProgressByStage({});
       setCheckingMissing(false);
       return;
     }
     const toCheck = openStagesKey ? openStagesKey.split(',').filter(Boolean) : [];
     if (!toCheck.length) {
       setMissingByStage({});
+      setProgressByStage({});
       setCheckingMissing(false);
       return;
     }
@@ -42,15 +80,24 @@ export function useStageMissingChecks(a: any, isNew?: boolean) {
     Promise.all(
       toCheck.map(code =>
         api(`/applications/${a.id}/stages/${encodeURIComponent(code)}/check`)
-          .then((r: any) => [code, Array.isArray(r?.missing) ? (r.missing as Gap[]) : []] as const)
-          .catch(() => [code, [] as Gap[]] as const),
+          .then((r: any) => {
+            const gaps = Array.isArray(r?.missing) ? (r.missing as Gap[]) : [];
+            const progress = typeof r?.progress === 'number' ? r.progress : fallbackProgress(gaps);
+            return [code, gaps, progress] as const;
+          })
+          .catch(() => [code, [] as Gap[], 100] as const),
       ),
     )
       .then(entries => {
         if (!alive) return;
-        const next: Record<string, Gap[]> = {};
-        for (const [code, gaps] of entries) next[code] = gaps;
-        setMissingByStage(next);
+        const nextMissing: Record<string, Gap[]> = {};
+        const nextProgress: Record<string, number> = {};
+        for (const [code, gaps, progress] of entries) {
+          nextMissing[code] = gaps;
+          nextProgress[code] = progress;
+        }
+        setMissingByStage(nextMissing);
+        setProgressByStage(nextProgress);
       })
       .finally(() => {
         if (alive) setCheckingMissing(false);
@@ -58,7 +105,7 @@ export function useStageMissingChecks(a: any, isNew?: boolean) {
     return () => {
       alive = false;
     };
-  }, [a?.id, a?.updatedAt, isNew, openStagesKey, docsKey]);
+  }, [a?.id, a?.updatedAt, isNew, openStagesKey, docsKey, legalKey, isSubmitTab]);
 
-  return {missingByStage, checkingMissing};
+  return {missingByStage, progressByStage, checkingMissing};
 }
