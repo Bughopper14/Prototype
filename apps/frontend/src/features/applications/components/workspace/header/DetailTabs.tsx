@@ -28,15 +28,7 @@ export function DetailTabs() {
   const {a, notify, tab, setTab, draft, setError, tabs, tabOrder, activeStage, activeStageCode, missingByStage} = useWorkspace();
   const stageProgress = (a?.stageProgress || []) as any[];
   const wfStages = (a?.workflow?.stages || []) as any[];
-  const wfGroups = (a?.workflow?.groups || []) as any[];
   const selectedStageCode = resolveSelectedStageCode(a, activeStage, activeStageCode);
-  const activeWfStage = wfStages.find((w: any) => w.code === selectedStageCode);
-  const stageGroupCodes = new Set(
-    [
-      activeWfStage?.groupCode,
-      ...wfGroups.filter((g: any) => (g.stageCodes || []).includes(selectedStageCode)).map((g: any) => g.code),
-    ].filter(Boolean)
-  );
 
   // Badge counts follow the currently selected workflow stage in the top chevron stepper.
   const selectedSp = stageProgress.find((s: any) => s.stage === selectedStageCode);
@@ -47,11 +39,12 @@ export function DetailTabs() {
   const waitingForMe = ((a?.approval?.current || []) as any[])
     .filter((c: any) => {
       if (!selectedStageCode) return true;
-      if (c.scope === 'GROUP') return stageGroupCodes.has(c.groupCode);
+      // a waiting group has its card on every stage
+      if (c.scope === 'GROUP') return true;
       return !c.stageCode || c.stageCode === selectedStageCode;
     })
     .flatMap((c: any) => c.steps || [])
-    .filter((s: any) => s.canAct).length;
+    .filter((s: any) => s.canAct && !s.asAdmin).length;
   return (
     <div className="detail-tabs">
       {tabOrder.map(id => (

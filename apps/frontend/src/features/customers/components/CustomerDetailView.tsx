@@ -4,6 +4,7 @@ import {
   cleanStageName,
   formatNpwpDisplay,
   formatShortDate,
+  branchName,
   segmentBadgeClass,
 } from '@/features/customers/components/CustomerDirectory';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
@@ -86,7 +87,7 @@ function statusMeta(app: any): {
     return {label: 'Rejected', tone: 'rejected', isApproved: false, isInProgress: false, isRejected: true};
   }
   if (raw === 'SUBMITTED' || raw === 'IN_APPROVAL' || raw === 'WAITING_APPROVAL' || raw === 'IN_REVIEW') {
-    return {label: 'Waiting for approval', tone: 'waiting', isApproved: false, isInProgress: true, isRejected: false};
+    return {label: 'In approval', tone: 'waiting', isApproved: false, isInProgress: true, isRejected: false};
   }
   if (raw === 'NOT_STARTED' || raw === 'NEW') {
     return {label: 'Not started', tone: 'muted', isApproved: false, isInProgress: true, isRejected: false};
@@ -228,15 +229,15 @@ function buildStageSummaryLine(a: any, d?: any): string {
     if (pendingStep?.authorityName) {
       return `${stageClean || 'Stage'}, waiting on ${pendingStep.authorityName}`;
     }
-    return `${stageClean || 'Stage'}, waiting for approval`;
+    return `${stageClean || 'Stage'}, in approval`;
   }
 
   if (st.isRejected) {
-    return `${stageClean || 'Stage'}, returned for revision`;
+    return `${stageClean || 'Stage'}, rejected`;
   }
 
   if (st.tone === 'muted') {
-    return 'Not submitted yet';
+    return 'Not submitted';
   }
 
   const checks: any[] = d?.documentChecks || [];
@@ -306,7 +307,7 @@ function docRowStatusMeta(chk: any): {label: string; tone: 'approved' | 'waiting
     apState === 'IN_APPROVAL' ||
     apState === 'WAITING'
   ) {
-    return {label: 'Waiting for approval', tone: 'waiting'};
+    return {label: 'In approval', tone: 'waiting'};
   }
   return {label: 'Ready to submit', tone: 'ready'};
 }
@@ -459,7 +460,8 @@ export function CustomerDetailView({
         d?.mktPic?.name ||
         '';
       if (!name) continue;
-      const branch = a.branchCode || a.branch_code || d?.branchCode || customer.branch || '—';
+      const code = a.branchCode || a.branch_code || d?.branchCode;
+      const branch = code ? branchName(master, code) : customer.branch || '—';
       const existing = map.get(name);
       if (existing) {
         existing.apps.push(a);
@@ -468,7 +470,7 @@ export function CustomerDetailView({
       }
     }
     return [...map.values()];
-  }, [apps, detailsByAppId, customer.branch]);
+  }, [apps, detailsByAppId, customer.branch, master]);
 
   const headerLocationText = useMemo(() => {
     const src = detailApp || latestApp || customer;
@@ -768,7 +770,9 @@ export function CustomerDetailView({
               id: `create-${a.id}`,
               ts: d.getTime(),
               title: `Application ${dispNo} created`,
-              subtitle: det?.createdBy ? `by ${det.createdBy}` : `Branch ${a.branch_code || customer.branch}`,
+              subtitle: det?.createdBy
+                ? `by ${det.createdBy}`
+                : `Branch ${a.branch_code ? branchName(master, a.branch_code) : customer.branch}`,
               timeStr: toTimeStr(d),
               dateKey: toDateKey(d),
               kind: 'plus',
@@ -790,7 +794,7 @@ export function CustomerDetailView({
       }
     }
     return groups;
-  }, [apps, appActivitiesMap, activities, detailsByAppId, customer.branch]);
+  }, [apps, appActivitiesMap, activities, detailsByAppId, customer.branch, master]);
 
   const segClass = segmentBadgeClass(customer.typeLabel);
   const subtitleParts = [
@@ -1050,7 +1054,6 @@ export function CustomerDetailView({
 
             <div className="cdv-app-rows">
               {apps.map(a => {
-                const st = statusMeta(a);
                 const d = detailsByAppId[a.id];
                 const appNo = appDisplayNo(a, d);
                 const stages = buildStageItems(a, d);
@@ -1066,10 +1069,6 @@ export function CustomerDetailView({
                     <div className="cdv-app-row-left">
                       <div className="cdv-app-row-top">
                         <strong className="cdv-app-no">{appNo}</strong>
-                        <span className={`cust-status-pill ${st.tone}`}>
-                          <span className="cust-status-dot" />
-                          {st.label}
-                        </span>
                       </div>
                       <div className="cdv-app-row-fin">{finLine}</div>
                     </div>
@@ -1172,7 +1171,7 @@ export function CustomerDetailView({
                 {changedFieldKeys.has('business') && <span className="cdv-changed-pill">Changed</span>}
               </dd>
 
-              <dt>Customer type</dt>
+              <dt>Category</dt>
               <dd className="cdv-dd-row">
                 <span>{selectedCompanyFields.customerType}</span>
                 {changedFieldKeys.has('customerType') && <span className="cdv-changed-pill">Changed</span>}
@@ -1251,7 +1250,6 @@ export function CustomerDetailView({
 
           <div className="cdv-apps-tab-list">
             {filteredTabApps.map(a => {
-              const st = statusMeta(a);
               const d = detailsByAppId[a.id];
               const appNo = appDisplayNo(a, d);
               const stages = buildStageItems(a, d);
@@ -1269,10 +1267,6 @@ export function CustomerDetailView({
                   <div className="cdv-app-full-left">
                     <div className="cdv-app-row-top">
                       <strong className="cdv-app-no-lg">{appNo}</strong>
-                      <span className={`cust-status-pill ${st.tone}`}>
-                        <span className="cust-status-dot" />
-                        {st.label}
-                      </span>
                     </div>
                     <div className="cdv-app-full-fin">{finLine}</div>
                     <div className="cdv-app-full-created">

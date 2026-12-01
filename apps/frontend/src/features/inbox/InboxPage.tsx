@@ -315,7 +315,7 @@ export default function InboxPage() {
       await Promise.all([loadInbox(), reload(), refreshInboxCount()]);
       setBanner({
         type: 'success',
-        message: decision === 'APPROVED' ? 'Approval recorded.' : 'Application returned for changes.',
+        message: decision === 'APPROVED' ? 'Approval recorded.' : 'Rejected.',
       });
     } catch (err: any) {
       setBanner({type: 'error', message: err?.message || 'Failed to submit decision.'});
@@ -581,7 +581,7 @@ export default function InboxPage() {
                       <button
                         type="button"
                         className="inbox-open-link"
-                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : 0)}
+                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : tab === 'approvals' ? 10 : 0)}
                       >
                         <span>Open application</span>
                         <ChevronRight size={14} />
@@ -888,7 +888,7 @@ export default function InboxPage() {
                               <div>
                                 <div className="inbox-doc-title">Submit {st.name} Stage</div>
                                 <div className="inbox-doc-sub">
-                                  Status: {st.status === 'NEEDS_CHANGES' ? 'Needs changes (Resubmit)' : 'In progress'}
+                                  Status: {st.status === 'NEEDS_CHANGES' ? 'Rejected (resubmit)' : 'In progress'}
                                 </div>
                               </div>
                               <button

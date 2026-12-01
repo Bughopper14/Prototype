@@ -5,7 +5,7 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {Problem, ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {StorageService, documentExtension} from '../../core/storage';
-import {recordActivity} from '../activity/activity-log';
+import {itemOfDocument, recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority, signFileToken, verifyFileToken} from '../auth/session';
 import {FapComparisonService} from '../fap/fap-comparison.service';
@@ -151,9 +151,8 @@ export class DocumentsController {
     await recordActivity(
       {
         applicationId: id,
-        stageCode: current.workflowStage?.code,
-        section: 'Documents',
-        tabIndex: 6,
+        stageCode: (current.documentChecks as any[]).find(d => d.id === saved.checklistId)?.stageCode || current.workflowStage?.code,
+        ...itemOfDocument(saved.documentCode),
         actionType: 'UPDATE',
         title: `Document uploaded: ${fileName}`,
         details: `${saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
@@ -238,12 +237,12 @@ export class DocumentsController {
       throw e;
     }
     await this.comparisons.forget(fileId);
+    const owner = (current.documentChecks as any[]).find(d => d.files.some((f: any) => f.id === fileId));
     await recordActivity(
       {
         applicationId: id,
-        stageCode: current.workflowStage?.code,
-        section: 'Documents',
-        tabIndex: 6,
+        stageCode: owner?.stageCode || current.workflowStage?.code,
+        ...itemOfDocument(owner?.documentCode),
         actionType: 'UPDATE',
         title: `Document file deleted: ${removed?.fileName ?? fileId}`,
         previousStatus: current.status,

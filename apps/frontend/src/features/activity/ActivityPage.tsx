@@ -4,18 +4,12 @@ import {ActivityPage} from '@/features/crm/components/lazy';
 import {PageHeading} from '@/features/crm/components/PageHeading';
 
 export default function ActivityRoute() {
-  const {activities, readActivityIds, openApplication, markActivityRead, markAllActivitiesRead} = useCrm();
+  const {activities, openApplication} = useCrm();
   return (
     <>
       <PageHeading page="Activity" />
       <AccessGate authority="CRM_ACTIVITY_VIEW" page="Activity">
-        <ActivityPage
-          activities={activities}
-          readActivityIds={readActivityIds}
-          onOpen={openApplication}
-          onMarkRead={markActivityRead}
-          onMarkAllRead={markAllActivitiesRead}
-        />
+        <ActivityPage activities={activities} onOpen={openApplication} showApplication />
       </AccessGate>
     </>
   );

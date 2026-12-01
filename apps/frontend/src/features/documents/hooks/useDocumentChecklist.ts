@@ -24,7 +24,6 @@ export function useDocumentChecklist({
   notify: (msg: string) => void;
 }) {
   const {confirm} = useCrm();
-  const [quickFilter, setQuickFilter] = useState<'ALL' | 'ACTION_REQUIRED' | 'IN_REVIEW' | 'SUBMITTED' | 'APPROVED' | 'MISSING' | 'NEEDS_CHANGES'>('ALL');
   const [zipping, setZipping] = useState(false);
   const [uploadingCode, setUploadingCode] = useState<string | null>(null);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
@@ -146,8 +145,6 @@ export function useDocumentChecklist({
   };
 
   return {
-    quickFilter,
-    setQuickFilter,
     canRequestApproval,
     approvalBusy,
     requestApproval,

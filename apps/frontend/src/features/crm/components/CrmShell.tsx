@@ -60,7 +60,6 @@ export function CrmShell({children}: {children: ReactNode}) {
     createdAppBanner,
     dismissCreatedAppBanner,
     unreadNotifications,
-    unreadActivities,
     inboxCount,
   } = useCrm();
   const {pathname} = useLocation();
@@ -73,7 +72,6 @@ export function CrmShell({children}: {children: ReactNode}) {
     Applications: rows.length,
     Customers: customers.length,
     Notifications: unreadNotifications,
-    Activity: unreadActivities,
   };
 
   const isActive = (href: string) =>

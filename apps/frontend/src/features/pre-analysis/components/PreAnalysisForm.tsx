@@ -4,9 +4,17 @@ import {PreviewColumn} from '@/features/pre-analysis/components/preview/PreviewC
 import {usePreAnalysisState} from '@/features/pre-analysis/hooks/usePreAnalysisState';
 import type {PreAnalysisFormProps} from '@/features/pre-analysis/lib/types';
 
-/** Pre-Analysis screen: the editable form on the left and the live document preview on the right. */
+/** Pre-Analysis screen: the editable form on the left and the live document preview on the right (`previewOnly`: the document alone). */
 export function PreAnalysisForm(props: PreAnalysisFormProps) {
   const state = usePreAnalysisState(props);
+  if (props.previewOnly)
+    return (
+      <PreAnalysisContext.Provider value={state}>
+        <div className="pre-analysis-container" style={{display: 'flex', flex: '1 1 auto', height: '640px', overflow: 'hidden'}}>
+          <PreviewColumn alone />
+        </div>
+      </PreAnalysisContext.Provider>
+    );
   return (
     <PreAnalysisContext.Provider value={state}>
       <div

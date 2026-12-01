@@ -36,21 +36,6 @@ h6 {
   border: 1px solid #cbd5e1 !important;
 }
 
-.detail-summary {
-  background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-}
-
-.detail-summary > div > span {
-  color: #64748b !important;
-}
-
-.detail-summary > div > b {
-  color: #001f42 !important;
-  font-weight: 700 !important;
-}
-
 .detail-tabs {
   border-bottom: 2px solid #e2e8f0 !important;
 }

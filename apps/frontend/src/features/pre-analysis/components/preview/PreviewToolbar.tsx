@@ -4,7 +4,7 @@ import {ViewModeTabs} from '@/features/pre-analysis/components/preview/ViewModeT
 import {ZoomControls} from '@/features/pre-analysis/components/preview/ZoomControls';
 import {PrintButton} from '@/features/pre-analysis/components/preview/PrintButton';
 
-export function PreviewToolbar() {
+export function PreviewToolbar({viewModes = true}: {viewModes?: boolean}) {
   return (
     <div
       className="pre-analysis-ribbon-toolbar"
@@ -29,7 +29,7 @@ export function PreviewToolbar() {
 
       {/* Right: Controls (Tabs, Zoom, Print) */}
       <div style={{display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0}}>
-        <ViewModeTabs />
+        {viewModes && <ViewModeTabs />}
 
         <ZoomControls />
 

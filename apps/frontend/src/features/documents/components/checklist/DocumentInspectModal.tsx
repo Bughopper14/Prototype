@@ -189,7 +189,7 @@ export function DocumentInspectModal({
   const isSubmitting = approvalBusy === row.chkId;
 
   const statusText = isOpened || isRejected
-    ? 'Needs changes'
+    ? 'Rejected'
     : isApproved
       ? 'Approved'
       : isInReview
@@ -209,7 +209,7 @@ export function DocumentInspectModal({
 
   // the approval levels as they stand for the chosen file (an earlier or reopened file keeps its historical Approved decisions; a new one has none yet)
   const paneSteps: any[] = fileSteps(recorded, activeFile?.approvalSteps || steps);
-  // why the document type needs changes from a higher-level rejection, for the header pill dropdown only
+  // why the document type was opened again by a higher-level rejection, for the header pill dropdown only
   const openedSteps: any[] = [...(recorded?.steps || []), ...(recorded?.waitingSteps || []), ...((activeFile?.isActive !== false && activeFile?.approvalSteps) || [])];
   const hasReopenCause = (kept || isOpened) && reopenCauses(openedSteps).length > 0;
   // the same chain as on the Approvals tab; a file nobody was asked about reads as not submitted
@@ -240,7 +240,7 @@ export function DocumentInspectModal({
     const active = activeFile?.id === f.id;
     const fStatus = String(f.approvalStatus || 'NOT_STARTED').toUpperCase();
     // A file whose own approval round was completely approved (even if the parent/scope was later reopened) keeps its historical Approved label;
-    // only the document-type modal header carries the Needs changes notice.
+    // only the document-type modal header carries the rejection notice.
     const rawOwnSteps: any[] = f.approvalSteps || [];
     const fileWasApproved = rawOwnSteps.length > 0 && rawOwnSteps.every((s: any) => s.reopened || s.status === 'APPROVED');
     const fRunning = fStatus === 'IN_APPROVAL' || !!rawOwnSteps.some((s: any) => s.status === 'PENDING');
@@ -390,7 +390,7 @@ export function DocumentInspectModal({
                       onClick={() => setReasonOpen(v => !v)}
                       style={{border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'inherit'}}
                     >
-                      <span>• {stageTitle(recorded.inheritedFrom.label)} needs changes (by {c.by})</span>
+                      <span>• {stageTitle(recorded.inheritedFrom.label)} rejected (by {c.by})</span>
                       <ChevronDown size={13} style={{transform: reasonOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease'}} />
                     </button>
                   );

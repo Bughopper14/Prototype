@@ -671,13 +671,13 @@
 .r1-appr-card {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  min-width: 220px;
+  gap: 8px;
+  min-width: 200px;
   max-width: 290px;
   flex: 0 1 auto;
-  padding: 12px 14px;
+  padding: 6px 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #ffffff;
 }
 
@@ -702,15 +702,16 @@
 }
 
 .r1-appr-card-title {
-  font-size: 13px;
+  line-height: 1.35;
+  font-size: 12px;
   font-weight: 700;
   color: #0f172a;
 }
 
 .r1-appr-card-sub {
-  font-size: 11.5px;
+  font-size: 11px;
+  line-height: 1.35;
   color: #64748b;
-  margin-top: 2px;
 }
 
 .r1-appr-card-sub.done {

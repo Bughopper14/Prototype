@@ -106,11 +106,11 @@ export function PreAnalysisDocumentsView({
   const canSubmit = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && isUploaded && (approvalStatus === 'NOT_STARTED' || isRejected);
 
   const statusLabel = isApproved
-    ? 'Verified'
+    ? 'Approved'
     : isInApproval
-      ? 'Waiting for approval'
+      ? 'In approval'
       : isRejected
-        ? 'Needs changes'
+        ? 'Rejected'
         : isUploaded
           ? 'Uploaded'
           : 'Not uploaded';
@@ -276,19 +276,19 @@ export function PreAnalysisDocumentsView({
           <div>
             <div className="prea-docs-title-row">
               <h3 className="prea-docs-title">
-                Pre-analysis document · {preDoc?.documentName || 'Lembar Dokumen Pra-Analisis Kredit'}
+                Pre-analysis document: {preDoc?.documentName || 'Lembar Dokumen Pra-Analisis Kredit'}
               </h3>
               <span className={`prea-docs-status-pill ${statusClass}`}>{statusLabel}</span>
             </div>
             <p className="prea-docs-subtitle">
               {currentFile ? (
                 <>
-                  {currentFile.fileName} · {formatBytes(currentFile.fileSize)}
-                  {currentFile.createdAt ? ` · uploaded ${formatUploadedDate(currentFile.createdAt)}` : ''}
+                  {currentFile.fileName}, {formatBytes(currentFile.fileSize)}
+                  {currentFile.createdAt ? `, uploaded ${formatUploadedDate(currentFile.createdAt)}` : ''}
                   {currentFile.uploadedBy ? ` by ${currentFile.uploadedBy}` : ''}
                 </>
               ) : (
-                'Credit worthiness worksheet, business evaluation and scoring by Credit Analyst · verified by Credit Analyst'
+                'Credit worthiness worksheet, business evaluation and scoring by Credit Analyst, verified by Credit Analyst'
               )}
             </p>
           </div>
@@ -340,14 +340,14 @@ export function PreAnalysisDocumentsView({
 
       {isRejected && preDoc?.approvalRemarks && (
         <div className="prea-docs-remarks">
-          <strong>Needs changes:</strong> {stripHtml(preDoc.approvalRemarks)}
+          <strong>Rejected:</strong> {stripHtml(preDoc.approvalRemarks)}
         </div>
       )}
 
       {/* Uploaded state -> 50/50 Comparison: Left = System Pre-Analysis Form, Right = Uploaded Document */}
       {currentFile ? (
         <div className="prea-docs-comparison-grid">
-          {/* Left Pane (50%): System Pre-Analysis Form */}
+          {/* Left Pane (50%): the saved Pre-Analysis Form as its document */}
           <div className="prea-docs-preview-card">
             <div className="prea-docs-preview-toolbar">
               <span className="prea-docs-preview-filename">
@@ -357,20 +357,17 @@ export function PreAnalysisDocumentsView({
                 {a?.preAnalysisNumber || a?.applicationNumber || ''}
               </span>
             </div>
-            <div className="prea-docs-form-scroll">
-              <PreAnalysisForm
-                key={`prea-doc-compare-${a.id}`}
-                applicationId={a.id}
-                application={a}
-                isNew={false}
-                busy={false}
-                onChange={() => {}}
-                onApplicationChange={onChange}
-                customer={a.customer}
-                pic={a.pic}
-                profile={a}
-              />
-            </div>
+            <PreAnalysisForm
+              key={`prea-doc-compare-${a.id}`}
+              previewOnly
+              applicationId={a.id}
+              application={a}
+              isNew={false}
+              busy={false}
+              customer={a.customer}
+              pic={a.pic}
+              profile={a}
+            />
           </div>
 
           {/* Right Pane (50%): Uploaded Pre-Analysis Document */}
@@ -469,7 +466,7 @@ export function PreAnalysisDocumentsView({
                 </div>
                 {previewError && (
                   <div className="prea-docs-error-meta">
-                    {previewError.code} · {previewError.time}
+                    {previewError.code}, {previewError.time}
                   </div>
                 )}
               </div>
@@ -502,7 +499,7 @@ export function PreAnalysisDocumentsView({
                 <Download size={18} />
               </div>
               <div className="prea-docs-drop-title">Drop the Pre-analysis document here, or browse</div>
-              <div className="prea-docs-drop-hint">PDF, PNG or JPEG · up to 20 MB</div>
+              <div className="prea-docs-drop-hint">PDF, PNG or JPEG, up to 20 MB</div>
               {canUpload && (
                 <button
                   type="button"
@@ -546,8 +543,8 @@ export function PreAnalysisDocumentsView({
                   </div>
                   <div className="prea-docs-file-sub">
                     {formatBytes(f.fileSize)}
-                    {f.createdAt ? ` · ${formatUploadedDate(f.createdAt)}` : ''}
-                    {f.uploadedBy ? ` · ${f.uploadedBy}` : ''}
+                    {f.createdAt ? `, ${formatUploadedDate(f.createdAt)}` : ''}
+                    {f.uploadedBy ? `, ${f.uploadedBy}` : ''}
                   </div>
                 </div>
                 <div style={{display: 'flex', gap: 6}}>

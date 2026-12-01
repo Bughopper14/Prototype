@@ -1,6 +1,5 @@
 /** Save the application draft (customer, legal, business, financing) with mandatory-field checks. */
-import {recordSystemActivity} from '@/features/activity/lib/activity-store';
-import {computeApplicationDiff} from '@/features/activity/lib/application-diff';
+import {ACTIVITY_EVENT} from '@/features/activity/lib/activity-store';
 import {
   bankReferencesWithComments,
   mergedProposal,
@@ -10,7 +9,6 @@ import {saveStakeholderScans} from '@/features/legal/lib/stakeholder-scans';
 import {stakeholderForSave} from '@/features/legal/lib/stakeholder-values';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {useMasterData} from '@/shared/master-data';
 
 export function useSaveApplication({
   customerCategory,
@@ -53,7 +51,6 @@ export function useSaveApplication({
   onChange: (a: any) => void;
   notify: (s: string) => void;
 }) {
-  const master = useMasterData();
   async function save() {
     // FAP Stage is fully editable per specification
     setBusy(true);
@@ -192,60 +189,8 @@ export function useSaveApplication({
       setCustomerDraft((prev: any) => ({...prev, ...customerPayload}));
       onChange(nextApp);
       notify('Changes saved successfully');
-      try {
-        const tabNamesList: Record<number, string> = {
-          0: 'FAP Form',
-          1: 'Stakeholders',
-          5: 'Legal',
-          6: 'Document Comparison',
-          8: 'Pre Analysis form',
-        };
-        const activeSectionName = tabNamesList[tab] || 'Application details';
-
-        let diffResult = {changes: [] as any[], details: '', summaryTitle: ''};
-        try {
-          diffResult = computeApplicationDiff({
-            tab,
-            beforeApp: a,
-            draft,
-            customerPayload,
-            customerDraft,
-            resolvedName,
-            customerCategory,
-            master,
-          });
-        } catch (diffErr) {
-          console.error('Diff computation error:', diffErr);
-        }
-
-        let changeSnippet = diffResult.details;
-        if (!changeSnippet) {
-          if (tab === 0)
-            changeSnippet = `Saved company profile, contact details, NIB (${customerPayload.nib || 'N/A'}), and NPWP (${customerPayload.npwp || 'N/A'}).`;
-          else if (tab === 1) changeSnippet = `Saved share ownership and stakeholder list.`;
-          else if (tab === 5) changeSnippet = `Updated legal deeds and shareholder registers.`;
-          else if (tab === 6) changeSnippet = `Updated document desk checklist records.`;
-          else if (tab === 8)
-            changeSnippet = `Saved Pre-Analysis evaluation, greyed-out checklist, and TinyMCE remarks.`;
-        }
-
-        recordSystemActivity({
-          applicationId: a.id,
-          companyName: resolvedName,
-          section: activeSectionName,
-          tabIndex: tab,
-          actionType: 'UPDATE',
-          title: diffResult.summaryTitle
-            ? `${diffResult.summaryTitle} for ${resolvedName}`
-            : `Updated ${activeSectionName} for ${resolvedName}`,
-          details: changeSnippet,
-          changes: diffResult.changes,
-          actionBy: user?.name || 'System User',
-          userRole: user?.role || 'User',
-        });
-      } catch (actErr) {
-        console.error('Activity record error:', actErr);
-      }
+      // the server records what the save changed: the activity lists read it again
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
     } catch (e: any) {
       setError(e.message || 'Failed to save changes.');
     } finally {

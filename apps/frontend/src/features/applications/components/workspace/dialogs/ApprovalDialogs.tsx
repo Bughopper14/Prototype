@@ -192,7 +192,7 @@ export function ApprovalDecisionDialog() {
       setDecision(null);
       setComments('');
       setSelectedReasons([]);
-      notify(reject ? 'Rejected. Returned for revision.' : 'Approved');
+      notify(reject ? 'Rejected' : 'Approved');
     } catch (e: any) {
       setError(e.message);
       setGaps(Array.isArray(e.missing) ? e.missing : []);
@@ -554,7 +554,7 @@ export function SubmitStageDialog() {
             <ul style={{margin: '2px 0 0', paddingLeft: 18, fontSize: 13, color: '#1e293b', display: 'flex', flexDirection: 'column', gap: 5}}>
               <li>{stageTitle} is locked, no more edits while it is reviewed.</li>
               <li>{levelsSummary}</li>
-              <li>You will be notified when it is approved or returned.</li>
+              <li>You will be notified when it is approved or rejected.</li>
             </ul>
           </div>
 

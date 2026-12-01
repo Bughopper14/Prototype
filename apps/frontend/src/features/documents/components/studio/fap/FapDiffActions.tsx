@@ -1,15 +1,18 @@
 /**
  * Below the comparison: where the signed FAP document stands (the same stepper and status as in the Document Checklist), saving the remarks,
- * and "Submit FAP Document". Nobody decides here: approvers approve or reject on the Approvals tab or in the Inbox.
+ * and "Submit FAP Document". Nobody decides here: approvers approve or reject on the Approvals tab or in the Inbox. When it came back, why:
+ * the rejection of the comparison itself, or of the stage or group that opened it again.
  */
 import {COMPARISON_SECTION} from '@liugong/shared';
+import {rejectedPart, reopenCauses} from '@/features/applications/components/workspace/approval-shared';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
 import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {ArrowRight, Loader2, Save, Send} from 'lucide-react';
+import {date} from '@/shared/lib/format';
+import {AlertTriangle, ArrowRight, Loader2, Save, Send} from 'lucide-react';
 import {useState} from 'react';
 
 const SECTION = COMPARISON_SECTION;
@@ -43,10 +46,19 @@ export function FapDiffActions() {
       : state === 'OPEN'
         ? ['In approval', '#d97706', `${approved}/${steps.length} approved`]
         : state === 'REOPENED'
-          ? ['Needs changes', '#dc2626', `Submit again to start Round ${nextRound}`]
+          ? ['Rejected', '#dc2626', `Submit again to start Round ${nextRound}`]
           : state === 'REJECTED'
-          ? ['Needs changes', '#dc2626', 'Re-upload or resubmit']
+          ? ['Rejected', '#dc2626', 'Re-upload or resubmit']
           : ['Ready to submit', '#2563eb', approval?.blockedReason || `${steps.length} approval${steps.length === 1 ? '' : 's'} after submit`];
+
+  const rejectedStep = state === 'REJECTED' ? round?.steps.find((s: any) => s.status === 'REJECTED' && !s.reopened) : null;
+  const rejection = rejectedStep?.decisions?.find((d: any) => d.decision === 'REJECTED');
+  const reasons: {key: string; title: string; remarks?: string | null; on?: string | null}[] =
+    state === 'REOPENED'
+      ? reopenCauses(round?.steps || []).map(c => ({key: c.decidedAt, title: `${rejectedPart(c)} was rejected by ${c.by}`, remarks: c.remarks, on: c.decidedAt}))
+      : rejection
+        ? [{key: rejection.decidedAt, title: `Rejected by ${rejection.by}`, remarks: rejection.remarks, on: rejection.decidedAt}]
+        : [];
 
   const canSubmit =
     hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && (plain ? !plain.submitted : !!approval && ['NONE', 'REJECTED', 'REOPENED'].includes(state));
@@ -116,6 +128,24 @@ export function FapDiffActions() {
           </button>
         )}
       </div>
+      {reasons.map(r => {
+        const text = String(r.remarks || '')
+          .replace(/<[^>]*>/g, '')
+          .replace(/&nbsp;/gi, ' ')
+          .trim();
+        return (
+          <div key={r.key} className="ap-rejected fap-submit-reason">
+            <AlertTriangle size={14} />
+            <div>
+              <b>
+                {r.title}
+                {r.on ? ` on ${date(r.on)}` : ''}
+              </b>
+              {text && <p>{text}</p>}
+            </div>
+          </div>
+        );
+      })}
       {confirming && (
         <SubmitApprovalConfirmModal
           title="Submit FAP Document?"

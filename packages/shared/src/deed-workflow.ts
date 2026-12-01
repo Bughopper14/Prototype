@@ -6,8 +6,8 @@ import {validateInput} from './input-validation';
  * workflow; without one a submitted deed is stored as APPROVED with nobody as decider and reads "Submitted".
  */
 export const deedApprovalLabels: Record<string, string> = {
-  NOT_STARTED: 'Draft',
-  IN_APPROVAL: 'Pending Approval',
+  NOT_STARTED: 'Not submitted',
+  IN_APPROVAL: 'In approval',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };

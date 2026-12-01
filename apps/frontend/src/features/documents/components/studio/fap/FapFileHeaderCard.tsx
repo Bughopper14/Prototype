@@ -67,7 +67,7 @@ export function FapFileHeaderCard() {
         : inApproval
           ? {label: 'In approval', tone: 'info'}
           : isOpened || isRejected
-            ? {label: 'Needs changes', tone: 'danger'}
+            ? {label: 'Rejected', tone: 'danger'}
             : fapComparison && !fapComparison.hasDifferences
               ? {label: 'No differences', tone: 'verified'}
               : {label: 'Needs review', tone: 'warn'};

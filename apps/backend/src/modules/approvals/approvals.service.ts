@@ -16,7 +16,7 @@ export type ApprovalState = 'IN_PROGRESS' | 'IN_APPROVAL' | 'REJECTED' | 'APPROV
 export const STATE_NAME: Record<ApprovalState, string> = {
   IN_PROGRESS: 'In progress',
   IN_APPROVAL: 'In approval',
-  REJECTED: 'Rejected, needs changes',
+  REJECTED: 'Rejected',
   APPROVED: 'Approved',
 };
 
@@ -33,9 +33,12 @@ export type Hooks = {
 };
 
 const isAdmin = (actor: Actor) => !!actor.isAdmin || actor.role === 'ADMIN';
-/** May this person act on the step: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. Administrators always. */
-const canActOn = (actor: Actor, s: {isPicMarketing: boolean; approverUserId: number | null; authorityName: string}) =>
-  isAdmin(actor) || (s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName));
+type Asked = {isPicMarketing: boolean; approverUserId: number | null; authorityName: string};
+/** Is this person one the step asks: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. */
+const isAsked = (actor: Actor, s: Asked) =>
+  s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName);
+/** May this person act on the step: the people it asks; administrators always. */
+const canActOn = (actor: Actor, s: Asked) => isAdmin(actor) || isAsked(actor, s);
 const by = (actor: Actor) => userId(actor);
 
 const scopeOf = (s: AppStep): ScopeRef => ({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId});
@@ -398,6 +401,8 @@ export class ApprovalsService {
         startedAt: s.startedAt,
         completedAt: s.completedAt,
         canAct: !locked && !!actor && s.status === 'PENDING' && canActOn(actor, s) && !ds.some(d => d.userId === actor.portalUserId),
+        /** Only the administrator's right: the step does not ask this person. */
+        asAdmin: !!actor && !isAsked(actor, s),
         decisions: ds.map(d => ({by: names.get(d.userId) ?? `User ${d.userId}`, decision: d.decision, remarks: d.remarks, decidedAt: d.decidedAt, via: d.via})),
       };
     };
@@ -432,6 +437,8 @@ export class ApprovalsService {
       history: [...old.values()].map(l => scopeView(l)),
       /** True when the signed-in person has something to approve or reject on this application. */
       actionable: current.some(c => c.steps.some(s => s.canAct)),
+      /** True when a step waits for this person themself (not only because an administrator may decide it). */
+      myTurn: current.some(c => c.steps.some(s => s.canAct && !s.asAdmin)),
       /** True for the administrator and for whoever holds the authority of a step of this application (any round): they get the Approvals tab. The screen never compares authority names itself. */
       involved: !!actor && (isAdmin(actor) || steps.some(s => canActOn(actor, s))),
     };

@@ -14,7 +14,6 @@ import {SaveLegalConfirmDialog} from '@/features/applications/components/workspa
 import {ApprovalDecisionDialog, SubmitStageDialog} from '@/features/applications/components/workspace/dialogs/ApprovalDialogs';
 import {ChevronStepper} from '@/features/applications/components/workspace/header/ChevronStepper';
 import {DetailHeading} from '@/features/applications/components/workspace/header/DetailHeading';
-import {DetailSummary} from '@/features/applications/components/workspace/header/DetailSummary';
 import {DetailTabs} from '@/features/applications/components/workspace/header/DetailTabs';
 import {CustomerTab} from '@/features/applications/components/workspace/tabs/CustomerTab';
 import {LegalTab} from '@/features/applications/components/workspace/tabs/LegalTab';
@@ -61,10 +60,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     canLegal,
     canEdit,
     canFinance,
-    localReadIds,
     applicationActivities,
-    handleMarkAppActivityRead,
-    handleMarkAllAppActivitiesRead,
     handleOpenSectionFromActivity,
   } = state;
   const lockedStage = useLockedStageState({
@@ -83,7 +79,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         </button>
         <DetailHeading />
         <ChevronStepper />
-        <DetailSummary />
         <DetailTabs />
         {error && <div className="error">{error}</div>}
         {/* a locked stage still shows what can only be read: the document checklist, activity, approvals and the submit page (no actions there) */}
@@ -166,13 +161,10 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
               <div style={{display: 'flex', flexDirection: 'column', gap: 16}}>
                 <ActivityPage
                   activities={applicationActivities}
-                  readActivityIds={localReadIds}
+                  stages={a.workflow?.stages || []}
                   onOpen={handleOpenSectionFromActivity}
-                  onMarkRead={handleMarkAppActivityRead}
-                  onMarkAllRead={handleMarkAllAppActivitiesRead}
-                  title="Recent System Activity"
-                  subtitle={`Live record of application changes, form submissions, and section updates for ${liveCompanyName || 'this application'}.`}
-                  emptyMessage="No activity history for this application yet"
+                  title="Activity"
+                  emptyMessage="No activity for this application yet."
                 />
               </div>
             )}

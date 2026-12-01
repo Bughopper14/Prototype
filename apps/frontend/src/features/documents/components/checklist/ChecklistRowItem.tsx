@@ -87,7 +87,7 @@ export function ChecklistRowItem({
   const statusTitle = !hasFile
     ? 'Waiting for file'
     : isOpened || isRejected
-      ? 'Needs changes'
+      ? 'Rejected'
       : isApproved
         ? 'Approved'
         : isInReview

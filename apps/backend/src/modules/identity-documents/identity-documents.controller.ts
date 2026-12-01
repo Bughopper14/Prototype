@@ -9,10 +9,10 @@ import {StorageService, documentExtension} from '../../core/storage';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
-import {requireAuthority} from '../auth/session';
+import {requireAuthority, type Actor} from '../auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
 import {userId, type UserId} from '../../core/db/user-id';
-import {recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {ocrChanges} from '../activity/ocr-fields';
 import {submittedFiles} from '../applications/workflow/file-approval';
 
@@ -198,7 +198,8 @@ export class IdentityDocumentsController {
    * Files a scan that is being used (the form it belongs to was saved or applied): the file is copied from the temp folder to the documents of its
    * application and added to the checklist. The scan stays in temp. Doing it again for the same scan gives the same result and does not copy twice.
    */
-  private async keepScan(tempKey: string, docType: string, by: UserId, stakeholderId: string | null = null) {
+  private async keepScan(tempKey: string, docType: string, actor: Actor, stakeholderId: string | null = null) {
+    const by = userId(actor);
     const abs = this.storage.tempAbsolute(tempKey);
     const exists = abs ? await fs.stat(abs).then(i => i.isFile(), () => false) : false;
     ensure(abs && exists, 'The scanned file was not found. Scan it again.', 404);
@@ -256,6 +257,23 @@ export class IdentityDocumentsController {
     await this.applications.syncChecklistStatus(apps[0].id);
     const out = {fileName: stored.fileName, documentPath: `documents/${stored.key}`, fileUrl: `/documents/${stored.key}`};
     await fs.writeFile(sidecar, JSON.stringify({...info, ...out}));
+    const [[row]] = await this.db.pool.query<any[]>(
+      `SELECT c.stage_code,c.document_code FROM ${CRM.applicationDocumentFiles} f JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+       WHERE f.application_id=? AND f.storage_path=? LIMIT 1`,
+      [apps[0].id, stored.key],
+      // the scan is already filed: without this row the entry only lacks its stage
+    ).catch((): any => [[undefined]]);
+    await recordActivity(
+      {
+        applicationId: apps[0].id,
+        stageCode: row?.stage_code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: `Document uploaded: ${stored.fileName}`,
+        details: `${row?.document_code || jenisDoc}, filed from a scan${info.originalName ? ` of ${info.originalName}` : ''}`,
+      },
+      actor,
+    );
     return out;
   }
 
@@ -268,7 +286,7 @@ export class IdentityDocumentsController {
     const kept = await this.keepScan(
       tempKey,
       String(req.body?.doc_type || ''),
-      userId(req.actor),
+      req.actor,
     );
     return {file_name: kept.fileName, document_path: kept.documentPath, fileUrl: kept.fileUrl};
   }
@@ -357,7 +375,7 @@ export class IdentityDocumentsController {
       await recordActivity(
         {
           applicationId: appId,
-          section: stakeholderId ? 'Stakeholders' : 'Customer & PIC',
+          ...(stakeholderId ? ACTIVITY_ITEM.stakeholders : ACTIVITY_ITEM.form),
           actionType: 'OCR_SCAN',
           title: `OCR scan of ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
           details: `${changes.length} fields read${tempKey ? `, ${tempKey}` : ''}`,
@@ -397,7 +415,7 @@ export class IdentityDocumentsController {
     const kept = await this.keepScan(
       tempKey,
       type,
-      userId(req.actor),
+      req.actor,
       String(stakeholder_id),
     );
     return {status: 'saved', stakeholder_id, doc_type: type, file_name: kept.fileName, document_path: kept.documentPath};

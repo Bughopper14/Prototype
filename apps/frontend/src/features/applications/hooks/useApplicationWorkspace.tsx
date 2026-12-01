@@ -1,5 +1,4 @@
 /** All state, derived values and handlers of ApplicationWorkspace; shared with its sections through WorkspaceContext. */
-import {getReadActivityIds} from '@/features/activity/lib/activity-store';
 import {type SystemActivity} from '@/features/activity/lib/types';
 import {useApplicationActivity} from '@/features/applications/hooks/useApplicationActivity';
 import {useDeedApproval} from '@/features/applications/hooks/useDeedApproval';
@@ -247,11 +246,8 @@ export function useApplicationWorkspace({
   const {missingByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew);
 
   const [localActivities, setLocalActivities] = useState<SystemActivity[]>([]);
-  const [localReadIds, setLocalReadIds] = useState<Set<string>>(() => getReadActivityIds());
   const {
     applicationActivities,
-    handleMarkAppActivityRead,
-    handleMarkAllAppActivitiesRead,
     handleOpenSectionFromActivity,
   } = useApplicationActivity({
     activeStage,
@@ -261,9 +257,7 @@ export function useApplicationWorkspace({
     isPreAnalysisReached: access.isPreAnalysisReached,
     localActivities,
     setLocalActivities,
-    setLocalReadIds,
     a,
-    notify,
   });
 
   const {save} = useSaveApplication({
@@ -431,11 +425,7 @@ export function useApplicationWorkspace({
     checkingMissing,
     localActivities,
     setLocalActivities,
-    localReadIds,
-    setLocalReadIds,
     applicationActivities,
-    handleMarkAppActivityRead,
-    handleMarkAllAppActivitiesRead,
     handleOpenSectionFromActivity,
     save,
     p,

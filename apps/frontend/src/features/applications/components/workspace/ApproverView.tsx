@@ -6,8 +6,9 @@
 import {ApprovalItemDrawer} from '@/features/applications/components/workspace/ApprovalItemDrawer';
 import {buildInspectRow, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
+import {ApprovalLevels, GroupApprovalCard} from '@/features/applications/components/workspace/ApprovalLevels';
 import {ReopenedNotice} from '@/features/applications/components/workspace/ReopenedNotice';
-import {asShown, documentOfScope, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
+import {asShown, decideTitle, documentOfScope, isMyTurn, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
@@ -123,19 +124,11 @@ export function ApproverView() {
     ? ap.current.find(c => c.scope === 'STAGE' && c.stageCode === activeSt.stage) || null
     : null;
 
-  // Group approvals relevant to the selected stage's group (in case user needs to act on group approval)
-  const groupRound = ap.current.find(
-    c =>
-      c.scope === 'GROUP' &&
-      (c.groupCode === activeSt?.groupCode ||
-        (a.workflow?.groups || []).some((g: any) => g.code === c.groupCode && (g.stageCodes || []).includes(activeSt?.stage))),
-  );
+  // A group waiting for its approval has its own card on every stage: the workspace may be showing the next group's stage by then
+  const waitingGroups = ap.current.filter(c => c.scope === 'GROUP' && c.steps.some(s => s.status === 'PENDING'));
 
-  // Use stageRound as hero; if stageRound is done and groupRound has pending action for this user, surface groupRound below
   const heroRound = stageRound;
-  const heroLayers = heroRound ? layersOf(heroRound.steps) : [];
   const myHeroStep = heroRound?.steps.find(s => s.canAct) || null;
-  const myGroupStep = groupRound?.steps.find(s => s.canAct) || null;
 
   const heroAllApproved = Boolean(heroRound && heroRound.steps.length > 0 && heroRound.steps.every(s => s.status === 'APPROVED'));
   const heroHasRejected = Boolean(heroRound && heroRound.steps.some(s => shownStatus(s) === 'REJECTED'));
@@ -163,15 +156,15 @@ export function ApproverView() {
       : `${stageLabelUp} APPROVAL (ROUND ${roundNo})`;
 
   const heroTitle = !heroRound
-    ? `${stageLabelTitle}: Not submitted yet`
+    ? `${stageLabelTitle}: Not submitted`
     : myHeroStep
-      ? `Waiting on you (${whoOf(myHeroStep)})`
+      ? decideTitle(myHeroStep)
       : heroAllApproved
         ? isLastStage
           ? `${stageLabelTitle} approved (Application approved)`
           : `${stageLabelTitle} approved`
         : heroEnded
-          ? `${stageLabelTitle} needs changes`
+          ? `${stageLabelTitle} rejected`
           : heroPendingWho.length > 0
             ? `In approval, waiting on ${heroPendingWho.join(' & ')}`
             : `${stageLabelTitle} in approval`;
@@ -188,7 +181,7 @@ export function ApproverView() {
         ? `Approved${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, ready for contract & disbursement`
         : `All approvals complete${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, nothing is waiting on you`
       : heroEnded
-        ? `Submit the stage again to start Round ${roundNo + 1}.${itemsToApprove ? ' Approve the items below that still need changes first.' : ''}`
+        ? `Submit the stage again to start Round ${roundNo + 1}.${itemsToApprove ? ' Approve the items below that are still rejected first.' : ''}`
         : `${submittedBy}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
 
   // "Before you decide" summary metrics
@@ -262,7 +255,7 @@ export function ApproverView() {
     const rounds: HistoryRoundGroup[] = [];
     for (const [rNo, roundScopes] of entry.byRound.entries()) {
       const steps = roundScopes.flatMap(sc => sc.steps);
-      const isHeroOrGroupActive = roundScopes.some(sc => sc === heroRound || sc === groupRound);
+      const isHeroOrGroupActive = roundScopes.some(sc => sc === heroRound || waitingGroups.includes(sc));
       const events: HistoryEvent[] = [];
 
       for (const sc of roundScopes) {
@@ -275,7 +268,7 @@ export function ApproverView() {
             events.push({
               id: `${sKey}-${rNo}-${st.id}-${dec.decidedAt}`,
               tone: isApp ? 'green' : 'amber',
-              title: isApp ? `${actorLabel} approved` : `Returned by ${actorLabel}`,
+              title: isApp ? `${actorLabel} approved` : `Rejected by ${actorLabel}`,
               note: stripHtml(dec.remarks) || undefined,
               timeText: fmtShortDate(dec.decidedAt),
               sortTime,
@@ -287,7 +280,7 @@ export function ApproverView() {
         events.push({
           id: `${sKey}-${rNo}-reopened-${c.decidedAt}`,
           tone: 'amber',
-          title: `Needs changes: ${rejectedPart(c)} was rejected by ${c.by}`,
+          title: `${rejectedPart(c)} was rejected by ${c.by}`,
           note: stripHtml(c.remarks) || undefined,
           timeText: fmtShortDate(c.decidedAt),
           sortTime: new Date(c.decidedAt).getTime() || 0,
@@ -322,7 +315,7 @@ export function ApproverView() {
       rounds.push({
         roundNo: rNo,
         statusTone: roundAllApproved ? 'green' : roundHasRejected || roundReopened ? 'amber' : 'blue',
-        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected || roundReopened ? 'Needs changes' : steps.some(s => s.status === 'PENDING' || s.status === 'WAITING') ? 'In approval' : 'Started again',
+        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected || roundReopened ? 'Rejected' : steps.some(s => s.status === 'PENDING' || s.status === 'WAITING') ? 'In approval' : 'Started again',
         events,
         latestTime,
         latestTimeText:
@@ -362,6 +355,15 @@ export function ApproverView() {
 
   return (
     <section className="r1-wrap" aria-label="Approvals">
+      {waitingGroups.map(round => (
+        <GroupApprovalCard
+          key={round.groupCode}
+          round={round}
+          name={(a.workflow?.groups || []).find((g: any) => g.code === round.groupCode)?.name || round.scopeName.replace(/^Group\s+/i, '')}
+          onDecide={decide}
+        />
+      ))}
+
       {/* HERO CARD: Level chain + Before you decide (stage controlled by top chevron stepper) */}
       <div className="r1-card">
         <div className="r1-card-pad">
@@ -400,7 +402,7 @@ export function ApproverView() {
             </div>
             {hasEarlierRounds && (
               <button type="button" className="r1-link-btn" onClick={jumpToHistory}>
-                Round {Math.max(1, roundNo - 1)} {stageHistory.some(h => h.scope === 'STAGE' && h.roundNo === roundNo - 1 && h.steps.some(s => shownStatus(s) === 'REJECTED')) ? 'was returned' : 'was replaced'} (see history)
+                Round {Math.max(1, roundNo - 1)} {stageHistory.some(h => h.scope === 'STAGE' && h.roundNo === roundNo - 1 && h.steps.some(s => shownStatus(s) === 'REJECTED')) ? 'was rejected' : 'was replaced'} (see history)
               </button>
             )}
           </div>
@@ -414,92 +416,7 @@ export function ApproverView() {
                     ROUND {roundNo} HISTORY{heroRound.startedBy ? ` (SUBMITTED BY ${heroRound.startedBy.toUpperCase()})` : ''}
                   </div>
                 )}
-                {heroLayers.map((layer, li) => {
-                  // Steps that were approved in Round N (`s.reopened` or `s.status === 'APPROVED'`) show their historical Approved decision.
-                  const stepState = (s: Step) => (s.reopened ? 'APPROVED' : shownStatus(s));
-                  const allDone = layer.every(s => stepState(s) === 'APPROVED');
-                  const hasRej = layer.some(s => stepState(s) === 'REJECTED');
-                  const isNow = !allDone && !hasRej && layer.some(s => stepState(s) === 'PENDING');
-                  const isClosed = heroEnded || layer.some(s => s.status === 'CANCELLED');
-                  const lvlState = allDone ? 'done' : hasRej ? 'rejected' : isNow ? 'now' : 'next';
-                  const lvlLabel = allDone ? 'Complete' : hasRej ? 'Returned' : isNow ? 'In progress' : isClosed ? 'Not decided' : 'Not started';
-
-                  return (
-                    <div key={li} className={`r1-level-row${allDone ? ' done' : ''}`}>
-                      <div className="r1-level-spine">
-                        <span className={`r1-v-num${allDone ? ' done' : hasRej ? ' rejected' : isNow ? ' active-blue' : ''}`}>
-                          {allDone ? (
-                            <Check size={13} strokeWidth={3} />
-                          ) : hasRej ? (
-                            <X size={13} strokeWidth={3} />
-                          ) : isNow ? (
-                            <span style={{width: 8, height: 8, borderRadius: '50%', background: '#2563eb'}} />
-                          ) : null}
-                        </span>
-                        <div className="r1-level-meta">
-                          <span>LEVEL {li + 1}</span>
-                          <strong className={lvlState}>{lvlLabel}</strong>
-                        </div>
-                      </div>
-
-                      <div className="r1-level-cards">
-                        {layer.map(step => {
-                          const st = stepState(step);
-                          const sDone = st === 'APPROVED';
-                          const sRej = st === 'REJECTED';
-                          const sNow = st === 'PENDING';
-                          const sYours = sNow && step.canAct;
-                          const sPeer = sNow && !step.canAct;
-                          const lastDec = step.decisions[step.decisions.length - 1];
-                          const cardClass = sDone ? 'done' : sRej ? 'rejected' : sYours ? 'yours' : sPeer ? 'peer' : '';
-                          const subClass = cardClass;
-
-                          const subText = sDone
-                            ? lastDec
-                              ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
-                              : 'Approved'
-                            : sRej && lastDec
-                              ? `Returned by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
-                              : sYours
-                                ? 'Waiting for your decision'
-                                : sPeer
-                                  ? myHeroStep && layer.some(x => x.canAct)
-                                    ? 'Waiting (parallel with you)'
-                                    : step.startedAt
-                                      ? `Waiting since ${fmtShortDate(step.startedAt)}`
-                                      : 'Waiting for decision'
-                                  : isClosed || li === 0
-                                    ? 'Not decided'
-                                    : `Starts after level ${li}`;
-
-                          return (
-                            <div key={step.id} className={`r1-appr-card ${cardClass}`}>
-                              <span
-                                className={`r1-v-num${sDone ? ' done' : sRej ? ' rejected' : sNow ? ' active-blue' : ''}`}
-                                style={{width: 20, height: 20, marginTop: 1}}
-                              >
-                                {sDone ? (
-                                  <Check size={11} strokeWidth={3} />
-                                ) : sRej ? (
-                                  <X size={11} strokeWidth={3} />
-                                ) : sNow ? (
-                                  <span style={{width: 6, height: 6, borderRadius: '50%', background: '#2563eb'}} />
-                                ) : null}
-                              </span>
-                              <div style={{minWidth: 0}}>
-                                <div className="r1-appr-card-title">
-                                  {whoOf(step)}
-                                  {sYours ? ' (you)' : ''}
-                                </div>
-                                <div className={`r1-appr-card-sub ${subClass}`}>{subText}</div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+                <ApprovalLevels steps={heroRound.steps} ended={heroEnded} />
               </div>
 
               {/* Right: BEFORE YOU DECIDE box (dynamically tailored per stage formCode/screen) */}
@@ -573,7 +490,7 @@ export function ApproverView() {
                             : deedScopes.length > 0
                               ? 'All approved'
                               : deeds.length > 0 && !deeds.some(d => d.approvalStatus === 'APPROVED')
-                                ? 'Not submitted yet'
+                                ? 'Not submitted'
                                 : 'None required'}
                         </span>
                       </div>
@@ -675,38 +592,6 @@ export function ApproverView() {
             </div>
           )}
 
-          {/* Group Approval action strip when current user can act on the Group */}
-          {groupRound && myGroupStep && (
-            <div
-              style={{
-                marginTop: 20,
-                padding: '14px 18px',
-                borderRadius: 10,
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 16,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div>
-                <div className="r1-eyebrow blue">GROUP APPROVAL (ROUND {groupRound.roundNo})</div>
-                <div style={{fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 2}}>
-                  {groupRound.scopeName}: Waiting on you ({whoOf(myGroupStep)})
-                </div>
-              </div>
-              <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
-                <button type="button" className="r1-btn-reject" onClick={() => decide(myGroupStep, 'REJECTED')}>
-                  <X size={14} strokeWidth={2.5} /> Reject
-                </button>
-                <button type="button" className="r1-btn-approve" onClick={() => decide(myGroupStep, 'APPROVED')}>
-                  <Check size={14} strokeWidth={2.5} /> Approve
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -760,7 +645,7 @@ export function ApproverView() {
               const needsChanges = !sc.earlier && !allApproved && (hasRejected || hasReopened);
               const nextItemRound = (sc.roundNo || 1) + 1;
               const statusTone = sc.earlier ? 'blue' : allApproved ? 'green' : needsChanges ? 'red' : pendingWho.length > 0 ? 'amber' : 'gray';
-              const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : needsChanges ? 'Needs changes' : myItemStep ? 'Waiting on you' : 'In approval';
+              const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : needsChanges ? 'Rejected' : isMyTurn(myItemStep) ? 'Waiting on you' : 'In approval';
               const statusSub = sc.earlier
                 ? `New file after round ${sc.earlier.roundNo}`
                 : allApproved

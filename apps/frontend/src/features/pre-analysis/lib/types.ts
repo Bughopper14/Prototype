@@ -178,6 +178,8 @@ export interface SignatoryItem {
 }
 
 export interface PreAnalysisFormProps {
+  /** Only the document of the saved form, without the fields (the Document Comparison). */
+  previewOnly?: boolean;
   applicationId: string;
   application?: any;
   customer?: any;

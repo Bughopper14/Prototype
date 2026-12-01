@@ -1,36 +1,16 @@
 /**
- * Activity feed from the server (crm_application_activity_logs) and the per-browser "seen" markers.
- * The server logs its own actions (create, workflow, documents, deed review); the workspace records what a save
- * changed, field by field, with recordSystemActivity.
+ * The audit trail from the server (crm_application_activity_logs), and the per-browser "seen" markers of the notifications.
+ * The server logs every change itself, also what a save of the FAP form or the legal data changed; only the Pre
+ * Analysis form records its changes from the screen, with recordSystemActivity.
  */
 import {api} from '@/shared/lib/api';
 import {resolveSubSectionName} from './sub-section';
 import {ActivityChangeItem, SystemActivity} from './types';
 
-const ACTIVITY_READ_KEY = 'crm_activity_read_ids_v2';
-
 const NOTIFICATION_READ_KEY = 'crm_notification_read_ids_v2';
 
-/** Fired after the feed changed (an activity was recorded) or a "seen" marker changed. */
+/** Fired after the feed changed (an activity was recorded). */
 export const ACTIVITY_EVENT = 'crm-activity-state-change';
-
-export function getReadActivityIds(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  try {
-    const raw = localStorage.getItem(ACTIVITY_READ_KEY);
-    return new Set(raw ? JSON.parse(raw) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function saveReadActivityIds(ids: Set<string>) {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(ACTIVITY_READ_KEY, JSON.stringify(Array.from(ids)));
-    window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
-  } catch {}
-}
 
 export function getReadNotificationIds(): Set<string> {
   if (typeof window === 'undefined') return new Set();

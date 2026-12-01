@@ -4,7 +4,7 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {ensure} from '../../core/domain';
-import {recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {requireAuthority, type Actor} from '../auth/session';
@@ -204,8 +204,7 @@ export class WorkflowsController {
       {
         applicationId: app.id,
         stageCode: stage.code,
-        section: 'Documents',
-        tabIndex: 6,
+        ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
         title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
         details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
@@ -223,7 +222,7 @@ export class WorkflowsController {
     ensure(app, 'Application not found', 404);
     const overrideId = uuidParam(req.params.overrideId);
     const [[ov]] = await this.db.pool.query<any[]>(
-      `SELECT stage_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
       [overrideId, app.id],
     );
     if (ov?.stage_code) {
@@ -239,6 +238,17 @@ export class WorkflowsController {
     }
     await this.db.transaction(conn =>
       this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, userId(req.actor)),
+    );
+    await recordActivity(
+      {
+        applicationId: app.id,
+        stageCode: ov?.stage_code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: 'Checklist customization cancelled',
+        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.custom_name || ov?.document_code || ''}`,
+      },
+      req.actor,
     );
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }

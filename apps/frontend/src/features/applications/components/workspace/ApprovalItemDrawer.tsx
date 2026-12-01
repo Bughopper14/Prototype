@@ -37,8 +37,8 @@ function stripHtml(html?: string | null): string {
 
 const BADGE = {
   APPROVED: {label: 'Approved', bg: '#dcfce7', color: '#15803d'},
-  REJECTED: {label: 'Needs changes', bg: '#fee2e2', color: '#b91c1c'},
-  REOPENED: {label: 'Needs changes', bg: '#fee2e2', color: '#b91c1c'},
+  REJECTED: {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'},
+  REOPENED: {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'},
   IN_APPROVAL: {label: 'In approval', bg: '#fef3c7', color: '#b45309'},
   NONE: {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'},
   NOT_APPROVED: {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'},
@@ -118,7 +118,7 @@ export function ApprovalItemDrawer({
     : isAllApproved
       ? 'All approvals complete'
       : needsChanges
-        ? 'Needs changes'
+        ? 'Rejected'
         : pendingNames.length > 0
           ? `In approval, waiting on ${pendingNames.join(' & ')}`
           : 'In approval';
@@ -525,7 +525,7 @@ export function ApprovalItemDrawer({
                   step.decisions.map(d => (
                     <div key={`${step.id}-${d.decidedAt}`} style={{fontSize: 12.5, color: '#334155'}}>
                       <strong style={{color: d.decision === 'APPROVED' ? '#15803d' : '#dc2626'}}>{whoOf(step)}</strong>{' '}
-                      {d.decision === 'APPROVED' ? 'approved' : 'returned'} by {d.by}
+                      {d.decision === 'APPROVED' ? 'approved' : 'rejected'} by {d.by}
                       {d.decidedAt ? ` on ${fmtDate(d.decidedAt)}` : ''}
                       {stripHtml(d.remarks) ? `: “${stripHtml(d.remarks)}”` : ''}
                     </div>

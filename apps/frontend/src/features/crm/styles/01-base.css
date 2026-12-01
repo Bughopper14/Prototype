@@ -1357,27 +1357,6 @@ footer i {
 .detail-heading > .badge {
   margin-left: auto;
 }
-.detail-summary {
-  display: flex;
-  align-items: center;
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 19px 22px;
-  gap: 25px;
-  flex-wrap: wrap;
-}
-.detail-summary > div > span {
-  font-size: 9px;
-  color: #64748b;
-  display: block;
-  margin-bottom: 7px;
-}
-.detail-summary > div > b {
-  font-size: 13px;
-  color: #1e40af;
-  font-weight: 700;
-}
 .workflow-buttons {
   margin-left: auto;
   display: flex;
@@ -2248,9 +2227,6 @@ footer i {
   .detail-heading > .badge {
     align-self: flex-start;
   }
-  .detail-summary {
-    gap: 22px;
-  }
   .workflow-buttons {
     margin-left: 0;
   }
@@ -2434,16 +2410,6 @@ footer i {
   }
   .detail-heading p {
     font-size: 10px;
-  }
-  .detail-summary {
-    padding: 17px;
-    gap: 20px;
-  }
-  .detail-summary > div {
-    flex: 1 1 40%;
-  }
-  .detail-summary .workflow-buttons {
-    flex-basis: 100%;
   }
   .form-body {
     padding: 17px;
@@ -6013,11 +5979,7 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   border-radius: 6px;
 }
 
-/* Refined Detail Summary & Tabs Spacing */
-.detail-summary {
-  margin-bottom: 24px !important;
-}
-
+/* Tabs spacing */
 .detail-tabs {
   position: static !important;
   top: auto !important;

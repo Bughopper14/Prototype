@@ -72,7 +72,7 @@ export class LegalService {
     }
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    return this.applications.detailOr404(id, actor);
+    return this.applications.recordFormChanges(id, existing, 'legal', actor);
   }
 
   /** One deed from the approval dialog. */
@@ -82,20 +82,7 @@ export class LegalService {
     ensure(canEditLegal(actor, {}), 'Akun ini tidak dapat mengubah akta.', 403);
     await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    await recordActivity(
-      {
-        applicationId: id,
-        stageCode: a.workflowStage?.code,
-        section: 'Legal',
-        tabIndex: 5,
-        actionType: 'UPDATE',
-        title: `Akta ${deed?.deedNumber || ''} saved for review`,
-        previousStatus: a.status,
-        newStatus: a.status,
-      },
-      actor,
-    );
-    return this.applications.detailOr404(id, actor);
+    return this.applications.recordFormChanges(id, a, 'legal', actor, `Akta ${deed?.deedNumber || ''} saved for review`);
   }
 
   /**

@@ -22,6 +22,10 @@ export interface SystemActivity {
   companyName: string;
   section: string;
   tabIndex: number;
+  /** The stage the entry belongs to (none for a decision about a whole group), with its name and place in the workflow. */
+  stage?: string | null;
+  stageName?: string | null;
+  stageOrder?: number | null;
   actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT' | 'OCR_SCAN';
   title: string;
   details: string;
@@ -29,7 +33,6 @@ export interface SystemActivity {
   actionBy: string;
   userRole: string;
   timestamp: string;
-  read?: boolean;
 }
 
 export interface SystemNotificationItem {

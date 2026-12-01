@@ -124,7 +124,7 @@
 }
 
 .doc-inspect-section-label {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -280,14 +280,14 @@
 }
 
 .doc-inspect-meta-title {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #0f172a;
   word-break: break-word;
 }
 
 .doc-inspect-meta-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #64748b;
 }
 
@@ -297,7 +297,7 @@
   border: none;
   padding: 0;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 600;
   color: #0f2d56;
   cursor: pointer;
@@ -426,7 +426,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: #64748b;
 }

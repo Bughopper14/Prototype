@@ -1,6 +1,28 @@
 import crypto from 'node:crypto';
+import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import {CRM} from '../../core/db/crm-tables';
 import {pool} from '../../core/db/pool';
+
+/** The items of the audit trail: the tab of the application where it happened (the ids are the screen's tab ids). */
+export const ACTIVITY_ITEM = {
+  form: {section: 'FAP Form', tabIndex: 0},
+  stakeholders: {section: 'Stakeholders', tabIndex: 1},
+  legal: {section: 'Legal', tabIndex: 5},
+  comparison: {section: 'Document Comparison', tabIndex: 6},
+  checklist: {section: 'Document Checklist', tabIndex: 9},
+  approvals: {section: 'Approvals', tabIndex: 10},
+} as const;
+
+/** The signed FAP belongs to the Document Comparison, every other document to the Document Checklist. */
+export const itemOfDocument = (documentCode?: string | null) => (String(documentCode || '').toUpperCase() === 'FAP' ? ACTIVITY_ITEM.comparison : ACTIVITY_ITEM.checklist);
+
+/** The item of an approval round: the deed, comparison or document it is about; a stage or group is on the Approvals tab. */
+export function itemOfScope(scope: string, sectionCode?: string | null) {
+  if (scope === 'SECTION' && sectionCode === DEED_SECTION) return ACTIVITY_ITEM.legal;
+  if (scope === 'SECTION' && sectionCode === COMPARISON_SECTION) return ACTIVITY_ITEM.comparison;
+  if (scope === 'DOCUMENT') return ACTIVITY_ITEM.checklist;
+  return ACTIVITY_ITEM.approvals;
+}
 
 /** Who did it: the signed-in user (actor_user_id refers to the users table's id). */
 export type ActivityActor = {
@@ -80,7 +102,7 @@ export async function recordActivity(entry: ActivityEntry, actor: ActivityActor)
 export async function activityFeed(options: {applicationId?: string; limit?: number} = {}) {
   const limit = Math.min(Math.max(Number(options.limit) || 200, 1), 500);
   const [rows] = await pool.query<any[]>(
-    `SELECT l.*,p.company_name,a.application_number
+    `SELECT l.*,p.company_name,a.application_number,a.workflow_freeze_id
      FROM ${CRM.applicationActivityLogs} l
      JOIN ${CRM.applications} a ON a.id=l.application_id AND a.deleted_at IS NULL
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
@@ -88,14 +110,18 @@ export async function activityFeed(options: {applicationId?: string; limit?: num
      ORDER BY l.action_timestamp DESC,l.id LIMIT ${limit}`,
     options.applicationId ? [options.applicationId] : [],
   );
+  const stageOf = await stagesOfEntries(rows);
   return rows.map(r => {
     const changes = parseJson(r.changes_json);
+    const stage = stageOf(r);
     return {
       id: r.id,
       applicationId: r.application_id,
       applicationNumber: r.application_number ?? null,
       companyName: r.company_name || '',
-      stage: r.stage_code,
+      stage: stage?.code ?? null,
+      stageName: stage?.name ?? null,
+      stageOrder: stage?.order ?? null,
       section: r.section_name || '',
       tabIndex: r.tab_index,
       actionType: r.action_type,
@@ -109,6 +135,37 @@ export async function activityFeed(options: {applicationId?: string; limit?: num
       timestamp: new Date(r.action_timestamp).toISOString(),
     };
   });
+}
+
+/** Items that belong to a form even when their entry names no stage (a scan made while filling in the form). */
+const FAP_FORM_ITEMS: string[] = [ACTIVITY_ITEM.form, ACTIVITY_ITEM.stakeholders, ACTIVITY_ITEM.legal, ACTIVITY_ITEM.comparison].map(i => i.section);
+
+/**
+ * The stage of an entry, in the workflow of its application: the one it names, else the stage whose form its item or tab belongs to. A
+ * decision about a whole group has none.
+ */
+async function stagesOfEntries(rows: any[]) {
+  const freezes = [...new Set(rows.map(r => r.workflow_freeze_id).filter(Boolean))];
+  const [stages] = freezes.length
+    ? await pool.query<any[]>(
+        `SELECT s.workflow_freeze_id,s.code,s.name,s.form_code FROM ${CRM.frozenWorkflowStages} s
+         JOIN ${CRM.frozenWorkflowStageGroups} g ON g.workflow_freeze_id=s.workflow_freeze_id AND g.code=s.group_code
+         WHERE s.workflow_freeze_id IN (?) ORDER BY s.workflow_freeze_id,g.sort_order,s.sort_order,s.name`,
+        [freezes],
+      )
+    : [[] as any[]];
+  return (r: any) => {
+    const mine = (stages as any[]).filter(s => s.workflow_freeze_id === r.workflow_freeze_id);
+    const ofForm = (screen: string) => mine.find(s => screenOfForm(s.form_code) === screen);
+    const found = r.stage_code
+      ? mine.find(s => s.code === r.stage_code)
+      : r.tab_index === 8
+        ? ofForm('PRE_ANALYSIS')
+        : FAP_FORM_ITEMS.includes(r.section_name) || [0, 1, 5].includes(r.tab_index)
+          ? ofForm('FAP')
+          : undefined;
+    return found ? {code: found.code as string, name: found.name as string, order: mine.indexOf(found)} : null;
+  };
 }
 
 /** Approval history of each deed of an application, oldest first (deed id → entries). */

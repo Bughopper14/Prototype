@@ -4,7 +4,8 @@ import {approverLabel, approverList, businessToday, DEED_SECTION, deedData, form
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {Problem, ensure} from '../../core/domain';
-import {activityFeed, deedHistory, logActivity, recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, recordActivity} from '../activity/activity-log';
+import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {newNotification} from '../activity/notifications';
 import type {Actor as SessionActor} from '../auth/session';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
@@ -79,6 +80,19 @@ const shortDate = (value: Date | string) => {
  * which stages it has, which fields and documents each stage requires, and which approval steps a stage, a group or a document has
  * (modules/approvals). An application has no stored status: what it is comes from its approval rounds.
  */
+/** Who a submit now waits for, for the audit trail. */
+const waitingOn = (steps: {authorityName: string; isPicMarketing: boolean}[]) => `Waiting on ${approverList(steps)}.`;
+
+/** What somebody wrote with a submit or a decision, marked as their words: `Note: "..."`. Empty when nothing was written. */
+const quoted = (label: string, text?: string | null) => {
+  const plain = String(text || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain ? `${label}: "${plain}"` : '';
+};
+
 @Injectable()
 export class ApplicationsService {
   constructor(
@@ -902,8 +916,7 @@ export class ApplicationsService {
       await recordActivity(
         {
           applicationId: app.id,
-          section: 'Customer & PIC',
-          tabIndex: 0,
+          ...ACTIVITY_ITEM.form,
           actionType: 'UPDATE',
           title: `Changed Marketing PIC to ${newPicLabel}`,
           details: `Marketing PIC updated from ${prevLabel} to ${newPicLabel} for ${app.application_number}${companyLabel}.`,
@@ -1329,8 +1342,7 @@ export class ApplicationsService {
     await recordActivity(
       {
         applicationId: id,
-        section: 'Customer & PIC',
-        tabIndex: 0,
+        ...ACTIVITY_ITEM.form,
         actionType: 'CREATE',
         title: `Created new application ${applicationNumber} for ${company}`,
         details: `Category: ${categoryName}. Application Number: ${applicationNumber}. Status: Not started.`,
@@ -1503,7 +1515,7 @@ export class ApplicationsService {
     await this.db.transaction(conn => this.closeFapReview(conn, id, undefined, actor));
     const label = await this.label(id);
     await recordActivity(
-      {applicationId: id, section: 'Documents', tabIndex: 6, actionType: 'SUBMIT', title: `FAP document submitted for ${label.company || ''}`, details: 'No approval step for this document.'},
+      {applicationId: id, ...ACTIVITY_ITEM.comparison, actionType: 'SUBMIT', title: 'Signed FAP submitted', details: 'No approval step for this document.'},
       actor,
     );
     return this.detailOr404(id, actor);
@@ -1631,8 +1643,7 @@ export class ApplicationsService {
       {
         applicationId: id,
         stageCode: cfg.stages[0]?.code,
-        section: 'FAP',
-        tabIndex: 0,
+        ...ACTIVITY_ITEM.form,
         actionType: 'UPDATE',
         title: `FAP number generated: ${fapNumber}`,
         details: 'The FAP number was generated on request.',
@@ -1704,11 +1715,11 @@ export class ApplicationsService {
       {
         applicationId: id,
         stageCode: stage.code,
-        section: shows(stage) ? 'Documents' : 'Workflow',
-        tabIndex: shows(stage) ? 6 : undefined,
+        // submitting is the action; what it concerns is the approval of the stage
+        ...ACTIVITY_ITEM.approvals,
         actionType: 'SUBMIT',
-        title: `${stage.name} submitted for ${label.company || ''}`,
-        details: (pending.length ? `Waiting for approval: ${pending.map(p => p.name).join(', ')}.` : 'No approval step: the stage is done.') + (remarks ? ` Remarks: ${remarks}` : ''),
+        title: pending.length ? `${stage.name} submitted for approval` : `${stage.name} submitted`,
+        details: [pending.length ? waitingOn(pending) : 'No approval step: the stage is done.', quoted('Note', remarks)].filter(Boolean).join(' '),
       },
       actor,
     );
@@ -1874,7 +1885,7 @@ export class ApplicationsService {
         const last = Math.max(0, ...mine.map(x => Number(x.round_no)));
         if (!last) {
           if (!s.deleted_at && (every || (submittedAt && new Date(s.created_at) > new Date(submittedAt))))
-            open.push({target: 'LEGAL', label: `Akta ${s.deed_number || ''}`.trim(), detail: 'Not submitted yet'});
+            open.push({target: 'LEGAL', label: `Akta ${s.deed_number || ''}`.trim(), detail: 'Not submitted'});
           continue;
         }
         const unapproved = mine.filter(x => Number(x.round_no) === last && x.status !== 'APPROVED');
@@ -1961,7 +1972,7 @@ export class ApplicationsService {
     for (const r of restarted) {
       await this.approvals.notifyPending(r.pending, actor, {applicationId: id, company: label.company});
       await recordActivity(
-        {applicationId: id, section: 'Workflow', actionType: 'SUBMIT', title: `${r.name} approval started again for ${label.company || ''}`, details: 'Something under the stage changed before it was approved.'},
+        {applicationId: id, ...ACTIVITY_ITEM.approvals, actionType: 'SUBMIT', title: `${r.name} approval started again`, details: 'Something under the stage changed before it was approved.'},
         actor,
       );
     }
@@ -2056,7 +2067,13 @@ export class ApplicationsService {
     ensure(pending.length, 'This document has no approval step in the workflow.', 422);
     const label = await this.label(id);
     await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
-    return this.detailOr404(id, actor);
+    const after: any = await this.detailOr404(id, actor);
+    const name = (after.documentChecks || []).find((d: any) => d.id === checklistId)?.documentName || row.documentCode || 'Document';
+    await recordActivity(
+      {applicationId: id, stageCode: row.stageCode, ...ACTIVITY_ITEM.checklist, actionType: 'SUBMIT', title: `${name} submitted for approval`, details: waitingOn(pending)},
+      actor,
+    );
+    return after;
   }
 
   /**
@@ -2083,7 +2100,7 @@ export class ApplicationsService {
   async submitWholeSectionApproval(id: string, sectionCode: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
-    const [sections] = await this.db.pool.query<any[]>(`SELECT is_repeating FROM ${CRM.masterFormSections} WHERE code=?`, [sectionCode]);
+    const [sections] = await this.db.pool.query<any[]>(`SELECT is_repeating,name FROM ${CRM.masterFormSections} WHERE code=?`, [sectionCode]);
     ensure(sections[0], 'Section not found', 404);
     ensure(!sections[0].is_repeating, 'This section is approved row by row, not as a whole.', 422);
     const [places] = await this.db.pool.query<any[]>(
@@ -2119,6 +2136,10 @@ export class ApplicationsService {
     ensure(pending.length, 'This section has no approval level in the workflow.', 422);
     const label = await this.label(id);
     await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
+    await recordActivity(
+      {applicationId: id, stageCode: places[0].stage_code, ...itemOfScope('SECTION', sectionCode), actionType: 'SUBMIT', title: `${sections[0].name} submitted for approval`, details: waitingOn(pending)},
+      actor,
+    );
     return this.detailOr404(id, actor);
   }
 
@@ -2130,7 +2151,7 @@ export class ApplicationsService {
     ensure(sections[0].is_repeating, 'This section is approved as a whole, not row by row.', 422);
     const rows = REPEATING_ROWS[sectionCode];
     ensure(rows, 'This section has no rows to approve.', 422);
-    const [subject] = await this.db.pool.query<any[]>(`SELECT id FROM ${rows} WHERE id=? AND application_id=?`, [subjectId, id]);
+    const [subject] = await this.db.pool.query<any[]>(`SELECT * FROM ${rows} WHERE id=? AND application_id=?`, [subjectId, id]);
     ensure(subject[0], 'This row is not saved yet. Save the form first (Save button at the bottom), then request its approval.', 404);
     const [places] = await this.db.pool.query<any[]>(
       `SELECT stage_code FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND scope_type='SECTION' AND section_code=?`,
@@ -2146,6 +2167,11 @@ export class ApplicationsService {
     ensure(pending.length, 'This section has no approval level in the workflow.', 422);
     const label = await this.label(id);
     await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
+    const subjectName = sectionCode === DEED_SECTION ? `Akta ${subject[0].deed_number || ''}`.trim() : 'Row';
+    await recordActivity(
+      {applicationId: id, stageCode: places[0].stage_code, ...itemOfScope('SECTION', sectionCode), actionType: 'SUBMIT', title: `${subjectName} submitted for approval`, details: waitingOn(pending)},
+      actor,
+    );
     return this.detailOr404(id, actor);
   }
 
@@ -2277,18 +2303,89 @@ export class ApplicationsService {
     const label = await this.label(id);
     await this.approvals.notifyPending([...result.nextPending, ...groupStarted], actor, {applicationId: id, company: label.company});
     const verb = result.rejected ? 'rejected' : 'approved';
+    const decided = await this.decidedSubject(id, app.workflow_freeze_id, cfg, result.step);
     await recordActivity(
       {
         applicationId: id,
-        stageCode: result.step.scope === 'STAGE' || result.step.scope === 'SECTION' ? (result.step.stageCode ?? undefined) : undefined,
-        section: 'Workflow',
+        // a document, a deed and a stage belong to a stage; a group decision does not
+        stageCode: result.step.scope === 'GROUP' ? undefined : (result.step.stageCode ?? undefined),
+        ...itemOfScope(result.step.scope, result.step.sectionCode),
         actionType: result.rejected ? 'REJECT' : 'APPROVE',
-        title: `${result.step.name} ${verb}${input.via === 'LARK' ? ' (from Lark)' : ''}`,
-        details: String(input.remarks ?? '').trim() || (result.scopeApproved ? 'Every step of this part is approved.' : ''),
+        title: `${decided.name} ${verb} at level ${decided.level}${input.via === 'LARK' ? ' (from Lark)' : ''}`,
+        details: [quoted(result.rejected ? 'Reason' : 'Note', input.remarks), result.scopeApproved && !result.rejected ? 'All levels are approved.' : ''].filter(Boolean).join(' '),
       },
       actor,
     );
+    for (const groupCode of new Set(groupStarted.map(s => s.groupCode))) {
+      const name = groupsOf(await this.config.load(app.workflow_freeze_id)).find((g: any) => g.code === groupCode)?.name || groupCode;
+      await recordActivity(
+        {applicationId: id, ...ACTIVITY_ITEM.approvals, actionType: 'SUBMIT', title: `Group ${name} sent to approval automatically`, details: waitingOn(groupStarted.filter(s => s.groupCode === groupCode))},
+        actor,
+      );
+    }
     return this.detailOr404(id, actor);
+  }
+
+  /** What an approval step is about (the stage, group, deed, comparison or document) and its level in the round, for the audit trail. */
+  private async decidedSubject(id: string, workflowFreezeId: string, cfg: WorkflowConfig, step: AppStep) {
+    const round = (await this.approvals.raw(id, workflowFreezeId)).steps.filter(
+      s =>
+        s.roundNo === step.roundNo &&
+        s.scope === step.scope &&
+        s.stageCode === step.stageCode &&
+        s.groupCode === step.groupCode &&
+        s.sectionCode === step.sectionCode &&
+        s.subjectId === step.subjectId &&
+        s.checklistId === step.checklistId,
+    );
+    const level = approvalLevels(round).findIndex(l => l.sortOrder === step.sortOrder) + 1 || 1;
+    let name: string | undefined;
+    if (step.scope === 'STAGE') name = cfg.stages.find(s => s.code === step.stageCode)?.name;
+    if (step.scope === 'GROUP') name = `Group ${groupsOf(cfg).find((g: any) => g.code === step.groupCode)?.name || step.groupCode}`;
+    if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION) name = 'Document Comparison';
+    if (step.scope === 'SECTION' && step.sectionCode === DEED_SECTION) {
+      const deed = ((await this.legalData.read(id)).deeds as any[]).find(d => d.id === step.subjectId);
+      name = `Akta ${deed?.deedNumber || ''}`.trim();
+    }
+    if (step.scope === 'DOCUMENT') name = ((await this.detailOr404(id)) as any).documentChecks?.find((d: any) => d.id === step.checklistId)?.documentName;
+    return {name: name || step.name, level};
+  }
+
+  /** Records what a save of the FAP form or of the legal data changed, and returns the application as it is now. */
+  async recordFormChanges(id: string, before: any, kind: 'form' | 'legal', actor: Actor, title?: string) {
+    const after: any = await this.detailOr404(id, actor);
+    try {
+      const snapshot = kind === 'form' ? formSnapshot : legalSnapshot;
+      let changes = fieldChanges(snapshot(before), snapshot(after));
+      // a save that changed nothing is only recorded when it is an action of its own (a deed saved for review)
+      if (!changes.length && !title) return after;
+      const ids = regionIds(changes);
+      if (ids.length) {
+        const tables = [CRM.masterProvinces, CRM.masterCities, CRM.masterDistricts, CRM.masterVillages];
+        const [rows] = await this.apps.pool.query<any[]>(tables.map(t => `SELECT id,name FROM ${t} WHERE id IN (?)`).join(' UNION ALL '), tables.map(() => ids));
+        changes = withRegionNames(changes, new Map(rows.map(r => [r.id, r.name])));
+      }
+      const onlyPeople = changes.length > 0 && changes.every(c => c.section === ACTIVITY_ITEM.stakeholders.section);
+      const item = kind === 'form' ? ACTIVITY_ITEM.form : onlyPeople ? ACTIVITY_ITEM.stakeholders : ACTIVITY_ITEM.legal;
+      const text = (v: string) => (v.length > 80 ? `${v.slice(0, 80)}...` : v) || 'empty';
+      await recordActivity(
+        {
+          applicationId: id,
+          ...item,
+          actionType: 'UPDATE',
+          title: title || `${item.section} saved: ${changes.length} ${changes.length === 1 ? 'field' : 'fields'} changed`,
+          details: changes.slice(0, 3).map(c => `${c.subSection}, ${c.label}: ${text(c.oldValue)} to ${text(c.newValue)}`).join('; '),
+          previousStatus: before.status,
+          newStatus: after.status,
+          changes: changes.slice(0, 500),
+        },
+        actor,
+      );
+    } catch (e) {
+      // the save is committed: the trail never fails it
+      console.error('Activity log failed:', (e as Error).message);
+    }
+    return after;
   }
 
   /** Activity of one application, newest first. */
