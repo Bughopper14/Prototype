@@ -5,32 +5,6 @@ import {USER_TABLES} from '../../core/db/user-tables';
 import {exec, many, one} from '../../core/db/query';
 import {hashPassword} from '../auth/password';
 
-export async function ensureUsersSchemaColumns() {
-  if (!pool) return;
-  const cols: Array<[string, string]> = [
-    ['phone', 'VARCHAR(50) NULL AFTER email'],
-    ['is_admin', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active'],
-    ['is_placeholder', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_admin'],
-    ['last_login_at', 'DATETIME NULL AFTER force_logout_at'],
-    ['updated_at', 'TIMESTAMP(3) NULL AFTER created_at'],
-    ['created_by', 'VARCHAR(150) NULL AFTER updated_at'],
-    ['updated_by', 'VARCHAR(150) NULL AFTER created_by'],
-  ];
-  for (const [col, def] of cols) {
-    const [existing] = await pool.query<any[]>(
-      `SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = '${USER_TABLES.users}' AND column_name = ?`,
-      [col],
-    );
-    if (!existing.length) {
-      await pool.query(`ALTER TABLE ${USER_TABLES.users} ADD COLUMN \`${col}\` ${def}`);
-    }
-  }
-}
-
-export async function initializeUsers() {
-  await ensureUsersSchemaColumns();
-}
-
 export const publicUser = (u: any) => ({
   id: u.id,
   username: u.username,

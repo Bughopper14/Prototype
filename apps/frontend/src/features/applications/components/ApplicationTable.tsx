@@ -59,6 +59,7 @@ export type StageItem = {
   owner?: string;
   approval?: string;
   firstApprover?: string;
+  waiting?: string;
   canStart?: string;
   returnedBy?: string;
   returnAction?: string;
@@ -320,15 +321,8 @@ function StageHoverCard({
   const picDept = row?.mkt_pic_dept_name;
   const picDeptCode = row?.mkt_pic_dept_code;
   const owner = stage.owner || (picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : 'Marketing (MKT)');
-  const approval = stage.approval || 'Business Support, then CA & Legal';
+  const approval = stage.approval || '-';
   const canStart = stage.canStart || 'Anytime — stages run in parallel';
-  const firstApprover =
-    stage.firstApprover ||
-    (stage.name.toUpperCase().includes('PRE')
-      ? 'Credit Analyst (CA)'
-      : stage.name.toUpperCase().includes('ICLF')
-        ? 'Credit Committee'
-        : 'Business Support (BS)');
   const lastUpdateDate = formatDisplayDate(row?.updated_at || row?.created_at || row?.application_date);
 
   let docs = stage.mandatoryDocs || [];
@@ -569,11 +563,11 @@ function StageHoverCard({
         <div className="app-stage-hover-meta">
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approval</span>
-            <span className="app-stage-hover-meta-value">{stage.approvalSummary || 'All 2 levels completed'}</span>
+            <span className="app-stage-hover-meta-value">{stage.approvalSummary || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approved by</span>
-            <span className="app-stage-hover-meta-value">{stage.approvedBy || (stage.approval?.replace(/Business Support \(BS\)/, 'BS') || 'BS, then CA & Legal')}</span>
+            <span className="app-stage-hover-meta-value">{stage.approvedBy || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approved on</span>
@@ -584,7 +578,7 @@ function StageHoverCard({
         <div className="app-stage-hover-meta">
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Returned by</span>
-            <span className="app-stage-hover-meta-value">{stage.returnedBy || 'Business Support (BS) · level 1'}</span>
+            <span className="app-stage-hover-meta-value">{stage.returnedBy || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Action</span>
@@ -607,7 +601,9 @@ function StageHoverCard({
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Next</span>
-            <span className="app-stage-hover-meta-value">Submit → {firstApprover}</span>
+            <span className="app-stage-hover-meta-value">
+              {stage.firstApprover ? `Submit → ${stage.firstApprover}` : 'Submit'}
+            </span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Last update</span>
@@ -1005,7 +1001,7 @@ function QuickViewPanel({
               cardClass = 'is-waiting';
               statusText = 'In approval';
               statusColor = '#d97706';
-              subtitle = `Waiting on ${st.firstApprover || 'Credit Analyst (CA)'} · level 1 of 2`;
+              subtitle = st.waiting || 'In approval, waiting for the approvers.';
               StatusIcon = Clock;
               statusIconProps = { size: 14, strokeWidth: 2.5, style: { color: '#d97706' } };
             } else if (status === 'NEEDS_CHANGES') {

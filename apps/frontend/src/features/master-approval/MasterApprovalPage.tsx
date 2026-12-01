@@ -4,7 +4,6 @@ import {levelsOf} from '@/features/workflow/editor/ApprovalList';
 import {Modal} from '@/shared/ui/Modal';
 import {
   AlertTriangle,
-  ChevronRight,
   ExternalLink,
   History,
   Pencil,
@@ -39,16 +38,20 @@ const blank = (): Draft => ({
   levels: [{levelNo: 1, authorityName: ''}],
 });
 
-/** Single-row approval chain: Step badge -> authority pills (& for parallel approvers in the same step). */
+/** Vertical stepper approval chain: each level sits on its own row with aligned step numbers. */
 function LevelsText({approval}: {approval: MasterApproval}) {
   const layers = levelsOf(approval);
+  if (!layers.length) {
+    return <span className="master-cell-muted">No approvers</span>;
+  }
   return (
     <ol className="ma-table-flow">
       {layers.map((layer, i) => (
         <li key={layer.levelNo} className="ma-table-flow-item">
-          {i > 0 && <ChevronRight size={13} className="ma-table-flow-arrow" aria-hidden="true" />}
-          <span className="ma-table-step-no" title={`Step ${i + 1}`}>
-            {i + 1}
+          <span className="ma-table-step-track" aria-hidden="true">
+            <span className="ma-table-step-no" title={`Step ${i + 1}`}>
+              {i + 1}
+            </span>
           </span>
           <span className="ma-table-chips">
             {layer.authorities.map((a, k) => (

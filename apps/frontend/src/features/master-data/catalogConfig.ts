@@ -312,6 +312,8 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
   },
 ];
 
+export const DEFAULT_MASTER_CATEGORY_ID = 'branchCode';
+
 export const ALL_MASTER_SECTIONS: MasterSectionDef[] = MASTER_OVERVIEW_COLUMNS.flatMap(col => col.sections);
 
 export const ALL_MASTER_CATEGORIES: MasterCategoryDef[] = ALL_MASTER_SECTIONS.flatMap(sec => sec.items);

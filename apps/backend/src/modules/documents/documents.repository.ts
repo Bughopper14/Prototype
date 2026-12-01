@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {Injectable, type OnModuleInit} from '@nestjs/common';
+import {Injectable} from '@nestjs/common';
 import {DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
@@ -52,117 +52,9 @@ export type DocumentMapping = {
   blockManualUpload: boolean;
 };
 
-const DEFAULT_DOCUMENT_MAPPINGS: DocumentMapping[] = [
-  {documentCode: 'NIB', targetType: 'FORM', targetCode: 'FAP-FORM', inheritApproval: true, blockManualUpload: true},
-  {documentCode: 'NPWP', targetType: 'FORM', targetCode: 'FAP-FORM', inheritApproval: true, blockManualUpload: true},
-  {documentCode: 'KTP-PASSPORT', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: true},
-  {documentCode: 'NPWP-EKITAS', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: true},
-  {documentCode: 'DEED', targetType: 'SECTION', targetCode: 'LEGAL-DEEDS-AMENDMENTS', inheritApproval: true, blockManualUpload: false},
-  {documentCode: 'FAP', targetType: 'SECTION', targetCode: 'DOCUMENT-COMPARISON', inheritApproval: true, blockManualUpload: true},
-];
-
 @Injectable()
-export class DocumentsRepository implements OnModuleInit {
+export class DocumentsRepository {
   constructor(private readonly db: CrmDatabase) {}
-
-  /**
-   * Ensures per-file approval/active columns exist on crm_application_document_files,
-   * ensures crm_master_mapping_documents exists with default mappings, and ensures
-   * DOCUMENT-COMPARISON exists as an approvable section in crm_master_form_sections.
-   */
-  async onModuleInit() {
-    try {
-      const fileTableName = CRM.applicationDocumentFiles.replace(/`/g, '');
-      const [cols] = await this.db.pool.execute<any[]>(
-        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ('approval_status','approved_at','approved_by','is_active')`,
-        [fileTableName],
-      );
-      const existing = new Set(cols.map(c => String(c.COLUMN_NAME).toLowerCase()));
-      let addedApproval = false;
-      if (!existing.has('approval_status')) {
-        await this.db.pool.execute(
-          `ALTER TABLE ${CRM.applicationDocumentFiles}
-           ADD COLUMN approval_status ENUM('NOT_STARTED','IN_APPROVAL','APPROVED','REJECTED') NOT NULL DEFAULT 'NOT_STARTED' AFTER uploaded_at`,
-        );
-        addedApproval = true;
-      }
-      if (!existing.has('approved_at')) {
-        await this.db.pool.execute(
-          `ALTER TABLE ${CRM.applicationDocumentFiles}
-           ADD COLUMN approved_at TIMESTAMP(3) NULL DEFAULT NULL AFTER approval_status`,
-        );
-        addedApproval = true;
-      }
-      if (!existing.has('approved_by')) {
-        await this.db.pool.execute(
-          `ALTER TABLE ${CRM.applicationDocumentFiles}
-           ADD COLUMN approved_by INT NULL DEFAULT NULL AFTER approved_at`,
-        );
-        addedApproval = true;
-      }
-      if (!existing.has('is_active')) {
-        await this.db.pool.execute(
-          `ALTER TABLE ${CRM.applicationDocumentFiles}
-           ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER approved_by`,
-        );
-      }
-      if (addedApproval) {
-        await this.db.pool.execute(
-          `UPDATE ${CRM.applicationDocumentFiles} f
-           JOIN ${CRM.applicationDocumentChecklists} c ON c.id = f.checklist_id
-           SET f.approval_status = 'APPROVED',
-               f.approved_at = COALESCE(c.decided_at, f.uploaded_at),
-               f.approved_by = c.decided_by
-           WHERE f.deleted_at IS NULL AND c.approval_status = 'APPROVED' AND f.approval_status = 'NOT_STARTED'`,
-        );
-      }
-
-      // Ensure DOCUMENT-COMPARISON exists as an approvable section under FAP-FORM so Workflow Editor can configure it.
-      await this.db.pool.execute(
-        `INSERT IGNORE INTO ${CRM.masterFormSections}
-           (id, form_code, code, name, sort_order, is_approval, is_repeating)
-         VALUES (UUID(), 'FAP-FORM', 'DOCUMENT-COMPARISON', 'Document Comparison', 12, 1, 0)`,
-      );
-      // Its one field: what the Workflow Editor ticks to make the Document Comparison mandatory.
-      await this.db.pool.execute(
-        `INSERT IGNORE INTO ${CRM.masterFormFields}
-           (id, form_code, section_code, code, field_key, label, is_enforceable, sort_order)
-         VALUES (UUID(), 'FAP-FORM', 'DOCUMENT-COMPARISON', 'DOCUMENT-COMPARISON-SIGNED-FAP-DOCUMENT', 'signedFapDocument', 'Signed FAP document', 1, 1)`,
-      );
-
-      // Ensure crm_master_mapping_documents exists (backend-only mapping table, never exposed in UI).
-      await this.db.pool.execute(
-        `CREATE TABLE IF NOT EXISTS ${CRM.masterMappingDocuments} (
-           id char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-           document_code varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-           target_type enum('FORM','SECTION') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-           target_code varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-           inherit_approval tinyint(1) NOT NULL DEFAULT '1',
-           block_manual_upload tinyint(1) NOT NULL DEFAULT '0',
-           created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-           updated_at timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
-           PRIMARY KEY (id),
-           UNIQUE KEY uk_master_map_doc_code (document_code),
-           KEY idx_master_map_doc_target (target_type, target_code)
-         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-      );
-      for (const m of DEFAULT_DOCUMENT_MAPPINGS) {
-        await this.db.pool.execute(
-          `INSERT IGNORE INTO ${CRM.masterMappingDocuments}
-             (id, document_code, target_type, target_code, inherit_approval, block_manual_upload)
-           VALUES (UUID(), ?, ?, ?, ?, ?)`,
-          [m.documentCode, m.targetType, m.targetCode, m.inheritApproval ? 1 : 0, m.blockManualUpload ? 1 : 0],
-        );
-      }
-      // The signed FAP comes in through Document Comparison only. A database seeded before that is set once (a row edited since is left alone).
-      await this.db.pool.execute(
-        `UPDATE ${CRM.masterMappingDocuments} SET block_manual_upload=1 WHERE document_code='FAP' AND block_manual_upload=0 AND updated_at IS NULL`,
-      );
-    } catch (err) {
-      console.warn('Could not verify document tables/columns on startup:', err);
-    }
-  }
 
   /** Internal document -> parent (FORM or SECTION) mapping from crm_master_mapping_documents. */
   async mappings(conn: Conn = this.db.pool): Promise<Map<string, DocumentMapping>> {

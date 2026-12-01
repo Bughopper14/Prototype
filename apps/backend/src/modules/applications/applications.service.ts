@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {businessToday, DEED_SECTION, deedData, formatCompanyName, screenOfForm} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedData, formatCompanyName, screenOfForm} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {USER_TABLES} from '../../core/db/user-tables';
@@ -27,7 +27,7 @@ import {evaluateMandatoryRules} from './workflow/mandatory-check';
 import {calculateWeightedStageProgress} from './workflow/stage-progress';
 import {groupsOf, stagesOf, WorkflowConfigRepository, type WorkflowConfig} from './workflow/workflow-config.repository';
 import {ApprovalsService, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
-import type {AppStep, ScopeRef} from '../approvals/approvals.repository';
+import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repository';
 import {userId} from '../../core/db/user-id';
 import {userName, userNames} from '../../core/db/user-names';
 
@@ -56,46 +56,39 @@ function coveredByApproval(files: any[], approvedAt: Date | string | null) {
   };
 }
 
-function formatDeptFromCode(raw: string): string {
-  const trimmed = raw.trim();
-  const upper = trimmed.toUpperCase();
-  if (upper === 'LEGAL') return 'Legal';
-  if (upper === 'MANAGEMENT' || upper === 'MGT') return 'Management';
-  if (upper === 'CREDIT' || upper === 'CA' || upper === 'CREDIT-ANALYST' || upper === 'CREDIT_ANALYST') return 'CA';
-  if (upper === 'BP' || upper === 'PARTNER' || upper === 'BUSINESS-PARTNER' || upper === 'BUSINESS_PARTNER') return 'BP';
-  if (upper === 'BS' || upper === 'SUPPORT' || upper === 'BUSINESS-SUPPORT' || upper === 'BUSINESS_SUPPORT') return 'BS';
-  if (upper === 'RISK') return 'Risk';
-  const cleaned = trimmed.replace(/[-_]+/g, ' ');
-  if (cleaned === cleaned.toUpperCase() && cleaned.length > 4) {
-    return cleaned.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-  }
-  if (cleaned === cleaned.toLowerCase()) {
-    return cleaned.replace(/\b\w/g, c => c.toUpperCase());
-  }
-  return cleaned;
-}
+/** An approval step row read straight from the database or domain model, in the shape the approver labels take. */
+const stepApprover = (r: {
+  authority_name?: string | null;
+  authorityName?: string | null;
+  is_pic_marketing?: unknown;
+  isPicMarketing?: unknown;
+}) => ({
+  authorityName: r.authority_name ?? r.authorityName,
+  isPicMarketing: Boolean(
+    r.is_pic_marketing !== undefined && r.is_pic_marketing !== null ? Number(r.is_pic_marketing) : r.isPicMarketing,
+  ),
+});
 
-/** Regex extract department / role code from authority name (e.g. CRM_FAP-FORM_CA_APPROVE -> CA, crm_namaBagian_namaDepartment_approve -> namaDepartment). */
-function getDeptFromAuthority(authName?: string | null, isPicMarketing?: boolean): string {
-  if (isPicMarketing || !authName || authName.trim().toLowerCase() === 'pic marketing') {
-    return 'PIC Marketing';
-  }
-  const auth = authName.trim();
-  const m =
-    auth.match(/_([^_]+)_(?:APPROVE|APPROVAL|APPROVER|REVIEW|VERIFY)$/i) ||
-    auth.match(/_([A-Za-z0-9-]+)$/i);
-  if (m && m[1]) {
-    return formatDeptFromCode(m[1]);
-  }
-  const text = auth.toUpperCase();
-  if (text.includes('MANAGEMENT')) return 'Management';
-  if (text.includes('LEGAL')) return 'Legal';
-  if (text.includes('CA') || text.includes('CREDIT')) return 'CA';
-  if (text.includes('BP') || text.includes('BUSINESS PARTNER')) return 'BP';
-  if (text.includes('BS') || text.includes('BUSINESS SUPPORT')) return 'BS';
-  if (text.includes('RISK')) return 'Risk';
-  return auth;
-}
+/** The steps of the newest round among these (all of one scope). */
+const newestRound = (steps: AppStep[]): AppStep[] => {
+  const last = Math.max(0, ...steps.map(s => s.roundNo));
+  return steps.filter(s => s.roundNo === last);
+};
+
+/** The levels of an approval in running order: steps with the same order are one level and are named together. */
+const approvalLevels = (steps: {sortOrder: number; authorityName: string; isPicMarketing: boolean}[]) =>
+  [...new Set(steps.map(s => s.sortOrder))]
+    .sort((a, b) => a - b)
+    .map(sortOrder => ({
+      sortOrder,
+      names: approverList(steps.filter(s => s.sortOrder === sortOrder)).replace(/, /g, ' & '),
+    }));
+
+const shortDate = (value: Date | string) => {
+  const d = new Date(value);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+};
 
 /**
  * Applications on the crm_liugong design: header (crm_applications), FAP profile and primary contact, the customer
@@ -257,6 +250,12 @@ export class ApplicationsService {
       } catch {}
     }
 
+    // The approval levels of each workflow in use, for the stages that have no round yet.
+    const templatesOfFreeze = new Map<string, TemplateStep[]>();
+    for (const freezeId of configs.keys()) {
+      templatesOfFreeze.set(freezeId, await this.approvals.repo.templatesOf(freezeId));
+    }
+
     // Load mandatory documents with files count for all applications
     const [mandatoryDocRows] = appIds.length
       ? await this.apps.pool.query<any[]>(
@@ -294,7 +293,6 @@ export class ApplicationsService {
         : null;
       const appSteps = stepsByApp.get(r.id) ?? [];
       const appProgress = progressOf.get(r.id) ?? [];
-      const rawStages = cfg?.stages ?? [];
       const hasFapWork =
         r.profile_updated_by != null ||
         !!r.fap_registration_number ||
@@ -302,22 +300,8 @@ export class ApplicationsService {
         !!Number(r.is_fap_form_locked) ||
         fapActivityApps.has(r.id);
       const hasPreWork = preActivityApps.has(r.id);
-      const stages = (rawStages.length ? rawStages : [
-        { code: 'FAP-STAGE', name: 'FAP', formCode: 'FAP' },
-        { code: 'PRE-ANALYSIS', name: 'Pre-analysis', formCode: 'PRE_ANALYSIS' },
-        { code: 'ICLF', name: 'ICLF', formCode: null },
-      ]).map((st: any, idx: number) => {
+      const stages = (cfg?.stages ?? []).map((st: any, idx: number) => {
         const p = appProgress.find((x: any) => x.stage_code === st.code);
-        const stageStepsAll = appSteps.filter((s: any) => s.scope === 'STAGE' && s.stageCode === st.code);
-        const maxStageRound = stageStepsAll.reduce((m: number, s: any) => Math.max(m, Number(s.roundNo || 0)), 0);
-        const stageSteps = stageStepsAll.filter((s: any) => Number(s.roundNo || 0) === maxStageRound);
-
-        const groupStepsAll = appSteps.filter((s: any) => s.scope === 'GROUP' && s.groupCode === st.groupCode);
-        const maxGroupRound = groupStepsAll.reduce((m: number, s: any) => Math.max(m, Number(s.roundNo || 0)), 0);
-        const groupSteps = groupStepsAll.filter((s: any) => Number(s.roundNo || 0) === maxGroupRound);
-
-        // Stage status & approver summary follow stage/group-level approvals, never individual document/section steps.
-        const stSteps = stageSteps.length > 0 ? stageSteps : groupSteps;
         const rawName = st.name || st.code;
         const displayName = rawName
           .replace(/[-_ ]?STAGE$/i, '')
@@ -345,44 +329,29 @@ export class ApplicationsService {
           (screen === 'FAP' && hasFapWork) ||
           (screen === 'PRE_ANALYSIS' && hasPreWork);
 
+        // Approval of the stage: the steps of its newest round, or before the first submit the levels of the workflow. Nothing about
+        // who approves is written here: it all comes from the approval layer of the application's workflow.
+        const rounds = newestRound(appSteps.filter((s: AppStep) => s.scope === 'STAGE' && s.stageCode === st.code));
+        const levels = approvalLevels(
+          rounds.length
+            ? rounds
+            : (templatesOfFreeze.get(r.workflow_freeze_id) ?? []).filter(t => t.scope === 'STAGE' && t.stageCode === st.code),
+        );
+        const groupRound = newestRound(appSteps.filter((s: AppStep) => s.scope === 'GROUP' && s.groupCode === st.groupCode));
+
         let status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED' = 'NOT_STARTED';
-        if (
-          p?.completed_at ||
-          p?.approval_status === 'APPROVED' ||
-          ((!p || p.approval_status === 'NOT_STARTED') && p?.submitted_at && stageSteps.length > 0 && stageSteps.every((s: any) => s.status === 'APPROVED'))
-        ) {
+        // The stored state of the stage decides; a submitted stage waits until it is completed.
+        if (p?.completed_at || p?.approval_status === 'APPROVED') {
           status = 'APPROVED';
-        } else if (
-          p?.approval_status === 'REJECTED' ||
-          ((!p || p.approval_status === 'NOT_STARTED') && stageSteps.length > 0 && stageSteps.some((s: any) => s.status === 'REJECTED' || s.decision === 'REJECTED'))
-        ) {
+        } else if (p?.approval_status === 'REJECTED' && !p?.submitted_at) {
           status = 'NEEDS_CHANGES';
-        } else if (
-          p?.approval_status === 'IN_APPROVAL' ||
-          (p?.submitted_at && !p?.completed_at) ||
-          ((!p || p.approval_status === 'NOT_STARTED') && stageSteps.length > 0 && stageSteps.some((s: any) => s.status === 'PENDING'))
-        ) {
+        } else if (p?.submitted_at) {
           status = 'WAITING_APPROVAL';
         } else if (hasStageWork) {
           status = 'IN_PROGRESS';
         }
-        let appDocs = matchedDocs;
 
-        if (appDocs.length === 0) {
-          if (normCode.includes('PRE') || normName.includes('PRE')) {
-            appDocs = [{ code: 'PREANALYSIS', name: 'Lembar Dokumen Pra-Analisis Kredit', is_mandatory: 1, files_count: 0 }];
-          } else if (normCode.includes('FAP') || normName.includes('FAP')) {
-            appDocs = [
-              { code: 'FAP', name: 'Formulir Aplikasi Pembiayaan', is_mandatory: 1, files_count: 0 },
-              { code: 'NIB', name: 'Nomor Induk Berusaha (NIB)', is_mandatory: 1, files_count: 0 },
-              { code: 'NPWP', name: 'NPWP Badan Usaha', is_mandatory: 1, files_count: 0 },
-              { code: 'KTP', name: 'KTP Pengurus / Direksi & Komisaris', is_mandatory: 1, files_count: 0 },
-              { code: 'DEED', name: 'Akta Pendirian & Perubahan Terakhir', is_mandatory: 0, files_count: 0 },
-            ];
-          }
-        }
-
-        const mandatoryDocs = appDocs.map((d: any) => {
+        const mandatoryDocs = matchedDocs.map((d: any) => {
           const filesCount = Number(d.files_count || 0);
           const isMandatory = Number(d.is_mandatory) === 1;
           const isRejected = d.checklist_status === 'REJECTED' || d.checklist_approval_status === 'REJECTED';
@@ -415,68 +384,37 @@ export class ApplicationsService {
         const picDeptCode = picNames.get(Number(r.mkt_pic_id))?.deptCode || r.mkt_pic_dept_code;
         const owner = picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : 'Marketing (MKT)';
 
-        // Approval: from approval workflow
-        let approval = 'Business Support, then CA & Legal';
-        let firstApprover = 'Business Support (BS)';
-        if (normCode.includes('PRE') || normName.includes('PRE')) {
-          approval = 'Credit Analyst';
-          firstApprover = 'Credit Analyst (CA)';
-        } else if (normCode.includes('ICLF') || normName.includes('ICLF')) {
-          approval = 'Credit Committee';
-          firstApprover = 'Credit Committee';
-        } else if (stSteps.length > 0) {
-          const rawNames = [...new Set(stSteps.map((s: any) => s.authorityName || s.name).filter(Boolean))] as string[];
-          if (rawNames.length) {
-            const cleaned = rawNames.map(n => {
-              const upper = n.toUpperCase();
-              if (upper.includes('BP') || upper.includes('BS') || upper.includes('BUSINESS')) return 'Business Support (BS)';
-              if (upper.includes('CA') || upper.includes('CREDIT')) return 'Credit Analyst (CA)';
-              if (upper.includes('LEGAL')) return 'Legal';
-              if (upper.includes('MANAGEMENT') || upper.includes('MGT')) return 'Management (MGT)';
-              return n.replace(/^CRM_/, '').replace(/_APPROVE$/, '').replace(/[-_]/g, ' ');
-            });
-            const unique = [...new Set(cleaned)];
-            if (unique.length === 1) {
-              approval = unique[0];
-            } else if (unique.length === 2) {
-              approval = `${unique[0]}, then ${unique[1]}`;
-            } else if (unique.length >= 3) {
-              approval = `${unique[0]}, then ${unique.slice(1).join(' & ')}`;
-            }
-            firstApprover = unique[0] || firstApprover;
-          }
-        }
+        const approval = levels.length ? levels.map(l => l.names).join(', then ') : 'No approval';
+        const firstApprover = levels[0]?.names;
 
         let returnedBy: string | undefined = undefined;
         let returnAction: string | undefined = undefined;
         let approvedBy: string | undefined = undefined;
         let approvalSummary: string | undefined = undefined;
         let approvedOn: string | undefined = undefined;
+        let waiting: string | undefined = undefined;
 
         if (status === 'APPROVED') {
-          const totalLevels = stSteps.length > 0 ? stSteps.length : 2;
-          approvalSummary = `All ${totalLevels} levels completed`;
-          approvedBy = approval.replace(/Business Support \(BS\)/, 'BS');
-          if (p?.completed_at || p?.updated_at) {
-            const d = new Date(p.completed_at || p.updated_at);
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            approvedOn = `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
-          }
+          approvalSummary = levels.length
+            ? `All ${levels.length} level${levels.length === 1 ? '' : 's'} completed`
+            : 'No approval needed';
+          approvedBy = levels.length ? approval : '-';
+          if (p?.completed_at) approvedOn = shortDate(p.completed_at);
         } else if (status === 'NEEDS_CHANGES') {
-          const rejectedStep = stSteps.find((s: any) => s.status === 'REJECTED' || s.decision === 'REJECTED');
-          if (rejectedStep) {
-            const raw = rejectedStep.authorityName || rejectedStep.name || '';
-            const upper = raw.toUpperCase();
-            let role = 'Business Support (BS)';
-            if (upper.includes('CA') || upper.includes('CREDIT')) role = 'Credit Analyst (CA)';
-            else if (upper.includes('LEGAL')) role = 'Legal';
-            else if (upper.includes('MANAGEMENT') || upper.includes('MGT')) role = 'Management (MGT)';
-            const level = rejectedStep.level || rejectedStep.step_order || 1;
-            returnedBy = `${role} · level ${level}`;
-          } else {
-            returnedBy = `${firstApprover} · level 1`;
+          const own = rounds.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
+          const ofGroup = groupRound.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
+          if (own) {
+            returnedBy = `${approverLabel(own.authorityName, own.isPicMarketing)}, level ${approvalLevels(rounds).findIndex(l => l.sortOrder === own.sortOrder) + 1}`;
+          } else if (ofGroup) {
+            returnedBy = `${approverLabel(ofGroup.authorityName, ofGroup.isPicMarketing)}, group approval`;
           }
           returnAction = `${owner} revises & resubmits`;
+        } else if (status === 'WAITING_APPROVAL') {
+          const open = rounds.filter(s => s.status === 'PENDING');
+          if (open.length) {
+            const at = levels.findIndex(l => l.sortOrder === open[0].sortOrder) + 1;
+            waiting = `Waiting on ${approverList(open)}, level ${at} of ${levels.length}`;
+          }
         }
 
         const canStart = 'Anytime — stages run in parallel';
@@ -491,6 +429,7 @@ export class ApplicationsService {
           owner,
           approval,
           firstApprover,
+          waiting,
           canStart,
           returnedBy,
           returnAction,
@@ -1927,18 +1866,17 @@ export class ApplicationsService {
         let detail = 'Not uploaded yet';
         if (Number(r.approvals) > 0) {
           const docSteps = (stepRows as any[]).filter(s => s.document_checklist_id === r.id);
-          let depts: string[] = [];
+          let who = '';
           if (docSteps.length > 0) {
             const maxRound = Math.max(...docSteps.map(s => Number(s.round_no)));
             const currentRound = docSteps.filter(s => Number(s.round_no) === maxRound);
             const unapproved = currentRound.filter(s => s.status !== 'APPROVED');
-            depts = [...new Set(unapproved.map(s => getDeptFromAuthority(s.authority_name, Boolean(s.is_pic_marketing))))].filter(Boolean);
+            who = approverList(unapproved.map(stepApprover));
           } else {
             const docTemplates = (templateRows as any[]).filter(t => t.document_code === r.document_code);
-            depts = [...new Set(docTemplates.map(t => getDeptFromAuthority(t.authority_name, Boolean(t.is_pic_marketing))))].filter(Boolean);
+            who = approverList(docTemplates.map(stepApprover));
           }
-          const deptStr = depts.join(', ');
-          detail = deptStr ? `Haven't approved yet by ${deptStr}` : "Haven't approved yet";
+          detail = who ? `Haven't approved yet by ${who}` : "Haven't approved yet";
         }
         return {target: 'DOCUMENTS', label: r.name, detail};
       });
@@ -2023,11 +1961,11 @@ export class ApplicationsService {
             [approvalFreezeId],
           )
         : [[]];
-      const tplDepts = (onlyFirstLevel = false) => {
+      const tplApprovers = (onlyFirstLevel = false) => {
         const rows = tplLevels as any[];
         const minLevel = rows.length ? Math.min(...rows.map(l => Number(l.level_no))) : 1;
         const chosen = onlyFirstLevel ? rows.filter(l => Number(l.level_no) === minLevel) : rows;
-        return [...new Set(chosen.map(l => getDeptFromAuthority(l.authority_name, Boolean(l.is_pic_marketing))))].filter(Boolean);
+        return approverList(chosen.map(stepApprover));
       };
 
       let approved = 0;
@@ -2045,11 +1983,11 @@ export class ApplicationsService {
         const last = Math.max(0, ...mine.map(x => Number(x.round_no)));
         if (!last) {
           if (rowStatus === 'IN_APPROVAL') {
-            const depts = tplDepts(true);
+            const who = tplApprovers(true);
             open.push({
               target: 'LEGAL',
               label: `${deedTitle} is still in approval`,
-              detail: depts.length ? `Waiting for approval from ${depts.join(', ')}` : 'Waiting for approval',
+              detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
             });
             continue;
           }
@@ -2066,12 +2004,12 @@ export class ApplicationsService {
             continue;
           }
           if (every || (submittedAt && new Date(s.created_at) > new Date(submittedAt))) {
-            const depts = tplDepts(true);
+            const who = tplApprovers(true);
             open.push({
               target: 'LEGAL',
               label: `${deedTitle} has not been submitted for approval`,
-              detail: depts.length
-                ? `Submit for approval in Legal (requires approval from ${depts.join(', ')})`
+              detail: who
+                ? `Submit for approval in Legal (requires approval from ${who})`
                 : 'Submit for approval in the Legal tab',
             });
           }
@@ -2083,7 +2021,7 @@ export class ApplicationsService {
         const unapproved = currentRound.filter(x => x.status !== 'APPROVED' && x.status !== 'CANCELLED');
         const activePending = unapproved.filter(x => x.status === 'PENDING');
         const blockingSteps = activePending.length ? activePending : unapproved;
-        const depts = [...new Set(blockingSteps.map(x => getDeptFromAuthority(x.authority_name, Boolean(x.is_pic_marketing))))].filter(Boolean);
+        const who = approverList(blockingSteps.map(stepApprover));
 
         if (isRej) {
           open.push({
@@ -2095,7 +2033,7 @@ export class ApplicationsService {
           open.push({
             target: 'LEGAL',
             label: `${deedTitle} is still in approval`,
-            detail: depts.length ? `Waiting for approval from ${depts.join(', ')}` : 'Waiting for approval',
+            detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
           });
         } else {
           approved++;
@@ -2210,8 +2148,12 @@ export class ApplicationsService {
     const [docs] = await conn.query(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND document_code='FAP'`, [id]);
     const unapproved = round.filter(x => x.status !== 'APPROVED');
     if (round.length && !unapproved.length && (docs as any[]).every(d => d.approval_status === 'APPROVED') && !(await this.documents.comparisonStale(conn, id))) return;
-    const depts = [...new Set(unapproved.map(x => getDeptFromAuthority(x.authority_name, Boolean(x.is_pic_marketing))))].filter(Boolean);
-    const detail = unapproved.some(x => x.status === 'REJECTED') ? 'Rejected' : depts.length ? `Haven't approved yet by ${depts.join(', ')}` : "Haven't approved yet";
+    const who = approverList(unapproved.map(stepApprover));
+    const detail = unapproved.some(x => x.status === 'REJECTED')
+      ? 'Rejected'
+      : who
+        ? `Haven't approved yet by ${who}`
+        : "Haven't approved yet";
     throw new Problem(422, `Document Comparison belum disetujui (${detail})`, [], [{target: 'DOCUMENTS', label: 'Document Comparison', detail}]);
   }
 
