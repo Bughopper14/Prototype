@@ -9,7 +9,7 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
-import {GAP_PLACE, HIDDEN_PRE_SUBMIT_TARGETS, type Gap} from './dialogs/ApprovalDialogs';
+import {GAP_PLACE, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
 import {rejectedPart, whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
@@ -41,6 +41,9 @@ const TARGET_LABEL: Record<string, string> = {
 };
 
 const FIELD_LIMIT = 8;
+
+/** Targets hidden from the pre-submit checklist; the backend still enforces them and returns an error on Submit. */
+const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL', 'PRE_ANALYSIS']);
 
 /** "A", "A and B", "A, B and C". */
 const joinNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');
@@ -89,6 +92,7 @@ export function ApprovalPanel() {
     setActiveStage,
     setTab,
     missingByStage,
+    progressByStage,
     checkingMissing: checking,
   } = useWorkspace();
   const canSubmitRole = isAdminUser || hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
@@ -189,7 +193,9 @@ export function ApprovalPanel() {
   const isBlocked = !!selectedStage && !selectedStage.canSubmit && !isSubmitted && !isDone;
   const isReady = !!selectedStage && selectedStage.canSubmit && !isSubmitted && !isDone && missingCount === 0 && !checking;
 
-  const progressPct = isDone || isSubmitted || isReady ? 100 : Math.max(12, Math.min(88, 100 - missingCount * 5));
+  // The percentage comes from the server (weighted over fields, deeds and documents); without it, it follows the number of items left.
+  const stagePct = selectedStage ? progressByStage?.[selectedStage.stage] : undefined;
+  const progressPct = isDone || isSubmitted || isReady ? 100 : (stagePct ?? Math.max(12, Math.min(88, 100 - missingCount * 5)));
   const progressTone = isDone || isReady ? 'green' : isSubmitted ? 'blue' : 'amber';
 
   const formSummaryLabel =
@@ -342,7 +348,9 @@ export function ApprovalPanel() {
               ) : isBlocked ? (
                 <span className="sub-pill muted">Locked</span>
               ) : missingCount > 0 ? (
-                <span className="sub-pill amber">{missingCount} items left</span>
+                <span className="sub-pill amber">
+                  {progressPct}%, {missingCount} {missingCount === 1 ? 'item' : 'items'} left
+                </span>
               ) : (
                 <span className="sub-pill green">Ready</span>
               )}

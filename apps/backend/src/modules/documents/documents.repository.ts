@@ -1,6 +1,6 @@
-import {COMPARISON_SECTION} from '@liugong/shared';
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
+import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
@@ -331,6 +331,71 @@ export class DocumentsRepository {
     }
     await conn.execute(`UPDATE ${CRM.applicationDocumentOverrides} SET is_active=0,updated_by=? WHERE id=?`, [by, overrideId]);
     await this.seedChecklist(conn, applicationId, workflowFreezeId, by);
+  }
+
+  /**
+   * Ensures an optional checklist row exists for a master document code (e.g. `DEED` attached from the Legal modal)
+   * when the application's workflow did not seed it onto any stage checklist yet.
+   */
+  async ensureMasterChecklistRow(conn: Conn, applicationId: string, documentCode: string, by: UserId) {
+    const code = String(documentCode || '').trim().toUpperCase();
+    const existing = await this.checklistRow(conn, applicationId, code);
+    if (existing) return existing;
+
+    const [[app]] = await conn.execute<any[]>(`SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=? LIMIT 1`, [applicationId]);
+    ensure(app, 'Application not found', 404);
+    const [[master]] = await conn.execute<any[]>(`SELECT id,code FROM ${CRM.masterDocumentTypes} WHERE code=? LIMIT 1`, [code]);
+    ensure(master, 'Checklist item not found', 404);
+
+    const [stages] = await conn.execute<any[]>(
+      `SELECT st.code,st.department_code,st.form_code,
+              EXISTS(
+                SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a
+                WHERE a.workflow_freeze_id=st.workflow_freeze_id AND a.stage_code=st.code AND a.scope_type='SECTION' AND a.section_code=?
+              ) AS has_deed_approval
+       FROM ${CRM.frozenWorkflowStages} st
+       WHERE st.workflow_freeze_id=?
+       ORDER BY st.sort_order`,
+      [DEED_SECTION, app.workflow_freeze_id],
+    );
+    const targetStage =
+      (code === 'DEED' ? stages.find(s => Boolean(s.has_deed_approval)) : null) ||
+      stages.find(s => screenOfForm(s.form_code) === 'FAP') ||
+      stages[0];
+    ensure(targetStage, 'No workflow stage available for document checklist', 422);
+
+    const [[sd]] = await conn.execute<any[]>(
+      `SELECT is_default FROM ${CRM.frozenWorkflowStageDocuments} WHERE workflow_freeze_id=? AND stage_code=? AND document_code=? LIMIT 1`,
+      [app.workflow_freeze_id, targetStage.code, code],
+    );
+    if (sd && Number(sd.is_default) === 1) {
+      const [[removed]] = await conn.execute<any[]>(
+        `SELECT id FROM ${CRM.applicationDocumentOverrides}
+         WHERE application_id=? AND stage_code=? AND document_code=? AND action='REMOVE' AND is_active=1 LIMIT 1`,
+        [applicationId, targetStage.code, code],
+      );
+      if (removed?.id) {
+        await this.cancelOverride(conn, applicationId, app.workflow_freeze_id, removed.id, by);
+      } else {
+        await this.seedChecklist(conn, applicationId, app.workflow_freeze_id, by);
+      }
+    } else {
+      await this.addOverride(conn, {
+        applicationId,
+        workflowFreezeId: app.workflow_freeze_id,
+        stageCode: targetStage.code,
+        action: 'ADD',
+        ...(sd ? {workflowDocumentCode: code} : {documentCode: code}),
+        departmentCode: targetStage.department_code || 'LEGAL',
+        isMandatory: false,
+        reason: 'Attached from Legal deed',
+        by,
+      });
+    }
+
+    const created = await this.checklistRow(conn, applicationId, code);
+    ensure(created, 'Checklist item not found', 404);
+    return created;
   }
 
   /** Checklist rows with their files, in the shape the Documents tab uses. */

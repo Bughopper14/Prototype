@@ -55,7 +55,6 @@ const fields = [
   'createdAt',
   'deedNumber',
   'deedDate',
-  'notaryName',
   'ministerialDecreeNumber',
   'ministerialDecreeDate',
   'remarks',
@@ -124,7 +123,6 @@ export function mergeLegal(previous: any, incoming: any) {
       normStr(old.deedNumber) !== normStr(input.deedNumber) ||
       normDate(old.deedDate) !== normDate(input.deedDate) ||
       normType(old.type || old.deed_type) !== normType(input.type || input.deed_type) ||
-      normStr(old.notaryName) !== normStr(input.notaryName) ||
       normStr(old.ministerialDecreeNumber) !== normStr(input.ministerialDecreeNumber) ||
       normDate(old.ministerialDecreeDate) !== normDate(input.ministerialDecreeDate);
 
@@ -247,26 +245,52 @@ export function saveSingleDeed(previous: any, deedId: string, input: any) {
 }
 
 export function deedBaseline(legal: any, deed: any) {
-  if (deed.approvedSnapshot) return structuredClone(deed.approvedSnapshot);
+  if (!deed || deed.type === 'establishment') return null;
+
+  const toDateStr = (d: any) => String((d?.approvedSnapshot || d)?.deedDate || d?.deedDate || '').slice(0, 10);
   const toMs = (v: any) => {
     if (!v) return 0;
     const ms = v instanceof Date ? v.getTime() : Date.parse(String(v));
     return Number.isNaN(ms) ? 0 : ms;
   };
-  const prior = (legal?.deeds || [])
-    .filter(
-      (d: any) =>
-        d.id !== deed.id &&
-        d.approvedSnapshot &&
-        (!deed.deedDate || String(d.approvedSnapshot.deedDate || '') <= String(deed.deedDate)),
-    )
-    .sort(
-      (a: any, b: any) =>
-        String(b.approvedSnapshot.deedDate || '').localeCompare(String(a.approvedSnapshot.deedDate || '')) ||
-        toMs(b.approvedAt) - toMs(a.approvedAt) ||
-        String(b.approvedAt || '').localeCompare(String(a.approvedAt || '')),
+  const targetDate = toDateStr(deed);
+  const targetTime = toMs(deed.approvedAt || deed.createdAt);
+
+  const isEarlier = (cand: any) => {
+    const cDate = toDateStr(cand);
+    const cType = (cand?.approvedSnapshot || cand)?.type || cand?.type;
+    if (!targetDate) return cType === 'establishment' || (targetTime > 0 && toMs(cand.approvedAt || cand.createdAt) < targetTime);
+    if (!cDate) return cType === 'establishment';
+    if (cDate < targetDate) return true;
+    if (cDate > targetDate) return false;
+    if (cType === 'establishment' && deed.type === 'amendment') return true;
+    return targetTime > 0 && toMs(cand.approvedAt || cand.createdAt) < targetTime;
+  };
+
+  const sortPriorDesc = (a: any, b: any) => {
+    const da = toDateStr(a),
+      db = toDateStr(b);
+    if (da !== db) return db.localeCompare(da);
+    const ta = (a?.approvedSnapshot || a)?.type === 'amendment' ? 1 : 0;
+    const tb = (b?.approvedSnapshot || b)?.type === 'amendment' ? 1 : 0;
+    if (ta !== tb) return tb - ta;
+    return (
+      toMs(b.approvedAt || b.createdAt) - toMs(a.approvedAt || a.createdAt) ||
+      String(b.approvedAt || b.createdAt || '').localeCompare(String(a.approvedAt || a.createdAt || ''))
     );
-  return prior.length ? structuredClone(prior[0].approvedSnapshot) : null;
+  };
+
+  const candidates = (legal?.deeds || []).filter((d: any) => d.id !== deed.id && isEarlier(d));
+  const approvedPrior = candidates
+    .filter((d: any) => Boolean(d.approvedSnapshot) || deedApprovalStatus(d) === 'APPROVED')
+    .sort(sortPriorDesc);
+  const pool = approvedPrior.length
+    ? approvedPrior
+    : candidates.filter((d: any) => deedApprovalStatus(d) !== 'REJECTED').sort(sortPriorDesc);
+
+  if (!pool.length) return null;
+  const chosen = pool[0];
+  return structuredClone(chosen.approvedSnapshot ? {...chosen.approvedSnapshot, id: chosen.id} : chosen);
 }
 
 /** The master form section that holds the deeds (crm_master_form_sections.code): a repeating section whose rows are the deeds, approved one by one. */

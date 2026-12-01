@@ -8,7 +8,7 @@ import {LegalService} from './legal.service';
 export class LegalController {
   constructor(private readonly legal: LegalService) {}
 
-  @Put('applications/:id/page-legal')
+  @Put('applications/:id/page-legal') 
   saveLegalDraft(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
     return this.legal.saveDraft(req.params.id, req.body || {}, req.actor);

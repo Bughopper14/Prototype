@@ -1,5 +1,4 @@
 /** Tab bar for the current stage. */
-import {HIDDEN_PRE_SUBMIT_TARGETS} from '@/features/applications/components/workspace/dialogs/ApprovalDialogs';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 
@@ -33,9 +32,7 @@ export function DetailTabs() {
   // Badge counts follow the currently selected workflow stage in the top chevron stepper.
   const selectedSp = stageProgress.find((s: any) => s.stage === selectedStageCode);
   const selectedOpen = Boolean(selectedSp?.canSubmit && !selectedSp?.submitted && !selectedSp?.completed);
-  const readyToSubmit = selectedOpen
-    ? (missingByStage[selectedStageCode] || []).filter(g => !HIDDEN_PRE_SUBMIT_TARGETS.has(g.target)).length
-    : 0;
+  const readyToSubmit = selectedOpen ? (missingByStage[selectedStageCode] || []).length : 0;
   const waitingForMe = ((a?.approval?.current || []) as any[])
     .filter((c: any) => {
       if (!selectedStageCode) return true;

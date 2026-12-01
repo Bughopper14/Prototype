@@ -19,6 +19,7 @@ import {LegalMastersRepository} from './repositories/legal-masters.repository';
 import {LocationRepository} from './repositories/location.repository';
 import {WorkflowMastersRepository} from './repositories/workflow-masters.repository';
 import {PreanalysisMastersRepository} from './repositories/preanalysis-masters.repository';
+import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {type UserId} from '../../core/db/user-id';
 
 type Queryable = Pick<PoolConnection, 'query'>;
@@ -87,6 +88,7 @@ export class MasterDataService {
     private readonly documents: DocumentMastersRepository,
     private readonly workflowMasters: WorkflowMastersRepository,
     private readonly preanalysis: PreanalysisMastersRepository,
+    private readonly usage: MasterUsageRepository,
   ) {}
 
   /**
@@ -194,6 +196,20 @@ export class MasterDataService {
       else if (EquipmentMastersRepository.groups.includes(group)) await this.equipment.save(catalog, by);
       else if (DocumentMastersRepository.groups.includes(group)) await this.documents.save(catalog, by);
       else if (PreanalysisMastersRepository.groups.includes(group)) await this.preanalysis.save(catalog, by);
+    });
+    this.invalidate();
+    return this.load(undefined, true);
+  }
+
+  /** Removes an unused master row after checking every reference across applications, customers, workflows, and child masters. */
+  async deleteItem(group: string, value: string, parentValue?: string): Promise<CatalogData> {
+    await this.withSaveLock(async conn => {
+      const details = await this.usage.itemDetails(group, value, parentValue, conn);
+      if (!details.canDelete) {
+        const reason = details.blockReasons.length ? ` Used in ${details.blockReasons.join(', ')}.` : '';
+        throw new Problem(409, `"${details.name}" can't be deleted.${reason} Deactivate it instead.`);
+      }
+      await this.usage.deleteItemRow(conn, group, value, parentValue);
     });
     this.invalidate();
     return this.load(undefined, true);

@@ -23,7 +23,8 @@ import {MktPicLookup} from './mkt-pic.lookup';
 import {addedAfter, withFileApproval, type Round} from './workflow/file-approval';
 import {deedFrozen, lockDocument, type FapStage} from './workflow/file-locks';
 import {checklistStatus} from './workflow/checklist-status';
-import {mandatoryGaps} from './workflow/mandatory-check';
+import {evaluateMandatoryRules} from './workflow/mandatory-check';
+import {calculateWeightedStageProgress} from './workflow/stage-progress';
 import {groupsOf, stagesOf, WorkflowConfigRepository, type WorkflowConfig} from './workflow/workflow-config.repository';
 import {ApprovalsService, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
 import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repository';
@@ -1682,10 +1683,14 @@ export class ApplicationsService {
       await this.documents.seedChecklist(conn, id, app.workflow_freeze_id, by(actor));
       const blocked = this.submitGate(cfg, progress, raw.templates, raw.steps, stage);
       ensure(blocked === null, blocked ?? '', 409);
-      if (gaps.length) throw new Problem(422, `${stage.name} is not complete yet (${gaps.length}): ${gaps.map(g => g.label).join('; ')}`, [], gaps);
       const waiting = await this.submitBlockers(conn, id, app.workflow_freeze_id, stage.code);
-      if (waiting.length)
-        throw new Problem(422, `${stage.name} cannot be submitted before these are approved (${waiting.length}): ${waiting.map(g => `${g.label} (${g.detail})`).join('; ')}`, [], waiting);
+      const combined = this.mergeSubmitBlockers(gaps, waiting);
+      if (combined.length) {
+        const msg = gaps.length
+          ? `${stage.name} is not complete yet (${combined.length}): ${combined.map(g => (g.detail && g.target === 'LEGAL' ? `${g.label} (${g.detail})` : g.label)).join('; ')}`
+          : `${stage.name} cannot be submitted before these are approved (${combined.length}): ${combined.map(g => `${g.label} (${g.detail})`).join('; ')}`;
+        throw new Problem(422, msg, [], combined);
+      }
       // Submitting the stage that shows the FAP form accepts the signed FAP document: the differences stay recorded in its remarks and the review closes
       // (inside this transaction, before the freeze copies the differences: a refused submit leaves the review as it was).
       if (shows(stage)) await this.closeFapReview(conn, id, remarks, actor);
@@ -1866,44 +1871,122 @@ export class ApplicationsService {
    */
   private async assertRowsApproved(conn: any, id: string, step: {stageCode?: string | null; workflowFreezeId: string}, every = false) {
     const [places] = await conn.query(
-      `SELECT DISTINCT section_code FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND stage_code=? AND scope_type='SECTION'`,
+      `SELECT DISTINCT section_code, approval_freeze_id FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND stage_code=? AND scope_type='SECTION'`,
       [step.workflowFreezeId, step.stageCode],
     );
     const open: {target: string; label: string; detail: string}[] = [];
-    for (const {section_code: sectionCode} of places as any[]) {
+    for (const {section_code: sectionCode, approval_freeze_id: approvalFreezeId} of places as any[]) {
       const table = REPEATING_ROWS[sectionCode];
       if (!table) continue;
-      const [subjects] = await conn.query(`SELECT id,deed_number,created_at,deleted_at FROM ${table} WHERE application_id=?`, [id]);
+      const [subjects] = await conn.query(
+        `SELECT id, deed_number, deed_type, approval_status, created_at, deleted_at FROM ${table} WHERE application_id=? AND deleted_at IS NULL`,
+        [id],
+      );
       const submittedAt = (await this.apps.stageProgress(id, conn)).find((p: any) => p.stage_code === step.stageCode)?.submitted_at;
       const [steps] = await conn.query(
-        `SELECT subject_id,round_no,status,authority_name,is_pic_marketing FROM ${CRM.applicationApprovalSteps} WHERE application_id=? AND scope_type='SECTION' AND section_code=?`,
+        `SELECT subject_id, round_no, sort_order, status, authority_name, is_pic_marketing FROM ${CRM.applicationApprovalSteps} WHERE application_id=? AND scope_type='SECTION' AND section_code=? ORDER BY round_no, sort_order`,
         [id, sectionCode],
       );
+      const [tplLevels] = approvalFreezeId
+        ? await conn.query(
+            `SELECT level_no, authority_name, is_pic_marketing FROM ${CRM.frozenApprovalLevels} WHERE approval_freeze_id=? ORDER BY level_no`,
+            [approvalFreezeId],
+          )
+        : [[]];
+      /** Who approves the first level of this section's approval. */
+      const firstLevel = () => {
+        const rows = tplLevels as any[];
+        const minLevel = Math.min(...rows.map(l => Number(l.level_no)));
+        return approverList(rows.filter(l => Number(l.level_no) === minLevel).map(stepApprover));
+      };
+
       let approved = 0;
       for (const s of subjects as any[]) {
+        const deedKind =
+          String(s.deed_type || '').toUpperCase() === 'ESTABLISHMENT'
+            ? 'Establishment Deed'
+            : String(s.deed_type || '').toUpperCase() === 'AMENDMENT'
+              ? 'Amendment Deed'
+              : 'Deed';
+        const deedTitle = s.deed_number ? `${deedKind} ${s.deed_number}` : deedKind;
+        const rowStatus = String(s.approval_status || '').toUpperCase();
+
         const mine = (steps as any[]).filter(x => x.subject_id === s.id);
         const last = Math.max(0, ...mine.map(x => Number(x.round_no)));
         if (!last) {
-          if (!s.deleted_at && (every || (submittedAt && new Date(s.created_at) > new Date(submittedAt))))
-            open.push({target: 'LEGAL', label: `Akta ${s.deed_number || ''}`.trim(), detail: 'Not submitted'});
+          if (rowStatus === 'IN_APPROVAL') {
+            const who = firstLevel();
+            open.push({
+              target: 'LEGAL',
+              label: `${deedTitle} is still in approval`,
+              detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
+            });
+            continue;
+          }
+          if (rowStatus === 'REJECTED') {
+            open.push({
+              target: 'LEGAL',
+              label: `${deedTitle} was rejected`,
+              detail: 'Revise and resubmit for approval in the Legal tab',
+            });
+            continue;
+          }
+          if (rowStatus === 'APPROVED') {
+            approved++;
+            continue;
+          }
+          if (every || (submittedAt && new Date(s.created_at) > new Date(submittedAt))) {
+            const who = firstLevel();
+            open.push({
+              target: 'LEGAL',
+              label: `${deedTitle} has not been submitted for approval`,
+              detail: who
+                ? `Submit for approval in Legal (requires approval from ${who})`
+                : 'Submit for approval in the Legal tab',
+            });
+          }
           continue;
         }
-        const unapproved = mine.filter(x => Number(x.round_no) === last && x.status !== 'APPROVED');
-        const who = approverList(unapproved.map(stepApprover));
-        const isRej = mine.some(x => Number(x.round_no) === last && x.status === 'REJECTED');
-        const state = isRej
-          ? 'Rejected'
-          : unapproved.length === 0
-          ? ''
-          : who
-          ? `Haven't approved yet by ${who}`
-          : "Haven't approved yet";
-        if (state) open.push({target: 'LEGAL', label: `Akta ${s.deed_number || ''}`.trim(), detail: state});
-        else approved++;
+
+        const currentRound = mine.filter(x => Number(x.round_no) === last);
+        const isRej = currentRound.some(x => x.status === 'REJECTED') || rowStatus === 'REJECTED';
+        const unapproved = currentRound.filter(x => x.status !== 'APPROVED' && x.status !== 'CANCELLED');
+        const activePending = unapproved.filter(x => x.status === 'PENDING');
+        const blockingSteps = activePending.length ? activePending : unapproved;
+        const who = approverList(blockingSteps.map(stepApprover));
+
+        if (isRej) {
+          open.push({
+            target: 'LEGAL',
+            label: `${deedTitle} was rejected`,
+            detail: 'Revise and resubmit for approval in the Legal tab',
+          });
+        } else if (unapproved.length > 0) {
+          open.push({
+            target: 'LEGAL',
+            label: `${deedTitle} is still in approval`,
+            detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
+          });
+        } else {
+          approved++;
+        }
       }
-      if (!open.length && !approved) open.push({target: 'LEGAL', label: 'Akta', detail: 'Belum ada akta yang disetujui (minimal satu)'});
+      if (!open.length && !approved) {
+        open.push({
+          target: 'LEGAL',
+          label: 'Minimum 1 Establishment Deed is required',
+          detail: 'Add and get at least 1 establishment deed approved in the Legal tab',
+        });
+      }
     }
-    if (open.length) throw new Problem(422, `Akta belum disetujui (${open.length}): ${open.map(g => `${g.label} (${g.detail})`).join('; ')}`, [], open);
+    if (open.length) {
+      throw new Problem(
+        422,
+        `Legal deeds pending approval (${open.length}): ${open.map(g => `${g.label} (${g.detail})`).join('; ')}`,
+        [],
+        open,
+      );
+    }
   }
 
   /**
@@ -2175,16 +2258,48 @@ export class ApplicationsService {
     return this.detailOr404(id, actor);
   }
 
+  /** Merge missing field/deed gaps with pending approval blockers without duplicating missing-deed or document items. */
+  private mergeSubmitBlockers(
+    gaps: {target: string; label: string; detail?: string}[],
+    waiting: {target: string; label: string; detail?: string}[],
+  ) {
+    const hasMissingEstDeed = gaps.some(g => g.target === 'LEGAL' && g.label === 'Minimum 1 Establishment Deed is required');
+    return [
+      ...gaps,
+      ...waiting.filter(w => {
+        if (hasMissingEstDeed && w.target === 'LEGAL' && w.label === 'Minimum 1 Establishment Deed is required') {
+          return false;
+        }
+        return !gaps.some(g => g.target === w.target && g.label.includes(w.label));
+      }),
+    ];
+  }
+
   /** What this stage still lacks before it can be submitted: the same list the Submit refuses with, shown before the button is pressed. */
   async stageCheck(id: string, stageCode: string) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
     const cfg = await this.config.load(app.workflow_freeze_id);
     ensure(cfg.stageByCode.get(stageCode), `Stage ${stageCode} is not in this application's workflow.`, 404);
-    const missing = await this.approvalGaps(id, app, stageCode);
-    // and what still waits for its approval (a document already listed as missing is not listed twice)
+    const checkData = await this.collectStageCheckData(id, app, stageCode);
+    // and what still waits for its approval (a document or missing deed already listed is not listed twice)
     const waiting = await this.submitBlockers(this.db.pool, id, app.workflow_freeze_id, stageCode);
-    return {missing: [...missing, ...waiting.filter(w => !missing.some(m => m.label.includes(w.label)))]};
+    const merged = this.mergeSubmitBlockers(checkData.gaps, waiting);
+    const [comparisonStale, fapHasOwnApproval] = await Promise.all([
+      this.documents.comparisonStale(this.db.pool, id),
+      this.fapHasOwnApproval(this.db.pool, app.workflow_freeze_id),
+    ]);
+    const progress = calculateWeightedStageProgress({
+      stageCode,
+      deedStageCode: checkData.deedStage,
+      detail: checkData.detail,
+      mandatoryCounts: checkData.mandatoryCounts,
+      comparisonRequiredOnStage: checkData.comparisonRequired,
+      fapHasOwnApproval,
+      comparisonStale,
+      mergedGapsCount: merged.length,
+    });
+    return {missing: merged, progress};
   }
 
   /** What would stop the final approval right now: the same list the last Approve refuses with. */
@@ -2425,6 +2540,10 @@ export class ApplicationsService {
    * and deeds whose shares do not add up to exactly 100%. `target` tells the screen which part to open.
    */
   private async approvalGaps(id: string, app: any, onlyStage?: string) {
+    return (await this.collectStageCheckData(id, app, onlyStage)).gaps;
+  }
+
+  private async collectStageCheckData(id: string, app: any, onlyStage?: string) {
     const detail: any = await this.detailOr404(id);
     // The Pre-Analysis form is a document of its own: its required fields are checked against it
     const [paRows] = await this.apps.pool.query<any[]>(`SELECT form_data FROM ${CRM.prototypePreanalysis} WHERE application_id=?`, [id]);
@@ -2443,13 +2562,14 @@ export class ApplicationsService {
        WHERE sf.workflow_freeze_id=? AND sf.is_mandatory=1${onlyStage ? ' AND st.code=?' : ''}`,
       onlyStage ? [cfg.id, onlyStage] : [cfg.id],
     );
-    const stageName = (code: string) => cfg.stageByCode.get(code)?.name;
-    const gaps: {target: string; label: string; detail?: string}[] = mandatoryGaps(
+    const stageName = (code: string) => (onlyStage ? undefined : cfg.stageByCode.get(code)?.name);
+    const evaluated = evaluateMandatoryRules(
       detail,
       // the key the form data uses and the label come from the master field
       rules.map(r => ({stageCode: r.stage_code, formCode: r.form_code, sectionCode: r.section_code, section: r.section_name, fieldKey: r.field_key, fieldLabel: r.label, enforceable: !!r.is_enforceable})),
       stageName,
     );
+    const gaps: {target: string; label: string; detail?: string}[] = evaluated.gaps;
     const checks: any[] = detail.documentChecks || [];
     const missingDocs = checks.filter((d: any) => d.isMandatory && !(d.files || []).length && (!onlyStage || d.stageCode === onlyStage));
     // The deeds are filled in the stage whose workflow has the approval of the deed section; without one, in the first stage.
@@ -2462,17 +2582,38 @@ export class ApplicationsService {
       gaps.push({target: 'DOCUMENTS', label: `Document ${d.documentName}`, detail: stageName(d.stageCode)});
     if (!onlyStage && checks.some(d => d.documentCode === 'FAP') && !app.is_fap_doc_uploaded && !missingDocs.some((d: any) => d.documentCode === 'FAP'))
       gaps.push({target: 'DOCUMENTS', label: 'Signed FAP document', detail: cfg.stages[0]?.name});
-    // Always on, whatever the workflow's rules say: an application needs at least one deed, and its establishment deed at least one stakeholder.
+    // Always on, whatever the workflow's rules say: an application needs at least 1 establishment deed, and its establishment deed at least 1 stakeholder.
     const deedsHere = onlyStage && onlyStage !== deedStage ? [] : detail.legal?.deeds || [];
+    const hasEstablishmentDeed = deedsHere.some((d: any) => d.type === 'establishment');
+    const legalStageLabel = deedStage ? stageName(deedStage) : undefined;
+    const stripGenericLegalPlaceholders = () => {
+      for (let i = gaps.length - 1; i >= 0; i--) {
+        if (gaps[i].target === 'LEGAL' && gaps[i].label.startsWith('At least one entry in')) {
+          gaps.splice(i, 1);
+        }
+      }
+    };
     if (!onlyStage || onlyStage === deedStage) {
-      if (!(detail.legal?.deeds || []).length && !gaps.some(g => g.target === 'LEGAL' && g.label.startsWith('At least one entry in')))
-        gaps.push({target: 'LEGAL', label: 'At least one deed', detail: 'Add an establishment deed with its shareholders / directors in the Legal tab'});
+      if (!hasEstablishmentDeed) {
+        stripGenericLegalPlaceholders();
+        gaps.push({
+          target: 'LEGAL',
+          label: 'Minimum 1 Establishment Deed is required',
+          detail: ['Add an establishment deed with its stakeholders in the Legal tab', legalStageLabel].filter(Boolean).join(', '),
+        });
+      }
     }
     for (const d of deedsHere) {
       if (!(d.stakeholders || []).length) {
         // Only the establishment deed must have stakeholders; an amendment deed may have none (its shares are then not checked).
-        if (d.type === 'establishment')
-          gaps.push({target: 'LEGAL', label: `Establishment deed ${d.deedNumber || ''} has no stakeholders`, detail: 'Establishment deed must have at least one shareholder or director'});
+        if (d.type === 'establishment') {
+          stripGenericLegalPlaceholders();
+          gaps.push({
+            target: 'LEGAL',
+            label: `Establishment deed ${d.deedNumber || ''} requires at least 1 stakeholder`.replace(/\s+/g, ' ').trim(),
+            detail: ['Add at least one shareholder or director in the Legal tab', legalStageLabel].filter(Boolean).join(', '),
+          });
+        }
         continue;
       }
       const total = (d.stakeholders || []).reduce((sum: number, x: any) => sum + Number(x.sharePercentage || 0), 0);
@@ -2483,6 +2624,7 @@ export class ApplicationsService {
           detail: `Currently ${total.toFixed(2)}%`,
         });
     }
-    return gaps;
+    const comparisonRequired = rules.some(r => r.section_code === 'DOCUMENT-COMPARISON' && Boolean(r.is_enforceable));
+    return {gaps, detail, mandatoryCounts: evaluated.counts, deedStage, comparisonRequired};
   }
 }

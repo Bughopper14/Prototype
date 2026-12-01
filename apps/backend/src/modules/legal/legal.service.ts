@@ -52,7 +52,7 @@ export class LegalService {
     for (const old of frozen) {
       const next = incoming.deeds?.find((d: any) => d.id === old.id);
       ensure(incoming.deeds === undefined || next, 'Akta yang sudah diajukan atau disetujui tidak dapat dihapus.', 409);
-      const changed = next && ['type', 'deedNumber', 'deedDate', 'notaryName', 'ministerialDecreeNumber', 'ministerialDecreeDate'].some(k => text(k, next[k]) !== text(k, old[k]));
+      const changed = next && ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'].some(k => text(k, next[k]) !== text(k, old[k]));
       ensure(!changed, 'Akta yang sudah diajukan atau disetujui tidak dapat diubah.', 409);
     }
     const merged = mergeLegal(previous, incoming);

@@ -1,82 +1,134 @@
-/** Master Data page body: header with the catalog menu, then the selected tab (regions or a master group). */
-import {useMasterData} from '@/shared/master-data';
-import {masterGroups} from '@liugong/shared';
-import {Menu} from 'lucide-react';
-import {useState} from 'react';
-import {CatalogGroupView} from './catalog/CatalogGroupView';
-import {CatalogMenuDrawer} from './catalog/CatalogMenuDrawer';
+import {useCrm} from '@/features/crm/components/CrmProvider';
 import {MasterApprovals} from '@/features/master-approval/MasterApprovalPage';
+import {useCanManageMasterData} from '@/features/master-data/hooks/useCanManageMasterData';
+import {api} from '@/shared/lib/api';
+import {hasAuthority} from '@/shared/lib/auth';
+import {masterDataHref} from '@/shared/lib/routes';
+import {useMasterData} from '@/shared/master-data';
+import {useCallback, useEffect, useState} from 'react';
+import {useNavigate, useParams} from 'react-router';
+import {
+  categorySlug,
+  EQUIPMENT_LEVELS,
+  equipmentLevelSlug,
+  findCategoryById,
+  resolveCategoryParam,
+} from '../catalogConfig';
+import type {MasterOverviewMetaPayload} from '../masterFormat';
+import {MasterDataCategoryHeader} from './MasterDataCategoryHeader';
+import {MasterOverview} from './MasterOverview';
+import {CatalogGroupView} from './catalog/CatalogGroupView';
+import {EquipmentHierarchyView} from './catalog/EquipmentHierarchyView';
 import {LocationConfiguration} from './location/LocationConfiguration';
 
-function categoryTitle(selected: string) {
-  if (selected === 'location') return 'Indonesian Region';
-  if (selected === 'master-approval') return 'Master Approval';
-  return (masterGroups.find(g => g.key === selected) || masterGroups[0]).name;
-}
-
 export function MasterDataWorkspace() {
+  const {user} = useCrm();
   const data = useMasterData();
-  const [selected, setSelected] = useState(masterGroups[0].key);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const canManage = useCanManageMasterData();
+  const canEditApprovals = hasAuthority(user, 'CRM_MASTER-APPROVAL_EDIT');
+  const {category: categoryParam, level: levelParam} = useParams();
+  const navigate = useNavigate();
+
+  const {categoryId, equipmentLevel} = resolveCategoryParam(categoryParam, levelParam);
+  const [addTrigger, setAddTrigger] = useState(0);
+  const [overviewMeta, setOverviewMeta] = useState<MasterOverviewMetaPayload | null>(null);
+
+  const loadOverview = useCallback(() => {
+    let active = true;
+    api('/master-data/overview')
+      .then((res: MasterOverviewMetaPayload) => {
+        if (active) setOverviewMeta(res);
+      })
+      .catch(() => {
+        if (active) setOverviewMeta(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => loadOverview(), [data, categoryId, loadOverview]);
+
+  const category = categoryId ? findCategoryById(categoryId) : undefined;
+  const visibleCategory =
+    category && (!category.requiresAuthority || hasAuthority(user, category.requiresAuthority))
+      ? category
+      : undefined;
+
+  function openCategory(id: string) {
+    if (EQUIPMENT_LEVELS.some(lvl => lvl.key === id)) {
+      navigate(masterDataHref('unit-asset', equipmentLevelSlug(id)));
+    } else if (id === 'equipment') {
+      navigate(masterDataHref('unit-asset'));
+    } else {
+      navigate(masterDataHref(categorySlug(id)));
+    }
+  }
+
+  function selectEquipmentLevel(levelKey: string) {
+    navigate(masterDataHref('unit-asset', equipmentLevelSlug(levelKey)));
+  }
+
+  if (!visibleCategory) {
+    return (
+      <div className="panel">
+        <MasterOverview data={data} meta={overviewMeta} onSelect={openCategory} />
+      </div>
+    );
+  }
+
+  const activeEquipmentLevel = EQUIPMENT_LEVELS.find(lvl => lvl.key === equipmentLevel) || EQUIPMENT_LEVELS[0];
+  const isApprovalView = visibleCategory.special === 'master-approval';
+  const canHeaderAdd = isApprovalView
+    ? canEditApprovals
+    : canManage && (!visibleCategory.special || visibleCategory.special === 'equipment');
+  const addButtonLabel = isApprovalView
+    ? 'New approval'
+    : visibleCategory.special === 'equipment'
+      ? `Add ${activeEquipmentLevel.singular}`
+      : `Add ${visibleCategory.singular}`;
 
   return (
-    <section className="panel master-page" style={{width: '100%', overflow: 'visible'}}>
-      <div
-        className="panel-head"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 14,
-          padding: '14px 32px',
-          // always visible: the catalog button stays reachable while a long list scrolls (below the sticky app header)
-          position: 'sticky',
-          top: 58,
-          zIndex: 80,
-          background: '#fff',
-          borderBottom: '1px solid #e2e8f0',
-          borderRadius: '16px 16px 0 0',
-        }}
-      >
-        <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12}}>
-          <button
-            type="button"
-            className="master-burger-toggle-btn"
-            onClick={() => setMenuOpen(true)}
-            title="Click to open master data catalog menu"
-          >
-            <Menu size={18} />
-            <span>Master Data Catalog</span>
-          </button>
+    <div className="panel master-detail-panel">
+      <MasterDataCategoryHeader
+        category={visibleCategory}
+        data={data}
+        meta={overviewMeta}
+        onBack={() => navigate(masterDataHref())}
+        onSelectCategory={openCategory}
+        canAdd={canHeaderAdd}
+        addLabel={addButtonLabel}
+        onAdd={() => setAddTrigger(n => n + 1)}
+      />
 
-          <div className="master-selected-indicator">
-            <span className="master-selected-label">Active Category:</span>
-            <span className="master-selected-chip">{categoryTitle(selected)}</span>
-          </div>
+      {visibleCategory.special === 'location' ? (
+        <div className="master-detail-body">
+          <LocationConfiguration embedded />
         </div>
-      </div>
-
-      {menuOpen && (
-        <CatalogMenuDrawer
+      ) : isApprovalView ? (
+        <div className="master-detail-approval-body">
+          <MasterApprovals
+            hideHeaderActions
+            externalAddTrigger={addTrigger}
+            onChanged={loadOverview}
+          />
+        </div>
+      ) : visibleCategory.special === 'equipment' ? (
+        <EquipmentHierarchyView
+          levelKey={equipmentLevel}
+          onSelectLevel={selectEquipmentLevel}
           data={data}
-          selected={selected}
-          onSelect={key => {
-            setSelected(key);
-            setMenuOpen(false);
-          }}
-          onClose={() => setMenuOpen(false)}
+          addTrigger={addTrigger}
+        />
+      ) : (
+        <CatalogGroupView
+          key={visibleCategory.groupKey}
+          groupKey={visibleCategory.groupKey!}
+          data={data}
+          hideHeader
+          externalAddTrigger={addTrigger}
         />
       )}
-
-      {selected === 'location' ? (
-        <LocationConfiguration />
-      ) : selected === 'master-approval' ? (
-        <MasterApprovals />
-      ) : (
-        // keyed so search and the open dialog reset when switching groups
-        <CatalogGroupView key={selected} groupKey={selected} data={data} />
-      )}
-    </section>
+    </div>
   );
 }

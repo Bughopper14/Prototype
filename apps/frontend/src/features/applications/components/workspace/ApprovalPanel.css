@@ -222,6 +222,7 @@
 .sub-ready-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid #e2e8f0;
@@ -230,6 +231,25 @@
   font-size: 13.5px;
   font-weight: 500;
   color: #0f172a;
+}
+
+.sub-ready-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sub-ready-status {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  max-width: 55%;
+}
+
+.sub-ready-status.warn {
+  color: #b45309;
 }
 
 .sub-check-circle {
@@ -242,6 +262,23 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.sub-pending-circle {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sub-pending-circle.warn {
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .sub-card-footer {

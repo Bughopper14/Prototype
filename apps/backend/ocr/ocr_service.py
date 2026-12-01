@@ -305,4 +305,16 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
                 "filename": filename, "page_count": page_count, "data": {}}
 
     detected, data = _extract(_resolve_type(doc_type, boxes, filename), boxes, path)
-    return {"status": "success", "doc_type": detected, "filename": filename, "page_count": page_count, "data": data}
+    confidences = [float(b["confidence"]) for b in boxes if isinstance(b.get("confidence"), (int, float))]
+    avg_conf = round(sum(confidences) / len(confidences), 4) if confidences else None
+    return {
+        "status": "success",
+        "doc_type": detected,
+        "filename": filename,
+        "page_count": page_count,
+        "data": data,
+        "quality": {
+            "box_count": len(boxes),
+            "avg_confidence": avg_conf,
+        },
+    }

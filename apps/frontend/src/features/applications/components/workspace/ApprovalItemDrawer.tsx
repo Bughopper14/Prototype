@@ -288,8 +288,12 @@ export function ApprovalItemDrawer({
                   <strong>{deed.deedDate || '-'}</strong>
                 </div>
                 <div className="r1-info-row">
-                  <span>Notary</span>
-                  <strong>{deed.notaryName || '-'}</strong>
+                  <span>Ministerial decree (SK)</span>
+                  <strong>{deed.ministerialDecreeNumber || '—'}</strong>
+                </div>
+                <div className="r1-info-row">
+                  <span>SK date</span>
+                  <strong>{deed.ministerialDecreeDate || '—'}</strong>
                 </div>
               </div>
             </div>

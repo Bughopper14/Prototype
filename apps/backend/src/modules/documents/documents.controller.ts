@@ -76,11 +76,14 @@ export class DocumentsController {
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
     // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
-    ensure(
-      !(current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === code && d.addLocked),
-      'Dokumen ini sudah terkunci, tidak dapat ditambah atau diganti.',
-      409,
-    );
+    const rowLocked = row
+      ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)
+      : (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === code && d.addLocked);
+    ensure(!rowLocked, 'Dokumen ini sudah terkunci, tidak dapat ditambah atau diganti.', 409);
+    if (!row && code === 'DEED') {
+      const canAddDeed = !current.fapStageApproved || ((current.legal?.deeds || []) as any[]).some((d: any) => !d.frozen);
+      ensure(canAddDeed, 'Stage FAP sudah approved, berkas akta baru tidak dapat diunggah.', 409);
+    }
     if (row && row.approval_status === 'IN_APPROVAL') {
       throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
     }
@@ -138,16 +141,19 @@ export class DocumentsController {
     const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || jenisDoc === FAP_DOCUMENT_CODE;
     let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]};
-    saved = await this.db.transaction(conn =>
-      this.documents.addFile(
+    saved = await this.db.transaction(async conn => {
+      const targetRow =
+        row || (code === 'DEED' ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
+      const targetKey = targetRow?.id || String(req.body.checklistId || req.body.documentCode || '');
+      return this.documents.addFile(
         conn,
         id,
-        String(req.body.checklistId || req.body.documentCode || ''),
+        targetKey,
         {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: file.mimetype},
         by,
         isSingleDoc ? {mode: 'SINGLE_DOC', toBin: key => this.storage.moveToBin(key), submitted: submittedFiles(current.documentChecks || [])} : undefined,
-      ),
-    );
+      );
+    });
     await recordActivity(
       {
         applicationId: id,
@@ -163,7 +169,11 @@ export class DocumentsController {
     );
 
     // a file added under a stage that waits for its approval (only what is connected to a section can be) starts that approval again
-    if (onComparison || (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === saved.documentCode && d.mappedSection))
+    if (
+      onComparison ||
+      (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === saved.documentCode && d.mappedSection) ||
+      mappings.get(saved.documentCode)?.targetType === 'SECTION'
+    )
       await this.applications.restartStageApproval(id, req.actor);
 
     // Note: Do not auto-submit document approval here.

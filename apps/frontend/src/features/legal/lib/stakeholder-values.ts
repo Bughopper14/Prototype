@@ -1,3 +1,4 @@
+import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {currentMasterData} from '@/shared/master-data';
 import {FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, extractStreetAddress} from '@liugong/shared';
 
@@ -76,6 +77,27 @@ export function stakeholderEditorValues(s: any) {
     // the database keeps the full address; the form shows its street part (it is composed again when saved)
     address: s.address && !isForeignAddress(s) ? extractStreetAddress(s.address, s) || s.address : s.address,
   };
+}
+
+export function prepareStakeholderRecord(
+  s: any,
+  options?: {defaultId?: string; fallbackName?: string},
+) {
+  const prepared = {...s};
+  if (!prepared.id && options?.defaultId) {
+    prepared.id = options.defaultId;
+  }
+  if (prepared.dateOfBirth) {
+    const {years, months} = calculateAgeYearsMonths(prepared.dateOfBirth);
+    prepared.ageYears = years;
+    prepared.ageMonths = months;
+  }
+  const fullName = [prepared.firstName, prepared.middleName, prepared.lastName]
+    .map((x: any) => String(x || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  prepared.name = fullName || prepared.name || options?.fallbackName || '';
+  return prepared;
 }
 
 export function stakeholderForSave(s: any) {

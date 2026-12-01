@@ -1,103 +1,122 @@
-/** One column (province, city, district or village) of the region editor. */
-import {masterGroups, type MasterItem} from '@liugong/shared';
-import {Pencil, Plus} from 'lucide-react';
+/** One Miller column (Province, City / Regency, District, or Sub-District / Village). */
 import {useCanManageMasterData} from '@/features/master-data/hooks/useCanManageMasterData';
+import type {MasterItem} from '@liugong/shared';
+import {ChevronRight, Pencil, Plus} from 'lucide-react';
 import type {LocationLevel} from '../../hooks/useLocationLevels';
+
+const EMPTY_PARENT_LABELS: Partial<Record<LocationLevel['key'], string>> = {
+  city: 'Select a Province.',
+  district: 'Select a City / Regency.',
+  village: 'Select a District.',
+};
+
+const COLUMN_TITLES: Record<LocationLevel['key'], string> = {
+  province: 'Province',
+  city: 'City / Regency',
+  district: 'District',
+  village: 'Sub-District / Village',
+};
+
+function childSubtitle(key: LocationLevel['key'], item: MasterItem, countMap?: Map<string, number>): string {
+  if (key === 'village') {
+    return item.zipCode ? `ZIP ${item.zipCode}` : 'No ZIP linked';
+  }
+  const n = countMap?.get(item.value) || 0;
+  if (key === 'province') return n === 1 ? '1 city' : `${n} cities`;
+  if (key === 'city') return n === 1 ? '1 district' : `${n} districts`;
+  return n === 1 ? '1 sub-district' : `${n} sub-districts`;
+}
 
 export function LocationColumn({
   level: {key, parent, items, selected},
-  index,
-  search,
-  showInactive,
-  postalCodes,
+  childCountMap,
+  hasSearch,
   onSelect,
   onAdd,
   onEdit,
 }: {
   level: LocationLevel;
-  index: number;
-  search: string;
-  showInactive: boolean;
-  postalCodes: MasterItem[];
+  childCountMap?: Map<string, number>;
+  hasSearch: boolean;
   onSelect: (value: string) => void;
   onAdd: () => void;
   onEdit: (item: MasterItem) => void;
 }) {
   const canManage = useCanManageMasterData();
-  const title = masterGroups.find(g => g.key === key)!.name;
-  const visible = items.filter(
-    x => (showInactive || x.active) && x.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  const title = COLUMN_TITLES[key];
+
   return (
-    <section className="location-column" aria-label={title}>
-      <header>
-        <div>
-          <span className="location-step">{index + 1}</span>
+    <section className="region-col-card" aria-label={title}>
+      <header className="region-col-head">
+        <div className="region-col-title-group">
           <h4>{title}</h4>
-          <span className="location-item-count">{items.filter(x => x.active).length}</span>
+          <span className="region-col-count">{items.length}</span>
         </div>
         {canManage && (
           <button
-            className="location-add"
+            type="button"
+            className="region-col-add-btn"
             aria-label={`Add ${title}`}
-            title={parent ? `Add ${title}` : 'Select parent region first'}
-            disabled={!parent}
+            title={`Add ${title}`}
             onClick={onAdd}
           >
-            <Plus size={17} />
+            <Plus size={16} />
           </button>
         )}
       </header>
-      <div className="location-parent-caption">{parent?.name || 'Select parent region'}</div>
-      <div className="location-column-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>NAME</th>
-              {key === 'province' && <th>REGION</th>}
-              {key === 'village' && <th>ZIP CODE</th>}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map(x => (
-              <tr
-                key={x.value}
-                className={(selected?.value === x.value ? 'selected ' : '') + (!x.active ? 'inactive' : '')}
+
+      <div className="region-col-scroll">
+        {items.map(x => {
+          const isSelected = selected?.value === x.value;
+          const subtitle = childSubtitle(key, x, childCountMap);
+          return (
+            <div
+              key={x.value}
+              className={`region-col-row ${isSelected ? 'selected' : ''} ${!x.active ? 'inactive' : ''}`}
+            >
+              <button
+                type="button"
+                className="region-col-row-btn"
+                aria-pressed={isSelected}
+                onClick={() => onSelect(x.value)}
               >
-                <td>
-                  <button
-                    className="location-select-row"
-                    disabled={!x.active}
-                    aria-pressed={selected?.value === x.value}
-                    onClick={() => onSelect(x.value)}
-                  >
-                    <b>{x.name}</b>
-                    {!x.active && <span>Inactive</span>}
-                  </button>
-                </td>
-                {key === 'province' && <td>{x.region || '—'}</td>}
-                {key === 'village' && (
-                  <td>{postalCodes.find(p => p.value === x.zipCode)?.name || x.zipCode || '—'}</td>
-                )}
-                {canManage && (
-                  <td>
-                    <button className="location-edit" aria-label={`Edit ${x.name}`} onClick={() => onEdit(x)}>
-                      <Pencil size={13} />
-                    </button>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!visible.length && (
-          <div className="location-empty">
+                <div className="region-col-row-main">
+                  <span className="region-col-row-name">{x.name}</span>
+                  <span className="region-col-row-sub">
+                    {subtitle}
+                    {key === 'province' && x.region ? `, ${x.region}` : ''}
+                  </span>
+                </div>
+                <div className="region-col-row-right">
+                  {!x.active && <span className="region-inactive-badge">Inactive</span>}
+                  {key !== 'village' && <ChevronRight size={14} className="region-col-chevron" />}
+                </div>
+              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  className="region-row-edit-btn"
+                  aria-label={`Edit ${x.name}`}
+                  title={`Edit ${x.name}`}
+                  onClick={e => {
+                    e.stopPropagation();
+                    onEdit(x);
+                  }}
+                >
+                  <Pencil size={13} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {!items.length && (
+          <div className="region-col-empty">
             {!parent
-              ? 'Select a region in the previous column.'
-              : search
+              ? EMPTY_PARENT_LABELS[key] || 'Select a region on the left.'
+              : hasSearch
                 ? 'No matching regions.'
-                : `No ${title.toLowerCase()} for ${parent.name}.`}
+                : `No ${title.toLowerCase()} in ${parent.name} yet.`}
           </div>
         )}
       </div>

@@ -36,15 +36,31 @@ function formatStageTitle(name: string): string {
   return /\bstage\b/i.test(clean) ? clean : `${clean} Stage`;
 }
 
-/** Targets hidden from pre-submit checklists on UI; backend still enforces them and returns an error on Submit. */
-export const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL', 'PRE_ANALYSIS']);
+export function stripStageSuffix(detail: string, stageName?: string): string {
+  const text = detail === 'Belum disetujui' ? "Haven't approved yet" : detail;
+  if (!stageName) return text;
+  const escaped = stageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?:\\s*,\\s*|\\s*-\\s*)?${escaped}$`, 'i'), '').trim();
+}
 
 /** What is still missing for the final approval, with a button to the place that fixes each kind. */
-function GapList({gaps, onOpen}: {gaps: Gap[]; onOpen: (gap: Gap) => void}) {
+function GapList({
+  gaps,
+  onOpen,
+  maxHeight = 220,
+  stageName,
+  groupNames,
+}: {
+  gaps: Gap[];
+  onOpen: (gap: Gap) => void;
+  maxHeight?: number;
+  stageName?: string;
+  groupNames?: Partial<Record<string, string>>;
+}) {
   return (
     <div
       style={{
-        maxHeight: 220,
+        maxHeight,
         overflowY: 'auto',
         padding: '12px 14px',
         borderRadius: 10,
@@ -62,24 +78,27 @@ function GapList({gaps, onOpen}: {gaps: Gap[]; onOpen: (gap: Gap) => void}) {
           <div key={target} style={{marginTop: 10}}>
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12}}>
               <strong>
-                {place.name} ({items.length})
+                {groupNames?.[target] || place.name} ({items.length})
               </strong>
               <button type="button" className="r1-link-btn" onClick={() => onOpen(items[0])}>
                 Open {place.name} <ArrowRight size={13} />
               </button>
             </div>
             <ul style={{margin: '4px 0 0', paddingLeft: 18}}>
-              {items.map((gap, i) => (
-                <li key={i}>
-                  {gap.label}
-                  {gap.detail && (
-                    <span style={{color: '#64748b'}}>
-                      {' '}
-                      - {gap.detail === 'Belum disetujui' ? "Haven't approved yet" : gap.detail}
-                    </span>
-                  )}
-                </li>
-              ))}
+              {items.map((gap, i) => {
+                const detailText = gap.detail ? stripStageSuffix(gap.detail, stageName) : '';
+                return (
+                  <li key={i}>
+                    {gap.label}
+                    {detailText && (
+                      <span style={{color: '#64748b'}}>
+                        {' '}
+                        - {detailText}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         );
@@ -463,25 +482,27 @@ export function ApprovalDecisionDialog() {
 }
 
 export function SubmitStageDialog() {
-  const {a, onChange, notify, busy, setBusy, error, setError, submitStageCode, setSubmitStageCode, comments, setComments, setActiveStage, setTab} = useWorkspace();
+  const {a, onChange, notify, busy, setBusy, setError, submitStageCode, setSubmitStageCode, comments, setComments, setActiveStage, setTab, missingByStage} = useWorkspace();
   const [gaps, setGaps] = useState<Gap[]>([]);
+  const [modalError, setModalError] = useState('');
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     if (!submitStageCode) return;
     setComments('');
     setError('');
-    setGaps([]);
+    setModalError('');
+    const cached = Array.isArray(missingByStage?.[submitStageCode]) ? missingByStage[submitStageCode] : [];
+    setGaps(cached);
     let alive = true;
     setChecking(true);
     api(`/applications/${a.id}/stages/${encodeURIComponent(submitStageCode)}/check`)
       .then((r: any) => {
         if (!alive) return;
         const list: Gap[] = Array.isArray(r?.missing) ? r.missing : [];
-        // Keep hidden mandatory targets out of the pre-check until user clicks Submit so backend reports them on submit.
-        setGaps(list.filter(g => !HIDDEN_PRE_SUBMIT_TARGETS.has(g.target)));
+        setGaps(list);
       })
-      .catch(() => alive && setGaps([]))
+      .catch(() => alive && setGaps(cached))
       .finally(() => alive && setChecking(false));
     return () => {
       alive = false;
@@ -492,6 +513,7 @@ export function SubmitStageDialog() {
 
   const stage = (a.stageProgress || []).find((s: any) => s.stage === submitStageCode);
   const stageTitle = formatStageTitle(stage?.name ?? 'Stage');
+  const stageShortName = stage?.name ?? 'Stage';
 
   const stageRound = (a.approval?.current || []).find((c: any) => c.scope === 'STAGE' && c.stageCode === submitStageCode);
   const stageLayers = stageRound?.steps?.length ? layersOf(stageRound.steps) : [];
@@ -501,7 +523,7 @@ export function SubmitStageDialog() {
 
   const close = () => {
     setGaps([]);
-    setError('');
+    setModalError('');
     setSubmitStageCode(null);
     setComments('');
   };
@@ -517,6 +539,7 @@ export function SubmitStageDialog() {
   const confirm = async () => {
     setBusy(true);
     setError('');
+    setModalError('');
     setGaps([]);
     try {
       const remarks = (comments || '').trim() || undefined;
@@ -524,14 +547,18 @@ export function SubmitStageDialog() {
       onChange(await api(`/applications/${a.id}`));
       setSubmitStageCode(null);
       setComments('');
-      notify(`${stage?.name ?? 'Stage'} submitted for approval`);
+      notify(`${stageShortName} submitted for approval`);
     } catch (e: any) {
-      setError(e.message);
+      setModalError(e.message);
       setGaps(Array.isArray(e.missing) ? e.missing : []);
     } finally {
       setBusy(false);
     }
   };
+
+  const formGaps = gaps.filter(g => g.target === 'FAP_FORM' || g.target === 'PRE_ANALYSIS');
+  const hasAnyGaps = gaps.length > 0;
+  const hasOnlyNonFormGaps = hasAnyGaps && formGaps.length === 0;
 
   return (
     <div className="r1-modal-backdrop" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && close()}>
@@ -571,9 +598,18 @@ export function SubmitStageDialog() {
             />
           </div>
 
-          {gaps.length > 0 ? (
-            <GapList gaps={gaps} onOpen={openGap} />
-          ) : error ? (
+          {formGaps.length > 0 ? (
+            <GapList
+              gaps={formGaps}
+              onOpen={openGap}
+              maxHeight={220}
+              stageName={stageShortName}
+              groupNames={{
+                FAP_FORM: 'Columns in FAP Form',
+                PRE_ANALYSIS: 'Columns in Pre-analysis Form',
+              }}
+            />
+          ) : modalError ? (
             <div
               style={{
                 padding: '10px 12px',
@@ -585,7 +621,21 @@ export function SubmitStageDialog() {
                 fontWeight: 600,
               }}
             >
-              {error}
+              {modalError}
+            </div>
+          ) : hasOnlyNonFormGaps ? (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              Please complete all required Documents and Legal Deeds on the Submit tab before submitting.
             </div>
           ) : null}
         </div>
@@ -597,8 +647,8 @@ export function SubmitStageDialog() {
           <button
             type="button"
             className="r1-btn-navy"
-            disabled={busy || checking || gaps.length > 0}
-            title={gaps.length ? 'Complete the missing items first' : undefined}
+            disabled={busy || checking || hasAnyGaps}
+            title={hasAnyGaps ? 'Complete the missing items first' : undefined}
             onClick={confirm}
           >
             {(busy || checking) && <Loader2 size={14} className="spin" />}

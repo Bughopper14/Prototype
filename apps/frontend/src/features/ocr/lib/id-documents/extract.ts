@@ -7,6 +7,202 @@ import {parseNpwpText} from './parse-npwp';
 import {parsePassportText, resolveGender} from './parse-passport';
 import {IdScan, ParsedKitasData, ParsedKtpData, ParsedNpwpData, ParsedPassportData} from './types';
 
+export type IdDocKind = 'ktp' | 'passport' | 'npwp' | 'kitas';
+
+export type ScanQuality = {
+  box_count?: number;
+  avg_confidence?: number | null;
+};
+
+export type IdOcrErrorCode = 'WRONG_DOCUMENT_TYPE' | 'PHOTO_UNCLEAR' | 'OCR_FAILED';
+
+export class IdOcrScanError extends Error {
+  code: IdOcrErrorCode;
+  title: string;
+
+  constructor(code: IdOcrErrorCode, message: string, title?: string) {
+    super(message);
+    this.name = 'IdOcrScanError';
+    this.code = code;
+    this.title =
+      title ||
+      (code === 'WRONG_DOCUMENT_TYPE'
+        ? 'Wrong document'
+        : code === 'OCR_FAILED'
+          ? 'Could not scan file'
+          : 'Photo is unclear');
+  }
+}
+
+const DOC_DISPLAY_NAME: Record<IdDocKind, string> = {
+  ktp: 'KTP',
+  npwp: 'NPWP',
+  passport: 'Passport',
+  kitas: 'KITAS',
+};
+
+function unclearDocError(docType: IdDocKind) {
+  return new IdOcrScanError(
+    'PHOTO_UNCLEAR',
+    `Couldn't read the ${DOC_DISPLAY_NAME[docType]}. Try a sharper photo, or fill the fields below manually.`,
+    'Photo is unclear',
+  );
+}
+
+/**
+ * Fast client-side check for image files (non-PDF): catches corrupted images, tiny pixelated
+ * thumbnails, completely blank images, and severely smeared/out-of-focus photos before upload.
+ */
+export async function checkImageClarityBeforeOcr(file: File, docType: IdDocKind): Promise<void> {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (isPdf) return;
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(unclearDocError(docType));
+      el.src = objectUrl;
+    });
+
+    const nw = img.naturalWidth || 0;
+    const nh = img.naturalHeight || 0;
+    if (Math.min(nw, nh) < 80 || Math.max(nw, nh) < 180) {
+      throw unclearDocError(docType);
+    }
+
+    const maxSide = 400;
+    const scale = Math.min(1, maxSide / Math.max(nw, nh));
+    const cw = Math.max(1, Math.round(nw * scale));
+    const ch = Math.max(1, Math.round(nh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, cw, ch);
+
+    const {data} = ctx.getImageData(0, 0, cw, ch);
+    const totalPixels = cw * ch;
+    const lum = new Float32Array(totalPixels);
+    let sum = 0;
+    for (let i = 0, p = 0; p < totalPixels; i += 4, p++) {
+      const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      lum[p] = y;
+      sum += y;
+    }
+
+    const mean = sum / totalPixels;
+    let sqDiff = 0;
+    for (let p = 0; p < totalPixels; p++) {
+      const diff = lum[p] - mean;
+      sqDiff += diff * diff;
+    }
+    const stdDev = Math.sqrt(sqDiff / totalPixels);
+    if (stdDev < 6) {
+      throw unclearDocError(docType);
+    }
+
+    // Check top-edge Laplacian sharpness on interior pixels (avoids false positives on flat backgrounds)
+    if (cw >= 12 && ch >= 12) {
+      const edgeScores: number[] = [];
+      for (let y = 1; y < ch - 1; y += 2) {
+        const row = y * cw;
+        for (let x = 1; x < cw - 1; x += 2) {
+          const idx = row + x;
+          const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - cw] - lum[idx + cw]);
+          edgeScores.push(lap);
+        }
+      }
+      if (edgeScores.length > 20) {
+        edgeScores.sort((a, b) => a - b);
+        const p98 = edgeScores[Math.floor(edgeScores.length * 0.98)] ?? 0;
+        if (p98 < 7) {
+          throw unclearDocError(docType);
+        }
+      }
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/** Verifies OCR output actually contains readable identity data for the requested document type. */
+export function assertIdExtractionReadable(
+  docType: IdDocKind,
+  parsed: any,
+  quality?: ScanQuality,
+): void {
+  const boxCount = quality?.box_count;
+  const avgConf = quality?.avg_confidence;
+  if (boxCount === 0) {
+    throw unclearDocError(docType);
+  }
+  if (typeof boxCount === 'number' && boxCount > 0 && typeof avgConf === 'number' && avgConf < 0.45) {
+    throw unclearDocError(docType);
+  }
+
+  if (docType === 'npwp') {
+    const npwpDigits = String(parsed?.rawNpwp || parsed?.npwpNumber || '').replace(/\D/g, '');
+    if (npwpDigits.length < 15 || npwpDigits.length > 16) {
+      throw unclearDocError('npwp');
+    }
+    return;
+  }
+
+  if (docType === 'ktp') {
+    const nikDigits = String(parsed?.nik || '').replace(/\D/g, '');
+    const nameAlpha = String(parsed?.nama || '').replace(/[^A-Za-z]/g, '');
+    const otherCoreCount = [
+      parsed?.alamat,
+      parsed?.tanggalLahir || parsed?.dateOfBirth,
+      parsed?.tempatLahir,
+      parsed?.province,
+      parsed?.cityRegency || parsed?.city,
+      parsed?.kecamatan || parsed?.district,
+      parsed?.kelDesa || parsed?.village,
+      parsed?.pekerjaan,
+      parsed?.agama,
+    ].filter(v => String(v || '').trim().length >= 2).length;
+
+    const hasValidNik = nikDigits.length >= 14;
+    const hasRichFallback = nameAlpha.length >= 3 && otherCoreCount >= 3;
+    if (!hasValidNik && !hasRichFallback) {
+      throw unclearDocError('ktp');
+    }
+    return;
+  }
+
+  if (docType === 'passport') {
+    const passChars = String(parsed?.passportNumber || '').replace(/[^A-Za-z0-9]/g, '');
+    const nameAlpha = String(parsed?.fullName || parsed?.surname || parsed?.givenNames || '').replace(
+      /[^A-Za-z]/g,
+      '',
+    );
+    const hasIdentity =
+      nameAlpha.length >= 3 || Boolean(parsed?.dateOfBirth || parsed?.countryCode || parsed?.mrzLine2);
+    if (passChars.length < 5 || !hasIdentity) {
+      throw unclearDocError('passport');
+    }
+    return;
+  }
+
+  if (docType === 'kitas') {
+    const permitChars = String(parsed?.permitNumber || '').replace(/[^A-Za-z0-9]/g, '');
+    const nioraChars = String(parsed?.niora || '').replace(/[^A-Za-z0-9]/g, '');
+    const nameAlpha = String(parsed?.nama || '').replace(/[^A-Za-z]/g, '');
+    const hasPermitOrNiora = permitChars.length >= 5 || nioraChars.length >= 6;
+    const hasIdentity =
+      nameAlpha.length >= 3 ||
+      Boolean(parsed?.dateOfBirth || parsed?.tanggalLahir || parsed?.kewarganegaraan);
+    if (!hasPermitOrNiora || !hasIdentity) {
+      throw unclearDocError('kitas');
+    }
+  }
+}
+
 function dataUrlToBlob(dataUrl: string): Blob {
   const parts = dataUrl.split(',');
   const mime = parts[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
@@ -23,11 +219,17 @@ function dataUrlToBlob(dataUrl: string): Blob {
 // Unified Scanner Caller
 // -------------------------------------------------------------
 /** What a scan belongs to: the stored copy is named after them, and the server also adds it to the document checklist of that application. */
-export type ScanMeta = {applicationId?: string; stakeholderId?: string; subType?: string};
+export type ScanMeta = {
+  applicationId?: string;
+  stakeholderId?: string;
+  subType?: string;
+  /** When true, blurry/unreadable photos and scan errors throw IdOcrScanError instead of returning empty data. */
+  strict?: boolean;
+};
 
 export async function extractIdDocumentFromImage(
   fileOrInput: File | Blob | string,
-  docType: 'ktp' | 'passport' | 'npwp' | 'kitas' = 'ktp',
+  docType: IdDocKind = 'ktp',
   fileName?: string,
   meta?: ScanMeta,
 ): Promise<{
@@ -35,7 +237,12 @@ export async function extractIdDocumentFromImage(
   data: any;
   rawText: string;
   scan?: IdScan;
+  quality?: ScanQuality;
 }> {
+  if (meta?.strict && typeof File !== 'undefined' && fileOrInput instanceof File) {
+    await checkImageClarityBeforeOcr(fileOrInput, docType);
+  }
+
   try {
     const uploadPayload = new FormData();
     if (typeof fileOrInput === 'string') {
@@ -62,6 +269,7 @@ export async function extractIdDocumentFromImage(
         docType: res.doc_type || docType,
         data: d,
         rawText: typeof d === 'string' ? d : JSON.stringify(d, null, 2),
+        quality: res.quality,
         scan: {
           docType: String(res.doc_type || docType).toLowerCase(),
           data: d,
@@ -71,8 +279,21 @@ export async function extractIdDocumentFromImage(
         },
       };
     }
+    if (meta?.strict) {
+      throw unclearDocError(docType);
+    }
   } catch (err: any) {
-    if (err?.code === 'WRONG_DOCUMENT_TYPE') throw err; // the caller tells the user to use the other tab
+    if (err instanceof IdOcrScanError) throw err;
+    if (err?.code === 'WRONG_DOCUMENT_TYPE') {
+      throw new IdOcrScanError('WRONG_DOCUMENT_TYPE', err.message || 'Wrong document type.', 'Wrong document');
+    }
+    if (meta?.strict) {
+      const msg = String(err?.message || '');
+      if (err?.code === 'OCR_BUSY' || /connect|unavailable|network/i.test(msg)) {
+        throw new IdOcrScanError('OCR_FAILED', msg || 'Could not reach OCR service. Try again.');
+      }
+      throw unclearDocError(docType);
+    }
     console.warn(`[${docType.toUpperCase()} OCR] Scan error:`, err);
   }
 
@@ -107,7 +328,7 @@ export async function extractKtpTextFromImage(
   const isDivorced = sLower.includes('cerai') || sLower.includes('divorced') || sLower.includes('widowed');
   const resolvedMarital = isSingle ? 'SINGLE' : isMarried ? 'MARRIED' : isDivorced ? 'DIVORCED' : 'SINGLE';
 
-  return {
+  const parsed: ParsedKtpData = {
     scan: res.scan,
     nik: d.id_number,
     nama: d.full_name,
@@ -146,6 +367,10 @@ export async function extractKtpTextFromImage(
     berlaku_hingga: d.valid_until || 'SEUMUR HIDUP',
     rawText: res.rawText || '',
   };
+  if (meta?.strict) {
+    assertIdExtractionReadable('ktp', parsed, res.quality);
+  }
+  return parsed;
 }
 
 export async function extractPassportTextFromImage(
@@ -157,7 +382,7 @@ export async function extractPassportTextFromImage(
   const d = res.data || {};
   const resolvedGen =
     resolveGender(d.gender) || resolveGender(d.jenis_kelamin) || resolveGender(d.sex) || undefined;
-  return {
+  const parsed: ParsedPassportData = {
     scan: res.scan,
     passportNumber: d.passport_number || d.passportNumber,
     countryCode: d.country_code || d.countryCode,
@@ -178,6 +403,10 @@ export async function extractPassportTextFromImage(
     mrzLine2: d.mrz_line2 || d.mrzLine2,
     rawText: res.rawText || '',
   };
+  if (meta?.strict) {
+    assertIdExtractionReadable('passport', parsed, res.quality);
+  }
+  return parsed;
 }
 
 export async function extractNpwpTextFromImage(
@@ -187,7 +416,7 @@ export async function extractNpwpTextFromImage(
 ): Promise<ParsedNpwpData> {
   const res = await extractIdDocumentFromImage(fileOrInput, 'npwp', fileName, {subType: 'NPWPSTAKEHOLDER', ...meta});
   const d = res.data || {};
-  return {
+  const parsed: ParsedNpwpData = {
     scan: res.scan,
     npwpNumber: d.npwp_number || d.npwpNumber,
     nama: d.nama,
@@ -199,6 +428,10 @@ export async function extractNpwpTextFromImage(
     tanggalTerdaftar: d.tanggal_terdaftar || d.tanggalTerdaftar,
     rawText: res.rawText || '',
   };
+  if (meta?.strict) {
+    assertIdExtractionReadable('npwp', parsed, res.quality);
+  }
+  return parsed;
 }
 
 export async function extractKitasTextFromImage(
@@ -210,7 +443,7 @@ export async function extractKitasTextFromImage(
   const d = res.data || {};
   const resolvedGen =
     resolveGender(d.gender) || resolveGender(d.jenis_kelamin) || resolveGender(d.sex) || undefined;
-  return {
+  const parsed: ParsedKitasData = {
     scan: res.scan,
     permitNumber: d.permit_number || d.permitNumber,
     niora: d.niora,
@@ -224,4 +457,8 @@ export async function extractKitasTextFromImage(
     instansiPenerbit: d.instansi_penerbit || d.instansiPenerbit || 'Direktorat Jenderal Imigrasi',
     rawText: res.rawText || '',
   };
+  if (meta?.strict) {
+    assertIdExtractionReadable('kitas', parsed, res.quality);
+  }
+  return parsed;
 }

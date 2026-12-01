@@ -30,11 +30,8 @@ export function DeedApprovalActions({
   onSubmit: () => void;
 }) {
   return (
-    <>
-      <div className="modal-actions">
-        <button className="button" disabled={busy} onClick={onClose}>
-          Close
-        </button>
+    <footer className="deed-drawer-foot">
+      <div className="modal-actions deed-drawer-actions">
         {canDecide && (
           <>
             {stepName && <span className="muted">Deciding: {stepName}</span>}
@@ -71,7 +68,10 @@ export function DeedApprovalActions({
             {status === 'REJECTED' ? 'Resubmit Deed' : 'Submit Deed'}
           </button>
         )}
+        <button className="button" disabled={busy} onClick={onClose}>
+          Close
+        </button>
       </div>
-    </>
+    </footer>
   );
 }

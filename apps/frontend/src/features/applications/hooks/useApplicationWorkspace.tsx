@@ -89,8 +89,8 @@ export function useApplicationWorkspace({
   const [activeStage, setActiveStage] = useState<string>(() => initialStageState.screen);
   const [activeStageCode, setActiveStageCode] = useState<string>(() => initialStageState.code);
   const [approvalDeedId, setApprovalDeedId] = useState<string | null>(null);
-  // "Edit" asked from the review dialog: the Legal editor opens that deed (or its stakeholder list)
-  const [editRequest, setEditRequest] = useState<{id: string; what: 'deed' | 'stakeholders'} | null>(null);
+  // "Edit" asked from the review dialog (or "+ Add" button in header): the Legal editor handles it
+  const [editRequest, setEditRequest] = useState<{id: string; what: 'deed' | 'stakeholders' | 'add'} | null>(null);
   // The review dialog stays mounted (comments typed, scroll) but hidden while the editor is on screen
   const [reviewHidden, setReviewHidden] = useState(false);
   const [tab, setTab] = useState(resolvedInitialTab),
@@ -243,7 +243,7 @@ export function useApplicationWorkspace({
   }, [a]);
 
   const access = useWorkspaceAccess({a, user, draft, activeStage, tab, setTab});
-  const {missingByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew);
+  const {missingByStage, progressByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew, tab === 11);
 
   const [localActivities, setLocalActivities] = useState<SystemActivity[]>([]);
   const {
@@ -422,6 +422,7 @@ export function useApplicationWorkspace({
     liveDetailFapData,
     ...access,
     missingByStage,
+    progressByStage,
     checkingMissing,
     localActivities,
     setLocalActivities,
