@@ -100,7 +100,7 @@ export async function extractKtpTextFromImage(
 ): Promise<ParsedKtpData> {
   const res = await extractIdDocumentFromImage(fileOrInput, 'ktp', fileName, {subType: 'KTP', ...meta});
   const d = res.data || {};
-  const sLower = String(d.status_perkawinan || d.maritalStatus || d.status || '').toLowerCase();
+  const sLower = String(d.marital_status || '').toLowerCase();
   const isSingle = sLower.includes('belum') || sLower.includes('tidak') || sLower.includes('single');
   const isMarried =
     !isSingle && (sLower.includes('kawin') || sLower.includes('nikah') || sLower.includes('married'));
@@ -109,48 +109,41 @@ export async function extractKtpTextFromImage(
 
   return {
     scan: res.scan,
-    nik: d.nik || d.idNumber,
-    nama: d.nama || d.name,
-    firstName: d.firstName,
-    middleName: d.middleName,
-    lastName: d.lastName,
-    tempatLahir: d.tempat_lahir || d.tempatLahir,
-    tanggalLahir:
-      normalizeBirthDate(d.tanggal_lahir || d.tanggalLahir || d.dateOfBirth) ||
-      d.tanggal_lahir ||
-      d.tanggalLahir ||
-      d.dateOfBirth,
-    dateOfBirth: normalizeBirthDate(d.tanggal_lahir || d.dateOfBirth) || d.tanggal_lahir || d.dateOfBirth,
-    tempatTglLahir: d.tempatTglLahir || (d.tempat_lahir ? `${d.tempat_lahir}, ${d.tanggal_lahir || ''}` : ''),
-    gender:
-      d.gender === 'FEMALE' || String(d.jenis_kelamin).toUpperCase().includes('PEREMPUAN')
-        ? 'FEMALE'
-        : 'MALE',
-    golonganDarah: d.golongan_darah || d.golonganDarah,
+    nik: d.id_number,
+    nama: d.full_name,
+    firstName: d.first_name,
+    middleName: d.middle_name,
+    lastName: d.last_name,
+    tempatLahir: d.place_of_birth,
+    tanggalLahir: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
+    dateOfBirth: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
+    tempatTglLahir: [d.place_of_birth, d.date_of_birth].filter(Boolean).join(', '),
+    gender: d.gender === 'FEMALE' ? 'FEMALE' : 'MALE',
+    golonganDarah: d.blood_type,
     status: resolvedMarital,
     maritalStatus: resolvedMarital,
-    kewarganegaraan: d.kewarganegaraan || 'WNI',
-    citizenship: String(d.kewarganegaraan || '')
+    kewarganegaraan: d.citizenship || 'WNI',
+    citizenship: String(d.citizenship || '')
       .toUpperCase()
       .includes('WNA')
       ? 'WNA'
       : 'WNI',
-    alamat: d.alamat || d.address || d.fullAddress,
-    rtRw: d.rt_rw || d.rtRw,
+    alamat: d.address,
+    rtRw: d.rt || d.rw ? `${d.rt || ''}/${d.rw || ''}` : '',
     rt: d.rt,
     rw: d.rw,
-    kelDesa: d.kel_desa || d.village,
-    village: d.kel_desa || d.village,
-    kecamatan: d.kecamatan || d.district,
-    district: d.kecamatan || d.district,
-    province: d.provinsi || d.province,
-    cityRegency: d.kabupaten_kota || d.cityRegency || d.city,
-    city: d.kabupaten_kota || d.cityRegency || d.city,
-    kodePos: d.kode_pos || d.postalCode,
-    postalCode: d.kode_pos || d.postalCode,
-    agama: d.agama,
-    pekerjaan: d.pekerjaan || d.occupation,
-    berlaku_hingga: d.berlaku_hingga || 'SEUMUR HIDUP',
+    kelDesa: d.village,
+    village: d.village,
+    kecamatan: d.district,
+    district: d.district,
+    province: d.province,
+    cityRegency: d.city,
+    city: d.city,
+    kodePos: d.postal_code,
+    postalCode: d.postal_code,
+    agama: d.religion,
+    pekerjaan: d.occupation,
+    berlaku_hingga: d.valid_until || 'SEUMUR HIDUP',
     rawText: res.rawText || '',
   };
 }
@@ -197,7 +190,6 @@ export async function extractNpwpTextFromImage(
   return {
     scan: res.scan,
     npwpNumber: d.npwp_number || d.npwpNumber,
-    rawNpwp: d.raw_npwp || d.rawNpwp,
     nama: d.nama,
     nik: d.nik,
     alamat: d.alamat,

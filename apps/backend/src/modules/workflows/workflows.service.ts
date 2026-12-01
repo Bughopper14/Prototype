@@ -24,12 +24,12 @@ const uuid = () => crypto.randomUUID();
 
 
 /**
- * Workflow setup: create, edit, set active and delete workflows. A workflow defines the stages of an application and what each stage
+ * Workflow setup: create, duplicate, edit, set active and delete workflows. A workflow defines the stages of an application and what each stage
  * requires (fields, documents, approvals).
  *
  * A workflow can be edited at any time. Every create or save makes a new freeze (see WorkflowFreezeRepository): an application connects to
- * the freeze that was newest when it started and keeps it. One workflow is "active": new applications start in its newest freeze.
- * Deleting a workflow does not touch its freezes.
+ * the freeze that was newest when it started and keeps it. One workflow is "active": new applications start in its newest freeze, and it
+ * stays active until another one is set active. Only a workflow that no application ever used can be deleted; its freezes stay.
  */
 @Injectable()
 export class WorkflowsService {
@@ -44,7 +44,7 @@ export class WorkflowsService {
 
   async list() {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT w.*,${this.freezeColumns},${this.applicationsColumn}
+      `SELECT w.*,${this.freezeColumns},${this.applicationsColumn},${this.usedColumn}
        FROM ${CRM.workflows} w
        ORDER BY w.is_active DESC,w.name`,
     );
@@ -69,6 +69,8 @@ export class WorkflowsService {
   private readonly freezeColumns = `(SELECT f.freeze_version FROM ${CRM.frozenWorkflows} f WHERE f.source_workflow_code=w.code AND f.is_latest_freeze=1) AS freeze_version,
        (SELECT f.frozen_at FROM ${CRM.frozenWorkflows} f WHERE f.source_workflow_code=w.code AND f.is_latest_freeze=1) AS frozen_at`;
   private readonly applicationsColumn = `(SELECT COUNT(*) FROM ${CRM.applications} a JOIN ${CRM.frozenWorkflows} f ON f.id=a.workflow_freeze_id WHERE f.source_workflow_code=w.code AND a.deleted_at IS NULL) AS applications`;
+  /** Any application ever, also a deleted one: such a workflow cannot be deleted. */
+  private readonly usedColumn = `EXISTS(SELECT 1 FROM ${CRM.applications} a JOIN ${CRM.frozenWorkflows} f ON f.id=a.workflow_freeze_id WHERE f.source_workflow_code=w.code) AS used`;
 
   private header(r: any) {
     return {
@@ -80,13 +82,14 @@ export class WorkflowsService {
       freezeVersion: r.freeze_version === null || r.freeze_version === undefined ? null : Number(r.freeze_version),
       frozenAt: r.frozen_at ?? null,
       applications: r.applications === undefined ? undefined : Number(r.applications),
+      used: !!r.used,
       updatedAt: r.updated_at ?? r.created_at,
     };
   }
 
   async get(id: string) {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT w.*,${this.freezeColumns},${this.applicationsColumn}
+      `SELECT w.*,${this.freezeColumns},${this.applicationsColumn},${this.usedColumn}
        FROM ${CRM.workflows} w WHERE w.id=?`,
       [id],
     );
@@ -109,11 +112,16 @@ export class WorkflowsService {
     const [sections] = await this.db.pool.query<any[]>(
       `SELECT form_code,code,name,is_approval,is_repeating FROM ${CRM.masterFormSections} ORDER BY form_code,sort_order,name`,
     );
+    const mappings = await this.documents.mappings();
     return {
       formFields: fields.map(f => ({formCode: f.form_code, section: f.section_name, sectionCode: f.section_code, code: f.code, label: f.label, enforceable: !!f.is_enforceable})),
       forms: await this.forms(),
       sections: sections.map(x => ({formCode: x.form_code, code: x.code, name: x.name, isApproval: !!x.is_approval, isRepeating: !!x.is_repeating})),
-      documents: docs.map(d => ({code: d.code, name: d.name, isApproval: !!d.is_approval})),
+      // `from`: the form or form section the document is part of (crm_master_mapping_documents)
+      documents: docs.map(d => {
+        const m = mappings.get(String(d.code).toUpperCase());
+        return {code: d.code, name: d.name, isApproval: !!d.is_approval, from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null};
+      }),
       departments: await this.departments(),
       approvals: await this.masterApprovals(),
     };
@@ -212,45 +220,57 @@ export class WorkflowsService {
     throw new Problem(409, 'There is no free code left for this workflow name; choose another name');
   }
 
-  /** A new empty workflow (frozen right away). */
-  async create(input: {name: string; description?: string | null}, by: UserId) {
+  /** A new workflow with its definition (empty when none is given), saved as version 1. */
+  async create(input: {name: string; description?: string | null; definition?: unknown}, by: UserId, copyOf?: string) {
     ensure(String(input.name || '').trim(), 'Give the workflow a name', 422);
+    const name = String(input.name).trim();
+    const def = input.definition === undefined ? emptyDefinition() : await this.checked(input.definition);
     const id = uuid();
     await this.db.transaction(async conn => {
-      const code = await this.freshWorkflowCode(conn, input.name);
-      await conn.execute(`INSERT INTO ${CRM.workflows} (id,code,name,description,is_active,created_by) VALUES (?,?,?,?,0,?)`, [id, code, String(input.name).trim(), input.description || null, by]);
-      await this.write(conn, code, emptyDefinition(), by);
+      const code = await this.freshWorkflowCode(conn, name);
+      await conn.execute(`INSERT INTO ${CRM.workflows} (id,code,name,description,is_active,created_by) VALUES (?,?,?,?,0,?)`, [id, code, name, input.description || null, by]);
+      await this.write(conn, code, def, by);
       await this.freezes.freezeWorkflow(conn, code, by);
-      await this.freezes.logWorkflow(conn, code, String(input.name).trim(), 'CREATE', `Created the workflow ${String(input.name).trim()}`, by);
+      await this.freezes.logWorkflow(conn, code, name, 'CREATE', copyOf ? `Created the workflow ${name} as a copy of ${copyOf}` : `Created the workflow ${name}`, by);
     });
     return this.get(id);
   }
 
-  async rename(id: string, input: {name?: string; description?: string | null}, by: UserId) {
+  /** A new workflow (not active) with the same steps, stages, fields, documents and approvals. */
+  async duplicate(id: string, by: UserId) {
+    const {workflow, definition} = await this.get(id);
+    return this.create({name: `${workflow.name} (copy)`.slice(0, 150), description: workflow.description, definition}, by, workflow.name);
+  }
+
+  /** Saves the whole definition of a workflow (with its name and description when sent) as ONE new version. */
+  async saveDefinition(id: string, raw: unknown, by: UserId) {
+    const {name, description} = (raw ?? {}) as {name?: unknown; description?: unknown};
+    ensure(name === undefined || String(name).trim(), 'Give the workflow a name', 422);
+    ensure(String(name ?? '').trim().length <= 150, 'The workflow name is too long (150 characters at most)', 422);
+    ensure(String(description ?? '').trim().length <= 500, 'The description is too long (500 characters at most)', 422);
+    const def = await this.checked(raw);
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
-      if (input.name !== undefined) ensure(String(input.name).trim(), 'Give the workflow a name', 422);
-      await conn.execute(`UPDATE ${CRM.workflows} SET name=COALESCE(?,name),description=?,updated_by=? WHERE id=?`, [
-        input.name === undefined ? null : String(input.name).trim(),
-        input.description ?? null,
-        by,
-        id,
-      ]);
+      const nameNow = name === undefined ? String(row.name) : String(name).trim();
+      const descriptionNow = description === undefined ? row.description : String(description ?? '').trim() || null;
+      await this.write(conn, row.code, def, by);
+      await conn.execute(`UPDATE ${CRM.workflows} SET name=?,description=?,updated_by=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, [nameNow, descriptionNow, by, id]);
       await this.freezes.freezeWorkflow(conn, row.code, by);
-      const nameNow = input.name === undefined ? row.name : String(input.name).trim();
-      await this.freezes.logWorkflow(conn, row.code, nameNow, 'RENAME', input.name !== undefined && nameNow !== row.name ? `Renamed ${row.name} to ${nameNow}` : `Changed the description of ${nameNow}`, by);
+      const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+      await this.freezes.logWorkflow(conn, row.code, nameNow, 'EDIT', `${nameNow !== row.name ? `Renamed ${row.name} to ${nameNow}. ` : ''}Saved the workflow: ${count(def.groups.length, 'group')}, ${count(def.stages.length, 'stage')}, ${count(def.approvals.length, 'approval')}`, by);
     });
     return this.get(id);
   }
 
-  /** Replaces the whole definition of a workflow, then freezes it. */
-  async saveDefinition(id: string, raw: unknown, by: UserId) {
+  /** The definition as it may be stored: the shape, the references and everything it points at in the masters. */
+  private async checked(raw: unknown): Promise<WorkflowDefinition> {
     const parsed = definitionSchema.safeParse(raw);
     if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
     const def = parsed.data;
     const issues = referenceIssues(def, await this.documentCodes()).filter(i => i.level === 'error');
+    const departments = new Set((await this.departments()).map(d => d.code));
     for (const s of def.stages)
-      if (s.departmentCode && !(await this.departments()).some(d => d.code === s.departmentCode))
+      if (s.departmentCode && !departments.has(s.departmentCode))
         issues.push({level: 'error', message: `Stage "${s.name}" has a department that does not exist (${s.departmentCode}).`});
     // a stage may only show a form of the master form list
     const formCodes = new Set((await this.forms()).map(f => f.code));
@@ -272,16 +292,7 @@ export class WorkflowsService {
         issues.push({level: 'error', message: `The document ${a.documentCode} cannot have an approval (it is not flagged is_approval).`});
     }
     if (issues.length) throw new Problem(422, issues.map(i => i.message).join(' '), issues.map(i => ({field: 'workflow', detail: i.message})));
-    let code = '';
-    await this.db.transaction(async conn => {
-      const row = await this.lockWorkflow(conn, id);
-      code = row.code;
-      await this.write(conn, code, def, by);
-      await conn.execute(`UPDATE ${CRM.workflows} SET updated_by=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, [by, id]);
-      await this.freezes.freezeWorkflow(conn, code, by);
-      await this.freezes.logWorkflow(conn, code, row.name, 'EDIT', `Saved the workflow: ${def.groups.length} group${def.groups.length === 1 ? '' : 's'}, ${def.stages.length} stage${def.stages.length === 1 ? '' : 's'}, ${def.approvals.length} approval${def.approvals.length === 1 ? '' : 's'}`, by);
-    });
-    return this.get(id);
+    return def;
   }
 
   private async documentCodes(): Promise<Set<string>> {
@@ -420,22 +431,13 @@ export class WorkflowsService {
     return this.get(id);
   }
 
-  /** Switches the active workflow off. New applications cannot start until another one is set active. */
-  async deactivate(id: string, by: UserId) {
-    await this.db.transaction(async conn => {
-      const row = await this.lockWorkflow(conn, id);
-      ensure(row.is_active, 'Only the active workflow can be switched off', 409);
-      await conn.execute(`UPDATE ${CRM.workflows} SET is_active=0,updated_by=? WHERE id=?`, [by, id]);
-      await this.freezes.logWorkflow(conn, row.code, row.name, 'DEACTIVATE', 'Switched off (no new application can start until a workflow is set active)', by);
-    });
-    return this.get(id);
-  }
-
-  /** Deletes the master workflow. Its freezes stay (frozen tables have no foreign keys), so applications on them keep running. */
+  /** Deletes a workflow no application ever used. Its freezes and log stay (frozen tables have no foreign keys). */
   async remove(id: string, by: UserId = null) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
       ensure(!row.is_active, 'The active workflow cannot be deleted. Set another workflow active first.', 409);
+      const [used] = await conn.query<any[]>(`SELECT 1 FROM ${CRM.applications} a JOIN ${CRM.frozenWorkflows} f ON f.id=a.workflow_freeze_id WHERE f.source_workflow_code=? LIMIT 1`, [row.code]);
+      ensure(!used.length, 'This workflow was used by applications, so it cannot be deleted. It is kept as Not active.', 409);
       await this.clear(conn, row.code);
       await conn.execute(`DELETE FROM ${CRM.workflows} WHERE id=?`, [id]);
       await this.freezes.logWorkflow(conn, row.code, row.name, 'DELETE', `Deleted the workflow ${row.name} (its versions and the applications on them stay)`, by);

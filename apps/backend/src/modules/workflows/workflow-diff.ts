@@ -41,10 +41,10 @@ const diffs = (pairs: [string, unknown, unknown][]) => {
 export function diffVersions(before: VersionContent, now: VersionContent): Change[] {
   const out: Change[] = [];
   if (before.freeze.name !== now.freeze.name) out.push({kind: 'changed', area: 'Workflow', label: 'Name', detail: `${before.freeze.name} → ${now.freeze.name}`});
-  out.push(...compare('Group', before.groups, now.groups, g => g.code, g => g.name, (a, b) => diffs([['name', a.name, b.name]])));
+  out.push(...compare('Group', before.groups, now.groups, g => g.code, g => g.name, (a, b) => diffs([['name', a.name, b.name], ['order', a.order, b.order]])));
   out.push(
     ...compare('Stage', before.stages, now.stages, s => s.code, s => s.name, (a, b) =>
-      diffs([['name', a.name, b.name], ['group', a.groupCode, b.groupCode], ['department', a.departmentCode, b.departmentCode], ['form', a.formCode, b.formCode]]),
+      diffs([['name', a.name, b.name], ['group', a.groupCode, b.groupCode], ['order', a.order, b.order], ['department', a.departmentCode, b.departmentCode], ['form', a.formCode, b.formCode]]),
     ),
   );
   out.push(

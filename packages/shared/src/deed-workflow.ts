@@ -1,12 +1,13 @@
 import {validateInput} from './input-validation';
 /**
  * Deed approval states, the values of crm_fap_legal_deeds.approval_status. NOT_STARTED means the deed was never
- * submitted. REJECTED covers a deed rejected by a level or returned with remarks, and a deed opened again by the rejection of its
- * group: it is changed and submitted again. An APPROVED deed is locked.
+ * submitted. REJECTED covers a deed rejected by a level, and a deed opened again by the rejection of its stage or group: it is
+ * changed and submitted again. An APPROVED deed is locked. Who approves a deed is only ever the approval of its section in the
+ * workflow; without one a submitted deed is stored as APPROVED with nobody as decider and reads "Submitted".
  */
 export const deedApprovalLabels: Record<string, string> = {
   NOT_STARTED: 'Draft',
-  IN_APPROVAL: 'Pending Legal Approval',
+  IN_APPROVAL: 'Pending Approval',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };
@@ -74,6 +75,7 @@ export function deedApprovalStatus(deed: any) {
   return deed?.approval?.status || 'NOT_STARTED';
 }
 export function deedApprovalLabel(deed: any) {
+  if (deed?.approval?.submittedOnly) return 'Submitted';
   const status = deedApprovalStatus(deed);
   return deedApprovalLabels[status] || status;
 }
@@ -183,91 +185,41 @@ export function mergeLegal(previous: any, incoming: any) {
   return {...incoming, deeds};
 }
 /**
- * One approval action on a deed: SUBMIT (NOT_STARTED or REJECTED → IN_APPROVAL), APPROVE (IN_APPROVAL → APPROVED, by
- * someone other than the submitter), REJECT or REMARKS (IN_APPROVAL → REJECTED, with the reason). Returns the deed with
- * its new approval; the caller stores it.
+ * May this deed be submitted in a workflow without an approval for the deeds? Throws with the reason when not: the editor right,
+ * a deed that is still open, the same revision the person saw, and complete data. Nothing is approved or rejected here: with an
+ * approval in the workflow the deed goes through that approval instead.
  */
-export function deedTransition(
-  deed: any,
-  action: string,
-  actor: DeedActor & {id: string; name: string; role: string},
-  options: {revision: number; comments?: string},
-  now = new Date(),
-) {
+export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, now = new Date()) {
   assert(deed, 'Akta tidak ditemukan.', 404);
+  assert(revision === (deed.approval?.revision || 1), 'Akta telah berubah. Buka ulang sebelum melanjutkan.', 409);
+  assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'Akun ini tidak memiliki hak untuk mengajukan akta.', 403);
+  assert(['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(deed)), 'Akta sudah diajukan atau disetujui.', 409);
+  for (const key of ['deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'])
+    assert(String(deed[key] || '').trim(), `${key} wajib diisi sebelum mengajukan akta.`);
+  assert(['establishment', 'amendment'].includes(deed.type), 'Pilih jenis akta.');
+  if (deed.type === 'amendment')
+    assert(
+      deed.remarkCategoryId || (Array.isArray(deed.remarkCategoryIds) && deed.remarkCategoryIds.length),
+      'Kategori akta perubahan wajib dipilih.',
+    );
   assert(
-    options.revision === (deed.approval?.revision || 1),
-    'Akta telah berubah. Buka ulang sebelum melanjutkan.',
-    409,
+    Array.isArray(deed.stakeholders) && deed.stakeholders.length,
+    'Tambahkan stakeholder/shareholder sebelum mengajukan akta.',
   );
-  const status = deedApprovalStatus(deed),
-    comments = String(options.comments || '').trim(),
-    date = now.toISOString();
-  assert(comments.length <= 10000, 'Catatan maksimal 10.000 karakter.');
-  const approval: any = {...deed.approval};
-  if (action === 'SUBMIT') {
-    assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'Akun ini tidak memiliki hak untuk mengajukan akta.', 403);
-    assert(['NOT_STARTED', 'REJECTED'].includes(status), 'Akta sudah diajukan atau disetujui.', 409);
-    for (const key of ['deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'])
-      assert(String(deed[key] || '').trim(), `${key} wajib diisi sebelum mengajukan akta.`);
-    assert(['establishment', 'amendment'].includes(deed.type), 'Pilih jenis akta.');
-    if (deed.type === 'amendment')
+  try {
+    validateInput(deedData(deed), now, false);
+    for (const r of deed.stakeholders) {
+      validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'}, now);
       assert(
-        deed.remarkCategoryId || (Array.isArray(deed.remarkCategoryIds) && deed.remarkCategoryIds.length),
-        'Kategori akta perubahan wajib dipilih.',
+        [r.firstName, r.lastName, r.name].some(x => String(x || '').trim()),
+        'Nama stakeholder wajib diisi.',
       );
-    assert(
-      Array.isArray(deed.stakeholders) && deed.stakeholders.length,
-      'Tambahkan stakeholder/shareholder sebelum mengajukan akta.',
-    );
-    try {
-      validateInput(deedData(deed), now, false);
-      for (const r of deed.stakeholders) {
-        validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'}, now);
-        assert(
-          [r.firstName, r.lastName, r.name].some(x => String(x || '').trim()),
-          'Nama stakeholder wajib diisi.',
-        );
-        // which other stakeholder fields are mandatory is the workflow's rule (Workflow setup), not a rule of this file
-      }
-    } catch (err: any) {
-      if (err instanceof DeedWorkflowError) throw err;
-      throw new DeedWorkflowError(err?.message || 'Data akta tidak valid.', 422);
+      // which other stakeholder fields are mandatory is the workflow's rule (Workflow setup), not a rule of this file
     }
-    Object.assign(approval, {status: 'IN_APPROVAL', remarks: null, submittedBy: actor.name || actor.username, submittedById: actor.portalUserId ?? null, submittedAt: date});
-  } else if (action === 'APPROVE') {
-    assert(
-      isAdminActor(actor) ||
-        actorCan(actor, 'CRM_DEED-REVIEW_LEGAL_APPROVE') ||
-        actorCan(actor, 'CRM_LEGAL_EDIT') ||
-        actorCan(actor, 'CRM_DEED-REVIEW_BP_APPROVE') ||
-        actorCan(actor, 'CRM_DEED-REVIEW_BS_APPROVE'),
-      'Akun ini tidak memiliki hak untuk menyetujui akta.',
-      403,
-    );
-    assert(status === 'IN_APPROVAL', 'Akta belum diajukan untuk approval.', 409);
-    if (!isAdminActor(actor))
-      assert(Number(approval.submittedById) !== Number(actor.portalUserId), 'Pengaju dan approver harus berbeda.', 403);
-    Object.assign(approval, {status: 'APPROVED', remarks: comments || null, decidedBy: actor.name || actor.username, decidedAt: date});
-  } else if (action === 'REJECT' || action === 'REMARKS') {
-    assert(
-      (isAdminActor(actor) ||
-        actorCan(actor, 'CRM_DEED-REVIEW_LEGAL_APPROVE') ||
-        actorCan(actor, 'CRM_LEGAL_EDIT') ||
-        actorCan(actor, 'CRM_DEED-REVIEW_BP_APPROVE') ||
-        actorCan(actor, 'CRM_DEED-REVIEW_BS_APPROVE')) &&
-        status === 'IN_APPROVAL',
-      'Pengembalian akta tidak tersedia untuk akun/status ini.',
-      403,
-    );
-    assert(comments, action === 'REJECT' ? 'Alasan penolakan wajib diisi.' : 'Remarks wajib diisi.');
-    Object.assign(approval, {status: 'REJECTED', remarks: comments});
-  } else throw new DeedWorkflowError('Aksi approval tidak valid.');
-  return {
-    ...deed,
-    approval,
-    ...(action === 'APPROVE' ? {approvedSnapshot: deedData(deed), approvedAt: date} : {}),
-  };
+  } catch (err: any) {
+    if (err instanceof DeedWorkflowError) throw err;
+    throw new DeedWorkflowError(err?.message || 'Data akta tidak valid.', 422);
+  }
 }
 
 /** Legal takes new deeds until the FAP stage is approved (what was submitted or approved is locked deed by deed). */
@@ -319,3 +271,6 @@ export function deedBaseline(legal: any, deed: any) {
 
 /** The master form section that holds the deeds (crm_master_form_sections.code): a repeating section whose rows are the deeds, approved one by one. */
 export const DEED_SECTION = 'LEGAL-DEEDS-AMENDMENTS';
+
+/** The master form section of the Document Comparison (the signed FAP document against the FAP form), approved as a whole. */
+export const COMPARISON_SECTION = 'DOCUMENT-COMPARISON';

@@ -1,5 +1,6 @@
 import {Controller, Delete, Get, Post, Res} from '@nestjs/common';
 import {strToU8, zipSync} from 'fflate';
+import {CRM} from '../../core/db/crm-tables';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {Problem, ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
@@ -118,7 +119,7 @@ export class DocumentsController {
     let appNumber = current.applicationNumber || current.application_number;
     if (!appNumber) {
       const [appRows] = await this.db.pool.execute<any[]>(
-        'SELECT application_number FROM crm_applications WHERE id = ? LIMIT 1',
+        `SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`,
         [id],
       );
       appNumber = appRows[0]?.application_number || id;
@@ -155,7 +156,7 @@ export class DocumentsController {
         tabIndex: 6,
         actionType: 'UPDATE',
         title: `Document uploaded: ${fileName}`,
-        details: `${saved.documentCode} · ${file.mimetype} · ${file.size} bytes`,
+        details: `${saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
         previousStatus: current.status,
         newStatus: current.status,
       },
@@ -207,7 +208,10 @@ export class DocumentsController {
     const removed = await this.documents.readFile(fileId);
     ensure(removed, 'File not found', 404);
     // a file can be taken back by anyone as long as it was not submitted: a submitted or approved one is locked for everyone
-    if ((current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked))) {
+    if (
+      (current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked)) ||
+      submittedFiles(current.documentChecks || []).has(fileId)
+    ) {
       throw new Problem(409, 'Berkas sudah diajukan atau disetujui, tidak dapat dihapus.');
     }
     if (removed.checklistId) {

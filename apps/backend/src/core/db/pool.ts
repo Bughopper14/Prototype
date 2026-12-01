@@ -1,5 +1,4 @@
 import mysql from 'mysql2/promise';
-import {mysqlActor} from './audit-context';
 
 const globalForPool = globalThis as unknown as {__crmPool?: mysql.Pool};
 
@@ -22,28 +21,6 @@ function createPool() {
     // turning that into a string through UTC (toISOString) moved every date one day back on each read and save.
     dateStrings: ['DATE'],
   });
-  // Each checkout receives the request's actor (NULL for non-request work) for the audit triggers.
-  const checkout = pool.getConnection.bind(pool);
-  pool.getConnection = async () => {
-    const c = await checkout();
-    try {
-      await c.query('SET @app_user_id=?', [mysqlActor.getStore() || null]);
-      return c;
-    } catch (e) {
-      c.release();
-      throw e;
-    }
-  };
-  for (const method of ['query', 'execute'] as const) {
-    (pool as any)[method] = async (...args: any[]) => {
-      const c = await pool.getConnection();
-      try {
-        return await (c[method] as any)(...args);
-      } finally {
-        c.release();
-      }
-    };
-  }
   return pool;
 }
 

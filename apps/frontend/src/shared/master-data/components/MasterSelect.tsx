@@ -42,7 +42,7 @@ export function MasterSelect({
       {selectedValue && !choices.some(x => x.value === selectedValue) && (
         <option value={selectedValue}>
           {existing?.name || value}
-          {existing && !existing.active ? ' · Inactive' : ''}
+          {existing && !existing.active ? ' (Inactive)' : ''}
         </option>
       )}
       {choices.map(x => (

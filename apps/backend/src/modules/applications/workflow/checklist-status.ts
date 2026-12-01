@@ -9,6 +9,8 @@ export function checklistStatus(doc: any): ChecklistStatus {
   if (!doc.files?.length) return 'PENDING';
   const approval = doc.approval;
   const steps: any[] = approval?.steps || [];
+  // a document that only follows its stage stays approved when the stage is opened again: nobody rejected it, its approval is history
+  if (approval?.inheritedFrom?.type === 'FORM' && steps.length > 0 && steps.every(s => s.reopened)) return 'APPROVED';
   const rejected =
     !approval?.reopened &&
     (doc.approvalStatus === 'REJECTED' || approval?.state === 'REJECTED' || steps.some(s => s.status === 'REJECTED' && !s.reopened));

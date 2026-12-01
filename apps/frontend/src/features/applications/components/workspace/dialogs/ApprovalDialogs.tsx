@@ -111,7 +111,7 @@ export function ApprovalDecisionDialog() {
       .map((c: any) => ({
         kind: c.scope === 'DOCUMENT' ? 'document' : 'deed',
         id: (c.scope === 'DOCUMENT' ? c.checklistId : c.subjectId) as string,
-        name: c.scope === 'DOCUMENT' ? String(c.scopeName).replace(/^Document\s+/, '') : String(c.scopeName).replace(/^.*·\s*/, ''),
+        name: c.scope === 'DOCUMENT' ? String(c.scopeName).replace(/^Document\s+/, '') : String(c.scopeName).replace(/^.* - /, ''),
       }))
       .filter((i: any) => i.id);
 
@@ -208,7 +208,7 @@ export function ApprovalDecisionDialog() {
       : String(activeRound?.scopeName || decision.step || 'item').replace(/^(Document|Section)\s+/i, '');
 
   const roundNo = activeRound?.roundNo || 1;
-  const picLabel = a.picName || a.createdByName || 'Marketing';
+  const picLabel = a.mktPicName || 'Marketing';
   const stageLabelClean = /\bstage\b/i.test(scopeLabel) ? scopeLabel : `${scopeLabel} stage`;
   const modalTitle = reject
     ? activeRound?.scope === 'STAGE'
@@ -520,7 +520,7 @@ export function SubmitStageDialog() {
     setGaps([]);
     try {
       const remarks = (comments || '').trim() || undefined;
-      await api(`/applications/${a.id}/stages/${submitStageCode}/submit`, 'POST', {remarks});
+      await api(`/applications/${a.id}/stages/${encodeURIComponent(submitStageCode)}/submit`, 'POST', {remarks});
       onChange(await api(`/applications/${a.id}`));
       setSubmitStageCode(null);
       setComments('');

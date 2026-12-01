@@ -37,15 +37,4 @@ export class UsersNamesLookup {
     );
     return rows.map(r => ({appId: Number(r.app_id), name: String(r.authority_name), description: String(r.description ?? '')}));
   }
-
-  /** Which of these authority names exist in users_authorities (case as stored). */
-  async existing(authorityNames: string[]): Promise<Set<string>> {
-    const unique = [...new Set(authorityNames.filter(Boolean))];
-    if (!unique.length) return new Set();
-    const [rows] = await this.db.pool.query<any[]>(
-      `SELECT authority_name FROM ${USER_TABLES.authorities} WHERE authority_name IN (${unique.map(() => '?').join(',')})`,
-      unique,
-    );
-    return new Set(rows.map(r => String(r.authority_name)));
-  }
 }

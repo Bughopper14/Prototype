@@ -17,7 +17,6 @@ import {DetailHeading} from '@/features/applications/components/workspace/header
 import {DetailSummary} from '@/features/applications/components/workspace/header/DetailSummary';
 import {DetailTabs} from '@/features/applications/components/workspace/header/DetailTabs';
 import {CustomerTab} from '@/features/applications/components/workspace/tabs/CustomerTab';
-import {FinancialStatementsTab} from '@/features/applications/components/workspace/tabs/FinancialStatementsTab';
 import {LegalTab} from '@/features/applications/components/workspace/tabs/LegalTab';
 import {PreAnalysisTab} from '@/features/applications/components/workspace/tabs/PreAnalysisTab';
 import {StakeholdersTab} from '@/features/applications/components/workspace/tabs/StakeholdersTab';
@@ -87,7 +86,8 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         <DetailSummary />
         <DetailTabs />
         {error && <div className="error">{error}</div>}
-        {stageIsBlocked && tab !== 9 ? (
+        {/* a locked stage still shows what can only be read: the document checklist, activity, approvals and the submit page (no actions there) */}
+        {stageIsBlocked && ![7, 9, 10, 11].includes(tab) ? (
           <StageLockedPanel
             activeStageTab={lockedStage.activeStageTab!}
             stageTabs={lockedStage.stageTabs!}
@@ -108,14 +108,13 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                           {
                             0: 'Company profile, FAP physical form, and application details',
                             1: 'View ownership and stakeholder information. Edit these fields in Legal.',
-                            4: 'Three years of financial performance. All figures in IDR.',
                             5: 'Deeds, related parties, and ownership structure.',
                           } as Record<number, string>
                         )[tab]
                       }
                     </p>
                   </div>
-                  {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? canEdit : canFinance) && (
+                  {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
                     <span className="subtle-chip">
                       <ShieldCheck size={14} />
                       Read only
@@ -125,7 +124,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                 <div className="form-body">
                   <CustomerTab />
                   <StakeholdersTab />
-                  <FinancialStatementsTab />
                   <LegalTab />
                 </div>
                 <FormBottomActions />

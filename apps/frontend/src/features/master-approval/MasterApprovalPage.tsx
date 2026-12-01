@@ -1,6 +1,6 @@
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
-import {levelsOf} from '@/features/workflow/editor/ApprovalList';
+import {levelsOf} from '@/features/workflow/model';
 import {Modal} from '@/shared/ui/Modal';
 import {AlertTriangle, ExternalLink, History, Pencil, Plus, ShieldCheck, Trash2, Users} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -297,7 +297,7 @@ function HistoryDialog({code, onClose}: {code: string; onClose: () => void}) {
                       <ul className="vt-usedlist">
                         {v.workflows.map(w => (
                           <li key={w.freezeId}>
-                            <b>{w.name}</b> <span className="vt-muted">· version {w.freezeVersion}</span>
+                            <b>{w.name}</b><span className="vt-muted">, version {w.freezeVersion}</span>
                             <ul>
                               {w.places.map((p, i) => (
                                 <li key={i}>{p}</li>

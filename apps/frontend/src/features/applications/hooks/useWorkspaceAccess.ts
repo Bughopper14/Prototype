@@ -4,7 +4,6 @@ import {useEffect} from 'react';
 import {isPreAnalysisReached} from '@/features/applications/lib/workspace/stage';
 import {
   stageTabOrder,
-  TAB_NUMBERS,
   TAB_VIEW_AUTHORITY,
   TABS,
 } from '@/features/applications/lib/workspace/tabs';
@@ -72,7 +71,6 @@ export function useWorkspaceAccess({
     isPreAnalysisReached: preAnalysisReached,
     currentAppStage,
     tabs: TABS,
-    tabNumbers: TAB_NUMBERS,
     stageTabOrder: stageOrder,
     tabOrder,
     isAdminUser,

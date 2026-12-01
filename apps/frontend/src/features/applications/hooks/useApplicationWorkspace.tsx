@@ -104,7 +104,7 @@ export function useApplicationWorkspace({
     [saveConfirm, setSaveConfirm] = useState(false),
     [sideBySide, setSideBySide] = useState(true);
 
-  useStageSync({a, tab, setTab, setActiveStage, setActiveStageCode, initialTab});
+  useStageSync({a, setTab, setActiveStage, setActiveStageCode, initialTab});
 
   const selectWorkflowStage = (stageCode: string) => {
     setActiveStageCode(stageCode);

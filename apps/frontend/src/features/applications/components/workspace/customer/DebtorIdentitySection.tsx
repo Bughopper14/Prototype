@@ -254,7 +254,7 @@ export function DebtorIdentitySection() {
                       <strong>{chosen.companyName}</strong>
                       <span className="muted">
                         {' '}
-                        · NIB {chosen.nib || '-'} · NPWP {chosen.npwp || '-'}
+                        (NIB {chosen.nib || '-'}, NPWP {chosen.npwp || '-'})
                       </span>
                     </span>
                     <button type="button" className="button small" onClick={clearCustomer}>
@@ -312,7 +312,7 @@ export function DebtorIdentitySection() {
                               <strong>{c.companyName}</strong>
                               <span className="muted">
                                 {' '}
-                                · NIB {c.nib || '-'} · NPWP {c.npwp || '-'}
+                                (NIB {c.nib || '-'}, NPWP {c.npwp || '-'})
                               </span>
                             </button>
                           ))

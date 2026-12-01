@@ -1,9 +1,8 @@
-/** The checklist table with its rows, stage headers, the document view and pagination. */
-import {AlertCircle, ChevronDown, ChevronLeft, ChevronRight} from 'lucide-react';
+/** The checklist table with its rows, the document view and pagination. */
+import {AlertCircle, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useState} from 'react';
 import {ChecklistRowItem} from '@/features/documents/components/checklist/ChecklistRowItem';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
-import {groupRowsByStage} from '@/features/documents/lib/checklist/group-rows';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 
 export function ChecklistTable({
@@ -16,15 +15,9 @@ export function ChecklistTable({
   onRequestApproval,
   onDownloadAll,
   approvalBusy,
-  grouped,
-  collapsedStages,
-  onToggleStage,
 }: {
   rows: ChecklistRow[];
   application?: any;
-  grouped: boolean;
-  collapsedStages: Set<string>;
-  onToggleStage: (code: string) => void;
   uploadingCode: string | null;
   deletingFileId: string | null;
   onUpload: (code: string, chkId?: string) => void;
@@ -34,18 +27,13 @@ export function ChecklistTable({
   approvalBusy?: string | null;
 }) {
   const columns = 4;
-  const groups = grouped ? groupRowsByStage(rows) : [];
   const [inspectingRowKey, setInspectingRowKey] = useState<string | null>(null);
   const [inspectHistory, setInspectHistory] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | 'ALL'>('ALL');
 
-  const sortedRows = grouped
-    ? rows
-    : [
-        ...rows.filter(r => r.isMandatory),
-        ...rows.filter(r => !r.isMandatory),
-      ];
+  // mandatory documents first
+  const sortedRows = [...rows.filter(r => r.isMandatory), ...rows.filter(r => !r.isMandatory)];
 
   const totalItems = sortedRows.length;
   const effectivePageSize = pageSize === 'ALL' ? Math.max(1, totalItems) : pageSize;
@@ -71,7 +59,6 @@ export function ChecklistTable({
       onRequestApproval={onRequestApproval}
     />
   );
-  let counter = 0;
 
   return (
     <>
@@ -86,50 +73,21 @@ export function ChecklistTable({
             </tr>
           </thead>
           <tbody>
-            {grouped
-              ? groups.map(g => {
-                  const open = !collapsedStages.has(g.code);
-                  const start = counter;
-                  counter += g.rows.length;
-                  return [
-                    <tr key={`g-${g.code}`} className="doc-group-row">
-                      <td colSpan={columns}>
-                        <button
-                          type="button"
-                          className="doc-group-toggle"
-                          aria-expanded={open}
-                          onClick={() => onToggleStage(g.code)}
-                        >
-                          <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px'}}>
-                            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                            <span style={{fontSize: '11px'}}>🔵</span>
-                            <strong>{g.name || g.code}</strong>
-                            <span style={{color: '#94a3b8', margin: '0 2px'}}>·</span>
-                            <span className="doc-group-meta">
-                              {g.rows.length} documents · {g.availableCount} fulfilled
-                            </span>
-                          </span>
-                        </button>
-                      </td>
-                    </tr>,
-                    ...(open ? g.rows.map((row, i) => renderRow(row, start + i)) : []),
-                  ];
-                })
-              : (() => {
-                  const mandatory = displayedRows.filter(r => r.isMandatory);
-                  const optional = displayedRows.filter(r => !r.isMandatory);
-                  return [
-                    ...mandatory.map((row, idx) => renderRow(row, startIndex + idx)),
-                    ...(optional.length > 0
-                      ? [
-                          <tr key="optional-divider" className="doc-chk-optional-divider">
-                            <td colSpan={columns}>OPTIONAL</td>
-                          </tr>,
-                          ...optional.map((row, idx) => renderRow(row, startIndex + mandatory.length + idx)),
-                        ]
-                      : []),
-                  ];
-                })()}
+            {(() => {
+              const mandatory = displayedRows.filter(r => r.isMandatory);
+              const optional = displayedRows.filter(r => !r.isMandatory);
+              return [
+                ...mandatory.map((row, idx) => renderRow(row, startIndex + idx)),
+                ...(optional.length > 0
+                  ? [
+                      <tr key="optional-divider" className="doc-chk-optional-divider">
+                        <td colSpan={columns}>OPTIONAL</td>
+                      </tr>,
+                      ...optional.map((row, idx) => renderRow(row, startIndex + mandatory.length + idx)),
+                    ]
+                  : []),
+              ];
+            })()}
 
             {!rows.length && (
               <tr>
@@ -161,46 +119,35 @@ export function ChecklistTable({
         >
           <div style={{display: 'flex', alignItems: 'center', gap: 14}}>
             <span>
-              {grouped ? (
-                <>
-                  Showing all <strong>{totalItems}</strong> documents in <strong>{groups.length}</strong> stages
-                </>
-              ) : (
-                <>
-                  Showing <strong>{totalItems === 0 ? 0 : startIndex + 1}</strong> to{' '}
-                  <strong>{Math.min(startIndex + effectivePageSize, totalItems)}</strong> of{' '}
-                  <strong>{totalItems}</strong> documents
-                </>
-              )}
+              Showing <strong>{totalItems === 0 ? 0 : startIndex + 1}</strong> to{' '}
+              <strong>{Math.min(startIndex + effectivePageSize, totalItems)}</strong> of <strong>{totalItems}</strong> documents
             </span>
-            {!grouped && (
-              <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
-                <span style={{color: '#94a3b8'}}>Rows per page:</span>
-                <select
-                  value={pageSize}
-                  onChange={e => {
-                    setPageSize(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    padding: '2px 8px',
-                    borderRadius: 4,
-                    border: '1px solid #cbd5e1',
-                    fontSize: '11.5px',
-                    background: '#fff',
-                    color: '#334155',
-                  }}
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value="ALL">All</option>
-                </select>
-              </div>
-            )}
+            <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+              <span style={{color: '#94a3b8'}}>Rows per page:</span>
+              <select
+                value={pageSize}
+                onChange={e => {
+                  setPageSize(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                style={{
+                  padding: '2px 8px',
+                  borderRadius: 4,
+                  border: '1px solid #cbd5e1',
+                  fontSize: '11.5px',
+                  background: '#fff',
+                  color: '#334155',
+                }}
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value="ALL">All</option>
+              </select>
+            </div>
           </div>
 
-          {!grouped && totalPages > 1 && (
+          {totalPages > 1 && (
             <div style={{display: 'flex', alignItems: 'center', gap: 4}}>
               <button
                 type="button"

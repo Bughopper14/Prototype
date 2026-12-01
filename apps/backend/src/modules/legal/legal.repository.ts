@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {ageFromDateOfBirth, deedData, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
+import {ageFromDateOfBirth, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {clean} from '../applications/repositories/company-record';
@@ -194,6 +194,8 @@ export class LegalRepository {
         submittedBy: row.approval_status === 'IN_APPROVAL' ? who(row.updated_by || row.created_by) : null,
         decidedBy: who(row.decided_by),
         decidedAt: row.decided_at,
+        // submitted in a workflow without an approval for the deeds: locked, but nobody decided on it
+        submittedOnly: row.approval_status === 'APPROVED' && row.decided_by == null,
       },
       ...(approvedSnapshot ? {approvedSnapshot, approvedAt: row.decided_at} : {}),
     };
@@ -279,14 +281,27 @@ export class LegalRepository {
     return crypto.randomUUID();
   }
 
+  /**
+   * Id of a deed that this application does not have yet: the id the form gave it when that is a UUID no row uses, otherwise a
+   * fresh one. A request can never write onto the deed of another application.
+   */
+  private async newDeedId(conn: Conn, requested: unknown) {
+    if (typeof requested === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested)) {
+      const [taken] = await conn.execute<any[]>(`SELECT id FROM ${CRM.fapLegalDeeds} WHERE id=?`, [requested]);
+      if (!taken.length) return requested;
+    }
+    return crypto.randomUUID();
+  }
+
   private async upsert(conn: Conn, table: string, id: string, values: Record<string, any>, by: UserId) {
     const [old] = await conn.execute<any[]>(`SELECT id FROM ${table} WHERE id=? FOR UPDATE`, [id]);
     const cols = Object.keys(values);
     if (old.length)
-      await conn.execute(`UPDATE ${table} SET ${cols.map(c => `${c}=?`).join(',')},updated_by=? WHERE id=?`, [
+      await conn.execute(`UPDATE ${table} SET ${cols.map(c => `${c}=?`).join(',')},updated_by=? WHERE id=? AND application_id=?`, [
         ...Object.values(values),
         by,
         id,
+        values.application_id,
       ]);
     else
       await conn.execute(
@@ -315,10 +330,12 @@ export class LegalRepository {
     const known = new Set(stored.map(r => r.id));
     const today = new Date().toISOString().slice(0, 10);
     const kept: string[] = [];
+    let selected: string | undefined = legal?.selectedDeedId;
     for (const [i, d] of deeds.entries()) {
-      const id = typeof d.id === 'string' && /^[0-9a-f-]{36}$/i.test(d.id) ? d.id : crypto.randomUUID();
+      const id = known.has(d.id) ? (d.id as string) : await this.newDeedId(conn, d.id);
       if (kept.includes(id)) throw bad('ID akta tidak boleh duplikat.');
       kept.push(id);
+      if (selected && selected === d.id) selected = id;
       d.id = id;
       if (frozen.has(id)) continue; // submitted or approved: the stored deed and its stakeholders are left alone
       const type = d.type === 'establishment' || (!d.type && i === 0) ? 'ESTABLISHMENT' : 'AMENDMENT';
@@ -346,7 +363,7 @@ export class LegalRepository {
           remarks: clean(d.remarks),
           representative_note: clean(d.parties?.representative),
           company_shareholder_note: clean(d.parties?.companyShareholder),
-          is_selected: id === legal.selectedDeedId ? 1 : 0,
+          is_selected: id === selected ? 1 : 0,
           deleted_at: null,
         },
         by,
@@ -407,8 +424,8 @@ export class LegalRepository {
       );
     }
     // the frozen deeds are not written above: which deed is selected is not part of what is locked
-    if (frozen.size && legal?.selectedDeedId)
-      await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [legal.selectedDeedId, applicationId]);
+    if (frozen.size && selected)
+      await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [selected, applicationId]);
     await this.syncLatestDeed(conn, applicationId, by);
   }
 
@@ -443,18 +460,18 @@ export class LegalRepository {
       );
   }
 
-  /** Stores the approval produced by deedTransition on the deed row. */
-  async saveApproval(conn: Conn, applicationId: string, deed: any, by: UserId) {
-    const approval = deed.approval || {};
-    const approved = approval.status === 'APPROVED',
-      rejected = approval.status === 'REJECTED';
-    await this.setApproval(conn, applicationId, deed.id, approval.status, {
-      remarks: approval.remarks ?? null,
-      snapshot: approved ? JSON.stringify(deed.approvedSnapshot ?? deedData(deed)) : null,
-      decidedBy: approved || rejected ? by : null,
-      decidedAt: approved ? new Date(approval.decidedAt || Date.now()) : rejected ? new Date() : null,
-      by,
-    });
+  /**
+   * Opens again the deeds that were only submitted (a workflow without an approval for the deeds: APPROVED with nobody as
+   * decider) when the stage of the FAP form is rejected. Deeds approved by an approval, and those in `keep`, stay as they are.
+   */
+  async reopenSubmitted(conn: Conn, applicationId: string, keep: string[], remarks: string | null, by: UserId) {
+    await conn.execute(
+      `UPDATE ${CRM.fapLegalDeeds}
+       SET approval_status='REJECTED',approval_remarks=?,decided_by=?,decided_at=CURRENT_TIMESTAMP(3),updated_by=?
+       WHERE application_id=? AND deleted_at IS NULL AND approval_status='APPROVED' AND decided_by IS NULL
+       ${keep.length ? `AND id NOT IN (${keep.map(() => '?').join(',')})` : ''}`,
+      [remarks, by, by, applicationId, ...keep],
+    );
   }
 
   /**

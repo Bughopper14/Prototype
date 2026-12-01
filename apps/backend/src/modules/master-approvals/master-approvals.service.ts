@@ -283,8 +283,9 @@ export class MasterApprovalsService {
       const mine = uses.filter(u => u.approval_freeze_id === r.id);
       const seen = new Map<string, {id: string; applicationNumber: string | null; companyName: string | null; createdAt: string}>();
       let total = 0;
-      for (const u of mine) {
-        const e = apps.get(u.workflow_freeze_id);
+      // one workflow version counts once, however many places in it use this approval
+      for (const freezeId of new Set(mine.map(u => u.workflow_freeze_id as string))) {
+        const e = apps.get(freezeId);
         total += e?.total ?? 0;
         for (const a of e?.items ?? []) seen.set(a.id, a);
       }

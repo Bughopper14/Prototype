@@ -40,9 +40,9 @@ export function FapFileHeaderCard() {
     activeItem.chk?.approval?.state === 'APPROVED' ||
     a.comparisonApproval?.state === 'APPROVED';
 
+  const isOpened = a.comparisonApproval?.state === 'REOPENED';
   const isRejected =
     a.comparisonApproval?.state === 'REJECTED' ||
-    a.comparisonApproval?.state === 'REOPENED' ||
     activeItem.chk?.approvalStatus === 'REJECTED' ||
     activeItem.chk?.approval?.state === 'REJECTED';
 
@@ -66,8 +66,8 @@ export function FapFileHeaderCard() {
         ? {label: 'Approved', tone: 'verified'}
         : inApproval
           ? {label: 'In approval', tone: 'info'}
-          : isRejected
-            ? {label: 'Rejected', tone: 'danger'}
+          : isOpened || isRejected
+            ? {label: 'Needs changes', tone: 'danger'}
             : fapComparison && !fapComparison.hasDifferences
               ? {label: 'No differences', tone: 'verified'}
               : {label: 'Needs review', tone: 'warn'};

@@ -121,8 +121,8 @@ export function NpwpOcrModal({
       setTempKey(res?.temp_key || null);
       if (res && res.data) {
         const d = res.data;
-        extractedNpwp = d.npwp_number || d.raw_npwp || d.npwp || '';
-        extractedNama = d.nama || d.nama_wajib_pajak || d.company_name || '';
+        extractedNpwp = d.npwp_number || '';
+        extractedNama = d.nama || '';
         extractedAlamat = d.alamat || '';
         extractedKpp = d.kpp || '';
         extractedTanggal = d.tanggal_terdaftar || '';
@@ -228,7 +228,7 @@ export function NpwpOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => console.warn('Filing the NPWP scan failed:', e));
+        .catch(e => notify?.(e.message || 'The NPWP scan was not added to the document checklist.'));
     }
 
     onClose();
@@ -307,7 +307,7 @@ export function NpwpOcrModal({
             </div>
             <div>
               <h3 style={{margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a'}}>
-                Upload &amp; Scan Dokumen NPWP · Auto-Fill OCR
+                Upload &amp; Scan Dokumen NPWP - Auto-Fill OCR
               </h3>
               <p style={{margin: '2px 0 0 0', fontSize: '0.82rem', color: '#64748b'}}>
                 Ekstrak nomor NPWP perusahaan otomatis dari file PDF atau foto dokumen NPWP/SKT, serta simpan ke Document Checklist.

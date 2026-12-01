@@ -22,7 +22,7 @@ export interface SystemActivity {
   companyName: string;
   section: string;
   tabIndex: number;
-  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT';
+  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT' | 'OCR_SCAN';
   title: string;
   details: string;
   changes?: ActivityChangeItem[];

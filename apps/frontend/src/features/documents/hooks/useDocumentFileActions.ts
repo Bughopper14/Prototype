@@ -72,33 +72,6 @@ export function useDocumentFileActions({
           notify(
             `Evidence ${item.title} uploaded successfully. Physical document OCR analysis is running in background...`,
           );
-          let attempts = 0;
-          const pollTimer = setInterval(async () => {
-            attempts++;
-            try {
-              const compRes = await api(`/applications/${a.id}/fap-comparison`);
-              const c = compRes?.comparison;
-              if (c && c.status !== 'processing') {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-                setFapComparison(c);
-                setRightViewMode('ocr');
-                if (c.hasDifferences) {
-                  notify(`FAP Document OCR: ${c.diffs?.length || 0} data differences detected.`);
-                } else {
-                  notify('FAP Document OCR Verification: Data matches 100%, no differences detected.');
-                }
-              } else if (attempts >= 45) {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-              }
-            } catch {
-              if (attempts >= 45) {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-              }
-            }
-          }, 2000);
         } else {
           setFapComparison(res.fapComparison);
           setIsFapOcrScanning(false);
@@ -182,9 +155,11 @@ export function useDocumentFileActions({
       await api(`/applications/${a.id}/fap-comparison/remarks`, 'POST', {remarks: fapRemarks});
       setRemarksSaveStatus('saved');
       notify('FAP verification remarks saved successfully.');
+      return true;
     } catch (err: any) {
       setRemarksSaveStatus('unsaved');
       setError('Failed to save verification remarks: ' + (err.message || ''));
+      return false;
     }
   }
 

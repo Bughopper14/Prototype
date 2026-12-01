@@ -94,7 +94,7 @@ export function MasterItemDialog({
       >
         <div className="modal-head">
           <h2>
-            {item ? 'Edit' : 'Add'} · {group.name}
+            {item ? 'Edit' : 'Add'}: {group.name}
           </h2>
           <button className="icon-button" disabled={busy} onClick={onClose} aria-label="Close">
             <X size={20} />

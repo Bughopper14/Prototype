@@ -186,7 +186,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNibOcr}
-              title="Upload & Scan Dokumen OSS/NIB · Auto-Fill OCR"
+              title="Upload & Scan Dokumen OSS/NIB - Auto-Fill OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />
@@ -197,7 +197,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNpwpOcr}
-              title="Upload & Scan Dokumen NPWP Perusahaan · Auto-Fill OCR"
+              title="Upload & Scan Dokumen NPWP Perusahaan - Auto-Fill OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />

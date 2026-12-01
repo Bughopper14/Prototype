@@ -4,17 +4,17 @@ import path from 'node:path';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
-import {ensure} from '../../core/domain';
+import {ensure, Problem} from '../../core/domain';
 import {StorageService, documentExtension} from '../../core/storage';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
 import {requireAuthority} from '../auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
-import {userId} from '../../core/db/user-id';
+import {userId, type UserId} from '../../core/db/user-id';
 import {recordActivity} from '../activity/activity-log';
+import {ocrChanges} from '../activity/ocr-fields';
 import {submittedFiles} from '../applications/workflow/file-approval';
-import {type UserId} from '../../core/db/user-id';
 
 /** Reading an identity document with OCR is part of filling in a company, its PIC, its deeds or its stakeholders. */
 const OCR_AUTHORITIES = [
@@ -162,8 +162,11 @@ export class IdentityDocumentsController {
         }
         await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by, replaceRule);
       });
-    } catch (err) {
+    } catch (err: any) {
       console.warn('The scan could not be added to the document checklist:', err);
+      // the copy made for the checklist is not kept without its row; the scan stays in temp, so it can be filed again
+      await this.storage.moveToBin(stored.key).catch(() => undefined);
+      throw new Problem(Number(err?.status) || 422, `The scan was not added to the document checklist: ${err?.message || 'unknown error'}`);
     }
   }
 
@@ -214,7 +217,7 @@ export class IdentityDocumentsController {
     }
     const name = path.basename(abs!);
     const folder = path.basename(path.dirname(abs!));
-    const [apps] = await this.db.pool.execute<any[]>('SELECT id FROM crm_applications WHERE application_number = ? AND deleted_at IS NULL LIMIT 1', [folder]);
+    const [apps] = await this.db.pool.execute<any[]>(`SELECT id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`, [folder]);
     ensure(apps[0], 'Application not found', 404);
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
@@ -305,7 +308,7 @@ export class IdentityDocumentsController {
     let savedApplication = false;
     if (appId && appId !== 'APP' && appId !== 'unknown') {
       const [appRows] = await this.db.pool.execute<any[]>(
-        'SELECT application_number FROM crm_applications WHERE id = ? LIMIT 1',
+        `SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`,
         [appId],
       );
       savedApplication = !!appRows[0];
@@ -350,17 +353,14 @@ export class IdentityDocumentsController {
     // the audit trail: what the scan read, for a saved application (a scan made before the first save has nowhere to go)
     if (savedApplication) {
       const read = result.data && typeof result.data === 'object' ? result.data : result;
-      const skip = new Set(['status', 'type_mismatch', 'temp_key', 'fileName', 'file_name', 'filePath', 'document_path', 'fileUrl', 'raw_text', 'rawText', 'confidence']);
-      const changes = Object.entries(read as Record<string, unknown>)
-        .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && v !== '' && typeof v !== 'object')
-        .map(([k, v]) => ({section: 'OCR', field: k, label: k, newValue: String(v)}));
+      const changes = ocrChanges(read as Record<string, unknown>);
       await recordActivity(
         {
           applicationId: appId,
           section: stakeholderId ? 'Stakeholders' : 'Customer & PIC',
           actionType: 'OCR_SCAN',
           title: `OCR scan of ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
-          details: `${changes.length} fields read${tempKey ? ` · ${tempKey}` : ''}`,
+          details: `${changes.length} fields read${tempKey ? `, ${tempKey}` : ''}`,
           changes,
         },
         req.actor,

@@ -37,10 +37,10 @@ export function StakeholderModalDialog(props: StakeholderModalDialogProps) {
                 ? 'Stakeholder Details'
                 : 'Edit Stakeholder'
             : isNewStakeholder
-              ? 'Add Stakeholder · Identity Document & OCR'
+              ? 'Add Stakeholder: Identity Document & OCR'
               : editorLocked
                 ? 'Stakeholder Details'
-                : 'Edit Stakeholder · Identity Document & OCR'
+                : 'Edit Stakeholder: Identity Document & OCR'
         }
         onClose={onClose}
         className={

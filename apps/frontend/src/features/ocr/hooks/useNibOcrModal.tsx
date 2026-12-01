@@ -94,6 +94,10 @@ export function useNibOcrModal({
     } catch {}
     setZoom(1);
     setRotation(0);
+    // what an earlier file gave does not belong to this one
+    setTempKey(null);
+    setFormData(EMPTY_NIB_FORM);
+    setRawText('');
 
     try {
       // 1. Send file directly to OCR backend scanner (supports PDF, PNG, JPG, JPEG, WEBP)
@@ -133,7 +137,7 @@ export function useNibOcrModal({
         const dataUrl = r.result as string;
         setFileUrl(dataUrl);
         try {
-          const extracted = await extractNibTextFromDocument(dataUrl, f.name, master);
+          const extracted = await extractNibTextFromDocument(dataUrl, master);
           setRawText(extracted.rawText);
           setFormData({
             nib: extracted.nib || '',
@@ -157,7 +161,7 @@ export function useNibOcrModal({
           }
         } catch (err: any) {
           console.warn('Client-side OCR fallback error:', err);
-          if (notify) notify(`Client-side OCR error: ${err?.message || 'Unknown error'}`);
+          if (notify) notify(err?.message || 'The document could not be read. Fill in the fields yourself.');
         } finally {
           setOcrLoading(false);
         }
@@ -248,7 +252,7 @@ export function useNibOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => console.warn('Filing the NIB scan failed:', e));
+        .catch(e => notify?.(e.message || 'The NIB scan was not added to the document checklist.'));
     }
     onClose();
   };

@@ -59,6 +59,7 @@ export type StageItem = {
   owner?: string;
   approval?: string;
   firstApprover?: string;
+  waiting?: string;
   canStart?: string;
   returnedBy?: string;
   returnAction?: string;
@@ -291,47 +292,13 @@ function StageHoverCard({
   const picDept = row?.mkt_pic_dept_name;
   const picDeptCode = row?.mkt_pic_dept_code;
   const owner = stage.owner || (picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : 'Marketing (MKT)');
-  const approval = stage.approval || 'Business Support, then CA & Legal';
+  // who approves comes from the approval layer of the workflow (the server); nothing is guessed here
+  const approval = stage.approval || '-';
   const canStart = stage.canStart || 'Anytime — stages run in parallel';
-  const firstApprover =
-    stage.firstApprover ||
-    (stage.name.toUpperCase().includes('PRE')
-      ? 'Credit Analyst (CA)'
-      : stage.name.toUpperCase().includes('ICLF')
-        ? 'Credit Committee'
-        : 'Business Support (BS)');
   const lastUpdateDate = formatDisplayDate(row?.updated_at || row?.created_at || row?.application_date);
 
   let docs = stage.mandatoryDocs || [];
-  if (docs.length === 0) {
-    if (isApproved) {
-      docs = [
-        { name: 'Formulir Aplikasi Pembiayaan', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'Nomor Induk Berusaha (NIB)', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'NPWP Badan Usaha', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'KTP Pengurus / Direksi & Komisaris', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'Akta Pendirian & Perubahan Terakhir', status: 'Optional', isUploaded: false, isMandatory: false },
-      ];
-    } else if (isNeedsChanges) {
-      docs = [
-        { name: 'Formulir Aplikasi Pembiayaan', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'Nomor Induk Berusaha (NIB)', status: 'Uploaded', isUploaded: true, isMandatory: true },
-        { name: 'NPWP Badan Usaha', status: 'Missing', isUploaded: false, isMandatory: true },
-        { name: 'KTP Pengurus / Direksi & Komisaris', status: 'Missing', isUploaded: false, isMandatory: true },
-        { name: 'Akta Pendirian & Perubahan Terakhir', status: 'Optional', isUploaded: false, isMandatory: false },
-      ];
-    } else if (stage.code.includes('PRE') || stage.name.toUpperCase().includes('PRE')) {
-      docs = [{ name: 'Lembar Dokumen Pra-Analisis Kredit', status: 'Missing', isMandatory: true }];
-    } else if (stage.code.includes('FAP') || stage.name.toUpperCase().includes('FAP')) {
-      docs = [
-        { name: 'Formulir Aplikasi Pembiayaan', status: 'Missing', isMandatory: true },
-        { name: 'Nomor Induk Berusaha (NIB)', status: 'Missing', isMandatory: true },
-        { name: 'NPWP Badan Usaha', status: 'Missing', isMandatory: true },
-        { name: 'KTP Pengurus / Direksi & Komisaris', status: 'Missing', isMandatory: true },
-        { name: 'Akta Pendirian & Perubahan Terakhir', status: 'Optional', isMandatory: false },
-      ];
-    }
-  } else if (isApproved) {
+  if (isApproved) {
     docs = docs.map(d => ({
       ...d,
       status: d.isMandatory === false || d.status === 'Optional' ? 'Optional' : 'Uploaded',
@@ -406,11 +373,11 @@ function StageHoverCard({
         <div className="app-stage-hover-meta">
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approval</span>
-            <span className="app-stage-hover-meta-value">{stage.approvalSummary || 'All 2 levels completed'}</span>
+            <span className="app-stage-hover-meta-value">{stage.approvalSummary || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approved by</span>
-            <span className="app-stage-hover-meta-value">{stage.approvedBy || (stage.approval?.replace(/Business Support \(BS\)/, 'BS') || 'BS, then CA & Legal')}</span>
+            <span className="app-stage-hover-meta-value">{stage.approvedBy || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Approved on</span>
@@ -421,7 +388,7 @@ function StageHoverCard({
         <div className="app-stage-hover-meta">
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Returned by</span>
-            <span className="app-stage-hover-meta-value">{stage.returnedBy || 'Business Support (BS) · level 1'}</span>
+            <span className="app-stage-hover-meta-value">{stage.returnedBy || '-'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Action</span>
@@ -444,7 +411,7 @@ function StageHoverCard({
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Next</span>
-            <span className="app-stage-hover-meta-value">Submit → {firstApprover}</span>
+            <span className="app-stage-hover-meta-value">{stage.firstApprover ? `Submit → ${stage.firstApprover}` : 'Submit'}</span>
           </div>
           <div className="app-stage-hover-meta-row">
             <span className="app-stage-hover-meta-label">Last update</span>
@@ -678,25 +645,7 @@ function QuickViewPanel({
   }
 
   // Stages
-  const stages: StageItem[] = Array.isArray(app.stages) && app.stages.length
-    ? app.stages
-    : [
-        {
-          code: 'FAP-STAGE',
-          name: 'FAP',
-          status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-        },
-        {
-          code: 'PRE-ANALYSIS',
-          name: 'Pre-analysis',
-          status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-        },
-        {
-          code: 'ICLF',
-          name: 'ICLF',
-          status: app.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-        },
-      ];
+  const stages: StageItem[] = Array.isArray(app.stages) ? app.stages : [];
 
   const allStagesNotStarted =
     stages.length > 0 && stages.every((st: StageItem) => (st.status || 'NOT_STARTED') === 'NOT_STARTED');
@@ -735,7 +684,7 @@ function QuickViewPanel({
             {statusBadge.label}
           </span>
           <span className="app-quick-meta-text">
-            {segment} · {branch}
+            {segment}, {branch}
           </span>
         </div>
       </div>
@@ -825,7 +774,7 @@ function QuickViewPanel({
               cardClass = 'is-waiting';
               statusText = 'In approval';
               statusColor = '#d97706';
-              subtitle = `Waiting on ${st.firstApprover || 'Credit Analyst (CA)'} · level 1 of 2`;
+              subtitle = st.waiting || 'In approval, waiting for the approvers.';
               StatusIcon = Clock;
               statusIconProps = { size: 14, strokeWidth: 2.5, style: { color: '#d97706' } };
             } else if (status === 'NEEDS_CHANGES') {
@@ -1170,7 +1119,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       return 'Stage: All';
     }
     if (selectedStatuses.length === STATUS_OPTIONS.length) {
-      return `Stage: ${selectedStage} · All`;
+      return `Stage: ${selectedStage}, All`;
     }
     if (selectedStatuses.length === 1) {
       const s = selectedStatuses[0];
@@ -1181,9 +1130,9 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
         IN_PROGRESS: 'In prog.',
         NOT_STARTED: 'Not started',
       };
-      return `Stage: ${selectedStage} · ${statusShortMap[s] || s}`;
+      return `Stage: ${selectedStage}, ${statusShortMap[s] || s}`;
     }
-    return `Stage: ${selectedStage} · ${selectedStatuses.length} selected`;
+    return `Stage: ${selectedStage}, ${selectedStatuses.length} selected`;
   }, [selectedStage, selectedStatuses]);
 
   // Click outside to close stage popover
@@ -2702,7 +2651,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 <div className="app-date-popover-footer">
                   <span className="app-date-footer-info">
                     {selectedDaysCount > 0
-                      ? `${selectedDaysCount} day${selectedDaysCount > 1 ? 's' : ''} selected · Application date`
+                      ? `${selectedDaysCount} day${selectedDaysCount > 1 ? 's' : ''} selected, Application date`
                       : 'Application date'}
                   </span>
                   <div className="app-date-footer-actions">
@@ -2797,26 +2746,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
               const picName = r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : '–');
               const picInitials = getInitials(r.mkt_pic_name, r.mkt_pic_id);
 
-              // Use application stages or fallback to active stages
-              const stages: StageItem[] = Array.isArray(r.stages) && r.stages.length
-                ? r.stages
-                : [
-                    {
-                      code: 'FAP-STAGE',
-                      name: 'FAP',
-                      status: r.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-                    },
-                    {
-                      code: 'PRE-ANALYSIS',
-                      name: 'Pre-analysis',
-                      status: r.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-                    },
-                    {
-                      code: 'ICLF',
-                      name: 'ICLF',
-                      status: r.status === 'APPROVED' ? 'APPROVED' : 'NOT_STARTED',
-                    },
-                  ];
+              const stages: StageItem[] = Array.isArray(r.stages) ? r.stages : [];
 
               return (
                 <tr

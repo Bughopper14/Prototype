@@ -47,8 +47,8 @@ export function CustomerTab() {
                   {customerCategory === 'EXISTING'
                     ? selectedCustomer?.companyName || 'No debtor selected'
                     : liveCompanyName || 'New Applicant'}
-                </b>{' '}
-                · NIB {customerCategory === 'EXISTING' ? selectedCustomer?.nib || '—' : liveNib || '—'} · NPWP{' '}
+                </b>
+                , NIB {customerCategory === 'EXISTING' ? selectedCustomer?.nib || '—' : liveNib || '—'}, NPWP{' '}
                 {customerCategory === 'EXISTING' ? selectedCustomer?.npwp || '—' : liveNpwp || '—'}
               </span>
             </div>

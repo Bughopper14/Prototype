@@ -4,7 +4,7 @@
  * with a big icon tile): this one stacks label, number and caption.
  */
 
-/* The page position is kept by the toolbar logic (keep-in-view.ts); the browser must not shift it on its own. */
+/* The browser must not shift the page position on its own when rows change height. */
 .doc-checklist-container {
   overflow-anchor: none;
   /* Full width like the other tabs (Activity, Documents): the older rule capped it at 1300px and centered it. */

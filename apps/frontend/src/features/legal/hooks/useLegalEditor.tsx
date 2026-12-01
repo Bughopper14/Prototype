@@ -151,7 +151,7 @@ export function useLegalEditor({
           stakeholders: savedRows,
         });
         if (res && res.legal) {
-          if (await saveStakeholderScans(rows)) {
+          if (await saveStakeholderScans(rows, notify)) {
             res = await api(`/applications/${application.id}`);
             onDocumentsChanged?.(res);
           }
@@ -260,7 +260,7 @@ export function useLegalEditor({
       try {
         let res = await api(`/applications/${application.id}/page-legal`, 'PUT', {legal: nextLegal});
         if (res && res.legal) {
-          if (await saveStakeholderScans(currentStakeholders)) {
+          if (await saveStakeholderScans(currentStakeholders, notify)) {
             res = await api(`/applications/${application.id}`);
             onDocumentsChanged?.(res);
           }

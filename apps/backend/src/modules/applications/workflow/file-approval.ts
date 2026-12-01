@@ -3,7 +3,7 @@
  * decision yet, and an earlier file keeps the decisions of its own round. Pure functions over the application detail.
  */
 type Time = Date | string | null | undefined;
-type Step = {code: string; status: string; reopened?: boolean; startedAt?: Time; decisions?: any[]};
+type Step = {code: string; status: string; reopened?: boolean; reopenedBy?: unknown; startedAt?: Time; decisions?: any[]};
 export type Round = {steps: Step[]; subjectId?: string | null};
 
 const ms = (t: Time) => (t ? new Date(t).getTime() : NaN);
@@ -32,7 +32,7 @@ export function withFileApproval(doc: any, roundsFor: (file: any) => Round[]) {
       .sort((a, b) => roundStart(b) - roundStart(a))[0];
     const approvalSteps = levels.map(level => {
       const step: any = round?.steps.find(s => s.code === level.code);
-      return {...level, status: step?.status ?? 'NOT_STARTED', reopened: !!step?.reopened, startedAt: step?.startedAt ?? null, decisions: step?.decisions || []};
+      return {...level, status: step?.status ?? 'NOT_STARTED', reopened: !!step?.reopened, reopenedBy: step?.reopenedBy ?? null, startedAt: step?.startedAt ?? null, decisions: step?.decisions || []};
     });
     const rejected = approvalSteps.some(s => s.status === 'REJECTED' && !s.reopened);
     const approved = !!round && approvalSteps.every(s => s.status === 'APPROVED');

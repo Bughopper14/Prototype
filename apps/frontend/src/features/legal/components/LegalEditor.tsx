@@ -144,7 +144,7 @@ export function LegalEditor(props: LegalEditorProps) {
             const isLatest = deed.id === latestAmendmentDeed?.id && deed.type === 'amendment';
             const deedTitle = isLatest ? 'Latest Amendment Deed' : deedNames[deed.type];
             return (
-              <Modal title={`Remarks Details · ${deedTitle}`} onClose={() => setViewRemarkDeed(null)}>
+              <Modal title={`Remarks Details: ${deedTitle}`} onClose={() => setViewRemarkDeed(null)}>
                 <div className="modal-body legal-category-popup">
                   <div className="legal-popup-meta">
                     <span className="legal-type-badge">{deedTitle}</span>

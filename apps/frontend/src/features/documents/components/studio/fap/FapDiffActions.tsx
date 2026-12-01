@@ -2,6 +2,7 @@
  * Below the comparison: where the signed FAP document stands (the same stepper and status as in the Document Checklist), saving the remarks,
  * and "Submit FAP Document". Nobody decides here: approvers approve or reject on the Approvals tab or in the Inbox.
  */
+import {COMPARISON_SECTION} from '@liugong/shared';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
 import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
@@ -11,7 +12,7 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {ArrowRight, Loader2, Save, Send} from 'lucide-react';
 import {useState} from 'react';
 
-const SECTION = 'DOCUMENT-COMPARISON';
+const SECTION = COMPARISON_SECTION;
 
 export function FapDiffActions() {
   const {a, busy, fapComparison, setFapComparison, handleSaveFapRemarks, remarksSaveStatus} = useDocumentsStudioContext();
@@ -29,8 +30,9 @@ export function FapDiffActions() {
   // the levels the next submit asks for, used while no round is about the current file
   const asked: any[] = (place?.levels || []).map((l: any) => ({order: l.levelNo, authorityName: l.authorityName, isPicMarketing: l.isPicMarketing, status: 'NOT_STARTED'}));
   const state: string = approval?.state || 'NONE';
-  const steps: any[] = !approval ? [] : state !== 'NONE' && round ? round.steps : asked;
+  const steps: any[] = !approval ? [] : state !== 'NONE' && state !== 'REOPENED' && round ? round.steps : asked;
   const approved = steps.filter(s => s.status === 'APPROVED').length;
+  const nextRound = (round?.roundNo || 1) + 1;
 
   const [title, color, detail] = plain
     ? plain.submitted
@@ -40,7 +42,9 @@ export function FapDiffActions() {
       ? ['Approved', '#16a34a', `All ${steps.length} approved`]
       : state === 'OPEN'
         ? ['In approval', '#d97706', `${approved}/${steps.length} approved`]
-        : state === 'REJECTED' || state === 'REOPENED'
+        : state === 'REOPENED'
+          ? ['Needs changes', '#dc2626', `Submit again to start Round ${nextRound}`]
+          : state === 'REJECTED'
           ? ['Needs changes', '#dc2626', 'Re-upload or resubmit']
           : ['Ready to submit', '#2563eb', approval?.blockedReason || `${steps.length} approval${steps.length === 1 ? '' : 's'} after submit`];
 
@@ -51,7 +55,10 @@ export function FapDiffActions() {
   const submit = async () => {
     setSubmitting(true);
     try {
-      if (remarksSaveStatus === 'unsaved') await handleSaveFapRemarks();
+      if (remarksSaveStatus === 'unsaved' && !(await handleSaveFapRemarks())) {
+        notify('The remarks could not be saved, so the FAP document was not submitted.');
+        return;
+      }
       const path = plain ? 'fap-document/submit' : `sections/${SECTION}/submit-approval`;
       onChange(await api(`/applications/${a.id}/${path}`, 'POST', {}));
       // the submit closes the review: the differences are read again

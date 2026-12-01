@@ -196,7 +196,7 @@ export function TermsColumn({config}: {config: TermsGroupConfig}) {
               <div>
                 <span style={{color: '#64748b'}}>Bunga &amp; Tenor:</span>
                 <div style={{fontWeight: 700, color: '#1e293b'}}>
-                  {interestRate}% p.a. · {tenorMonths} bln
+                  {interestRate}% p.a., {tenorMonths} bln
                 </div>
               </div>
               <div>

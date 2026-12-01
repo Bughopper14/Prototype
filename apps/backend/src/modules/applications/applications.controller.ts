@@ -188,13 +188,6 @@ export class ApplicationsController {
     return this.applications.decide(req.params.id, z.string().uuid().parse(req.params.stepId), req.actor, {...body, via: 'WEB'});
   }
 
-  /** What waits for the signed-in person: pending approval steps of the authorities they hold. */
-  @Get('approvals/inbox')
-  inbox(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.applications.inbox(req.actor);
-  }
-
   /** Aggregated Inbox across all applications (Document checklist, Submit, Approvals) using existing tables. */
   @Get('inbox')
   inboxOverview(@ApiReq() req: ApiRequest) {

@@ -60,6 +60,7 @@ export class WorkflowsController {
       .object({
         name: z.string().trim().min(1).max(150),
         description: z.string().trim().max(500).nullish(),
+        definition: z.record(z.unknown()).optional(),
       })
       .parse(req.body || {});
     res.status(201);
@@ -72,11 +73,11 @@ export class WorkflowsController {
     return this.workflows.get(uuidParam(req.params.id));
   }
 
-  @Put('workflows/:id')
-  rename(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  @Post('workflows/:id/duplicate')
+  duplicate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    const body = z.object({name: z.string().trim().min(1).max(150).optional(), description: z.string().trim().max(500).nullish()}).parse(req.body || {});
-    return this.workflows.rename(uuidParam(req.params.id), body, userId(req.actor));
+    res.status(201);
+    return this.workflows.duplicate(uuidParam(req.params.id), userId(req.actor));
   }
 
   @Put('workflows/:id/definition')
@@ -99,14 +100,7 @@ export class WorkflowsController {
     return this.workflows.activate(uuidParam(req.params.id), userId(req.actor));
   }
 
-  @Post('workflows/:id/deactivate')
-  deactivate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireEdit(req.actor);
-    res.status(200);
-    return this.workflows.deactivate(uuidParam(req.params.id), userId(req.actor));
-  }
-
-  /** Deletes the master workflow; its freezes stay. */
+  /** Deletes a workflow no application ever used; its freezes stay. */
   @Delete('workflows/:id')
   remove(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
@@ -214,7 +208,7 @@ export class WorkflowsController {
         tabIndex: 6,
         actionType: 'UPDATE',
         title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
-        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(' · '),
+        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
       },
       req.actor,
     );

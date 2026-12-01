@@ -164,11 +164,13 @@ export default function InboxPage() {
   // Load stage readiness checks when viewing an app in Submit tab
   useEffect(() => {
     if (tab !== 'submit' || !selectedApp) return;
+    let live = true;
     for (const st of selectedApp.stages || []) {
       const key = `${selectedApp.id}:${st.code}`;
       setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: true}}));
       api(`/applications/${selectedApp.id}/stages/${encodeURIComponent(st.code)}/check`)
         .then(res => {
+          if (!live) return;
           const missingList = Array.isArray(res?.missing) ? res.missing : [];
           setStageChecks(prev => ({
             ...prev,
@@ -180,9 +182,12 @@ export default function InboxPage() {
           }));
         })
         .catch(() => {
-          setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: false}}));
+          if (live) setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: false}}));
         });
     }
+    return () => {
+      live = false;
+    };
   }, [tab, selectedApp]);
 
   const branchOptions = useMemo(() => {
@@ -443,7 +448,7 @@ export default function InboxPage() {
             <div className="inbox-left-panel">
               <div className="inbox-left-summary">
                 <strong>{currentList.length} applications</strong>
-                {tab === 'documents' && <> · {docSummaryCounts.totalDocs} documents</>}
+                {tab === 'documents' && <>, {docSummaryCounts.totalDocs} documents</>}
               </div>
 
               {tab === 'documents' && (
@@ -499,8 +504,8 @@ export default function InboxPage() {
 
                       <div className="inbox-app-meta">
                         {app.applicationNumber}
-                        {tab === 'documents' && app.stageName ? ` · ${app.stageName}` : ''}
-                        {app.branchCode ? ` · ${app.branchCode}` : ''}
+                        {tab === 'documents' && app.stageName ? `, ${app.stageName}` : ''}
+                        {app.branchCode ? `, ${app.branchCode}` : ''}
                       </div>
 
                       <div className="inbox-app-card-bottom">
@@ -567,8 +572,8 @@ export default function InboxPage() {
                       </div>
                       <p className="inbox-detail-sub">
                         {selectedApp.applicationNumber}
-                        {selectedApp.branchCode ? ` · ${selectedApp.branchCode}` : ''}
-                        {selectedApp.mktPicName ? ` · PIC ${selectedApp.mktPicName}` : ''}
+                        {selectedApp.branchCode ? `, ${selectedApp.branchCode}` : ''}
+                        {selectedApp.mktPicName ? `, PIC ${selectedApp.mktPicName}` : ''}
                       </p>
                     </div>
 
@@ -600,7 +605,7 @@ export default function InboxPage() {
                         {fixDocs.length > 0 && (
                           <div>
                             <div className="inbox-section-label inbox-section-label--fix">
-                              FIX FIRST · {fixDocs.length}
+                              FIX FIRST ({fixDocs.length})
                             </div>
                             <div className="inbox-doc-cards">
                               {fixDocs.map(doc => (
@@ -612,7 +617,7 @@ export default function InboxPage() {
                                         <div className="inbox-doc-title">{doc.documentName}</div>
                                         <div className="inbox-doc-sub inbox-doc-sub--fix">
                                           Rejected{doc.decidedBy ? ` by ${doc.decidedBy}` : ''}
-                                          {doc.decidedAt ? ` · ${formatRelativeTime(doc.decidedAt)}` : ''}
+                                          {doc.decidedAt ? `, ${formatRelativeTime(doc.decidedAt)}` : ''}
                                         </div>
                                       </div>
                                     </div>
@@ -640,7 +645,7 @@ export default function InboxPage() {
                                     <div className="inbox-doc-prev-file">
                                       <Paperclip size={12} />
                                       <span>
-                                        Previous: {doc.currentFile.fileName} · {formatBytes(doc.currentFile.fileSize)}
+                                        Previous: {doc.currentFile.fileName}, {formatBytes(doc.currentFile.fileSize)}
                                       </span>
                                     </div>
                                   )}
@@ -653,7 +658,7 @@ export default function InboxPage() {
                         {missingDocs.length > 0 && (
                           <div>
                             <div className="inbox-section-label">
-                              UPLOAD · {missingDocs.length}
+                              UPLOAD ({missingDocs.length})
                             </div>
                             <div className="inbox-doc-cards">
                               {missingDocs.map(doc => {
@@ -673,7 +678,7 @@ export default function InboxPage() {
                                         <div>
                                           <div className="inbox-doc-title">{doc.documentName}</div>
                                           <div className="inbox-doc-sub">
-                                            {doc.isMandatory ? 'Required' : 'Optional'} · {doc.assignedRole} · {doc.stageName}
+                                            {doc.isMandatory ? 'Required' : 'Optional'}, {doc.assignedRole}, {doc.stageName}
                                           </div>
                                           {doc.createdAt && (
                                             <div className="inbox-doc-sub">
@@ -713,7 +718,7 @@ export default function InboxPage() {
                                               </span>
                                             )}
                                           </div>
-                                          <div className="inbox-dropzone-hint">PDF, PNG, JPEG · max 20 MB</div>
+                                          <div className="inbox-dropzone-hint">PDF, PNG, JPEG, max 20 MB</div>
                                         </div>
                                       )}
                                     </div>
@@ -727,7 +732,7 @@ export default function InboxPage() {
                         {uploadedDocs.length > 0 && (
                           <div>
                             <div className="inbox-section-label">
-                              UPLOADED · {uploadedDocs.length}
+                              UPLOADED ({uploadedDocs.length})
                             </div>
                             <div className="inbox-doc-cards">
                               {uploadedDocs.map(doc => {
@@ -782,16 +787,16 @@ export default function InboxPage() {
                                           <div className="inbox-doc-title">{doc.documentName}</div>
                                           <div className="inbox-doc-sub">
                                             {doc.currentFile
-                                              ? `${doc.currentFile.fileName} · ${formatBytes(doc.currentFile.fileSize)}`
+                                              ? `${doc.currentFile.fileName}, ${formatBytes(doc.currentFile.fileSize)}`
                                               : 'Uploaded'}
                                             {isWaitingComparison
-                                              ? ' · Waiting for Document Comparison'
+                                              ? ', Waiting for Document Comparison'
                                               : isInApproval
-                                              ? ' · In approval'
+                                              ? ', In approval'
                                               : isApproved
                                                 ? doc.blockManualUpload
-                                                  ? ' · Approved'
-                                                  : ' · Approved (drop a file to add a new one)'
+                                                  ? ', Approved'
+                                                  : ', Approved (drop a file to add a new one)'
                                                 : ''}
                                           </div>
                                         </div>
@@ -931,7 +936,7 @@ export default function InboxPage() {
                             <div>
                               <div className="inbox-doc-title">{doc.documentName}</div>
                               <div className="inbox-doc-sub">
-                                Document ready to submit for approval · {doc.stageName}
+                                Document ready to submit for approval, {doc.stageName}
                               </div>
                             </div>
                             <button
@@ -960,8 +965,8 @@ export default function InboxPage() {
                                 <div className="inbox-doc-title">{step.name}</div>
                                 <div className="inbox-doc-sub">
                                   Scope: {step.scopeType}
-                                  {step.stageCode ? ` · ${step.stageCode}` : ''}
-                                  {step.startedAt ? ` · Waiting ${formatRelativeTime(step.startedAt)}` : ''}
+                                  {step.stageCode ? `, ${step.stageCode}` : ''}
+                                  {step.startedAt ? `, Waiting ${formatRelativeTime(step.startedAt)}` : ''}
                                 </div>
                               </div>
                               <div style={{display: 'flex', gap: 8}}>

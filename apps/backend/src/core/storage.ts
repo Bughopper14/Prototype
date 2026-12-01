@@ -169,7 +169,8 @@ export class StorageService {
   async moveToBin(key: string): Promise<string> {
     const src = this.within(key);
     if (!src) throw new Error('Invalid storage key');
-    const parts = String(key).split(/[\\/]+/).filter(Boolean);
+    // the same cleaned key as within(): an old key may still start with "documents/"
+    const parts = path.relative(this.rootDir, src).split(path.sep).filter(Boolean);
     if (parts.length >= 2 && parts[1] === 'bin') return parts.join('/');
     const folder = parts[0] || 'unassigned';
     const fileName = parts[parts.length - 1] || path.basename(src);

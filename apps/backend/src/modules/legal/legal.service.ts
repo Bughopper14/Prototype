@@ -1,16 +1,16 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import {
+  assertDeedSubmittable,
   canEditLegal,
   DEED_SECTION,
-  deedTransition,
+  deedData,
   mergeLegal,
   saveSingleDeed,
 } from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {ensure} from '../../core/domain';
 import {recordActivity} from '../activity/activity-log';
-import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {LegalRepository} from './legal.repository';
@@ -18,7 +18,7 @@ import {userId} from '../../core/db/user-id';
 
 const by = (actor: Actor) => userId(actor);
 
-/** Legal tab: deeds with their stakeholders, and the deed approval (submit → approve, or reject). */
+/** Legal tab: deeds with their stakeholders, and the plain submit of a deed (approvals come from the workflow). */
 @Injectable()
 export class LegalService {
   constructor(
@@ -98,47 +98,40 @@ export class LegalService {
     return this.applications.detailOr404(id, actor);
   }
 
-  /** SUBMIT / APPROVE / REJECT / REMARKS on one deed. Stored on the deed row (approval_status ...). */
-  async deedApproval(id: string, deedId: string, body: {action: string; revision: number; comments: string}, actor: Actor) {
+  /**
+   * Submits one deed in a workflow without an approval for the deed section: it is locked and reads "Submitted", nobody decides
+   * on it. With that approval in the workflow only the approval of the section (sections/:code/rows/:id/submit-approval) is used.
+   */
+  async submitDeed(id: string, deedId: string, body: {revision: number}, actor: Actor) {
     const a = await this.applications.detailOr404(id, actor);
     const deed = (a.legal?.deeds || []).find((d: any) => d.id === deedId);
     ensure(deed, 'Simpan akta terlebih dahulu sebelum mengajukan.', 404);
-    // One deed, one approval: when the workflow configures a deed-section approval, only that approval decides.
     ensure(
       !((a.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION),
-      'Akta ini disetujui lewat approval section akta pada workflow, bukan lewat review ini.',
+      'Akta ini disetujui lewat approval section akta pada workflow.',
       409,
     );
-    if (body.action === 'SUBMIT') ensure(canEditLegal(actor, a), 'Pengajuan akta tidak tersedia pada tahap ini.', 403);
-    const updated = deedTransition(deed, body.action, actor, {revision: body.revision, comments: body.comments});
-    await this.db.transaction(conn => this.legal.saveApproval(conn, id, updated, by(actor)));
-    const status = updated.approval?.status;
+    ensure(canEditLegal(actor, a), 'Pengajuan akta tidak tersedia pada tahap ini.', 403);
+    assertDeedSubmittable(deed, actor, body.revision);
+    await this.db.transaction(conn =>
+      this.legal.setApproval(conn, id, deedId, 'APPROVED', {snapshot: JSON.stringify(deedData(deed)), decidedAt: new Date(), by: by(actor)}),
+    );
     await recordActivity(
       {
         applicationId: id,
         stageCode: a.workflowStage?.code,
         section: 'Legal',
         tabIndex: 5,
-        actionType: `DEED_${body.action}`,
-        title: `Akta ${deed.deedNumber} — ${body.action}`,
-        details: body.comments || '',
+        actionType: 'DEED_SUBMIT',
+        title: `Akta ${deed.deedNumber} submitted`,
+        details: 'No approval step for the deeds in this workflow.',
         previousStatus: a.status,
         newStatus: a.status,
         // Read back as the deed's approval history.
-        changes: {deedId, deedNumber: deed.deedNumber, action: body.action, status, comments: body.comments || ''},
+        changes: {deedId, deedNumber: deed.deedNumber, action: 'SUBMIT', status: 'APPROVED', comments: ''},
       },
       actor,
     );
-    const where = [a.companyName, `Akta ${deed.deedNumber}`].filter(Boolean).join(' · ');
-    // The deed was decided: the user who submitted it acts next.
-    if (body.action !== 'SUBMIT' && deed.approval?.submittedById)
-      await notifyUsers([Number(deed.approval.submittedById)], actor, {
-        applicationId: id,
-        deedId,
-        type: 'DEED_APPROVAL',
-        title: status === 'APPROVED' ? 'Akta disetujui' : 'Akta dikembalikan untuk revisi',
-        message: `${where} ${status === 'APPROVED' ? 'disetujui' : 'dikembalikan'} oleh ${actor.name}.${body.comments ? ' ' + body.comments : ''}`,
-      });
     return this.applications.detailOr404(id, actor);
   }
 }

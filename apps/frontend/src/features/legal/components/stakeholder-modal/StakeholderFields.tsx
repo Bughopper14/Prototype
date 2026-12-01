@@ -35,7 +35,7 @@ export function StakeholderFields() {
       }}
     >
       {isShareExceeded
-        ? `${roundedTotal.toFixed(2)}% · Exceeds 100%`
+        ? `${roundedTotal.toFixed(2)}% (exceeds 100%)`
         : roundedTotal === 100
           ? '✓ Total 100.00%'
           : `Total: ${roundedTotal.toFixed(2)}% / 100%`}
@@ -46,7 +46,7 @@ export function StakeholderFields() {
       <small
         style={{color: '#64748b', fontSize: '10.5px', marginTop: '3px', display: 'block', lineHeight: 1.3}}
       >
-        Pemegang saham lain pada akta ini: <strong>{roundedOther.toFixed(2)}%</strong> · Kuota tersedia:{' '}
+        Pemegang saham lain pada akta ini: <strong>{roundedOther.toFixed(2)}%</strong>. Kuota tersedia:{' '}
         <strong>{maxAvailableShare.toFixed(2)}%</strong>
       </small>
     ) : null;

@@ -3,9 +3,7 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
-import {USER_TABLES} from '../../../core/db/user-tables';
-import {userId} from '../../../core/db/user-id';
-import {type UserId} from '../../../core/db/user-id';
+import {userId, type UserId} from '../../../core/db/user-id';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 export type Actor = {id?: string; portalUserId?: number; name?: string; username?: string; role?: string};
@@ -41,12 +39,6 @@ export class ApplicationsRepository {
       `SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(application_number,'-',-1) AS UNSIGNED)),0) AS n FROM ${CRM.applications} WHERE application_number IS NOT NULL`,
     );
     return `A-${String(customerNo).padStart(3, '0')}-${today.slice(2, 4)}-${String(Number(rows[0].n) + 1).padStart(5, '0')}`;
-  }
-
-  /** The id (uuid) of the application with this number, or null. */
-  async idOfNumber(number: string) {
-    const [rows] = await this.db.pool.execute<any[]>(`SELECT id FROM ${CRM.applications} WHERE application_number=? AND deleted_at IS NULL`, [number]);
-    return (rows[0]?.id as string) || null;
   }
 
   /** Sets the FAP number (stored on the FAP profile of the application); returns false when it already has one. */
@@ -94,10 +86,8 @@ export class ApplicationsRepository {
   async get(id: string, conn: Conn = this.db.pool, forUpdate = false) {
     const [rows] = await conn.execute<any[]>(
       `SELECT a.*,
-              u_pic.full_name AS mkt_pic_name, u_pic.username AS mkt_pic_username,
               p.fap_registration_number,p.is_fap_doc_uploaded,p.is_fap_form_locked,p.latest_freeze_version FROM ${CRM.applications} a
        LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
-       LEFT JOIN ${USER_TABLES.users} u_pic ON u_pic.id = a.mkt_pic_id
        WHERE a.id=? AND a.deleted_at IS NULL${forUpdate ? ' FOR UPDATE' : ''}`,
       [id],
     );
@@ -107,7 +97,6 @@ export class ApplicationsRepository {
   async list() {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT a.*,
-              u_pic.full_name AS mkt_pic_name, u_pic.username AS mkt_pic_username,
               p.fap_registration_number,p.is_fap_doc_uploaded,p.is_fap_form_locked,p.latest_freeze_version,p.updated_by AS profile_updated_by,p.company_name,p.business_category_id,p.nib,p.nib_date,p.npwp,p.establishment_act_no,
               p.establishment_date,p.company_full_address,p.company_address,p.city_id,p.province_id,p.postal_code_id,p.experience_years,
               p.experience_months,p.phone_fax,p.company_email,p.website,p.main_business,p.premise_status_id,
@@ -115,7 +104,6 @@ export class ApplicationsRepository {
               p.asset_he_liugong,p.asset_truck_liugong,p.asset_he_non_liugong,p.asset_truck_non_liugong
        FROM ${CRM.applications} a
        LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
-       LEFT JOIN ${USER_TABLES.users} u_pic ON u_pic.id = a.mkt_pic_id
        WHERE a.deleted_at IS NULL ORDER BY a.created_at DESC`,
     );
     return rows;

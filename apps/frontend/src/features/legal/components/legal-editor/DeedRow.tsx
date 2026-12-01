@@ -2,7 +2,7 @@
 import {deedNames} from '@/features/legal/components/DeedViews';
 import {ApprovalSlot} from '@/features/applications/components/workspace/ApprovalSlot';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {date, deedValidity} from '@/shared/lib/format';
 import {deedApprovalLabel, DEED_EDIT_AUTHORITY, DEED_SECTION, deedApprovalStatus} from '@liugong/shared';
 import {Check, MoreHorizontal} from 'lucide-react';
@@ -39,21 +39,20 @@ export function DeedRow({deed: x, isHistory}: {deed: any; isHistory: boolean}) {
         ? 'partial'
         : 'incomplete';
   const ownershipLabel = isExceeded
-    ? `⚠ ${total.toFixed(2)}% · Exceeds 100%`
+    ? `⚠ ${total.toFixed(2)}% (exceeds 100%)`
     : isComplete
       ? '✓ 100%'
       : total > 0
         ? `✓ ${total.toFixed(2)}%`
-        : '0.00% · No data yet';
+        : '0.00% (no data yet)';
   const masterApproves = ((application?.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION);
+  // with an approval of the deed section in the workflow the slot below asks and decides; without it the deed is submitted from the review dialog
   const reviewLabel =
-    hasAuthority(user, DEED_EDIT_AUTHORITY) && ['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(x))
+    !masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && ['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(x))
       ? deedApprovalStatus(x) === 'REJECTED'
         ? 'Resubmit Deed'
         : 'Submit Deed'
-      : checkIsAdmin(user) && deedApprovalStatus(x) === 'IN_APPROVAL'
-        ? 'Review Deed'
-        : 'View Review';
+      : 'View Review';
   // when the approval of this deed waits for this person, the slot below draws the single "Review & decide" button that opens the review dialog, so "View Review" is not drawn as well
   const decidesHere = masterApproves && ((application?.approval?.current || []) as any[]).some(c => c.scope === 'SECTION' && c.sectionCode === DEED_SECTION && c.subjectId === x.id && (c.steps || []).some((s: any) => s.canAct));
   const val = deedValidity(x.deedDate);
@@ -163,7 +162,7 @@ export function DeedRow({deed: x, isHistory}: {deed: any; isHistory: boolean}) {
             setStakeholderList(x.id);
           }}
         >
-          {rowsFor(x).length} stakeholder(s) · Manage
+          Manage {rowsFor(x).length} stakeholder(s)
         </button>
         <button
           className={'legal-ownership-summary ' + ownershipClass}
@@ -178,8 +177,7 @@ export function DeedRow({deed: x, isHistory}: {deed: any; isHistory: boolean}) {
       </td>
       <td className="legal-row-action">
         <div className="legal-row-buttons">
-          {/* One deed, one approval: when the workflow has an approval for the deed section, the slot below is the approval, so the old Submit / Review buttons are not drawn (only the read-only review stays). */}
-          {(!masterApproves || reviewLabel === 'View Review') && !decidesHere && (
+          {!decidesHere && (
             <button
               className="button primary small deed-approval-action"
               onClick={e => {

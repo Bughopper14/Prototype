@@ -380,39 +380,22 @@ def extract_nib(boxes: list) -> tuple:
             if not re.search(r'pemerintah|kementerian|bkpm', cand_name, re.IGNORECASE):
                 company_name = format_company_name(cand_name)
 
+    # one key per datum, named after the crm_fap_application_profiles column it fills (a *_id column without the _id)
     data = {
         "nib": nib_number,
         "company_name": company_name,
-        "companyName": company_name,
-        "alamat": company_address,
-        "companyAddress": company_address,
-        "streetAddress": company_address,
-        "fullAddress": alamat_full,
-        "alamat_lengkap": alamat_full,
+        "company_address": company_address,
         "company_full_address": alamat_full,
-        "companyFullAddress": alamat_full,
         "rt": rt,
         "rw": rw,
-        "rt_rw": f"{rt}/{rw}" if (rt or rw) else "",
-        "email": email,
-        "phoneFax": phone,
-        "phone": phone,
-        "tanggal_terbit": tanggal_terbit,
-        "establishmentDate": tanggal_terbit,
-        "nibIssuedDate": tanggal_terbit,
-        "issueDate": tanggal_terbit,
-        "tanggalTerbit": tanggal_terbit,
-        "kecamatan": kecamatan,
-        "district": kecamatan,
-        "kel_desa": kelurahan,
+        "company_email": email,
+        "phone_fax": phone,
+        "nib_date": tanggal_terbit,
         "village": kelurahan,
-        "kode_pos": kode_pos,
-        "postalCode": kode_pos,
-        "kota": kota,
+        "district": kecamatan,
         "city": kota,
-        "cityRegency": kota,
-        "provinsi": provinsi,
-        "province": provinsi
+        "province": provinsi,
+        "postal_code": kode_pos,
     }
 
     if kecamatan or kelurahan or kode_pos:
@@ -423,20 +406,14 @@ def extract_nib(boxes: list) -> tuple:
             if row:
                 if row[0] and not data.get("village"):
                     data["village"] = row[0]
-                    data["kel_desa"] = row[0]
-                if row[1] and not data.get("postalCode"):
-                    data["postalCode"] = row[1]
-                    data["kode_pos"] = row[1]
+                if row[1] and not data.get("postal_code"):
+                    data["postal_code"] = row[1]
                 if row[2]:
                     data["district"] = row[2]
-                    data["kecamatan"] = row[2]
                 if row[3]:
                     data["city"] = row[3]
-                    data["cityRegency"] = row[3]
-                    data["kota"] = row[3]
                 if row[4]:
                     data["province"] = row[4]
-                    data["provinsi"] = row[4]
         except Exception as we:
             print(f"[OCR] NIB Wilayah reverse-lookup error: {we}")
 

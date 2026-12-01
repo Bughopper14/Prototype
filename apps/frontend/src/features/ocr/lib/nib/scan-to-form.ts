@@ -58,8 +58,8 @@ export function scanResultToForm(d: any, master: ReturnType<typeof useMasterData
   const newNib = String(d.nib || '')
     .replace(/\D/g, '')
     .slice(0, 13);
-  const newCompanyName = formatCompanyName(String(d.company_name || d.companyName || '').trim());
-  let rawAddress = String(d.alamat_lengkap || d.fullAddress || d.alamat || d.companyAddress || '').trim();
+  const newCompanyName = formatCompanyName(String(d.company_name || '').trim());
+  let rawAddress = String(d.company_full_address || d.company_address || '').trim();
   // Keep the correspondence address only, without the labels that follow it on the NIB
   if (/korespondensi/i.test(rawAddress)) rawAddress = rawAddress.split(/korespondensi/i).pop() || rawAddress;
   rawAddress = rawAddress
@@ -73,20 +73,18 @@ export function scanResultToForm(d: any, master: ReturnType<typeof useMasterData
 
   // Directly parse all address components (street address, RT/RW, kelurahan, kecamatan, kota, provinsi, kode pos) from the full address
   const parsed = parseAllAddressFields(rawAddress, master);
-  let newProvince = normalizeWilayahInput(parsed.province || d.provinsi || d.province || '');
-  let newCity = (parsed.city || d.kota || d.city || d.cityRegency || '').trim();
-  let newDistrict = normalizeWilayahInput(parsed.district || d.kecamatan || d.district || '');
-  let newVillage = normalizeWilayahInput(parsed.village || d.kel_desa || d.village || d.kelurahan || '');
-  let newPostal = (parsed.postalCode || d.kode_pos || d.postalCode || '').replace(/\D/g, '').slice(0, 5);
+  let newProvince = normalizeWilayahInput(parsed.province || d.province || '');
+  let newCity = (parsed.city || d.city || '').trim();
+  let newDistrict = normalizeWilayahInput(parsed.district || d.district || '');
+  let newVillage = normalizeWilayahInput(parsed.village || d.village || '');
+  let newPostal = (parsed.postalCode || d.postal_code || '').replace(/\D/g, '').slice(0, 5);
   let newRt = parsed.rt || String(d.rt || '').trim();
   let newRw = parsed.rw || String(d.rw || '').trim();
   const streetAddress = parsed.alamat || rawAddress;
 
-  const newEmail = String(d.email || '').trim();
-  const newPhone = String(d.phone || d.phoneFax || '').trim();
-  const rawTanggal = String(
-    d.tanggal_terbit || d.establishmentDate || d.nibIssuedDate || d.issueDate || d.tanggalTerbit || '',
-  ).trim();
+  const newEmail = String(d.company_email || '').trim();
+  const newPhone = String(d.phone_fax || '').trim();
+  const rawTanggal = String(d.nib_date || '').trim();
   let newTanggal = rawTanggal;
   const isoMatch = rawTanggal.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (isoMatch) {

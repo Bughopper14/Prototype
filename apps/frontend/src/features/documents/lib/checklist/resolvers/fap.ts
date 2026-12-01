@@ -11,7 +11,7 @@ export function resolveFap({a, files, row}: ResolverContext) {
   if (hasFapUpload || fapComparison) {
     row.isAvailable = true;
     row.sourceType = 'SYSTEM_LINKED';
-    row.sourceLabel = 'FAP Stage · Document Comparison';
+    row.sourceLabel = 'FAP Stage - Document Comparison';
     row.sourceDetails = files[0]?.fileName
       ? `File: ${files[0].fileName} (Compared with system template)`
       : 'FAP form compared and locked in system';

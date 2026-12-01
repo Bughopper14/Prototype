@@ -242,7 +242,7 @@ export function CrmShell({children}: {children: ReactNode}) {
           <span className="na-created-toast-body">
             <b>Application created</b>
             <small>
-              {createdAppBanner.applicationNumber} · {createdAppBanner.companyName} · Choose FAP or Pre-analysis
+              {createdAppBanner.applicationNumber}, {createdAppBanner.companyName}. Choose FAP or Pre-analysis
             </small>
           </span>
           <button

@@ -6,7 +6,8 @@
 import {ApprovalItemDrawer} from '@/features/applications/components/workspace/ApprovalItemDrawer';
 import {buildInspectRow, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {asShown, documentOfScope, isDocumentScope, layersOf, shownStatus, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
+import {ReopenedNotice} from '@/features/applications/components/workspace/ReopenedNotice';
+import {asShown, documentOfScope, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
@@ -138,6 +139,8 @@ export function ApproverView() {
 
   const heroAllApproved = Boolean(heroRound && heroRound.steps.length > 0 && heroRound.steps.every(s => s.status === 'APPROVED'));
   const heroHasRejected = Boolean(heroRound && heroRound.steps.some(s => shownStatus(s) === 'REJECTED'));
+  const heroReopened = !heroHasRejected && Boolean(heroRound?.steps.some(s => s.reopened));
+  const heroEnded = heroHasRejected || heroReopened;
   const heroPendingSteps = heroRound ? heroRound.steps.filter(s => s.status === 'PENDING') : [];
   const heroPendingWho = [...new Set(heroPendingSteps.map(whoOf))];
 
@@ -148,14 +151,16 @@ export function ApproverView() {
   const roundNo = heroRound?.roundNo || 1;
 
   const stageLabelUp = /\bstage\b/i.test(stageName) ? stageName.toUpperCase() : `${stageName.toUpperCase()} STAGE`;
-  const stageLabelTitle = /\bstage\b/i.test(stageName) ? stageName : `${stageName} stage`;
+  const stageLabelTitle = stageTitle(stageName);
   const isLastStage = stages.length > 0 && stages[stages.length - 1]?.stage === activeSt?.stage;
   const activeWfStage = wfStages.find(w => w.code === activeSt?.stage);
   const activeScreenOfTab = activeWfStage ? screenOf(activeWfStage) : activeStage;
 
-  const heroEyebrow = heroRound
-    ? `${stageLabelUp} APPROVAL (ROUND ${roundNo})`
-    : `${stageLabelUp} APPROVAL`;
+  const heroEyebrow = !heroRound
+    ? `${stageLabelUp} APPROVAL`
+    : heroEnded
+      ? `${stageLabelUp} APPROVAL (NEXT: ROUND ${roundNo + 1})`
+      : `${stageLabelUp} APPROVAL (ROUND ${roundNo})`;
 
   const heroTitle = !heroRound
     ? `${stageLabelTitle}: Not submitted yet`
@@ -165,11 +170,16 @@ export function ApproverView() {
         ? isLastStage
           ? `${stageLabelTitle} approved (Application approved)`
           : `${stageLabelTitle} approved`
-        : heroHasRejected
-          ? `${stageLabelTitle} returned`
+        : heroEnded
+          ? `${stageLabelTitle} needs changes`
           : heroPendingWho.length > 0
             ? `In approval, waiting on ${heroPendingWho.join(' & ')}`
             : `${stageLabelTitle} in approval`;
+
+  const submittedBy = heroRound?.startedBy ? `Submitted by ${heroRound.startedBy}` : 'Submitted for approval';
+  const itemsToApprove = ap.current.some(
+    c => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && c.stageCode === activeSt?.stage && !c.steps.every(s => s.status === 'APPROVED'),
+  );
 
   const heroSubtitle = !heroRound
     ? activeSt?.blockedReason || 'Approval starts automatically once this stage is submitted.'
@@ -177,7 +187,9 @@ export function ApproverView() {
       ? isLastStage
         ? `Approved${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, ready for contract & disbursement`
         : `All approvals complete${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, nothing is waiting on you`
-      : `Submitted by ${a.picName || a.createdByName || 'Marketing'}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
+      : heroEnded
+        ? `Submit the stage again to start Round ${roundNo + 1}.${itemsToApprove ? ' Approve the items below that still need changes first.' : ''}`
+        : `${submittedBy}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
 
   // "Before you decide" summary metrics
   const stageItemScopes = ap.current
@@ -214,7 +226,7 @@ export function ApproverView() {
     if (sc.scope === 'SECTION' && sc.subjectId) {
       const deed = deeds.find(d => d.id === sc.subjectId);
       if (deed?.deedNumber && !raw.includes(deed.deedNumber)) {
-        return `Deed ${deed.deedNumber} · ${raw}`;
+        return `Deed ${deed.deedNumber} - ${raw}`;
       }
     }
     return raw;
@@ -269,21 +281,22 @@ export function ApproverView() {
               sortTime,
             });
           }
-          if (st.reopened && st.decisions.length === 0) {
-            const reopenedMs = st.startedAt ? new Date(st.startedAt).getTime() : 0;
-            events.push({
-              id: `${sKey}-${rNo}-${st.id}-reopened`,
-              tone: 'amber',
-              title: `${whoOf(st)} reopened by group/stage rejection`,
-              timeText: st.startedAt ? fmtShortDate(st.startedAt) : 'Reopened',
-              sortTime: Number.isNaN(reopenedMs) ? 0 : reopenedMs,
-            });
-          }
         }
+      }
+      for (const c of reopenCauses(steps)) {
+        events.push({
+          id: `${sKey}-${rNo}-reopened-${c.decidedAt}`,
+          tone: 'amber',
+          title: `Needs changes: ${rejectedPart(c)} was rejected by ${c.by}`,
+          note: stripHtml(c.remarks) || undefined,
+          timeText: fmtShortDate(c.decidedAt),
+          sortTime: new Date(c.decidedAt).getTime() || 0,
+        });
       }
 
       const roundAllApproved = steps.length > 0 && steps.every(s => s.status === 'APPROVED');
       const roundHasRejected = steps.some(s => shownStatus(s) === 'REJECTED');
+      const roundReopened = steps.some(s => s.reopened);
       const roundPendingSteps = steps.filter(s => s.status === 'PENDING');
       if (isHeroOrGroupActive && roundPendingSteps.length > 0 && !roundHasRejected && !roundAllApproved) {
         const layers = layersOf(steps);
@@ -308,8 +321,8 @@ export function ApproverView() {
 
       rounds.push({
         roundNo: rNo,
-        statusTone: roundAllApproved ? 'green' : roundHasRejected ? 'amber' : 'blue',
-        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected ? 'Returned' : steps.some(s => s.status === 'PENDING' || s.status === 'WAITING') ? 'In approval' : 'Started again',
+        statusTone: roundAllApproved ? 'green' : roundHasRejected || roundReopened ? 'amber' : 'blue',
+        statusLabel: roundAllApproved ? 'Approved' : roundHasRejected || roundReopened ? 'Needs changes' : steps.some(s => s.status === 'PENDING' || s.status === 'WAITING') ? 'In approval' : 'Started again',
         events,
         latestTime,
         latestTimeText:
@@ -354,9 +367,16 @@ export function ApproverView() {
         <div className="r1-card-pad">
           <div className="r1-appr-hero-top">
             <div>
-              <div className={`r1-eyebrow${heroAllApproved ? ' green' : heroRound ? ' blue' : ''}`}>{heroEyebrow}</div>
+              <div className={`r1-eyebrow${heroAllApproved ? ' green' : heroEnded ? ' amber' : heroRound ? ' blue' : ''}`}>{heroEyebrow}</div>
               <h2>{heroTitle}</h2>
               <p>{heroSubtitle}</p>
+              {heroRound && heroReopened && (
+                <ReopenedNotice
+                  steps={heroRound.steps}
+                  actionLabel={`the ${stageLabelTitle}`}
+                  nextRound={roundNo + 1}
+                />
+              )}
               {heroRound?.locked && !myHeroStep && !heroAllApproved && (
                 <div
                   style={{
@@ -389,12 +409,20 @@ export function ApproverView() {
             <div className={`r1-appr-hero-body${myHeroStep ? '' : ' full'}`}>
               {/* Left: Vertical Level Spine + Horizontal Parallel Cards */}
               <div className="r1-levels">
+                {heroEnded && (
+                  <div className="r1-eyebrow" style={{marginBottom: 8, color: '#64748b'}}>
+                    ROUND {roundNo} HISTORY{heroRound.startedBy ? ` (SUBMITTED BY ${heroRound.startedBy.toUpperCase()})` : ''}
+                  </div>
+                )}
                 {heroLayers.map((layer, li) => {
-                  const allDone = layer.every(s => s.status === 'APPROVED');
-                  const hasRej = layer.some(s => shownStatus(s) === 'REJECTED');
-                  const isNow = !allDone && !hasRej && layer.some(s => s.status === 'PENDING');
+                  // Steps that were approved in Round N (`s.reopened` or `s.status === 'APPROVED'`) show their historical Approved decision.
+                  const stepState = (s: Step) => (s.reopened ? 'APPROVED' : shownStatus(s));
+                  const allDone = layer.every(s => stepState(s) === 'APPROVED');
+                  const hasRej = layer.some(s => stepState(s) === 'REJECTED');
+                  const isNow = !allDone && !hasRej && layer.some(s => stepState(s) === 'PENDING');
+                  const isClosed = heroEnded || layer.some(s => s.status === 'CANCELLED');
                   const lvlState = allDone ? 'done' : hasRej ? 'rejected' : isNow ? 'now' : 'next';
-                  const lvlLabel = allDone ? 'Complete' : hasRej ? 'Returned' : isNow ? 'In progress' : 'Not started';
+                  const lvlLabel = allDone ? 'Complete' : hasRej ? 'Returned' : isNow ? 'In progress' : isClosed ? 'Not decided' : 'Not started';
 
                   return (
                     <div key={li} className={`r1-level-row${allDone ? ' done' : ''}`}>
@@ -416,7 +444,7 @@ export function ApproverView() {
 
                       <div className="r1-level-cards">
                         {layer.map(step => {
-                          const st = shownStatus(step);
+                          const st = stepState(step);
                           const sDone = st === 'APPROVED';
                           const sRej = st === 'REJECTED';
                           const sNow = st === 'PENDING';
@@ -424,10 +452,12 @@ export function ApproverView() {
                           const sPeer = sNow && !step.canAct;
                           const lastDec = step.decisions[step.decisions.length - 1];
                           const cardClass = sDone ? 'done' : sRej ? 'rejected' : sYours ? 'yours' : sPeer ? 'peer' : '';
-                          const subClass = sDone ? 'done' : sRej ? 'rejected' : sYours ? 'yours' : sPeer ? 'peer' : '';
+                          const subClass = cardClass;
 
-                          const subText = sDone && lastDec
-                            ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+                          const subText = sDone
+                            ? lastDec
+                              ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+                              : 'Approved'
                             : sRej && lastDec
                               ? `Returned by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
                               : sYours
@@ -438,7 +468,9 @@ export function ApproverView() {
                                     : step.startedAt
                                       ? `Waiting since ${fmtShortDate(step.startedAt)}`
                                       : 'Waiting for decision'
-                                  : `Starts after level ${li}`;
+                                  : isClosed || li === 0
+                                    ? 'Not decided'
+                                    : `Starts after level ${li}`;
 
                           return (
                             <div key={step.id} className={`r1-appr-card ${cardClass}`}>
@@ -725,16 +757,16 @@ export function ApproverView() {
               const pendingWho = [...new Set(sc.steps.filter(s => s.status === 'PENDING').map(whoOf))];
               const myItemStep = sc.steps.find(s => s.canAct);
 
-              const statusTone = sc.earlier ? 'blue' : allApproved ? 'green' : hasRejected ? 'red' : hasReopened || pendingWho.length > 0 ? 'amber' : 'gray';
-              const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : hasRejected ? 'Returned' : hasReopened ? 'Opened again' : myItemStep ? 'Waiting on you' : 'In approval';
+              const needsChanges = !sc.earlier && !allApproved && (hasRejected || hasReopened);
+              const nextItemRound = (sc.roundNo || 1) + 1;
+              const statusTone = sc.earlier ? 'blue' : allApproved ? 'green' : needsChanges ? 'red' : pendingWho.length > 0 ? 'amber' : 'gray';
+              const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : needsChanges ? 'Needs changes' : myItemStep ? 'Waiting on you' : 'In approval';
               const statusSub = sc.earlier
                 ? `New file after round ${sc.earlier.roundNo}`
                 : allApproved
-                ? 'All approvals complete'
-                : hasRejected
-                  ? 'Returned for revision'
-                  : hasReopened
-                    ? 'Submit document for approval again'
+                  ? 'All approvals complete'
+                  : needsChanges
+                    ? `Submit again for Round ${nextItemRound}`
                     : pendingWho.length > 0
                       ? `Waiting on ${pendingWho.join(' & ')}`
                       : 'Pending previous step';
@@ -747,8 +779,8 @@ export function ApproverView() {
                 >
                   {/* Col 1: Icon + Title + File chip */}
                   <div className="r1-chk-doc-cell">
-                    <span className={`r1-status-icon ${sc.earlier ? 'ready' : allApproved ? 'approved' : hasRejected ? 'rejected' : 'in-review'}`}>
-                      {sc.earlier ? null : allApproved ? <Check size={12} strokeWidth={3} /> : hasRejected ? <X size={12} strokeWidth={3} /> : <Clock size={12} />}
+                    <span className={`r1-status-icon ${sc.earlier ? 'ready' : allApproved ? 'approved' : needsChanges ? 'rejected' : 'in-review'}`}>
+                      {sc.earlier ? null : allApproved ? <Check size={12} strokeWidth={3} /> : needsChanges ? <X size={12} strokeWidth={3} /> : <Clock size={12} />}
                     </span>
                     <div style={{minWidth: 0}}>
                       <div style={{fontSize: 13.5, fontWeight: 700, color: '#0f172a'}}>{title}</div>
@@ -829,7 +861,7 @@ export function ApproverView() {
           <h3>
             Approval history
             {historyGroups.length > 0 && (
-              <span style={{color: '#64748b', fontWeight: 500}}> · {historyGroups.length}</span>
+              <span style={{color: '#64748b', fontWeight: 500}}> ({historyGroups.length})</span>
             )}
           </h3>
           <button
@@ -861,8 +893,8 @@ export function ApproverView() {
                       <div className="r1-hist-group-meta">
                         <span className={`r1-pill ${grp.overallTone}`}>
                           {grp.rounds.length > 1
-                            ? `${grp.rounds.length} rounds · ${grp.overallLabel}`
-                            : `Round ${grp.rounds[0].roundNo} · ${grp.overallLabel}`}
+                            ? `${grp.rounds.length} rounds, ${grp.overallLabel}`
+                            : `Round ${grp.rounds[0].roundNo}, ${grp.overallLabel}`}
                         </span>
                         {viewTarget && (
                           <button

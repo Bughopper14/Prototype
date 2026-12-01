@@ -10,7 +10,7 @@ import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {GAP_PLACE, HIDDEN_PRE_SUBMIT_TARGETS, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
-import {whoOf, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
 
 type StageProgressItem = {
@@ -56,7 +56,7 @@ export function ApprovalPanel() {
     missingByStage,
     checkingMissing: checking,
   } = useWorkspace();
-  const canSubmitRole = isAdminUser || hasAuthority(user, 'CREATE_EDIT_APPLICATION');
+  const canSubmitRole = isAdminUser || hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const stages: StageProgressItem[] = a.stageProgress || [];
   const workflowStages: any[] = a.workflow?.stages || [];
 
@@ -116,13 +116,30 @@ export function ApprovalPanel() {
     return [...map.entries()].sort((x, y) => x[0] - y[0]);
   }, [stagePlace]);
 
-  const approval = a.approval || {current: []};
-  const rejected = (approval.current || []).filter((c: any) => c.state === 'REJECTED');
-  const reopenedByStage = new Map<string, {forms: string[]; documents: string[]; deeds: string[]}>();
-  for (const r of approval.current || []) {
-    if (r.scope !== 'STAGE' || !r.reopened) continue;
-    reopenedByStage.set(r.stageCode, r.reopened);
-  }
+  // A stage or group is shown as rejected while somebody rejected a step of its newest round and a stage under it still waits to be
+  // submitted again. A step opened again by the rejection of its group was not rejected by anybody (`reopened`).
+  const rejected = ((a.approval?.current || []) as Scope[]).flatMap(scope => {
+    if (scope.scope !== 'STAGE' && scope.scope !== 'GROUP') return [];
+    const step = scope.steps.find(s => s.status === 'REJECTED' && !s.reopened);
+    if (!step) return [];
+    const open = stages.filter(
+      st => !st.submitted && !st.completed && (scope.scope === 'STAGE' ? st.stage === scope.stageCode : st.groupCode === scope.groupCode),
+    );
+    return open.length ? [{scope, step, decision: step.decisions.find(d => d.decision === 'REJECTED'), open}] : [];
+  });
+
+  /** What needs changes under the rejected stages: the documents and deeds that are open again. */
+  const needsChanges = (openStages: StageProgressItem[]) => {
+    const codes = new Set(openStages.map(st => st.stage));
+    const documents: string[] = ((a.documentChecks || []) as any[])
+      .filter(d => codes.has(d.stageCode) && (d.approvalStatus === 'REJECTED' || d.approval?.reopened))
+      .map(d => d.documentName);
+    const holdsDeeds = workflowStages.some(w => codes.has(w.code) && screenOf(w) === SCREEN.FAP);
+    const deeds: string[] = holdsDeeds
+      ? ((a.legal?.deeds || []) as any[]).filter(d => d.approval?.status === 'REJECTED').map(d => d.deedNumber || 'Number not filled')
+      : [];
+    return {documents, deeds};
+  };
 
   const openPlace = (target: string) => {
     const place = GAP_PLACE[target];
@@ -156,40 +173,37 @@ export function ApprovalPanel() {
 
   return (
     <section className="panel" style={{background: 'transparent', border: 'none', padding: 0, boxShadow: 'none'}}>
-      {rejected.map((r: any) => (
-        <div key={r.id} className="ap-rejected" style={{marginBottom: 16}}>
-          <AlertTriangle size={18} />
-          <div>
-            <b>{r.name} was rejected</b> — fix it and submit again.
-            {r.decision?.remarks && <p>{r.decision.remarks}</p>}
-            {(() => {
-              const items = reopenedByStage.get(r.stageCode);
-              if (!items) return null;
-              if (!items.forms.length && !items.documents.length && !items.deeds.length) return null;
-              return (
+      {rejected.map(r => {
+        const items = needsChanges(r.open);
+        return (
+          <div key={r.step.id} className="ap-rejected" style={{marginBottom: 16}}>
+            <AlertTriangle size={18} />
+            <div>
+              <b>{r.scope.scopeName || r.step.name} was rejected</b> — fix it and submit again.
+              {r.decision?.remarks && <p>{r.decision.remarks}</p>}
+              {items.documents.length + items.deeds.length > 0 && (
                 <div className="ap-reopened">
-                  <small>Opened again for revision:</small>
+                  <small>Needs changes:</small>
                   <ul>
-                    {items.forms.map(name => (
-                      <li key={'f-' + name}>{name}</li>
-                    ))}
                     {items.documents.map(name => (
-                      <li key={'d-' + name}>Document · {name}</li>
+                      <li key={'d-' + name}>Document: {name}</li>
                     ))}
                     {items.deeds.map(name => (
-                      <li key={'e-' + name}>Legal deed · {name}</li>
+                      <li key={'e-' + name}>Legal deed: {name}</li>
                     ))}
                   </ul>
                 </div>
-              );
-            })()}
-            <small>
-              {r.decision?.by} · {r.decision?.decidedAt ? date(r.decision.decidedAt) : ''}
-              {r.decision?.via === 'LARK' ? ' · from Lark' : ''}
-            </small>
+              )}
+              {r.decision && (
+                <small>
+                  {r.decision.by}, {r.decision.decidedAt ? date(r.decision.decidedAt) : ''}
+                  {r.decision.via === 'LARK' ? ', from Lark' : ''}
+                </small>
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       <div className="sub-layout">
         {/* Left Main Card */}
@@ -247,7 +261,7 @@ export function ApprovalPanel() {
                   <div key={target} className="sub-group">
                     <div className="sub-group-head">
                       <span className="sub-group-label">
-                        {TARGET_LABEL[target] || target.replace(/_/g, ' ')} · {items.length}
+                        {TARGET_LABEL[target] || target.replace(/_/g, ' ')} ({items.length})
                       </span>
                       {place && (
                         <button type="button" className="sub-link-btn" onClick={() => openPlace(target)}>
@@ -365,7 +379,7 @@ export function ApprovalPanel() {
                       <span className="sub-step-level">Level {levelNo}</span>
                       <span className="sub-step-role">{roles.join(' & ') || 'Approver'}</span>
                       <span className="sub-step-meta">
-                        {roles.length <= 1 ? '1 approver' : `${roles.length} approvers · all must approve`}
+                        {roles.length <= 1 ? '1 approver' : `${roles.length} approvers, all must approve`}
                       </span>
                     </div>
                   </div>

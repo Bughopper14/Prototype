@@ -11,12 +11,12 @@
 }
 
 .doc-inspect-modal {
-  width: 1120px;
+  width: 1040px;
   max-width: 96vw;
   height: 86vh;
-  max-height: 760px;
+  max-height: 700px;
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
   display: flex;
   flex-direction: column;
@@ -25,12 +25,23 @@
 
 .doc-inspect-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 20px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
   border-bottom: 1px solid #e2e8f0;
   background: #ffffff;
+}
+
+.doc-inspect-head-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.doc-inspect-head > .r1-reopened-disclosure {
+  margin-top: 0;
+  width: 100%;
 }
 
 .doc-inspect-title-row {
@@ -42,7 +53,7 @@
 
 .doc-inspect-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   color: #0f172a;
 }
@@ -75,8 +86,8 @@
 }
 
 .doc-inspect-sub {
-  margin: 3px 0 0;
-  font-size: 12px;
+  margin: 2px 0 0;
+  font-size: 11px;
   color: #64748b;
 }
 
@@ -84,13 +95,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .doc-inspect-body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 276px minmax(0, 1fr) 280px;
+  grid-template-columns: 236px minmax(0, 1fr) 250px;
 }
 
 @media (max-width: 960px) {
@@ -103,15 +116,15 @@
 .doc-inspect-files-pane {
   border-right: 1px solid #e2e8f0;
   background: #f8fafc;
-  padding: 14px 12px;
+  padding: 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow-y: auto;
 }
 
 .doc-inspect-section-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -121,8 +134,8 @@
 .doc-inspect-file-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 9px 10px;
+  gap: 8px;
+  padding: 7px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -141,12 +154,12 @@
 }
 
 .doc-inspect-file-badge {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   background: #fee2e2;
   color: #dc2626;
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -160,7 +173,7 @@
 }
 
 .doc-inspect-file-name {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   color: #0f172a;
   overflow: hidden;
@@ -169,18 +182,18 @@
 }
 
 .doc-inspect-file-size {
-  font-size: 11px;
+  font-size: 10px;
   color: #64748b;
 }
 
 .doc-inspect-add-btn {
   margin-top: 4px;
-  padding: 9px 10px;
+  padding: 6px 8px;
   border-radius: 8px;
   border: 1.5px dashed #cbd5e1;
   background: #ffffff;
   color: #334155;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -207,10 +220,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 14px;
+  padding: 6px 12px;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: #475569;
 }
 
@@ -218,7 +231,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -252,29 +265,29 @@
 .doc-inspect-right-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 18px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .doc-inspect-meta-block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 14px;
+  gap: 3px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #e2e8f0;
 }
 
 .doc-inspect-meta-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: #0f172a;
   word-break: break-word;
 }
 
 .doc-inspect-meta-sub {
-  font-size: 12px;
+  font-size: 11px;
   color: #64748b;
 }
 
@@ -284,7 +297,7 @@
   border: none;
   padding: 0;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #0f2d56;
   cursor: pointer;
@@ -400,7 +413,7 @@
 }
 
 .doc-inspect-right-footer {
-  padding: 12px 16px;
+  padding: 8px 12px;
   border-top: 1px solid #e2e8f0;
   background: #ffffff;
   display: flex;
@@ -413,7 +426,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 500;
   color: #64748b;
 }
@@ -695,8 +708,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -922,4 +935,36 @@
 .doc-inspect-kind-chip.is-ekitas {
   background: #ede9fe;
   color: #6d28d9;
+}
+
+.doc-chk-tier-circle.is-reopened {
+  background: #ffedd5;
+  border-color: #c2410c;
+  color: #c2410c;
+}
+
+.doc-chk-dot--reopened {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.doc-inspect-pill.is-reopened {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+/* Buttons and pills are shared with other screens: smaller inside the document view only */
+.doc-inspect-modal .doc-inspect-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.doc-inspect-modal .doc-inspect-pill {
+  padding: 1px 8px;
+  font-size: 10.5px;
+}
+
+.doc-inspect-modal .doc-inspect-head .icon-button {
+  width: 28px;
+  height: 28px;
 }

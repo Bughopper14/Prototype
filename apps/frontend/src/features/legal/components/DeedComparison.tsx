@@ -53,12 +53,12 @@ export function DeedComparison({legal, deed}: {legal: any; deed: any}) {
       </p>
       <div className="deed-comparison-columns">
         <div>
-          <small>BEFORE · APPROVED</small>
+          <small>BEFORE (APPROVED)</small>
           <b>{before?.deedNumber || 'Not available'}</b>
           <span>{before?.deedDate || '—'}</span>
         </div>
         <div>
-          <small>AFTER · SUBMITTED</small>
+          <small>AFTER (SUBMITTED)</small>
           <b>{deed.deedNumber}</b>
           <span>{deed.deedDate || '—'}</span>
         </div>
@@ -149,7 +149,7 @@ export function DeedComparison({legal, deed}: {legal: any; deed: any}) {
           next = newRows.find((r: any) => personKey(r) === key);
         return (
           <details className="deed-person-comparison" key={key}>
-            <summary>Detail data · {personName(next || old)}</summary>
+            <summary>Detail data: {personName(next || old)}</summary>
             <div className="deed-compare-scroll">
               <table className="deed-compare-table">
                 <thead>
