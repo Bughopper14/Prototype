@@ -93,7 +93,7 @@ export function DeedEditorStepDetails() {
       const fd = new FormData();
       fd.append('checklistId', deedChecklist.id);
       fd.append('file', f);
-      const saved = await api(`/applications/${application.id}/documents/upload`, 'POST', fd);
+      const saved = await api(`/applications/${application.id}/deed-document/upload`, 'POST', fd);
       const updatedApp = await api(`/applications/${application.id}`);
       onDocumentsChanged?.(updatedApp);
       setEditing((prev: any) =>

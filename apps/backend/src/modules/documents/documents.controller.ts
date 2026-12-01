@@ -48,16 +48,22 @@ export class DocumentsController {
   /** An upload from the Document Checklist (or the Inbox): a document that has to come in through its own screen is refused. */
   @Post('applications/:id/documents/upload')
   upload(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    return this.receive(req, res, false);
+    return this.receive(req, res, 'CHECKLIST');
   }
 
   /** The signed FAP uploaded on the Document Comparison tab, the only way it comes in. */
   @Post('applications/:id/fap-document/upload')
   uploadFap(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    return this.receive(req, res, true);
+    return this.receive(req, res, 'COMPARISON');
   }
 
-  private async receive(req: ApiRequest, res: ApiResponse, onComparison: boolean) {
+  /** A deed file uploaded in Legal (the deed editor or its approval dialog), the only way it comes in. */
+  @Post('applications/:id/deed-document/upload')
+  uploadDeed(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    return this.receive(req, res, 'LEGAL');
+  }
+
+  private async receive(req: ApiRequest, res: ApiResponse, screen: 'CHECKLIST' | 'COMPARISON' | 'LEGAL') {
     requireAuthority(
       req.actor,
       'CRM_DOCUMENT_UPLOAD',
@@ -98,7 +104,8 @@ export class DocumentsController {
     }
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
     const mappings = await this.documents.mappings();
-    if (onComparison) ensure(checklistCode === FAP_DOCUMENT_CODE, 'Di sini hanya dokumen FAP yang dapat diunggah.', 422);
+    if (screen === 'COMPARISON') ensure(checklistCode === FAP_DOCUMENT_CODE, 'Di sini hanya dokumen FAP yang dapat diunggah.', 422);
+    else if (screen === 'LEGAL') ensure(checklistCode === 'DEED', 'Di sini hanya dokumen akta yang dapat diunggah.', 422);
     else if (mappings.get(checklistCode)?.blockManualUpload || mappings.get(subType)?.blockManualUpload) {
       throw new Problem(
         422,
@@ -170,7 +177,7 @@ export class DocumentsController {
 
     // a file added under a stage that waits for its approval (only what is connected to a section can be) starts that approval again
     if (
-      onComparison ||
+      screen === 'COMPARISON' ||
       (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === saved.documentCode && d.mappedSection) ||
       mappings.get(saved.documentCode)?.targetType === 'SECTION'
     )

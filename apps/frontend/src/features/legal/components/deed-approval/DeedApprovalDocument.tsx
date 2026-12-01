@@ -79,7 +79,7 @@ export function DeedApprovalDocument({
                   if (checklist?.id) data.append('checklistId', checklist.id);
                   else data.append('documentCode', 'DEED');
                   data.append('file', f);
-                  const saved = await api(`/applications/${application.id}/documents/upload`, 'POST', data);
+                  const saved = await api(`/applications/${application.id}/deed-document/upload`, 'POST', data);
                   onUpdated(await api(`/applications/${application.id}`));
                   setDocumentId(saved.id);
                 } catch (e: any) {

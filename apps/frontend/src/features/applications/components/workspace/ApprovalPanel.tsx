@@ -4,12 +4,12 @@
  * group approval when the workflow has one, and what opens next.
  */
 import {useMemo, useState} from 'react';
-import {AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, UserRound} from 'lucide-react';
+import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, UserRound} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
-import {GAP_PLACE, type Gap} from './dialogs/ApprovalDialogs';
+import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
 import {rejectedPart, whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
@@ -28,22 +28,61 @@ type StageProgressItem = {
 type ApprovalPlace = {
   scope: string;
   stageCode?: string | null;
+  sectionCode?: string | null;
   groupCode?: string | null;
   levels?: {levelNo: number; authorityName: string; isPicMarketing?: boolean}[];
 };
 
-const TARGET_LABEL: Record<string, string> = {
-  FAP_FORM: 'FAP FORM',
-  PRE_ANALYSIS: 'PRE ANALYSIS FORM',
-  FINANCIAL_STATEMENTS: 'FINANCIAL STATEMENTS',
-  LEGAL: 'LEGAL DEEDS',
-  DOCUMENTS: 'DOCUMENTS',
+type ChecklistRowItem = {
+  id: string;
+  name: string;
+  isComplete: boolean;
+  statusLabel: string;
 };
 
-const FIELD_LIMIT = 8;
+function ChecklistItemRow({item}: {item: ChecklistRowItem}) {
+  return (
+    <div className="sub-ready-row">
+      <span className="sub-ready-left">
+        {item.isComplete ? (
+          <span className="sub-check-circle">
+            <Check size={12} strokeWidth={3} />
+          </span>
+        ) : (
+          <span className="sub-pending-circle warn">
+            <AlertCircle size={12} strokeWidth={2.5} />
+          </span>
+        )}
+        <span>{item.name}</span>
+      </span>
+      {!item.isComplete && item.statusLabel && <span className="sub-ready-status warn">{item.statusLabel}</span>}
+    </div>
+  );
+}
 
-/** Targets hidden from the pre-submit checklist; the backend still enforces them and returns an error on Submit. */
-const HIDDEN_PRE_SUBMIT_TARGETS = new Set(['FAP_FORM', 'LEGAL', 'PRE_ANALYSIS']);
+/** The status word of a deed gap that is about its approval (the labels the server writes), else nothing. */
+function approvalWord(gap: Gap): string {
+  if (gap.label.endsWith(' was rejected')) return 'Rejected';
+  if (gap.label.endsWith(' is still in approval')) return 'In approval';
+  if (gap.label.endsWith(' has not been submitted for approval')) return 'Not submitted';
+  return '';
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesDeedGap(gap: Gap, deed: any, deedTitle: string): boolean {
+  const label = String(gap.label || '').toLowerCase();
+  const num = String(deed.deedNumber || '').trim().toLowerCase();
+  if (num) {
+    return new RegExp(`(?:^|\\b)${escapeRegex(deedTitle.toLowerCase())}(?:\\b|$)|\\bdeed\\s+${escapeRegex(num)}(?:\\b|$)`, 'i').test(
+      label,
+    );
+  }
+  const kind = deed.type === 'establishment' ? 'establishment deed' : 'amendment deed';
+  return label.startsWith(`${kind} `);
+}
 
 /** "A", "A and B", "A, B and C". */
 const joinNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');
@@ -118,31 +157,164 @@ export function ApprovalPanel() {
     return pick?.stage || '';
   }, [stages, workflowStages, activeStage, activeStageCode]);
 
-  const [expandedTargets, setExpandedTargets] = useState<Record<string, boolean>>({});
-
   const selectedStage = stages.find(st => st.stage === selectedStageCode) || stages[0];
-  const selectedWfStage = workflowStages.find(w => w.code === selectedStage?.stage);
-  const selectedScreen = selectedWfStage ? screenOf(selectedWfStage) : activeStage;
-
-  const allGaps = selectedStage ? missingByStage[selectedStage.stage] || [] : [];
-  // Mandatory FAP Form and Legal Deeds rules stay enforced on Submit by backend, but are hidden from the pre-submit checklist card.
-  const gaps = useMemo(() => allGaps.filter(g => !HIDDEN_PRE_SUBMIT_TARGETS.has(g.target)), [allGaps]);
+  const hasCheckedStage = Boolean(selectedStage && Object.prototype.hasOwnProperty.call(missingByStage, selectedStage.stage));
+  const gaps = selectedStage ? missingByStage[selectedStage.stage] || [] : [];
   const missingCount = gaps.length;
-
-  const groupedGaps = useMemo(() => {
-    const groups = new Map<string, Gap[]>();
-    for (const g of gaps) {
-      const key = g.target || 'OTHER';
-      const arr = groups.get(key) || [];
-      arr.push(g);
-      groups.set(key, arr);
-    }
-    return [...groups.entries()];
-  }, [gaps]);
-
   const approvalPlaces: ApprovalPlace[] = a.approvalPlaces || [];
   const stagePlace = approvalPlaces.find(p => p.scope === 'STAGE' && p.stageCode === selectedStage?.stage);
   const groupPlace = approvalPlaces.find(p => p.scope === 'GROUP' && p.groupCode && p.groupCode === selectedStage?.groupCode);
+  const deedSectionPlace = approvalPlaces.find(
+    p => p.scope === 'SECTION' && p.sectionCode === 'BUSINESS-PROFILE-DEED-LEGALITY',
+  );
+  const deedStageCode = deedSectionPlace?.stageCode || stages[0]?.stage;
+
+  const stageLabel = selectedStage?.name || 'Stage';
+
+  const stageDocRows = useMemo<ChecklistRowItem[]>(() => {
+    const stageCode = selectedStage?.stage;
+    if (!stageCode) return [];
+    const docApprovalPlaces = new Set(
+      approvalPlaces
+        .filter(p => p.scope === 'DOCUMENT' && p.stageCode === stageCode)
+        .map((p: any) => p.documentCode),
+    );
+    const hasComparisonApproval = approvalPlaces.some(
+      p => p.scope === 'SECTION' && p.sectionCode === 'DOCUMENT-COMPARISON',
+    );
+    const matchedDocGaps = new Set<Gap>();
+    const rows: ChecklistRowItem[] = ((a.documentChecks || []) as any[])
+      .filter((d: any) => d.stageCode === stageCode && d.isMandatory)
+      .map((d: any) => {
+        const hasFile = Array.isArray(d.files) && d.files.length > 0;
+        const approvalState = d.approval?.state || d.approvalStatus || 'NOT_STARTED';
+        const needsApproval =
+          Boolean(d.approval) ||
+          docApprovalPlaces.has(d.documentCode) ||
+          (d.documentCode === 'FAP' && hasComparisonApproval);
+        const matchedGap = gaps.find(
+          g =>
+            g.target === 'DOCUMENTS' &&
+            (g.label === d.documentName ||
+              g.label === `Document ${d.documentName}` ||
+              (d.documentCode === 'FAP' && (g.label === 'Document Comparison' || g.label === 'Signed FAP document'))),
+        );
+        if (matchedGap) matchedDocGaps.add(matchedGap);
+        const isComplete = needsApproval
+          ? approvalState === 'APPROVED' && hasFile && !matchedGap
+          : hasFile && !matchedGap;
+
+        let statusLabel = '';
+        if (!isComplete) {
+          if (matchedGap?.detail) {
+            statusLabel = stripStageSuffix(matchedGap.detail, stageLabel);
+          } else if (!hasFile) {
+            statusLabel = 'Not uploaded yet';
+          } else if (approvalState === 'REJECTED') {
+            statusLabel = 'Rejected';
+          } else if (approvalState === 'IN_APPROVAL') {
+            statusLabel = 'In approval';
+          } else if (needsApproval) {
+            statusLabel = "Haven't approved yet";
+          }
+        }
+
+        return {
+          id: d.id,
+          name: d.documentName || d.documentCode || 'Document',
+          isComplete,
+          statusLabel,
+        };
+      });
+
+    gaps.forEach((g, idx) => {
+      if (g.target !== 'DOCUMENTS' || matchedDocGaps.has(g)) return;
+      rows.push({
+        id: `doc-gap-${idx}`,
+        name: g.label,
+        isComplete: false,
+        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'Incomplete',
+      });
+    });
+
+    return rows;
+  }, [a.documentChecks, approvalPlaces, selectedStage?.stage, stageLabel, gaps]);
+
+  const legalGaps = useMemo(() => gaps.filter(g => g.target === 'LEGAL'), [gaps]);
+  const showLegalDeeds = Boolean(selectedStage && (selectedStage.stage === deedStageCode || legalGaps.length > 0));
+
+  const stageLegalDeeds = useMemo<ChecklistRowItem[]>(() => {
+    if (!showLegalDeeds) return [];
+    const deeds: any[] = Array.isArray(a.legal?.deeds) ? a.legal.deeds : [];
+    const hasDeedApproval = Boolean(deedSectionPlace);
+    const matchedLegalGaps = new Set<Gap>();
+    const rows: ChecklistRowItem[] = [];
+
+    for (const d of deeds) {
+      const deedKind = d.type === 'establishment' ? 'Establishment Deed' : 'Amendment Deed';
+      const deedTitle = d.deedNumber ? `${deedKind} ${d.deedNumber}` : deedKind;
+      const deedSpecificGaps = legalGaps.filter(g => matchesDeedGap(g, d, deedTitle));
+      deedSpecificGaps.forEach(g => matchedLegalGaps.add(g));
+
+      const stakeholdersList = Array.isArray(d.stakeholders) ? d.stakeholders : [];
+      const missingEstStakeholder = d.type === 'establishment' && stakeholdersList.length === 0;
+      const totalShare = stakeholdersList.reduce((sum: number, s: any) => sum + Number(s.sharePercentage || 0), 0);
+      const badShare = stakeholdersList.length > 0 && Math.abs(totalShare - 100) > 0.01;
+      const approvalStatus = String(d.approval?.status || 'NOT_SUBMITTED').toUpperCase();
+
+      const primaryGap = deedSpecificGaps[0];
+      let isComplete = false;
+      let statusLabel = '';
+
+      if (primaryGap) {
+        // an approval state is told in the same word as on a document row; any other gap says what is wrong
+        statusLabel =
+          approvalWord(primaryGap) || (primaryGap.detail ? stripStageSuffix(primaryGap.detail, stageLabel) : primaryGap.label);
+      } else if (missingEstStakeholder) {
+        statusLabel = 'Requires at least 1 stakeholder';
+      } else if (badShare) {
+        statusLabel = `Shareholding ${totalShare.toFixed(2)}% (must total 100%)`;
+      } else if (hasDeedApproval && approvalStatus !== 'APPROVED') {
+        statusLabel =
+          approvalStatus === 'IN_APPROVAL'
+            ? 'In approval'
+            : approvalStatus === 'REJECTED'
+              ? 'Rejected'
+              : 'Not submitted';
+      } else {
+        isComplete = true;
+      }
+
+      rows.push({
+        id: d.id || deedTitle,
+        name: deedTitle,
+        isComplete,
+        statusLabel,
+      });
+    }
+
+    const unmatchedGaps = legalGaps.filter(g => !matchedLegalGaps.has(g));
+    unmatchedGaps.forEach((g, idx) => {
+      rows.push({
+        id: `legal-gap-${idx}`,
+        name: g.label,
+        isComplete: false,
+        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'Incomplete',
+      });
+    });
+
+    if (!rows.length) {
+      rows.push({
+        id: 'missing-establishment-deed',
+        name: 'Minimum 1 Establishment Deed is required',
+        isComplete: false,
+        statusLabel: 'Add in Legal tab',
+      });
+    }
+
+    return rows;
+  }, [showLegalDeeds, a.legal?.deeds, deedSectionPlace, legalGaps, stageLabel]);
+
 
   const groupedLevels = useMemo(() => levelsOf(stagePlace), [stagePlace]);
   const workflowGroups: {code: string; name: string; order: number}[] = a.workflow?.groups || [];
@@ -187,23 +359,16 @@ export function ApprovalPanel() {
     selectWorkflowStage(st.stage);
   };
 
-  const stageLabel = selectedStage?.name || 'Stage';
   const isDone = !!selectedStage?.completed;
   const isSubmitted = !!selectedStage?.submitted && !isDone;
   const isBlocked = !!selectedStage && !selectedStage.canSubmit && !isSubmitted && !isDone;
-  const isReady = !!selectedStage && selectedStage.canSubmit && !isSubmitted && !isDone && missingCount === 0 && !checking;
+  const isLoadingFirst = checking && !hasCheckedStage && !isDone && !isSubmitted && !isBlocked;
+  const isReady = !!selectedStage && selectedStage.canSubmit && !isSubmitted && !isDone && hasCheckedStage && missingCount === 0;
 
   // The percentage comes from the server (weighted over fields, deeds and documents); without it, it follows the number of items left.
   const stagePct = selectedStage ? progressByStage?.[selectedStage.stage] : undefined;
   const progressPct = isDone || isSubmitted || isReady ? 100 : (stagePct ?? Math.max(12, Math.min(88, 100 - missingCount * 5)));
   const progressTone = isDone || isReady ? 'green' : isSubmitted ? 'blue' : 'amber';
-
-  const formSummaryLabel =
-    selectedScreen === SCREEN.PRE_ANALYSIS
-      ? 'Pre Analysis form'
-      : selectedScreen === SCREEN.FAP
-        ? 'FAP form'
-        : `${stageLabel} form`;
 
   // the stages of the other groups; those of this group are listed in its card
   const otherStages = stages.filter(st => st.groupCode !== selectedStage?.groupCode);
@@ -213,7 +378,7 @@ export function ApprovalPanel() {
     return `Rejected by ${r.decision?.by || 'an approver'}${reason ? `: ${reason}` : ''}`;
   };
 
-  const stageMissing = (st: StageProgressItem) => (missingByStage[st.stage] || []).filter(g => !HIDDEN_PRE_SUBMIT_TARGETS.has(g.target)).length;
+  const stageMissing = (st: StageProgressItem) => (missingByStage[st.stage] || []).length;
   /** The rejections that left this stage to be submitted again. */
   const rejectionsOf = (st?: StageProgressItem) => rejected.filter(r => r.open.some(o => o.stage === st?.stage));
 
@@ -336,9 +501,11 @@ export function ApprovalPanel() {
                       ? `${stageLabel} is in approval and locked.`
                       : isBlocked
                         ? selectedStage?.blockedReason || `Complete the prerequisite stage before submitting ${stageLabel}.`
-                        : missingCount > 0
-                          ? `Finish these items, then send ${stageLabel} for approval. The stage is locked while it is in approval.`
-                          : `Everything needed is complete. Send ${stageLabel} for approval.`}
+                        : isLoadingFirst
+                          ? `Checking requirements for ${stageLabel}…`
+                          : missingCount > 0
+                            ? `Complete all mandatory fields, legal deeds, and required documents/approvals before submitting ${stageLabel}.`
+                            : `Everything needed is complete. Send ${stageLabel} for approval.`}
                 </p>
               </div>
               {isDone ? (
@@ -347,6 +514,8 @@ export function ApprovalPanel() {
                 <span className="sub-pill blue">In approval</span>
               ) : isBlocked ? (
                 <span className="sub-pill muted">Locked</span>
+              ) : isLoadingFirst ? (
+                <span className="sub-pill muted">Checking…</span>
               ) : missingCount > 0 ? (
                 <span className="sub-pill amber">
                   {progressPct}%, {missingCount} {missingCount === 1 ? 'item' : 'items'} left
@@ -387,95 +556,51 @@ export function ApprovalPanel() {
                   <span className="sub-item-title">{selectedStage?.blockedReason || 'Waiting for prerequisite stage'}</span>
                 </span>
               </div>
-            ) : missingCount > 0 ? (
-              groupedGaps.map(([target, items]) => {
-                const place = GAP_PLACE[target];
-                const isDoc = target === 'DOCUMENTS';
-                const expanded = !!expandedTargets[target];
-                const visibleItems = isDoc || expanded ? items : items.slice(0, FIELD_LIMIT);
-                const hiddenCount = items.length - visibleItems.length;
-
-                return (
-                  <div key={target} className="sub-group">
-                    <div className="sub-group-head">
-                      <span className="sub-group-label">
-                        {TARGET_LABEL[target] || target.replace(/_/g, ' ')} ({items.length})
-                      </span>
-                      {place && (
-                        <button type="button" className="sub-link-btn" onClick={() => openPlace(target)}>
-                          Open {place.name} <ArrowRight size={13} />
-                        </button>
-                      )}
-                    </div>
-
-                    {isDoc ? (
-                      <div className="sub-ready-list">
-                        {items.map((g, idx) => (
-                          <div key={`${target}-${idx}`} className="sub-item-row">
-                            <span className="sub-item-left">
-                              <Circle size={15} color="#cbd5e1" />
-                              <span className="sub-item-title">{g.label}</span>
-                            </span>
-                            <span className="sub-item-detail">{g.detail || 'Not uploaded'}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="sub-fields-box">
-                        <div className="sub-fields-grid">
-                          {visibleItems.map((g, idx) => (
-                            <div key={`${target}-${idx}`} className="sub-item-row">
-                              <span className="sub-item-left">
-                                <Circle size={15} color="#cbd5e1" />
-                                <span className="sub-item-title" title={g.detail || g.label}>
-                                  {g.label}
-                                </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {items.length > FIELD_LIMIT && (
-                          <div className="sub-fields-more">
-                            <span>
-                              {expanded ? `Showing all ${items.length} fields` : `+ ${hiddenCount} more fields`}
-                            </span>
-                            <button
-                              type="button"
-                              className="sub-link-btn"
-                              onClick={() => setExpandedTargets(prev => ({...prev, [target]: !expanded}))}
-                            >
-                              {expanded ? 'Show less' : 'Show all'}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
             ) : (
-              <div className="sub-ready-list">
-                <div className="sub-ready-row">
-                  <span className="sub-check-circle">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                  <span>{formSummaryLabel}</span>
+              <>
+                <div className="sub-group">
+                  <div className="sub-group-head">
+                    <span className="sub-group-label">Documents</span>
+                    <button type="button" className="sub-link-btn" onClick={() => openPlace('DOCUMENTS')}>
+                      Open Document Checklist <ArrowRight size={13} />
+                    </button>
+                  </div>
+                  {stageDocRows.length > 0 ? (
+                    <div className="sub-ready-list">
+                      {stageDocRows.map(doc => (
+                        <ChecklistItemRow key={doc.id} item={doc} />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="sub-ready-list">
+                      <ChecklistItemRow
+                        item={{
+                          id: 'no-mandatory-docs',
+                          name: 'No mandatory documents required for this stage',
+                          isComplete: true,
+                          statusLabel: '',
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
-                {(selectedScreen === SCREEN.PRE_ANALYSIS || selectedScreen === SCREEN.FAP) && (
-                  <div className="sub-ready-row">
-                    <span className="sub-check-circle">
-                      <Check size={12} strokeWidth={3} />
-                    </span>
-                    <span>Financial statements</span>
+
+                {showLegalDeeds && (
+                  <div className="sub-group">
+                    <div className="sub-group-head">
+                      <span className="sub-group-label">Legal Deeds</span>
+                      <button type="button" className="sub-link-btn" onClick={() => openPlace('LEGAL')}>
+                        Open Legal <ArrowRight size={13} />
+                      </button>
+                    </div>
+                    <div className="sub-ready-list">
+                      {stageLegalDeeds.map(deed => (
+                        <ChecklistItemRow key={deed.id} item={deed} />
+                      ))}
+                    </div>
                   </div>
                 )}
-                <div className="sub-ready-row">
-                  <span className="sub-check-circle">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                  <span>Documents</span>
-                </div>
-              </div>
+              </>
             )}
           </div>
 
@@ -486,20 +611,19 @@ export function ApprovalPanel() {
               <span className="sub-footer-hint">In approval</span>
             ) : isBlocked ? (
               <span className="sub-footer-hint">{selectedStage?.blockedReason || 'Not ready to submit yet'}</span>
+            ) : isLoadingFirst ? (
+              <button type="button" className="sub-submit-btn" disabled>
+                Checking…
+              </button>
             ) : (
-              <>
-                {missingCount > 0 && (
-                  <span className="sub-footer-hint">Complete {missingCount} items to submit</span>
-                )}
-                <button
-                  type="button"
-                  className="sub-submit-btn"
-                  disabled={!canSubmitRole || checking || missingCount > 0 || !selectedStage}
-                  onClick={() => selectedStage && setSubmitStageCode(selectedStage.stage)}
-                >
-                  Submit {stageLabel}
-                </button>
-              </>
+              <button
+                type="button"
+                className="sub-submit-btn"
+                disabled={!canSubmitRole || !selectedStage}
+                onClick={() => selectedStage && setSubmitStageCode(selectedStage.stage)}
+              >
+                Submit {stageLabel}
+              </button>
             )}
           </div>
         </div>
