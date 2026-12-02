@@ -1472,7 +1472,6 @@ CREATE TABLE IF NOT EXISTS `crm_master_document_types` (
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
-  `is_approval` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_master_doc_type_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

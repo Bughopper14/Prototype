@@ -61,7 +61,7 @@ export type Catalog = {
   forms: {code: string; name: string; isApproval: boolean}[];
   sections: {formCode: string; code: string; name: string; isApproval: boolean; isRepeating: boolean}[];
   /** `from`: the form or form section the document is part of; with inheritApproval it follows that approval unless it gets its own. */
-  documents: {code: string; name: string; isApproval: boolean; from?: {targetType: 'FORM' | 'SECTION'; targetCode: string; inheritApproval: boolean} | null}[];
+  documents: {code: string; name: string; from?: {targetType: 'FORM' | 'SECTION'; targetCode: string; inheritApproval: boolean} | null}[];
   departments: {code: string; name: string}[];
   approvals: MasterApproval[];
 };

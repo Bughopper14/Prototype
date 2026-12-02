@@ -98,12 +98,12 @@ export class WorkflowsService {
   }
 
   /**
-   * Everything Workflow setup can choose from. A form, section or document can carry an approval only when it is flagged is_approval in
-   * the masters (that flag is the registry); `approvals` are the master approvals a place can point at.
+   * Everything Workflow setup can choose from. A form or a section (code based) can carry an approval only when it is flagged is_approval in the
+   * masters (that flag is the registry); a document (dynamic master data) has no flag, so any document can; `approvals` are the master approvals a place can point at.
    */
   async catalog() {
     const [docs] = await this.db.pool.query<any[]>(
-      `SELECT code,name,is_approval FROM ${CRM.masterDocumentTypes} ORDER BY sort_order`,
+      `SELECT code,name FROM ${CRM.masterDocumentTypes} ORDER BY sort_order`,
     );
     // the fields of every form come from the master (crm_master_form_fields); enforceable = the system can check it
     const [fields] = await this.db.pool.query<any[]>(
@@ -120,7 +120,7 @@ export class WorkflowsService {
       // `from`: the form or form section the document is part of (crm_master_mapping_documents)
       documents: docs.map(d => {
         const m = mappings.get(String(d.code).toUpperCase());
-        return {code: d.code, name: d.name, isApproval: !!d.is_approval, from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null};
+        return {code: d.code, name: d.name, from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null};
       }),
       departments: await this.departments(),
       approvals: await this.masterApprovals(),
@@ -275,7 +275,7 @@ export class WorkflowsService {
     // a stage may only show a form of the master form list
     const formCodes = new Set((await this.forms()).map(f => f.code));
     for (const st of def.stages) if (st.formCode && !formCodes.has(st.formCode)) issues.push({level: 'error', message: `Stage "${st.name}" shows a form that does not exist (${st.formCode}).`});
-    // an approval points at an existing master approval, on a place that is flagged is_approval in the masters (the registry)
+    // an approval points at an existing master approval, on a form or section flagged is_approval in the masters (the registry), or on any document
     const registry = await this.registry();
     for (const a of def.approvals) {
       if (!registry.approvals.has(a.approvalCode)) issues.push({level: 'error', message: `The approval ${a.approvalCode} does not exist in Master approval.`});
@@ -288,8 +288,6 @@ export class WorkflowsService {
         else if (!section.isApproval) issues.push({level: 'error', message: `The section "${section.name}" cannot have an approval (it is not flagged is_approval).`});
         else if (stage && section.formCode !== stage.formCode) issues.push({level: 'error', message: `The section "${section.name}" is not in the form of stage "${stage.name}".`});
       }
-      if (a.scope === 'DOCUMENT' && !registry.documents.get(a.documentCode || ''))
-        issues.push({level: 'error', message: `The document ${a.documentCode} cannot have an approval (it is not flagged is_approval).`});
     }
     if (issues.length) throw new Problem(422, issues.map(i => i.message).join(' '), issues.map(i => ({field: 'workflow', detail: i.message})));
     return def;
@@ -300,16 +298,14 @@ export class WorkflowsService {
     return new Set(docs.map(d => d.code));
   }
 
-  /** The registry: which forms, sections and documents may have an approval (the is_approval flag of the masters). */
+  /** The registry: which forms and sections may have an approval (the is_approval flag of the masters). A document needs no flag. */
   private async registry() {
     const [forms] = await this.db.pool.query<any[]>(`SELECT code,is_approval FROM ${CRM.masterForms}`);
     const [sections] = await this.db.pool.query<any[]>(`SELECT code,name,form_code,is_approval FROM ${CRM.masterFormSections}`);
-    const [docs] = await this.db.pool.query<any[]>(`SELECT code,is_approval FROM ${CRM.masterDocumentTypes}`);
     const [approvals] = await this.db.pool.query<any[]>(`SELECT code FROM ${CRM.masterApprovals}`);
     return {
       forms: new Map<string, boolean>(forms.map(f => [f.code, !!f.is_approval])),
       sections: new Map(sections.map(x => [x.code as string, {name: x.name as string, formCode: x.form_code as string, isApproval: !!x.is_approval}])),
-      documents: new Map<string, boolean>(docs.map(d => [d.code, !!d.is_approval])),
       approvals: new Set<string>(approvals.map(a => a.code as string)),
     };
   }

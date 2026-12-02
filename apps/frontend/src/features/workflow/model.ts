@@ -77,7 +77,7 @@ export function setApproval(def: Definition, t: ApprovalTarget, approvalCode: st
   return {...def, approvals: [...others, next]};
 }
 
-/** Can this place have an approval? Only the places flagged is_approval in the masters (a group always can). */
+/** Can this place have an approval? A form or section only when it is flagged is_approval in the masters; a group, a stage without a form and any document always can. */
 export function canHaveApproval(def: Definition, catalog: Catalog, t: ApprovalTarget): boolean {
   if (t.scope === 'GROUP') return true;
   if (t.scope === 'STAGE') {
@@ -85,7 +85,7 @@ export function canHaveApproval(def: Definition, catalog: Catalog, t: ApprovalTa
     return !form || !!catalog.forms.find(f => f.code === form)?.isApproval;
   }
   if (t.scope === 'SECTION') return !!catalog.sections.find(s => s.code === t.sectionCode)?.isApproval;
-  return !!catalog.documents.find(d => d.code === t.documentCode)?.isApproval;
+  return !!catalog.documents.find(d => d.code === t.documentCode);
 }
 
 /** The levels of a master approval grouped: the same level number is approved at the same time, the next number starts after it. */
