@@ -80,6 +80,10 @@ apps/backend/storage/
 # Old database design workbooks and Excel lock files (the current design workbook is db/3-CRM_Liugong_Database.xlsx)
 apps/backend/db/FAP_Stage_Database_Design.xlsx
 apps/backend/db/approval-authority-added.xlsx
+# Extra copies in db/ (another developer's schema dump and older design workbooks): only 1-schema.sql, 2-seed.sql and 3-CRM_Liugong_Database.xlsx are kept
+apps/backend/db/1-schema-axel.sql
+apps/backend/db/CRM_Liugong_DB_with_Workflow.xlsx
+apps/backend/db/CRM_Liugong_Database_Design.xlsx
 ~$*.xlsx
 
 # Rules lost in an earlier merge: dependencies, caches, logs and local test material
