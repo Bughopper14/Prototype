@@ -358,7 +358,7 @@ export class ApplicationsService {
           const filesCount = Number(d.files_count || 0);
           const isMandatory = Number(d.is_mandatory) === 1;
           const isRejected = d.checklist_status === 'REJECTED' || d.checklist_approval_status === 'REJECTED';
-          let docStatus: 'Uploaded' | 'Missing' | 'Rejected' | 'Optional' = 'Missing';
+          let docStatus: 'Uploaded' | 'Not uploaded' | 'Rejected' | 'Optional' = 'Not uploaded';
           if (isRejected) {
             docStatus = 'Rejected';
           } else if (filesCount > 0) {
@@ -1812,7 +1812,7 @@ export class ApplicationsService {
       );
 
       const gaps = pending.map(r => {
-        let detail = 'Not uploaded yet';
+        let detail = 'Not uploaded';
         if (Number(r.approvals) > 0) {
           const docSteps = (stepRows as any[]).filter(s => s.document_checklist_id === r.id);
           let who = '';
@@ -1935,7 +1935,7 @@ export class ApplicationsService {
             open.push({
               target: 'LEGAL',
               label: `${deedTitle} is still in approval`,
-              detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
+              detail: who ? `In approval, waiting for ${who}` : 'In approval',
             });
             continue;
           }
@@ -1981,7 +1981,7 @@ export class ApplicationsService {
           open.push({
             target: 'LEGAL',
             label: `${deedTitle} is still in approval`,
-            detail: who ? `Waiting for approval from ${who}` : 'Waiting for approval',
+            detail: who ? `In approval, waiting for ${who}` : 'In approval',
           });
         } else {
           approved++;

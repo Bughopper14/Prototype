@@ -42,7 +42,7 @@ export function DocumentDesk({
           <small>Checklist items awaiting completion or verification</small>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Verified documents</div>
+          <div className="stat-top">Approved documents</div>
           <strong>{items.length - openCount}</strong>
           <small>Checklist items marked verified</small>
         </div>
@@ -76,7 +76,7 @@ export function DocumentDesk({
               onChange={e => setStatus(e.target.value)}
             >
               <option value="OPEN">Needs action</option>
-              <option value="APPROVED">Verified</option>
+              <option value="APPROVED">Approved</option>
               <option value="ALL">All documents</option>
             </select>
             <select

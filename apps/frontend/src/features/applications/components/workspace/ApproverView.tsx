@@ -689,7 +689,7 @@ export function ApproverView() {
                             </span>
                           </>
                         ) : (
-                          <span style={{fontSize: 11.5, color: '#94a3b8'}}>No file attached</span>
+                          <span style={{fontSize: 11.5, color: '#94a3b8'}}>Not uploaded</span>
                         )}
                       </div>
                     </div>

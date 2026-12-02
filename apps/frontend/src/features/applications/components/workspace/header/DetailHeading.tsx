@@ -1,5 +1,5 @@
 /** Application title, customer name and status badge. */
-import {initialStatusCode, useMasterData} from '@/shared/master-data';
+import {branchNameOf, initialStatusCode, useMasterData} from '@/shared/master-data';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {date} from '@/shared/lib/format';
 import {Badge} from '@/shared/ui/Badge';
@@ -44,7 +44,7 @@ export function DetailHeading() {
               FAP: {a.fapNumber}
             </span>
           )}
-          {!draft.isNew && a.branchCode && <span>{a.branchCode}</span>}
+          {!draft.isNew && a.branchCode && <span>{branchNameOf(a.branchCode)}</span>}
           {resolvedCity && <span>{resolvedCity}</span>}
           {resolvedCompanyType && resolvedCompanyType !== '—' && <span>{resolvedCompanyType}</span>}
           {resolvedSegment && resolvedSegment !== '—' && <span>{resolvedSegment}</span>}

@@ -24,7 +24,7 @@ import {createPortal} from 'react-dom';
 import * as XLSX from 'xlsx';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {useMasterData} from '@/shared/master-data';
+import {branchNameOf, useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {label} from '@liugong/shared';
 import {DateRangeFilter} from './DateRangeFilter';
@@ -45,7 +45,7 @@ export interface ApplicationTableProps {
 export type StageDocItem = {
   code?: string;
   name: string;
-  status: 'Uploaded' | 'Missing' | 'Rejected' | 'Optional';
+  status: 'Uploaded' | 'Not uploaded' | 'Rejected' | 'Optional';
   isUploaded?: boolean;
   isMandatory?: boolean;
 };
@@ -568,7 +568,7 @@ function StageHoverCard({
                     </span>
                   </div>
                   <span className={`app-stage-hover-doc-status ${isUp ? 'is-uploaded' : isRejected ? 'is-rejected' : isOpt ? 'is-optional' : 'is-missing'}`}>
-                    {isUp ? 'Uploaded' : isRejected ? 'Rejected' : isOpt ? 'Optional' : 'Missing'}
+                    {isUp ? 'Uploaded' : isRejected ? 'Rejected' : isOpt ? 'Optional' : 'Not uploaded'}
                   </span>
                 </div>
               );
@@ -710,7 +710,7 @@ function QuickViewPanel({
 
   const appNumber = app.application_number || app.fap_number || app.id;
   const companyName = app.company_name || '–';
-  const branch = app.branch_code || '–';
+  const branch = branchNameOf(app.branch_code) || '–';
   const category = app.company_type ? label(app.company_type) : '–';
   const picName = app.mkt_pic_name || (app.mkt_pic_id ? `User #${app.mkt_pic_id}` : '–');
 
@@ -1061,7 +1061,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const branchList = useMemo(() => {
     const set = new Set<string>();
     for (const r of rows) {
-      if (r.branch_code) set.add(r.branch_code);
+      if (r.branch_code) set.add(branchNameOf(r.branch_code));
     }
     return Array.from(set).sort();
   }, [rows]);
@@ -1590,6 +1590,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
           r.application_number,
           r.fap_number,
           r.branch_code,
+          branchNameOf(r.branch_code),
           r.mkt_pic_name,
         ]
           .filter(Boolean)
@@ -1601,7 +1602,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
       // Branch (Multi-select)
       if (selectedBranches.length > 0) {
-        if (!r.branch_code || !selectedBranches.includes(r.branch_code)) {
+        if (!r.branch_code || !selectedBranches.includes(branchNameOf(r.branch_code))) {
           return false;
         }
       }
@@ -1733,7 +1734,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       return {
         Application: r.application_number || r.fap_number || '',
         Company: r.company_name || '',
-        Branch: r.branch_code || '',
+        Branch: branchNameOf(r.branch_code),
         'PIC Marketing': r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : ''),
         'Amount (IDR)': Number(r.financing_value || 0),
         FAP: stageLabel('FAP-STAGE', 'FAP'),
@@ -2493,7 +2494,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   <td className="app-cell-application">{appNumber}</td>
                   <td className="app-cell-company">{r.company_name || '–'}</td>
                   <td>
-                    <span className="app-cell-branch">{r.branch_code || '–'}</span>
+                    <span className="app-cell-branch">{branchNameOf(r.branch_code) || '–'}</span>
                   </td>
                   <td>
                     <div className="app-cell-pic">

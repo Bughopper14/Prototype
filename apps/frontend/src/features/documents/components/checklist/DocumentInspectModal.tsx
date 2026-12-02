@@ -572,7 +572,7 @@ export function DocumentInspectModal({
             <div className="doc-inspect-preview-toolbar">
               <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
                 <span style={{fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
-                  {activeFile?.fileName || 'No file'}
+                  {activeFile?.fileName || 'Not uploaded'}
                 </span>
               </div>
               <div style={{display: 'flex', alignItems: 'center', gap: 6}}>

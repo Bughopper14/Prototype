@@ -207,7 +207,7 @@ export function ChecklistRowItem({
                   )}
                 </>
               ) : (
-                <span className="doc-chk-file-meta">No file uploaded yet</span>
+                <span className="doc-chk-file-meta">Not uploaded</span>
               )}
             </div>
           </div>

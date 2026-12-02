@@ -19,6 +19,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
+import {branchNameOf} from '@/shared/master-data';
 import './InboxPage.css';
 
 type InboxTab = 'documents' | 'submit' | 'approvals';
@@ -122,10 +123,10 @@ export default function InboxPage() {
     const q = search.trim().toLowerCase();
     const filtered = raw.filter(app => {
       if (q) {
-        const hay = `${app.companyName || ''} ${app.applicationNumber || ''} ${app.branchCode || ''}`.toLowerCase();
+        const hay = `${app.companyName || ''} ${app.applicationNumber || ''} ${app.branchCode || ''} ${branchNameOf(app.branchCode)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (branchFilter !== 'ALL' && app.branchCode !== branchFilter) return false;
+      if (branchFilter !== 'ALL' && branchNameOf(app.branchCode) !== branchFilter) return false;
       if (stageFilter !== 'ALL') {
         if (tab === 'documents' && app.stageName !== stageFilter) return false;
         if (tab === 'submit' && !(app.stages || []).some((s: any) => s.name === stageFilter)) return false;
@@ -193,7 +194,7 @@ export default function InboxPage() {
   const branchOptions = useMemo(() => {
     const set = new Set<string>();
     for (const list of [data.documentChecklist, data.submitApps, data.approvalApps]) {
-      for (const a of list) if (a.branchCode) set.add(a.branchCode);
+      for (const a of list) if (a.branchCode) set.add(branchNameOf(a.branchCode));
     }
     return Array.from(set).sort();
   }, [data]);
@@ -505,7 +506,7 @@ export default function InboxPage() {
                       <div className="inbox-app-meta">
                         {app.applicationNumber}
                         {tab === 'documents' && app.stageName ? `, ${app.stageName}` : ''}
-                        {app.branchCode ? `, ${app.branchCode}` : ''}
+                        {app.branchCode ? `, ${branchNameOf(app.branchCode)}` : ''}
                       </div>
 
                       <div className="inbox-app-card-bottom">
@@ -572,7 +573,7 @@ export default function InboxPage() {
                       </div>
                       <p className="inbox-detail-sub">
                         {selectedApp.applicationNumber}
-                        {selectedApp.branchCode ? `, ${selectedApp.branchCode}` : ''}
+                        {selectedApp.branchCode ? `, ${branchNameOf(selectedApp.branchCode)}` : ''}
                         {selectedApp.mktPicName ? `, PIC ${selectedApp.mktPicName}` : ''}
                       </p>
                     </div>

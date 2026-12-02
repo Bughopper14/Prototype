@@ -210,7 +210,7 @@ export function ApprovalPanel() {
           if (matchedGap?.detail) {
             statusLabel = stripStageSuffix(matchedGap.detail, stageLabel);
           } else if (!hasFile) {
-            statusLabel = 'Not uploaded yet';
+            statusLabel = 'Not uploaded';
           } else if (approvalState === 'REJECTED') {
             statusLabel = 'Rejected';
           } else if (approvalState === 'IN_APPROVAL') {
@@ -234,7 +234,7 @@ export function ApprovalPanel() {
         id: `doc-gap-${idx}`,
         name: g.label,
         isComplete: false,
-        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'Incomplete',
+        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'In progress',
       });
     });
 
@@ -300,7 +300,7 @@ export function ApprovalPanel() {
         id: `legal-gap-${idx}`,
         name: g.label,
         isComplete: false,
-        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'Incomplete',
+        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'In progress',
       });
     });
 

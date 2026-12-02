@@ -292,7 +292,7 @@ function buildFinancingSummaryLine(a: any, d?: any): string {
 
 function docRowStatusMeta(chk: any): {label: string; tone: 'approved' | 'waiting' | 'ready' | 'rejected' | 'missing'} {
   const files: any[] = chk?.files || [];
-  if (files.length === 0) return {label: 'Missing file', tone: 'missing'};
+  if (files.length === 0) return {label: 'Not uploaded', tone: 'missing'};
   const apStatus = String(chk?.approvalStatus || '').toUpperCase();
   const apState = String(chk?.approval?.state || '').toUpperCase();
   if (apStatus === 'APPROVED' || apState === 'APPROVED') {

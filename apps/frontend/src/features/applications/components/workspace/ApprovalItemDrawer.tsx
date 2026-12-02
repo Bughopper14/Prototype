@@ -12,6 +12,7 @@ import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronDown, ChevronRight, X} from 'lucide-react';
 import {useState} from 'react';
 import {label} from '@liugong/shared';
+import {branchNameOf} from '@/shared/master-data';
 
 function fmtDate(v?: string | null): string {
   if (!v) return '';
@@ -577,7 +578,7 @@ export function ApprovalItemDrawer({
               <div>
                 <div style={{fontSize: 11.5, color: '#64748b'}}>Branch</div>
                 <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>
-                  {a.branchCode || a.branch?.code || '-'}
+                  {branchNameOf(a.branchCode || a.branch?.code) || '-'}
                 </div>
               </div>
               <div>
