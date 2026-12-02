@@ -228,7 +228,7 @@ export function FacilityProposedCard() {
               }));
             }}
           >
-            <option value="">-- Pilih / Kosong --</option>
+            <option value="">-- Select / None --</option>
             {((master.applicationSource && master.applicationSource.length > 0)
               ? master.applicationSource.filter(
                   x => x.active || x.value === (draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource),

@@ -2500,6 +2500,8 @@ svg.up { transform: rotate(180deg); }
 /* 4-step stepper bar */
 .wfm-stepper {
   display: flex;
+  /* the global `nav` rule (the sidebar) is a column: this bar is a row */
+  flex-direction: row;
   align-items: center;
   gap: 12px;
   padding: 14px 22px;
@@ -2514,6 +2516,7 @@ svg.up { transform: rotate(180deg); }
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-height: 0;
   border: 0;
   background: transparent;
   padding: 2px 4px;

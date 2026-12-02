@@ -38,7 +38,8 @@ export function MasterSelect({
       onFocus={onFocus}
       onChange={e => select(e.target.value)}
     >
-      <option value=""></option>
+      {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
+      <option value="" disabled={required} hidden={required}></option>
       {selectedValue && !choices.some(x => x.value === selectedValue) && (
         <option value={selectedValue}>
           {existing?.name || value}
