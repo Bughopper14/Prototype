@@ -181,7 +181,7 @@ export class WorkflowsController {
     );
     ensure(
       !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-      `Checklist pada tahap ${stage.name} tidak dapat diubah karena sudah selesai disetujui.`,
+      `The checklist of stage ${stage.name} cannot be changed because it is already approved.`,
       409,
     );
     await this.db.transaction(async conn => {
@@ -232,7 +232,7 @@ export class WorkflowsController {
       );
       ensure(
         !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-        'Checklist pada tahap yang sudah selesai disetujui tidak dapat diubah lagi.',
+        'The checklist of an approved stage cannot be changed any more.',
         409,
       );
     }

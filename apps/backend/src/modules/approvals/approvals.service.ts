@@ -217,7 +217,7 @@ export class ApprovalsService {
       ensure(found, 'Approval step not found', 404);
       step = found;
       ensure(step.status === 'PENDING', 'This step is not waiting for a decision.', 409);
-      ensure(canActOn(actor, step), 'Akun ini tidak memiliki wewenang untuk aksi ini.', 403);
+      ensure(canActOn(actor, step), 'This account is not allowed to do this action.', 403);
       ensure(Number.isInteger(actor.portalUserId), 'The decision needs a signed-in user.', 401);
       if (input.decision === 'APPROVED') await hooks.beforeApproved?.(conn, step);
       else await hooks.beforeRejected?.(conn, step);
@@ -343,16 +343,27 @@ export class ApprovalsService {
     ]);
     const templates = new Map<string, TemplateStep[]>();
     for (const code of codes) templates.set(code, await this.repo.templatesOf(code));
+    // grouped once: a filter over every row for every application is quadratic
+    const group = <T, K>(list: T[], key: (x: T) => K) => {
+      const map = new Map<K, T[]>();
+      for (const x of list) map.set(key(x), [...(map.get(key(x)) ?? []), x]);
+      return map;
+    };
+    const stepsOf = group(steps, s => s.applicationId);
+    const stagesOf = group(stages as any[], r => r.workflow_freeze_id as string);
+    const progressOf = group(progress as any[], r => r.application_id as string);
+    const docsOf = group(docs as any[], r => r.application_id as string);
+    const deedsOf = group(deeds as any[], r => r.application_id as string);
     for (const a of apps)
       out.set(
         a.id,
         stateOf({
           templates: templates.get(a.workflow_freeze_id) || [],
-          steps: steps.filter(s => s.applicationId === a.id),
-          stageCodes: stages.filter((r: any) => r.workflow_freeze_id === a.workflow_freeze_id).map((r: any) => r.code),
-          submittedStageCodes: new Set(progress.filter((r: any) => r.application_id === a.id).map((r: any) => r.stage_code)),
-          documents: docs.filter((r: any) => r.application_id === a.id).map((r: any) => ({checklistId: r.id, stageCode: r.stage_code, documentCode: r.document_code, fileCount: Number(r.n)})),
-          rows: deeds.filter((r: any) => r.application_id === a.id).map((r: any) => ({sectionCode: DEED_SECTION, subjectId: r.id})),
+          steps: stepsOf.get(a.id) ?? [],
+          stageCodes: (stagesOf.get(a.workflow_freeze_id) ?? []).map((r: any) => r.code),
+          submittedStageCodes: new Set((progressOf.get(a.id) ?? []).map((r: any) => r.stage_code)),
+          documents: (docsOf.get(a.id) ?? []).map((r: any) => ({checklistId: r.id, stageCode: r.stage_code, documentCode: r.document_code, fileCount: Number(r.n)})),
+          rows: (deedsOf.get(a.id) ?? []).map((r: any) => ({sectionCode: DEED_SECTION, subjectId: r.id})),
         }),
       );
     return out;

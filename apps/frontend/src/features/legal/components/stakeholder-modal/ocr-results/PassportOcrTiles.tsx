@@ -17,7 +17,7 @@ export function PassportOcrTiles() {
               onClick={() => copyToClipboard('passNo', passportParsed.passportNumber!)}
             >
               {copiedKey === 'passNo' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'passNo' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'passNo' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>

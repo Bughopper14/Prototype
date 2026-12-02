@@ -2,7 +2,7 @@
 import {legalDeedList} from '@/features/legal/components/DeedViews';
 import {api} from '@/shared/lib/api';
 import {deedData, deedApprovalStatus} from '@liugong/shared';
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 
 export function useDeedApproval({
   setApprovalDeedId,
@@ -50,15 +50,19 @@ export function useDeedApproval({
       setBusy(false);
     }
   }
+  // The stakeholders tab follows the approval of the deeds: it only asks while a deed waits for an approval and the page is in view (a full reload of the
+  // application is heavy). The latest application is kept in a ref so the timer sees what is on screen now.
+  const latest = useRef(a);
+  latest.current = a;
   useEffect(() => {
     if (tab !== 1) return;
-    const timer = setInterval(
-      () =>
-        api('/applications/' + a.id)
-          .then(onChange)
-          .catch(() => {}),
-      15000,
-    );
+    const timer = setInterval(() => {
+      const waiting = ((latest.current?.legal?.deeds || []) as any[]).some(d => deedApprovalStatus(d) === 'IN_APPROVAL');
+      if (!waiting || document.visibilityState !== 'visible') return;
+      api('/applications/' + a.id)
+        .then(onChange)
+        .catch(() => {});
+    }, 15000);
     return () => clearInterval(timer);
   }, [tab, a.id]);
 

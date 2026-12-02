@@ -159,7 +159,7 @@ export function NpwpOcrModal({
               setOcrSuccess(true);
               if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
             } else {
-              setErrorMessage('Nomor NPWP tidak terdeteksi dari gambar. Anda dapat mengisinya manual di samping.');
+              setErrorMessage('The NPWP number could not be read from the image. You can enter it manually beside it.');
             }
           } catch (cErr: any) {
             setOcrLoading(false);
@@ -186,7 +186,7 @@ export function NpwpOcrModal({
       setOcrSuccess(true);
       if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
     } else if (!errorMessage) {
-      setErrorMessage('Nomor NPWP tidak terdeteksi. Silakan periksa file atau isi manual pada form.');
+      setErrorMessage('The NPWP number could not be read. Check the file or enter it manually on the form.');
     }
   };
 
@@ -687,7 +687,7 @@ export function NpwpOcrModal({
                       }}
                     >
                       {copiedKey === 'npwp' ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedKey === 'npwp' ? 'Tersalin' : 'Salin'}
+                      {copiedKey === 'npwp' ? 'Copied' : 'Copy'}
                     </button>
                   )}
                 </div>

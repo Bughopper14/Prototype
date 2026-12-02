@@ -162,7 +162,7 @@ export function StageSetupStep({
                     <strong>{st.name}</strong>
                     <span>
                       {teamName(catalog, st.departmentCode) || 'No team'}
-                      {st.formCode ? ` · ${formName(catalog, st.formCode)}` : ''}
+                      {st.formCode ? ` - ${formName(catalog, st.formCode)}` : ''}
                     </span>
                   </div>
                 </button>
@@ -211,7 +211,7 @@ export function StageSetupStep({
                     : allInSec
                       ? 'All fields'
                       : reqInSec > 0
-                        ? `Some fields · ${reqInSec} of ${sec.fields.length}`
+                        ? `Some fields - ${reqInSec} of ${sec.fields.length}`
                         : 'Optional';
 
                 return (
@@ -264,7 +264,7 @@ export function StageSetupStep({
                             <button type="button" className="wfm-link" onClick={() => setSectionAll(sec.fields, true)}>
                               Require all ({sec.fields.length})
                             </button>
-                            <span> · </span>
+                            <span> - </span>
                             <button type="button" className="wfm-link" onClick={() => setSectionAll(sec.fields, false)}>
                               Make all optional
                             </button>
@@ -309,7 +309,7 @@ export function StageSetupStep({
                     {plural(stageDocs.length, 'document')}
                     {canEdit && (
                       <>
-                        {' · '}
+                        {' - '}
                         <button type="button" className="wfm-link" onClick={() => setPickingDocs(true)}>
                           + Add more
                         </button>
@@ -393,7 +393,7 @@ export function StageSetupStep({
                     {approvalSummary(catalog, stageAp.approvalCode)}
                     {canEdit && canStageAp && (
                       <>
-                        {' · '}
+                        {' - '}
                         <button
                           type="button"
                           className="wfm-link"

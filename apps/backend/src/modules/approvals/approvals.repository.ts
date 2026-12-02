@@ -137,6 +137,9 @@ const scopeWhere = (s: ScopeRef): {sql: string; args: (string | null)[]} => {
 };
 
 /** Approval steps of a workflow (the template) and the rounds of an application, each step with the decision that closed it. CRM tables only. */
+/** A step about a row (a deed) that was deleted no longer counts: its round must not hold the stage or the application back. */
+const ALIVE_SUBJECT = `NOT EXISTS (SELECT 1 FROM ${CRM.fapLegalDeeds} d WHERE d.id=s.subject_id AND d.deleted_at IS NOT NULL)`;
+
 @Injectable()
 export class ApprovalsRepository {
   constructor(private readonly db: CrmDatabase) {}
@@ -178,7 +181,7 @@ export class ApprovalsRepository {
 
   async stepsOf(applicationId: string, conn: Conn = this.db.pool): Promise<AppStep[]> {
     const [rows] = await conn.execute<any[]>(
-      `SELECT * FROM ${CRM.applicationApprovalSteps} WHERE application_id=? ORDER BY round_no,sort_order,code`,
+      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id=? AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
       [applicationId],
     );
     return rows.map(step);
@@ -187,7 +190,7 @@ export class ApprovalsRepository {
   async stepsOfMany(applicationIds: string[], conn: Conn = this.db.pool): Promise<AppStep[]> {
     if (!applicationIds.length) return [];
     const [rows] = await conn.query<any[]>(
-      `SELECT * FROM ${CRM.applicationApprovalSteps} WHERE application_id IN (${applicationIds.map(() => '?').join(',')}) ORDER BY round_no,sort_order,code`,
+      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id IN (${applicationIds.map(() => '?').join(',')}) AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
       applicationIds,
     );
     return rows.map(step);

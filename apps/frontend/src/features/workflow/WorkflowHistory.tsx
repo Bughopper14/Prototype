@@ -85,7 +85,7 @@ export function HistoryDrawer({workflow, onClose}: {workflow: WorkflowHeader; on
                       ) : null}
                     </div>
                     <span className="wfm-ver-meta">
-                      {v.by ? `${v.by} · ` : ''}
+                      {v.by ? `${v.by} - ` : ''}
                       {dateTimeOf(v.at)}
                     </span>
                   </div>
@@ -154,7 +154,7 @@ export function HistoryDrawer({workflow, onClose}: {workflow: WorkflowHeader; on
 
       {appsOf && (
         <ApplicationsDialog
-          title={`Applications on ${workflow.name} · v${appsOf.freezeVersion}`}
+          title={`Applications on ${workflow.name} - v${appsOf.freezeVersion}`}
           load={(q, page) => workflowApi.versionApplications(workflow.id, appsOf.id, q, page)}
           onClose={() => setAppsOf(null)}
         />
@@ -242,7 +242,7 @@ export function ActivityDrawer({onClose}: {onClose: () => void}) {
           <ol>
             {g.items.map((r, i) => {
               const title = r.action === 'EDIT' && r.version != null ? `v${r.version} saved` : (ACTION_LABEL[r.action] ?? r.action);
-              const meta = [r.name || r.code, r.version != null ? `v${r.version}` : null, r.by ? `by ${r.by}` : null].filter(Boolean).join(' · ');
+              const meta = [r.name || r.code, r.version != null ? `v${r.version}` : null, r.by ? `by ${r.by}` : null].filter(Boolean).join(' - ');
               return (
                 <li key={i}>
                   <div className="wfm-log-copy">

@@ -15,7 +15,7 @@ export class ChecklistStatusInterceptor implements NestInterceptor {
     if (req.method === 'GET' || !id || !/\/applications\/[^/]+\//.test(path) || /\/(activity|fap-comparison\/remarks)\/?$/.test(path.split('?')[0])) return next.handle();
     return next.handle().pipe(
       mergeMap(async result => {
-        await this.applications.syncChecklistStatus(id);
+        await this.applications.syncChecklistStatus(id, result && typeof result === 'object' && (result as any).id === id ? (result as any) : undefined);
         return result;
       }),
     );

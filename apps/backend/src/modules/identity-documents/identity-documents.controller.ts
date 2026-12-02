@@ -13,6 +13,7 @@ import {requireAuthority, type Actor} from '../auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
 import {userId, type UserId} from '../../core/db/user-id';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {assertDocumentFile} from '../../core/http/upload-check';
 import {ocrChanges} from '../activity/ocr-fields';
 import {submittedFiles} from '../applications/workflow/file-approval';
 
@@ -87,10 +88,8 @@ export class IdentityDocumentsController {
           return;
         }
         const targetCode = codes[0];
-        if (!targetCode) {
-          console.warn(`No checklist document code mapped for a ${docType} scan; ${stored.key} is not recorded.`);
-          return;
-        }
+        // the scan would be filed nowhere: the error goes to the catch below, which takes the copy back out
+        if (!targetCode) throw Object.assign(new Error(`this scan type (${docType}) has no checklist document`), {status: 422});
         const [[app]] = await conn.execute<any[]>(
           `SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
           [applicationId],
@@ -106,7 +105,7 @@ export class IdentityDocumentsController {
         if (!stage?.code) return;
 
         const reason = `Auto-added from ${docType.toUpperCase()} OCR scan`;
-        const departmentCode = stage.department_code || 'MKT';
+        const departmentCode: string | null = stage.department_code || null;
         const [[sd]] = await conn.execute<any[]>(
           `SELECT is_default FROM ${CRM.frozenWorkflowStageDocuments} WHERE workflow_freeze_id=? AND stage_code=? AND document_code=? LIMIT 1`,
           [app.workflow_freeze_id, stage.code, targetCode],
@@ -131,6 +130,7 @@ export class IdentityDocumentsController {
             action: 'ADD',
             workflowDocumentCode: targetCode,
             departmentCode,
+            systemAdded: true,
             isMandatory: false,
             reason,
             by,
@@ -148,6 +148,7 @@ export class IdentityDocumentsController {
             documentCode: master ? targetCode : null,
             customName: master ? null : targetCode,
             departmentCode,
+            systemAdded: true,
             isMandatory: false,
             reason,
             by,
@@ -185,14 +186,14 @@ export class IdentityDocumentsController {
       const open = stakeholderId
         ? ((detail.legal?.deeds || []) as any[]).some(d => !d.frozen && (d.stakeholders || []).some((s: any) => s.id === stakeholderId))
         : !!doc && !doc.addLocked;
-      ensure(open, 'FAP Form sudah terkunci, dokumen ini tidak dapat ditambah atau diganti.', 409);
+      ensure(open, 'The FAP form is locked, so this document cannot be added or replaced.', 409);
     }
     const replaces = stakeholderId ? !!IDENTITY_FILE_PREFIX[docType] : docType === 'nib' || docType === 'npwp';
     if (!replaces) return;
     const old = ((doc?.files || []) as any[]).filter(f =>
       stakeholderId ? f.stakeholderId === stakeholderId && String(f.fileName).startsWith(IDENTITY_FILE_PREFIX[docType]) : !f.stakeholderId,
     );
-    ensure(!old.some(f => f.locked), 'Dokumen sudah diajukan atau disetujui, tidak dapat diganti.', 409);
+    ensure(!old.some(f => f.locked), 'The document is submitted or approved, so it cannot be replaced.', 409);
   }
 
   /**
@@ -246,7 +247,7 @@ export class IdentityDocumentsController {
       stakeholderSeq ? undefined : Number(named![2]),
       stakeholderSeq,
     );
-    const mime: Record<string, string> = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'};
+    const mime: Record<string, string> = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.heic': 'image/heic', '.heif': 'image/heif', '.avif': 'image/avif', '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
     await this.addToChecklist(
       apps[0].id,
       normDocType,
@@ -284,6 +285,8 @@ export class IdentityDocumentsController {
     requireAuthority(req.actor, ...OCR_AUTHORITIES);
     const tempKey = String(req.body?.temp_key || '').trim();
     ensure(tempKey, 'temp_key is required', 400);
+    // a type that no checklist document is mapped to would copy the file and file it nowhere: refused before anything is copied
+    ensure(checklistCodes(String(req.body?.doc_type || '').toLowerCase(), false).length > 0, 'This scan type cannot be filed under the application.', 422);
     const kept = await this.keepScan(
       tempKey,
       String(req.body?.doc_type || ''),
@@ -298,8 +301,9 @@ export class IdentityDocumentsController {
     const file = req.file;
     if (!file) {
       res.status(400);
-      return {error: 'File tidak ditemukan'};
+      return {error: 'File not found'};
     }
+    assertDocumentFile(file);
     const docType = String(req.body.doc_type || 'auto').toLowerCase();
     const subType = String(req.body.sub_type || req.body.context || req.body.subType || '').trim().toUpperCase();
     const stakeholderId = String(req.body.stakeholder_id || '').trim();
@@ -352,7 +356,7 @@ export class IdentityDocumentsController {
     } catch (err: any) {
       if (err instanceof OcrBusyError) {
         res.status(503);
-        return {error: 'Pemindaian sedang penuh, coba lagi sebentar lagi.', code: 'OCR_BUSY'};
+        return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
       }
       res.status(500);
       // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
@@ -397,7 +401,7 @@ export class IdentityDocumentsController {
     const {stakeholder_id, doc_type, data} = req.body || {};
     if (!stakeholder_id) {
       res.status(400);
-      return {error: 'stakeholder_id wajib diisi'};
+      return {error: 'stakeholder_id is required'};
     }
     const type = String(doc_type || 'ktp').toLowerCase();
     if (!IDENTITY_TYPES.includes(type)) {
@@ -407,7 +411,7 @@ export class IdentityDocumentsController {
     const appNumber = await this.identities.applicationNumberOf(String(stakeholder_id));
     if (!appNumber) {
       res.status(409);
-      return {error: 'Simpan stakeholder terlebih dahulu.'};
+      return {error: 'Save the stakeholder first.'};
     }
     const tempKey = String(data?.temp_key || '');
     if (!tempKey) return {status: 'unchanged', stakeholder_id, doc_type: type, file_name: null, document_path: null};

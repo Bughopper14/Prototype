@@ -86,8 +86,8 @@ export function publishedDeeds(legal: any) {
     .map((d: any) => ({...d.approvedSnapshot, id: d.id, approvedAt: d.approvedAt}));
 }
 export function mergeLegal(previous: any, incoming: any) {
-  assert(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'Format data legal tidak valid.');
-  if (incoming.deeds !== undefined) assert(Array.isArray(incoming.deeds), 'Daftar akta harus berupa array.');
+  assert(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'The legal data is not valid.');
+  if (incoming.deeds !== undefined) assert(Array.isArray(incoming.deeds), 'The list of deeds must be an array.');
   const prior = Array.isArray(previous?.deeds) ? previous.deeds : [],
     ids = new Set<string>();
 
@@ -108,9 +108,9 @@ export function mergeLegal(previous: any, incoming: any) {
     String(t || '').trim().toLowerCase() === 'establishment' ? 'establishment' : 'amendment';
 
   const deeds = (incoming.deeds || []).map((input: any) => {
-    assert(input && typeof input === 'object' && !Array.isArray(input), 'Setiap item akta harus berupa objek.');
-    assert(input.id && typeof input.id === 'string', 'Setiap akta wajib memiliki ID.');
-    assert(!ids.has(input.id), 'ID akta tidak boleh duplikat.');
+    assert(input && typeof input === 'object' && !Array.isArray(input), 'Every deed must be an object.');
+    assert(input.id && typeof input.id === 'string', 'Every deed must have an ID.');
+    assert(!ids.has(input.id), 'Deed IDs must be unique.');
     ids.add(input.id);
     const old = prior.find((d: any) => d.id === input.id),
       data = deedData(input);
@@ -128,11 +128,11 @@ export function mergeLegal(previous: any, incoming: any) {
 
     assert(
       !coreChanged || !isOldInApproval,
-      'Akta sedang diperiksa. Tunggu hasil pemeriksaan sebelum mengubah data.',
+      'The deed is being reviewed. Wait for the result before changing it.',
       409,
     );
     // An approved deed is locked: it is only opened again when its stage or group is rejected.
-    assert(!coreChanged || !isOldApproved, 'Akta sudah disetujui dan terkunci.', 409);
+    assert(!coreChanged || !isOldApproved, 'The deed is approved and locked.', 409);
 
     if (isOldApproved && !coreChanged) {
       return {
@@ -152,7 +152,7 @@ export function mergeLegal(previous: any, incoming: any) {
   for (const old of prior)
     assert(
       ids.has(old.id) || (!deedInApproval(old) && !old.approvedSnapshot),
-      'Akta dalam proses approval atau sudah disetujui tidak boleh dihapus. Buat perubahan dan ajukan ulang.',
+      'A deed in approval or already approved cannot be deleted. Make a change and submit it again.',
       409,
     );
   // one number, one deed: the form says so, and the server too (two open tabs must not store the same deed twice)
@@ -160,7 +160,7 @@ export function mergeLegal(previous: any, incoming: any) {
   for (const d of deeds) {
     const no = String(d.deedNumber ?? '').trim().toLowerCase();
     if (!no) continue;
-    assert(!seen.has(no), `Nomor akta ${String(d.deedNumber).trim()} sudah dipakai oleh akta lain di aplikasi ini.`, 422);
+    assert(!seen.has(no), `Deed number ${String(d.deedNumber).trim()} is already used by another deed in this application.`, 422);
     seen.add(no);
   }
   const est = deeds.find((d: any) => d.type === 'establishment');
@@ -173,7 +173,7 @@ export function mergeLegal(previous: any, incoming: any) {
           if (amdDate) {
             assert(
               amdDate >= estDate,
-              `Tanggal akta perubahan (${d.deedDate}) tidak boleh sebelum tanggal akta pendirian (${est.deedDate}).`,
+              `The date of the amendment deed (${d.deedDate}) cannot be before the date of the establishment deed (${est.deedDate}).`,
             );
           }
         }
@@ -188,21 +188,21 @@ export function mergeLegal(previous: any, incoming: any) {
  * approval in the workflow the deed goes through that approval instead.
  */
 export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, now = new Date()) {
-  assert(deed, 'Akta tidak ditemukan.', 404);
-  assert(revision === (deed.approval?.revision || 1), 'Akta telah berubah. Buka ulang sebelum melanjutkan.', 409);
-  assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'Akun ini tidak memiliki hak untuk mengajukan akta.', 403);
-  assert(['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(deed)), 'Akta sudah diajukan atau disetujui.', 409);
+  assert(deed, 'Deed not found.', 404);
+  assert(revision === (deed.approval?.revision || 1), 'The deed has changed. Open it again before continuing.', 409);
+  assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'This account is not allowed to submit deeds.', 403);
+  assert(['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(deed)), 'The deed is already submitted or approved.', 409);
   for (const key of ['deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'])
-    assert(String(deed[key] || '').trim(), `${key} wajib diisi sebelum mengajukan akta.`);
+    assert(String(deed[key] || '').trim(), `${key} is required before the deed is submitted.`);
   assert(['establishment', 'amendment'].includes(deed.type), 'Pilih jenis akta.');
   if (deed.type === 'amendment')
     assert(
       deed.remarkCategoryId || (Array.isArray(deed.remarkCategoryIds) && deed.remarkCategoryIds.length),
-      'Kategori akta perubahan wajib dipilih.',
+      'The category of an amendment deed is required.',
     );
   assert(
     Array.isArray(deed.stakeholders) && deed.stakeholders.length,
-    'Tambahkan stakeholder/shareholder sebelum mengajukan akta.',
+    'Add a stakeholder or shareholder before submitting the deed.',
   );
   try {
     validateInput(deedData(deed), now, false);
@@ -210,13 +210,13 @@ export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: num
       validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'}, now);
       assert(
         [r.firstName, r.lastName, r.name].some(x => String(x || '').trim()),
-        'Nama stakeholder wajib diisi.',
+        'The stakeholder name is required.',
       );
       // which other stakeholder fields are mandatory is the workflow's rule (Workflow setup), not a rule of this file
     }
   } catch (err: any) {
     if (err instanceof DeedWorkflowError) throw err;
-    throw new DeedWorkflowError(err?.message || 'Data akta tidak valid.', 422);
+    throw new DeedWorkflowError(err?.message || 'The deed data is not valid.', 422);
   }
 }
 
@@ -228,7 +228,7 @@ export function canEditLegal(actor: any, application: any) {
 }
 
 export function saveSingleDeed(previous: any, deedId: string, input: any) {
-  assert(input?.id === deedId, 'ID akta tidak sesuai.');
+  assert(input?.id === deedId, 'The deed ID does not match.');
   const data = deedData(input);
   try {
     validateInput({deeds: [data]});

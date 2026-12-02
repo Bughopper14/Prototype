@@ -32,17 +32,17 @@ export class LegalService {
    * order) and stores them. An approved deed is locked: it only changes after its stage or group is rejected.
    */
   private async store(id: string, previous: any, incoming: any, actor: Actor, closed: boolean) {
-    ensure(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'Format data legal tidak valid.', 422);
+    ensure(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'The legal data is not valid.', 422);
     if (incoming.deeds !== undefined) {
-      ensure(Array.isArray(incoming.deeds), 'Daftar akta harus berupa array.', 422);
+      ensure(Array.isArray(incoming.deeds), 'The list of deeds must be an array.', 422);
       for (const d of incoming.deeds) {
-        ensure(d && typeof d === 'object' && !Array.isArray(d), 'Setiap item akta harus berupa objek.', 422);
+        ensure(d && typeof d === 'object' && !Array.isArray(d), 'Every deed must be an object.', 422);
         if (!d.id) d.id = crypto.randomUUID();
       }
     }
     // a new deed is added until the FAP stage is approved
     const known = new Set(((previous.deeds || []) as any[]).map(d => d.id));
-    ensure(!closed || !(incoming.deeds || []).some((d: any) => !known.has(d.id)), 'Stage FAP sudah approved, akta baru tidak dapat ditambahkan.', 409);
+    ensure(!closed || !(incoming.deeds || []).some((d: any) => !known.has(d.id)), 'The FAP stage is approved, so no new deed can be added.', 409);
     // a submitted or approved deed stays as it is (it is not written again)
     const frozen: any[] = ((previous.deeds || []) as any[]).filter(d => d.frozen);
     const text = (key: string, v: any) => {
@@ -51,19 +51,23 @@ export class LegalService {
     };
     for (const old of frozen) {
       const next = incoming.deeds?.find((d: any) => d.id === old.id);
-      ensure(incoming.deeds === undefined || next, 'Akta yang sudah diajukan atau disetujui tidak dapat dihapus.', 409);
+      ensure(incoming.deeds === undefined || next, 'A submitted or approved deed cannot be deleted.', 409);
       const changed = next && ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'].some(k => text(k, next[k]) !== text(k, old[k]));
-      ensure(!changed, 'Akta yang sudah diajukan atau disetujui tidak dapat diubah.', 409);
+      ensure(!changed, 'A submitted or approved deed cannot be changed.', 409);
     }
     const merged = mergeLegal(previous, incoming);
-    await this.db.transaction(conn => this.legal.save(conn, id, merged, by(actor), new Set(frozen.map(d => d.id))));
+    await this.db.transaction(async conn => {
+      // inside the transaction: the deeds are locked, the save of an older view is refused and a deed submitted meanwhile counts as frozen too
+      const locked = await this.legal.lockAndCheck(conn, id, incoming.revision, by(actor));
+      await this.legal.save(conn, id, merged, by(actor), new Set([...frozen.map(d => d.id), ...locked]));
+    });
     if ((incoming.deeds || []).some((d: any) => !known.has(d.id))) await this.applications.restartStageApproval(id, actor);
   }
 
   /** Whole legal tab (deeds and the stakeholders of the selected deed). */
   async saveDraft(id: string, body: any, actor: Actor) {
     const existing = await this.applications.detailOr404(id, actor);
-    ensure(canEditLegal(actor, {}), 'Akun ini tidak dapat mengubah akta.', 403);
+    ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
     const legal = structuredClone(body.legal || (body.deeds ? body : Array.isArray(body) ? {deeds: body} : {deeds: []}));
     if (body.stakeholders && Array.isArray(legal.deeds)) {
       const selected = legal.selectedDeedId || legal.deeds[0]?.id;
@@ -79,10 +83,10 @@ export class LegalService {
   async saveDeed(id: string, deedId: string, deed: any, actor: Actor) {
     const a = await this.applications.detailOr404(id, actor);
     const legal = a.legal || {deeds: []};
-    ensure(canEditLegal(actor, {}), 'Akun ini tidak dapat mengubah akta.', 403);
+    ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
     await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    return this.applications.recordFormChanges(id, a, 'legal', actor, `Akta ${deed?.deedNumber || ''} saved for review`);
+    return this.applications.recordFormChanges(id, a, 'legal', actor, `Deed ${deed?.deedNumber || ''} saved for review`);
   }
 
   /**
@@ -92,13 +96,13 @@ export class LegalService {
   async submitDeed(id: string, deedId: string, body: {revision: number}, actor: Actor) {
     const a = await this.applications.detailOr404(id, actor);
     const deed = (a.legal?.deeds || []).find((d: any) => d.id === deedId);
-    ensure(deed, 'Simpan akta terlebih dahulu sebelum mengajukan.', 404);
+    ensure(deed, 'Save the deed before submitting it.', 404);
     ensure(
       !((a.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION),
-      'Akta ini disetujui lewat approval section akta pada workflow.',
+      'This deed is approved through the deed section approval of the workflow.',
       409,
     );
-    ensure(canEditLegal(actor, a), 'Pengajuan akta tidak tersedia pada tahap ini.', 403);
+    ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
     assertDeedSubmittable(deed, actor, body.revision);
     await this.db.transaction(conn =>
       this.legal.setApproval(conn, id, deedId, 'APPROVED', {snapshot: JSON.stringify(deedData(deed)), decidedAt: new Date(), by: by(actor)}),
@@ -110,7 +114,7 @@ export class LegalService {
         section: 'Legal',
         tabIndex: 5,
         actionType: 'DEED_SUBMIT',
-        title: `Akta ${deed.deedNumber} submitted`,
+        title: `Deed ${deed.deedNumber} submitted`,
         details: 'No approval step for the deeds in this workflow.',
         previousStatus: a.status,
         newStatus: a.status,

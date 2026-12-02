@@ -37,7 +37,7 @@ function formatStageTitle(name: string): string {
 }
 
 export function stripStageSuffix(detail: string, stageName?: string): string {
-  const text = detail === 'Belum disetujui' ? "Haven't approved yet" : detail;
+  const text = detail;
   if (!stageName) return text;
   const escaped = stageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.replace(new RegExp(`(?:\\s*,\\s*|\\s*-\\s*)?${escaped}$`, 'i'), '').trim();

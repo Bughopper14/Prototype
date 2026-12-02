@@ -65,8 +65,8 @@ const REVISION_TABLES = [
 /** One master-data save at a time: a MySQL named lock held by one connection while the save runs. */
 const SAVE_LOCK = 'crm_master_data_save';
 
-const STALE = 'Master data telah berubah. Muat ulang lalu simpan kembali.';
-const KEEP_OLD = 'Data lama harus dipertahankan. Gunakan status tidak aktif untuk menonaktifkan pilihan.';
+const STALE = 'The master data changed. Reload, then save again.';
+const KEEP_OLD = 'Existing data must be kept. Set an item to inactive to switch it off.';
 
 /**
  * The master-data catalog: built from the crm_ master tables, cached in memory with its gzip form, and saved back
@@ -149,21 +149,24 @@ export class MasterDataService {
       const previous = await this.load(conn, true);
       ensure(revision === previous.revision, STALE, 409);
       this.keepOldValues(previous.catalog, catalog, Object.keys(catalog));
-      await this.location.save(catalog, previous.catalog, by);
-      await this.customer.save(catalog, by);
-      await this.business.save(catalog, by);
-      await this.legal.save(catalog, by);
-      await this.finance.save(catalog, by);
-      await this.equipment.save(catalog, by);
-      await this.documents.save(catalog, by);
-      await this.preanalysis.save(catalog, by);
+      // one transaction for every list: when one of them fails nothing is saved
+      await this.inTransaction(conn, async () => {
+        await this.location.save(catalog, previous.catalog, by, conn);
+        await this.customer.save(catalog, by, conn);
+        await this.business.save(catalog, by, conn);
+        await this.legal.save(catalog, by, conn);
+        await this.finance.save(catalog, by, conn);
+        await this.equipment.save(catalog, by, conn);
+        await this.documents.save(catalog, by, conn);
+        await this.preanalysis.save(catalog, by, conn);
+      });
     });
     this.invalidate();
     return this.load(undefined, true);
   }
 
   /** Saves one group only (adding an option from a form, or one list in Master Data). */
-  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: UserId): Promise<CatalogData> {
+  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: UserId, added?: unknown): Promise<CatalogData> {
     // Only a group with a repository behind it can be saved. Others are read only here (derived from the workflow or from the FAP form) or do not exist:
     // answering 200 for them would look like a save that never happened.
     const editable = [
@@ -177,25 +180,41 @@ export class MasterDataService {
       ...PreanalysisMastersRepository.groups,
     ];
     if (!editable.includes(group)) throw new Problem(422, `The list "${group}" cannot be edited here (it does not exist or is read only).`);
-    let items;
-    try {
-      items = validateMasterGroupItems(group, rawItems);
-    } catch (e: any) {
-      throw new Problem(422, e.message);
+    let items: ReturnType<typeof validateMasterGroupItems> = [];
+    if (added === undefined) {
+      try {
+        items = validateMasterGroupItems(group, rawItems);
+      } catch (e: any) {
+        throw new Problem(422, e.message);
+      }
     }
     await this.withSaveLock(async conn => {
       const previous = await this.load(conn, true);
       ensure(revision === previous.revision, STALE, 409);
+      if (added !== undefined) {
+        // Adding only: the stored items stay exactly as they are, the new one must not exist yet (quick add never edits a list).
+        ensure(added && typeof added === 'object' && !Array.isArray(added), 'The item is required.', 422);
+        const existing = (previous.catalog[group] || []) as {value: string; parentValue?: string | null}[];
+        const key = (x: {value: string; parentValue?: string | null}) => `${x.parentValue ?? ''}|${x.value}`;
+        ensure(!existing.some(x => key(x) === key(added as any)), 'This item already exists.', 409);
+        try {
+          items = validateMasterGroupItems(group, [...existing, added]);
+        } catch (e: any) {
+          throw new Problem(422, e.message);
+        }
+      }
       this.keepOldValues(previous.catalog, {[group]: items}, [group]);
       const catalog = {...previous.catalog, [group]: items} as MasterCatalog;
-      if (LocationRepository.groups.includes(group)) await this.location.save(catalog, previous.catalog, by);
-      else if (CustomerMastersRepository.groups.includes(group)) await this.customer.save(catalog, by);
-      else if (BusinessMastersRepository.groups.includes(group)) await this.business.save(catalog, by);
-      else if (LegalMastersRepository.groups.includes(group)) await this.legal.save(catalog, by);
-      else if (FinanceMastersRepository.groups.includes(group)) await this.finance.save(catalog, by);
-      else if (EquipmentMastersRepository.groups.includes(group)) await this.equipment.save(catalog, by);
-      else if (DocumentMastersRepository.groups.includes(group)) await this.documents.save(catalog, by);
-      else if (PreanalysisMastersRepository.groups.includes(group)) await this.preanalysis.save(catalog, by);
+      await this.inTransaction(conn, async () => {
+        if (LocationRepository.groups.includes(group)) await this.location.save(catalog, previous.catalog, by, conn);
+        else if (CustomerMastersRepository.groups.includes(group)) await this.customer.save(catalog, by, conn);
+        else if (BusinessMastersRepository.groups.includes(group)) await this.business.save(catalog, by, conn);
+        else if (LegalMastersRepository.groups.includes(group)) await this.legal.save(catalog, by, conn);
+        else if (FinanceMastersRepository.groups.includes(group)) await this.finance.save(catalog, by, conn);
+        else if (EquipmentMastersRepository.groups.includes(group)) await this.equipment.save(catalog, by, conn);
+        else if (DocumentMastersRepository.groups.includes(group)) await this.documents.save(catalog, by, conn);
+        else if (PreanalysisMastersRepository.groups.includes(group)) await this.preanalysis.save(catalog, by, conn);
+      });
     });
     this.invalidate();
     return this.load(undefined, true);
@@ -222,11 +241,23 @@ export class MasterDataService {
     }
   }
 
+  /** Runs `fn` between BEGIN and COMMIT on the connection that holds the save lock; any error rolls everything back. */
+  private async inTransaction(conn: PoolConnection, fn: () => Promise<void>) {
+    await conn.beginTransaction();
+    try {
+      await fn();
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback().catch(() => undefined);
+      throw e;
+    }
+  }
+
   private async withSaveLock<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
     const conn = await this.db.pool.getConnection();
     try {
       const [rows] = await conn.query<any[]>('SELECT GET_LOCK(?, 10) AS ok', [SAVE_LOCK]);
-      ensure(Number(rows[0]?.ok) === 1, 'Master data sedang disimpan pengguna lain. Coba lagi.', 409);
+      ensure(Number(rows[0]?.ok) === 1, 'The master data is being saved by another user. Try again.', 409);
       try {
         return await fn(conn);
       } finally {

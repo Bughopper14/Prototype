@@ -3,6 +3,7 @@
  * rejected), the approval levels that run after submission below it, and beside it what happens to the group of the stage: its stages, the
  * group approval when the workflow has one, and what opens next.
  */
+import {COMPARISON_SECTION} from '@liugong/shared';
 import {useMemo, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, UserRound} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
@@ -180,7 +181,7 @@ export function ApprovalPanel() {
         .map((p: any) => p.documentCode),
     );
     const hasComparisonApproval = approvalPlaces.some(
-      p => p.scope === 'SECTION' && p.sectionCode === 'DOCUMENT-COMPARISON',
+      p => p.scope === 'SECTION' && p.sectionCode === COMPARISON_SECTION,
     );
     const matchedDocGaps = new Set<Gap>();
     const rows: ChecklistRowItem[] = ((a.documentChecks || []) as any[])

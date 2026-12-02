@@ -11,7 +11,7 @@ const ARCHIVE_PATHS = ['applications/:id/fap-archive', 'fap-archive/:archiveId']
 const immutable = () => {
   throw new Problem(
     403,
-    'Data arsip FAP submission bersifat permanen dan tidak dapat diubah atau dihapus (immutable).',
+    'FAP submission archive data is permanent and cannot be changed or deleted (immutable).',
   );
 };
 
@@ -42,7 +42,7 @@ export class FapController {
     requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
     await this.applications.detailOr404(req.params.id, req.actor);
     const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true);
-    ensure(comparison, 'Belum ada dokumen FAP yang diunggah', 400);
+    ensure(comparison, 'No FAP document has been uploaded yet', 400);
     return {success: true, comparison};
   }
 

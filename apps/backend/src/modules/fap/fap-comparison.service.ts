@@ -104,7 +104,7 @@ export class FapComparisonService {
     if (result?.status === 'wrong_document') {
       throw new Problem(
         422,
-        result.error || 'Dokumen yang diunggah bukan formulir FAP (Financing Application Form). Silakan unggah dokumen FAP yang benar.',
+        result.error || 'The uploaded document is not a FAP (Financing Application Form). Upload the correct FAP document.',
       );
     }
     return result?.data || {};
@@ -116,9 +116,9 @@ export class FapComparisonService {
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
     // a comparison that was handed in, and the one of an earlier file, are read only
-    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, hasil perbandingan tidak dapat diubah.', 409);
+    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the comparison cannot be changed.', 409);
     // an earlier file is not scanned again: it would be compared with the data of today
-    else throw new Problem(409, 'File lama tidak dapat di-scan ulang; hasil perbandingannya hanya dapat dibaca.');
+    else throw new Problem(409, 'An earlier file cannot be scanned again; its comparison is read only.');
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
@@ -196,13 +196,13 @@ export class FapComparisonService {
   /** The review is closed or edited on the current file only: an earlier file is history. */
   private async currentFileOrRefuse(id: string) {
     const {file} = await this.documents.currentFapFile(id);
-    if (!file) throw new Problem(404, 'Belum ada dokumen FAP yang diunggah.');
+    if (!file) throw new Problem(404, 'No FAP document has been uploaded yet.');
     return file;
   }
 
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
-    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, catatan verifikasi tidak dapat diubah.', 409);
+    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the verification remarks cannot be changed.', 409);
     const plain = (html?: string | null) =>
       String(html || '')
         .replace(/<[^>]*>/g, ' ')

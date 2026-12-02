@@ -94,7 +94,7 @@ export class DocumentsRepository {
        LEFT JOIN ${CRM.applicationDocumentOverrides} o
               ON o.application_id=? AND o.stage_code=sd.stage_code AND o.document_code=sd.document_code AND o.document_type_id IS NULL AND o.custom_name IS NULL AND o.is_active=1
        WHERE sd.workflow_freeze_id=?
-         AND (sd.is_default=1 OR o.id IS NULL OR o.action<>'REMOVE')
+         AND ((sd.is_default=1 AND NOT (o.id IS NOT NULL AND o.action='REMOVE')) OR (sd.is_default=0 AND o.action='ADD'))
          AND NOT EXISTS (
            SELECT 1 FROM ${CRM.applicationDocumentChecklists} ex
            WHERE ex.application_id=? AND ex.stage_code=sd.stage_code AND ex.document_type_id=sd.document_type_id
@@ -220,6 +220,8 @@ export class DocumentsRepository {
       departmentCode?: string | null;
       isMandatory?: boolean | null;
       reason?: string | null;
+      /** Added by the system (a scan or a deed file that has no checklist row yet): the department is the stage's own, which may be empty. */
+      systemAdded?: boolean;
       by: UserId;
     },
   ) {
@@ -248,9 +250,9 @@ export class DocumentsRepository {
       }
     } else if (wsdCode) {
       ensure(!sd.is_default, 'This document is already on the checklist', 409);
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
     } else if (o.documentCode) {
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
       const [rows] = await conn.execute<any[]>(`SELECT id FROM ${CRM.masterDocumentTypes} WHERE code=?`, [o.documentCode as string]);
       ensure(rows[0], 'Document type not found', 404);
       typeId = rows[0].id;
@@ -261,7 +263,7 @@ export class DocumentsRepository {
       ensure(!dup.length, 'This document is already on the checklist of the stage', 409);
     } else {
       ensure(String(o.customName || '').trim(), 'Give the document a name', 422);
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
       // the same name twice in one stage is the same document: refused like the master and workflow documents are
       const [same] = await conn.execute<any[]>(
         `SELECT id FROM ${CRM.applicationDocumentOverrides}
@@ -386,7 +388,8 @@ export class DocumentsRepository {
         stageCode: targetStage.code,
         action: 'ADD',
         ...(sd ? {workflowDocumentCode: code} : {documentCode: code}),
-        departmentCode: targetStage.department_code || 'LEGAL',
+        departmentCode: targetStage.department_code || null,
+        systemAdded: true,
         isMandatory: false,
         reason: 'Attached from Legal deed',
         by,
@@ -691,7 +694,7 @@ export class DocumentsRepository {
     await conn.execute(
       `UPDATE ${CRM.applicationDocumentFiles} f
        JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
-       JOIN ${CRM.masterMappingDocuments} m ON m.document_code=c.document_code AND m.target_type='SECTION' AND m.target_code='LEGAL-DEEDS-AMENDMENTS' AND m.inherit_approval=1
+       JOIN ${CRM.masterMappingDocuments} m ON m.document_code=c.document_code AND m.target_type='SECTION' AND m.target_code='${DEED_SECTION}' AND m.inherit_approval=1
        SET f.approval_status='APPROVED', f.approved_at=CURRENT_TIMESTAMP(3), f.approved_by=?, f.updated_by=?
        WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 AND f.approval_status <> 'APPROVED'
          AND NOT EXISTS (

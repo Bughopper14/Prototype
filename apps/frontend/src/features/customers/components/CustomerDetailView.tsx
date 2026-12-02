@@ -372,17 +372,23 @@ export function CustomerDetailView({
     const canFetchAppActivity =
       hasAuthority(user, 'CRM_APPLICATION-ACTIVITY_VIEW') || hasAuthority(user, 'CRM_ACTIVITY_VIEW');
 
-    Promise.all(
-      apps.map(async a => {
-        const [detailRes, actRes] = await Promise.all([
-          api(`/applications/${encodeURIComponent(a.id)}`).catch(() => null),
-          canFetchAppActivity
-            ? api(`/applications/${encodeURIComponent(a.id)}/activity`).catch(() => null)
-            : Promise.resolve(null),
-        ]);
-        return {id: a.id, detail: detailRes, acts: Array.isArray(actRes) ? actRes : null};
-      }),
-    )
+    // At most 3 applications are read at a time: a customer with many applications no longer sends all of its requests at once.
+    const loadOne = async (a: any) => {
+      const [detailRes, actRes] = await Promise.all([
+        api(`/applications/${encodeURIComponent(a.id)}`).catch(() => null),
+        canFetchAppActivity
+          ? api(`/applications/${encodeURIComponent(a.id)}/activity`).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      return {id: a.id, detail: detailRes, acts: Array.isArray(actRes) ? actRes : null};
+    };
+    const loaded: {id: string; detail: any; acts: SystemActivity[] | null}[] = [];
+    let cursor = 0;
+    const worker = async () => {
+      while (alive && cursor < apps.length) loaded.push(await loadOne(apps[cursor++]));
+    };
+    Promise.all(Array.from({length: Math.min(3, apps.length)}, worker))
+      .then(() => loaded)
       .then(results => {
         if (!alive) return;
         const dMap: Record<string, any> = {};

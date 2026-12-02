@@ -69,7 +69,7 @@ export function useStakeholderModal({
   const maxAvailableShare = Math.max(0, Math.round((100 - roundedOther) * 100) / 100);
   const shareCustomErrors: Record<string, string> = isShareExceeded
     ? {
-        sharePercentage: `Total persentase saham pada akta ini akan menjadi ${roundedTotal.toFixed(2)}% (melebihi batas maksimal 100%). Pemegang saham lain: ${roundedOther.toFixed(2)}%. Maksimal yang dapat diinput: ${maxAvailableShare.toFixed(2)}%.`,
+        sharePercentage: `The total share percentage of this deed would be ${roundedTotal.toFixed(2)}% (above the 100% limit). Other shareholders: ${roundedOther.toFixed(2)}%. The most you can enter: ${maxAvailableShare.toFixed(2)}%.`,
       }
     : {};
 

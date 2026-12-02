@@ -228,7 +228,7 @@ function WorkflowSetup() {
           <div>
             <strong>
               New applications use: {activeWorkflow.name}
-              {activeWorkflow.freezeVersion != null ? ` · v${activeWorkflow.freezeVersion}` : ''}
+              {activeWorkflow.freezeVersion != null ? ` - v${activeWorkflow.freezeVersion}` : ''}
             </strong>
             <p>Changing the active workflow doesn’t affect applications that already started.</p>
           </div>
@@ -311,7 +311,7 @@ function WorkflowSetup() {
                     </div>
                     <div className="wfm-wf-code">
                       {w.code}
-                      {w.freezeVersion != null ? ` · v${w.freezeVersion}` : ''}
+                      {w.freezeVersion != null ? ` - v${w.freezeVersion}` : ''}
                     </div>
                   </td>
                   <td>
@@ -341,7 +341,7 @@ function WorkflowSetup() {
       {switchOffOf && (
         <Dialog
           title="The active workflow can’t be switched off"
-          subtitle={`${switchOffOf.name} · Active`}
+          subtitle={`${switchOffOf.name} - Active`}
           icon={
             <span className="wfm-dialog-badge warn" aria-hidden>
               <AlertCircle size={20} />
@@ -375,7 +375,7 @@ function WorkflowSetup() {
       {deleteOf && (
         <Dialog
           title="Delete workflow?"
-          subtitle={`${deleteOf.name}${deleteOf.freezeVersion != null ? ` · v${deleteOf.freezeVersion}` : ''} · ${deleteOf.used ? 'used by applications' : 'not used yet'}`}
+          subtitle={`${deleteOf.name}${deleteOf.freezeVersion != null ? ` - v${deleteOf.freezeVersion}` : ''} - ${deleteOf.used ? 'used by applications' : 'not used yet'}`}
           onClose={() => setDeleteOf(null)}
           actions={
             <>

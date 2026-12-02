@@ -152,7 +152,7 @@ export function ProcessOrderStep({
           )}
 
           <div className={step.groups.length > 1 ? 'wfm-parallel-wrap' : ''}>
-            {step.groups.length > 1 && <div className="wfm-parallel-label">Step {si + 1} · These run at the same time</div>}
+            {step.groups.length > 1 && <div className="wfm-parallel-label">Step {si + 1} - These run at the same time</div>}
             {step.groups.map(g => {
               const stages = stagesOf(def, g.key);
               const teams = groupTeams(def, catalog, g.key);
@@ -234,7 +234,7 @@ export function ProcessOrderStep({
                       <span>{allParallel ? 'All forms can be filled at the same time' : 'Forms are filled one after another'}</span>
                       {canEdit && (
                         <>
-                          <span> · </span>
+                          <span> - </span>
                           <button type="button" className="wfm-link" onClick={() => toggleStageParallel(g.key)}>
                             Change
                           </button>
@@ -251,7 +251,7 @@ export function ProcessOrderStep({
                           <strong>{st.name}</strong>
                           <span>
                             {st.formCode ? formName(catalog, st.formCode) : 'No form'}
-                            {st.departmentCode ? ` · ${teamName(catalog, st.departmentCode)}` : ''}
+                            {st.departmentCode ? ` - ${teamName(catalog, st.departmentCode)}` : ''}
                           </span>
                         </div>
                         {canEdit && (

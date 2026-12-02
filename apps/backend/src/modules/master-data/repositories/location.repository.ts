@@ -52,7 +52,7 @@ async function savePostalCodes(c: PoolConnection, catalog: MasterCatalog, by: Us
   const lookup = new Map(stored.map(row => [`${row.city_id}|${row.postal_code}`, row]));
   for (const row of catalog.postalCode || []) {
     const city = (catalog.city || []).find(x => x.value === row.parentValue);
-    if (!city) throw fail('Kota/kabupaten wajib dipilih untuk ZIP code.');
+    if (!city) throw fail('The city or regency is required for a ZIP code.');
     const old = lookup.get(`${city.value}|${row.value}`);
     if (!old)
       await c.execute(
@@ -124,8 +124,8 @@ export class LocationRepository {
     return result;
   }
 
-  async save(catalog: MasterCatalog, previous: MasterCatalog, by: UserId) {
-    await this.db.transaction(async c => {
+  async save(catalog: MasterCatalog, previous: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    await this.db.within(conn, async c => {
       await saveCountries(c, catalog, by);
       const [countries] = await c.query<any[]>(`SELECT id,code FROM ${CRM.masterCountries}`);
 
@@ -149,11 +149,11 @@ export class LocationRepository {
         let parentId: string;
         if (index === 0) {
           const country = countries.find(x => x.code === row.parentValue || x.id === row.parentValue);
-          if (!country) throw fail('Negara wajib dipilih.');
+          if (!country) throw fail('The country is required.');
           parentId = country.id;
         } else {
           const parent = (catalog[levels[index - 1].key] || []).find(p => p.value === row.parentValue);
-          if (!parent) throw fail('Wilayah induk wajib dipilih.');
+          if (!parent) throw fail('The parent region is required.');
           parentId = await ensureRow(index - 1, parent);
         }
 
@@ -171,7 +171,7 @@ export class LocationRepository {
             );
           return old[0].id;
         }
-        if (!UUID.test(row.value)) throw fail('ID wilayah tidak valid.');
+        if (!UUID.test(row.value)) throw fail('The region ID is not valid.');
         if (index > 0 || level.table === CRM.masterProvinces) {
           const code = await uniqueCode(row.name, async x => (await c.query<any[]>(`SELECT 1 FROM ${level.table} WHERE code=?`, [x]))[0].length > 0);
           columns.push('code'), values.push(code);

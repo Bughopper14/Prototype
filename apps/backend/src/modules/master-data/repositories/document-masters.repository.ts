@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import crypto from 'node:crypto';
 import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
@@ -34,8 +35,8 @@ export class DocumentMastersRepository {
   }
 
   /** The Master Data screen edits document type metadata. A new type defaults its title to its name if omitted. */
-  async save(catalog: MasterCatalog, by: UserId) {
-    await this.db.transaction(async c => {
+  async save(catalog: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    await this.db.within(conn, async c => {
       for (const item of catalog.documents || []) {
         const title = (item.title || item.name).trim();
         const section = item.section?.trim() || null;

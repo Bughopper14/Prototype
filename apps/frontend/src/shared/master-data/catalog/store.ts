@@ -44,3 +44,10 @@ export async function saveCatalog(next: MasterCatalog, groupKey?: string) {
   setMasterData(result);
   return result;
 }
+
+/** Quick add: stores one new item of a list. The server only adds it, so a user who may add (not edit) master data can use it. */
+export async function addMasterItem(groupKey: string, item: unknown) {
+  const result = await api(`/master-data/groups/${encodeURIComponent(groupKey)}/items`, 'POST', {item, revision});
+  setMasterData(result);
+  return result;
+}

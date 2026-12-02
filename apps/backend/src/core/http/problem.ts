@@ -11,6 +11,7 @@ export class SessionRequired extends Error {
 const UNPROCESSABLE_MYSQL = new Set([
   'ER_BAD_NULL_ERROR',
   'ER_DATA_TOO_LONG',
+  'WARN_DATA_TRUNCATED',
   'ER_TRUNCATED_WRONG_VALUE',
   'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD',
   'ER_WARN_DATA_OUT_OF_RANGE',
@@ -29,7 +30,11 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
     errors = error.issues.map(x => ({field: x.path.join('.'), detail: x.message}));
   } else if (error?.code === 'ER_DUP_ENTRY') {
     status = 409;
-    message = 'Username/email atau data unik sudah digunakan';
+    const key = String(error?.sqlMessage || error?.message || '');
+    // an approval round that is already there (a double click) reads differently from a duplicate value
+    message = /uk_app_apstep_round/.test(key)
+      ? 'This approval has already been started. Reload the page to see its current state.'
+      : 'This record already exists, or another request is saving it right now. Reload the page and try again.';
   } else if (UNPROCESSABLE_MYSQL.has(error?.code)) {
     status = 422;
     message = 'One or more fields contain an invalid value';
@@ -38,7 +43,7 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
     message = 'Referenced record was not found';
   } else if (error?.code === 'ER_ROW_IS_REFERENCED_2') {
     status = 409;
-    message = 'Data masih dipakai oleh data lain sehingga tidak bisa dihapus.';
+    message = 'This record is used by other data, so it cannot be deleted.';
   }
   if (status >= 500) {
     console.error('API error:', error);

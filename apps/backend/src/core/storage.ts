@@ -19,13 +19,21 @@ function storageRoot() {
   return candidates[0];
 }
 
-const SAFE_DOC_EXTS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp']);
+const SAFE_DOC_EXTS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.avif', '.doc', '.docx']);
 const MIME_TO_EXT: Record<string, string> = {
   'application/pdf': '.pdf',
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
   'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/bmp': '.bmp',
+  'image/tiff': '.tiff',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/avif': '.avif',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
 };
 
 /** The safe extension of an upload: from its MIME type, else from its name when that is an allowed one, else .pdf. */
@@ -172,7 +180,8 @@ export class StorageService {
     // the same cleaned key as within(): an old key may still start with "documents/"
     const parts = path.relative(this.rootDir, src).split(path.sep).filter(Boolean);
     if (parts.length >= 2 && parts[1] === 'bin') return parts.join('/');
-    const folder = parts[0] || 'unassigned';
+    // a key without a folder (only a file name) goes to the unassigned bin, not to a folder named after the file
+    const folder = parts.length >= 2 ? parts[0] : 'unassigned';
     const fileName = parts[parts.length - 1] || path.basename(src);
     const binDir = path.join(this.rootDir, folder, 'bin');
     await fs.mkdir(binDir, {recursive: true});
@@ -242,13 +251,6 @@ export class StorageService {
     // Windows also reads "bin.", "bin " and "bin::$INDEX_ALLOCATION" as the folder bin
     const hidden = path.relative(this.rootDir, file).split(path.sep).some(part => part.includes(':') || part.replace(/[. ]+$/, '').toLowerCase() === 'bin');
     if (hidden) return null;
-    if (existsSync(file)) return file;
-
-    // Fallback: flat files stored directly in rootDir
-    const fileName = path.basename(file);
-    const flatFile = path.join(this.rootDir, fileName);
-    if (existsSync(flatFile)) return flatFile;
-
     return file;
   }
 }

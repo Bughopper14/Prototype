@@ -95,14 +95,14 @@ export function computeApplicationDiff(params: {
   if (changes.length > 0) {
     const fieldSummaries = changes.map(
       c =>
-        `Bagian ${c.section || activeSectionName} › Sub Section "${c.subSection || 'General'}" › Kolom "${c.label}": diubah dari "${c.oldValue}" menjadi "${c.newValue}"`,
+        `Section ${c.section || activeSectionName} › Sub Section "${c.subSection || 'General'}" › Field "${c.label}": changed from "${c.oldValue}" to "${c.newValue}"`,
     );
     details = fieldSummaries.slice(0, 3).join(' | ');
     if (changes.length > 3) {
-      details += ` | dan ${changes.length - 3} perubahan kolom lainnya`;
+      details += ` | and ${changes.length - 3} more field changes`;
     }
   } else {
-    details = `Penyimpanan data pada bagian ${activeSectionName} (tidak ada nilai kolom yang dimodifikasi).`;
+    details = `Data saved in section ${activeSectionName} (no field value was changed).`;
   }
 
   const summaryTitle =

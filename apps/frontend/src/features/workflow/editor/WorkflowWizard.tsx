@@ -259,9 +259,9 @@ export function WorkflowWizard({
           <h1>{draft.name.trim() || 'Create workflow'}</h1>
           <p>
             {isNew
-              ? 'New workflow · draft'
-              : `${header?.isActive ? 'Active' : 'Not active'}${header?.freezeVersion != null ? ` · v${header.freezeVersion}` : ''}${
-                  header?.applications ? ` · ${plural(header.applications, 'application')} running` : ''
+              ? 'New workflow - draft'
+              : `${header?.isActive ? 'Active' : 'Not active'}${header?.freezeVersion != null ? ` - v${header.freezeVersion}` : ''}${
+                  header?.applications ? ` - ${plural(header.applications, 'application')} running` : ''
                 }`}
           </p>
         </div>
@@ -468,7 +468,7 @@ export function WorkflowWizard({
             <span className="wfm-muted">
               {stageDone(draft.def, currentStage.key)
                 ? `${currentStage.name} is done. ${plural(remainingStages, 'stage')} left.`
-                : `${currentStage.name} · ${stageQuestionsAnswered} of 3 questions answered`}
+                : `${currentStage.name} - ${stageQuestionsAnswered} of 3 questions answered`}
             </span>
           ) : step === 4 && (blocking.length > 0 || warnings.length > 0) ? (
             <span className="wfm-muted">

@@ -5,6 +5,7 @@ import {CRM} from '../../core/db/crm-tables';
 import type {FapDiff} from './fap-diff';
 import {userName} from '../../core/db/user-names';
 import {type UserId} from '../../core/db/user-id';
+import {cleanRichText} from '../../core/sanitize-html';
 
 /** Statuses of crm_fap_document_ocr_comparisons that end the review (the FAP stage was submitted): differences are no longer recomputed. */
 export const FINAL_COMPARISON = ['APPROVED'];
@@ -102,7 +103,7 @@ export class FapOcrRepository {
   async saveRemarks(applicationId: string, fileId: string, remarks: string, by: UserId) {
     await this.db.pool.execute(
       `UPDATE ${CRM.fapDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=?`,
-      [remarks, by, applicationId, fileId],
+      [cleanRichText(remarks), by, applicationId, fileId],
     );
   }
 

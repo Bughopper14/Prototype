@@ -234,7 +234,7 @@ export function useNibOcrModal({
 
   const handleApply = () => {
     if (emailError) {
-      if (notify) notify(`Email perusahaan tidak valid: ${emailError}`);
+      if (notify) notify(`The company email is not valid: ${emailError}`);
       return;
     }
     if (filledCount === 0) {

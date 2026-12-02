@@ -85,7 +85,7 @@ export function ReviewStep({
               docsCount > 0 ? plural(docsCount, 'document') : null,
             ]
               .filter(Boolean)
-              .join(' · ');
+              .join(' - ');
             const approvals = stepApprovalNames(def, catalog, st.groups);
 
             return (

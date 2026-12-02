@@ -10,6 +10,7 @@ import {parseAmount} from '../applications/repositories/fap-sections.repository'
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../core/db/user-names';
 import {type UserId} from '../../core/db/user-id';
+import {cleanRichText} from '../../core/sanitize-html';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string, status = 422) => Object.assign(new Error(message), {status});
@@ -170,7 +171,43 @@ export class LegalRepository {
       deeds,
       hiddenDeedIds: hidden.map(r => r.id),
       selectedDeedId: rows.find(r => r.is_selected)?.id || deeds[0]?.id,
+      // the time of the last change of any deed or stakeholder: a save made from an older view of the Legal tab is refused (see assertFresh)
+      revision: (await this.lastChange(this.db.pool, applicationId)).at,
     };
+  }
+
+  /** When the deeds or stakeholders of an application last changed (ms; 0 when there are none) and who did it. */
+  private async lastChange(conn: Conn, applicationId: string): Promise<{at: number; by: number | null}> {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT t,u FROM (
+         SELECT updated_at AS t,updated_by AS u FROM ${CRM.fapLegalDeeds} WHERE application_id=?
+         UNION ALL
+         SELECT updated_at,updated_by FROM ${CRM.fapLegalStakeholders} WHERE application_id=?
+       ) x ORDER BY t DESC LIMIT 1`,
+      [applicationId, applicationId],
+    );
+    return rows[0]?.t ? {at: new Date(rows[0].t).getTime(), by: rows[0].u === null ? null : Number(rows[0].u)} : {at: 0, by: null};
+  }
+
+  /**
+   * Inside the save transaction: locks the deeds of the application and returns the ones that are in approval or approved right now (they are
+   * read here, not before, so a deed that was submitted meanwhile is not written over). Refuses (409) a save that was made from an older view
+   * when somebody else changed the Legal data since; the user's own earlier saves never conflict.
+   */
+  async lockAndCheck(conn: Conn, applicationId: string, expectedRevision: unknown, by: UserId): Promise<Set<string>> {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT id,approval_status FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
+      [applicationId],
+    );
+    const expected = Number(expectedRevision);
+    if (expectedRevision !== undefined && expectedRevision !== null && Number.isFinite(expected) && expected > 0) {
+      const last = await this.lastChange(conn, applicationId);
+      if (last.at > expected && last.by !== by) {
+        const who = last.by === null ? null : (await userNames([last.by]))(last.by);
+        throw bad(`The Legal data was changed by ${who || 'another user'} after you opened it. Your changes were not saved. Reload the page to see the latest data, then try again.`, 409);
+      }
+    }
+    return new Set(rows.filter(r => r.approval_status === 'IN_APPROVAL' || r.approval_status === 'APPROVED').map(r => r.id as string));
   }
 
   /**
@@ -332,7 +369,7 @@ export class LegalRepository {
     let selected: string | undefined = legal?.selectedDeedId;
     for (const [i, d] of deeds.entries()) {
       const id = known.has(d.id) ? (d.id as string) : await this.newDeedId(conn, d.id);
-      if (kept.includes(id)) throw bad('ID akta tidak boleh duplikat.');
+      if (kept.includes(id)) throw bad('Deed IDs must be unique.');
       kept.push(id);
       if (selected && selected === d.id) selected = id;
       d.id = id;
@@ -358,7 +395,7 @@ export class LegalRepository {
           valid_until: validUntil,
           ministerial_decree_number: clean(d.ministerialDecreeNumber),
           ministerial_decree_date: clean(d.ministerialDecreeDate, 'date'),
-          remarks: clean(d.remarks),
+          remarks: cleanRichText(clean(d.remarks)),
           representative_note: clean(d.parties?.representative),
           company_shareholder_note: clean(d.parties?.companyShareholder),
           is_selected: id === selected ? 1 : 0,
@@ -387,7 +424,7 @@ export class LegalRepository {
         const oldIds = new Set(old.map(r => r.id));
         const keep: string[] = [];
         for (const s of d.stakeholders) {
-          if (!s || typeof s !== 'object' || Array.isArray(s)) throw bad('Setiap stakeholder harus berupa objek.');
+          if (!s || typeof s !== 'object' || Array.isArray(s)) throw bad('Every stakeholder must be an object.');
           const sid = oldIds.has(s.id) ? s.id : await this.newStakeholderId(conn, s.id);
           keep.push(sid);
           await this.upsert(
@@ -419,6 +456,12 @@ export class LegalRepository {
         `UPDATE ${CRM.fapLegalDeeds} SET deleted_at=CURRENT_TIMESTAMP(3),is_selected=0,is_latest_deed=0,updated_by=?
          WHERE deleted_at IS NULL AND id IN (${marks})`,
         [by, ...removed],
+      );
+      // a deleted deed is not asked for approval any more: a round still waiting for it is cancelled (a rejected one is ignored by the readers)
+      await conn.execute(
+        `UPDATE ${CRM.applicationApprovalSteps} SET status='CANCELLED',completed_at=CURRENT_TIMESTAMP(3),updated_by=?
+         WHERE application_id=? AND scope_type='SECTION' AND status IN ('PENDING','WAITING') AND subject_id IN (${marks})`,
+        [by, applicationId, ...removed],
       );
     }
     // the frozen deeds are not written above: which deed is selected is not part of what is locked

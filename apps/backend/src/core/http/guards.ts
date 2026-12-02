@@ -24,7 +24,8 @@ export class OriginGuard implements CanActivate {
     try {
       originHost = new URL(origin).host;
     } catch {
-      return true; // not a URL (e.g. "null"): nothing to compare
+      // not a URL (e.g. "null" from a sandboxed page or a redirect): a write from it is refused
+      throw new Problem(403, 'Origin is not allowed');
     }
     if (originHost !== host) throw new Problem(403, 'Origin is not allowed');
     return true;

@@ -34,6 +34,16 @@ import {userName, userNames} from '../../core/db/user-names';
 type Actor = SessionActor;
 const by = (actor: Actor) => userId(actor);
 
+/** Labels of the two deed blockers: the dedupe of the submit blockers compares them, so they are written once. */
+const NO_DEED_LABEL = 'Minimum 1 Establishment Deed is required';
+const NO_DEED_APPROVED_LABEL = 'No deed is approved yet';
+
+/**
+ * A financing proposal that was only copied from the customer's earlier application is not FAP work: it counts once it was edited, that is when its
+ * last change is at least this many seconds after the row was made.
+ */
+const PROPOSAL_EDITED_SECONDS = 3;
+
 /** The table that holds the rows of each repeating section (is_repeating in crm_master_form_sections): one approval round per row. */
 const REPEATING_ROWS: Record<string, string> = {[DEED_SECTION]: CRM.fapLegalDeeds};
 
@@ -175,7 +185,7 @@ export class ApplicationsService {
     return this.mktPics.candidates();
   }
 
-  async list(actor?: Actor) {
+  async list(actor?: Actor, pendingApprovals?: {applicationId: string}[]) {
     const [rows, branches, categories, premises, segments, roles, financing, deedApprovals, docCounts] = await Promise.all([
       this.apps.list(),
       this.ids.codes('branch'),
@@ -190,7 +200,8 @@ export class ApplicationsService {
     const progress = rows.length
       ? (
           await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,updated_by FROM ${CRM.applicationStageProgress}`,
+            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${rows.map(() => '?').join(',')})`,
+            rows.map((r: any) => r.id),
           )
         )[0]
       : [];
@@ -199,7 +210,7 @@ export class ApplicationsService {
     for (const p of progress as any[]) progressOf.set(p.application_id, [...(progressOf.get(p.application_id) ?? []), p]);
     const states = await this.approvals.statesFor(rows.map((r: any) => ({id: r.id, workflow_freeze_id: r.workflow_freeze_id})));
     const picNames = await this.mktPics.names(rows.map((r: any) => r.mkt_pic_id));
-    const mine = new Set((actor ? await this.approvals.inbox(actor) : []).map((x: any) => x.applicationId));
+    const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
     const marks = appIds.map(() => '?').join(',');
     const [allSteps, [fapActivityRows], [preActivityRows]] = appIds.length
@@ -213,7 +224,7 @@ export class ApplicationsService {
                UNION ALL
                SELECT application_id FROM ${CRM.fapBankFacilities} WHERE deleted_at IS NULL AND application_id IN (${marks})
                UNION ALL
-               SELECT application_id FROM ${CRM.fapFinancingProposals} WHERE is_active=1 AND application_id IN (${marks})
+               SELECT application_id FROM ${CRM.fapFinancingProposals} WHERE is_active=1 AND TIMESTAMPDIFF(SECOND,created_at,updated_at)>=${PROPOSAL_EDITED_SECONDS} AND application_id IN (${marks})
                UNION ALL
                SELECT application_id FROM ${CRM.fapFinancialStatements} WHERE is_active=1 AND application_id IN (${marks})
                UNION ALL
@@ -289,12 +300,10 @@ export class ApplicationsService {
         : null;
       const appSteps = stepsByApp.get(r.id) ?? [];
       const appProgress = progressOf.get(r.id) ?? [];
-      const hasFapWork =
-        r.profile_updated_by != null ||
-        !!r.fap_registration_number ||
-        !!Number(r.is_fap_doc_uploaded) ||
-        !!Number(r.is_fap_form_locked) ||
-        fapActivityApps.has(r.id);
+      // Work on the FAP stage is data that only the FAP screens hold (PIC, projects, banks, proposal, statements, deeds), an uploaded signed FAP, or a locked form.
+      // Not the company profile (it is saved when the application is created) and not the FAP number (Pre-analysis asks for it too): starting with
+      // Pre-analysis leaves the FAP stage "Not started".
+      const hasFapWork = !!Number(r.is_fap_doc_uploaded) || !!Number(r.is_fap_form_locked) || fapActivityApps.has(r.id);
       const hasPreWork = preActivityApps.has(r.id);
       const stages = (cfg?.stages ?? []).map((st: any, idx: number) => {
         const p = appProgress.find((x: any) => x.stage_code === st.code);
@@ -320,7 +329,7 @@ export class ApplicationsService {
               : 'DOCUMENTS';
         const hasStageWork =
           Boolean(p?.is_locked) ||
-          p?.updated_by != null ||
+          (screen !== 'FAP' && p?.updated_by != null) ||
           hasStageDocs ||
           (screen === 'FAP' && hasFapWork) ||
           (screen === 'PRE_ANALYSIS' && hasPreWork);
@@ -374,7 +383,7 @@ export class ApplicationsService {
         // Owner: PIC department
         const picDept = picNames.get(Number(r.mkt_pic_id))?.deptName;
         const picDeptCode = picNames.get(Number(r.mkt_pic_id))?.deptCode;
-        const owner = picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : 'Marketing (MKT)';
+        const owner = picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : st.departmentCode || '-';
 
         const approval = levels.length ? levels.map(l => l.names).join(', then ') : 'No approval';
         const firstApprover = levels[0]?.names;
@@ -405,7 +414,9 @@ export class ApplicationsService {
           }
         }
 
-        const canStart = 'Anytime — stages run in parallel';
+        // what the workflow says about submitting this stage now (the same rule as the Submit button), not a fixed text
+        const gate = cfg ? this.submitGate(cfg, appProgress, templatesOfFreeze.get(r.workflow_freeze_id) ?? [], appSteps, st) : null;
+        const canStart = gate ?? 'Can be submitted now';
 
         return {
           code: st.code,
@@ -414,6 +425,7 @@ export class ApplicationsService {
           groupCode: st.groupCode || st.code,
           groupOrder: st.groupOrder ?? idx + 1,
           status,
+          locked: Boolean(p?.is_locked),
           owner,
           approval,
           firstApprover,
@@ -759,7 +771,7 @@ export class ApplicationsService {
     const firstStage = cfg.stages[0];
     const firstLocked = progress.some((p: any) => p.stage_code === firstStage?.code && p.is_locked);
     const ocrComparison = await this.fapOcr.read(id);
-    const [fapData, stmtData, [paTouchedRows], [profileTouchedRows]] = await Promise.all([
+    const [fapData, stmtData, [paTouchedRows], [proposalEditedRows]] = await Promise.all([
       this.fap.read(id),
       this.statements.read(id),
       this.apps.pool.query<any[]>(
@@ -767,7 +779,7 @@ export class ApplicationsService {
         [id],
       ),
       this.apps.pool.query<any[]>(
-        `SELECT updated_by FROM ${CRM.fapApplicationProfiles} WHERE application_id=? LIMIT 1`,
+        `SELECT 1 FROM ${CRM.fapFinancingProposals} WHERE application_id=? AND is_active=1 AND TIMESTAMPDIFF(SECOND,created_at,updated_at)>=${PROPOSAL_EDITED_SECONDS} LIMIT 1`,
         [id],
       ),
     ]);
@@ -776,15 +788,13 @@ export class ApplicationsService {
       documentsWithApproval.some((d: any) => (d.files || []).length > 0 || (d.approvalStatus && d.approvalStatus !== 'NOT_STARTED')) ||
       (legal.deeds || []).length > 0 ||
       pic !== null ||
-      !!app.fap_registration_number ||
       !!Number(app.is_fap_doc_uploaded) ||
       !!Number(app.is_fap_form_locked) ||
       (fapData.projects || []).length > 0 ||
       (fapData.bankReferences || []).length > 0 ||
-      Boolean(fapData.proposal?.financingValue) ||
+      proposalEditedRows.length > 0 ||
       (stmtData.financialStatements || []).length > 0 ||
-      paTouchedRows[0]?.updated_by != null ||
-      profileTouchedRows[0]?.updated_by != null;
+      paTouchedRows[0]?.updated_by != null;
     const effectiveState = approval.state === 'IN_PROGRESS' && !hasAnyWork ? 'NOT_STARTED' : approval.state;
     const effectiveStateName = effectiveState === 'NOT_STARTED' ? 'Not started' : approval.stateName;
     return {
@@ -859,9 +869,10 @@ export class ApplicationsService {
   }
 
   /** Brings the stored status of the checklist rows in line with what the detail shows (see workflow/checklist-status). Never fails the caller. */
-  async syncChecklistStatus(id: string) {
+  async syncChecklistStatus(id: string, known?: {documentChecks?: any[]}) {
     try {
-      const detail = await this.detail(id);
+      // a handler that already returned the detail of the application gives it here: no second read
+      const detail = known?.documentChecks ? known : await this.detail(id);
       if (detail) await this.documents.saveStatuses(id, detail.documentChecks);
     } catch (e) {
       console.error('Checklist status not updated:', (e as Error).message);
@@ -948,10 +959,9 @@ export class ApplicationsService {
 
   /** Aggregated Inbox across all applications (Document checklist, Submit, Approvals) backed by existing tables. */
   async inboxOverview(actor: Actor) {
-    const [appRows, pendingApprovals] = await Promise.all([
-      this.list(actor),
-      this.approvals.inbox(actor),
-    ]);
+    // the pending approvals are read once and given to the list (it marks the applications that wait for this user)
+    const pendingApprovals = await this.approvals.inbox(actor);
+    const appRows = await this.list(actor, pendingApprovals);
 
     const appMap = new Map<string, any>();
     for (const a of appRows) appMap.set(a.id, a);
@@ -1099,7 +1109,7 @@ export class ApplicationsService {
         stageName: d.stage_name || d.stage_code,
         stageStatus,
         stageLocked,
-        assignedRole: d.assigned_role || 'PIC Marketing',
+        assignedRole: d.assigned_role || '-',
         isMandatory: !!d.is_mandatory,
         status: d.status,
         // held by the Document Comparison: the decision stored on the row is the document's own approval, which says nothing about that
@@ -1363,14 +1373,14 @@ export class ApplicationsService {
   private async assertFresh(app: any, expected: unknown, actor: Actor) {
     if (expected === undefined || expected === null || expected === '') return;
     const seen = (expected instanceof Date ? expected : new Date(String(expected))).getTime();
-    ensure(Number.isFinite(seen), 'expectedUpdatedAt tidak valid.', 422);
+    ensure(Number.isFinite(seen), 'expectedUpdatedAt is not valid.', 422);
     const same = seen === new Date(app.updated_at).getTime() || Number(app.updated_by) === by(actor);
-    const time = new Date(app.updated_at).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'});
+    const time = new Date(app.updated_at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'});
     if (!same) {
-      const other = (await userName(app.updated_by)) || 'pengguna lain';
+      const other = (await userName(app.updated_by)) || 'another user';
       throw new Problem(
         409,
-        `Aplikasi ini sudah diubah oleh ${other} pada pukul ${time}. Perubahan Anda belum tersimpan; salin isian yang perlu, lalu muat ulang halaman untuk melihat data terbaru.`,
+        `This application was changed by ${other} at ${time}. Your changes were not saved. Copy what you need, then reload the page to see the latest data.`,
       );
     }
   }
@@ -1632,7 +1642,7 @@ export class ApplicationsService {
         await this.db.transaction(async conn => {
           fapNumber = await this.apps.nextFapNumber(conn, today);
           ensure(await this.apps.setFapNumber(conn, id, fapNumber, actor), 'This application already has a FAP number.', 409);
-          await this.touchScreenStage(conn, id, 'FAP', actor);
+          // the number is not FAP work (Pre-analysis asks for it too): the FAP stage is not marked as started
         });
       } finally {
         await lockConn.query('SELECT RELEASE_LOCK(?)', [lockName]);
@@ -1672,7 +1682,13 @@ export class ApplicationsService {
     const gaps = await this.approvalGaps(id, app0, stage.code);
     // The FAP number is no longer a precondition of any stage. Submitting the stage that shows the FAP form makes the number when the application has none yet
     // (the frozen FAP needs one); it can also be generated earlier with the button of the FAP form.
-    if (shows(stage) && !app0.fap_registration_number && !gaps.length) await this.generateFapNumber(id, actor);
+    // ... but only when nothing else stops this submit (a refused submit must not use up a number)
+    if (shows(stage) && !app0.fap_registration_number && !gaps.length) {
+      const raw0 = await this.approvals.raw(id, app0.workflow_freeze_id);
+      const gate = this.submitGate(cfg, await this.apps.stageProgress(id), raw0.templates, raw0.steps, stage);
+      const waiting0 = gate === null ? await this.submitBlockers(this.db.pool, id, app0.workflow_freeze_id, stage.code) : [];
+      if (gate === null && !waiting0.length) await this.generateFapNumber(id, actor);
+    }
     const finalGaps = await this.approvalGaps(id, app0);
     await this.db.transaction(async conn => {
       const app = await this.apps.get(id, conn, true);
@@ -1812,7 +1828,7 @@ export class ApplicationsService {
         }
         return {target: 'DOCUMENTS', label: r.name, detail};
       });
-      throw new Problem(422, `Dokumen wajib belum selesai (${gaps.length}): ${gaps.map(g => `${g.label} (${g.detail})`).join('; ')}`, [], gaps);
+      throw new Problem(422, `Mandatory documents are not done yet (${gaps.length}): ${gaps.map(g => `${g.label} (${g.detail})`).join('; ')}`, [], gaps);
     }
   }
 
@@ -1820,7 +1836,7 @@ export class ApplicationsService {
    * A stage cannot be approved before its mandatory documents are done: every document the workflow marks mandatory in that stage must be
    * approved (when the workflow has an approval for that document) or at least uploaded (when it has none). Refuses with the list.
    */
-  private async assertGroupStagesDone(conn: any, id: string, step: AppStep, verb: 'disetujui' | 'ditolak') {
+  private async assertGroupStagesDone(conn: any, id: string, step: AppStep, verb: 'approved' | 'rejected') {
     // A group is decided only after every stage in it is approved (a stage without approval is done once it is submitted).
     if (step.scope !== 'GROUP' || !step.groupCode) return;
     const [open] = await conn.query(
@@ -1830,7 +1846,7 @@ export class ApplicationsService {
       [id, step.workflowFreezeId, step.groupCode],
     );
     if ((open as any[]).length)
-      throw new Problem(422, `Group belum bisa ${verb}: stage berikut belum disetujui (${(open as any[]).map(r => r.name).join(', ')}).`);
+      throw new Problem(422, `The group cannot be ${verb} yet: these stages are not approved (${(open as any[]).map(r => r.name).join(', ')}).`);
   }
 
   /**
@@ -1856,7 +1872,7 @@ export class ApplicationsService {
   }
 
   private async assertMandatoryDocumentsDone(conn: any, id: string, step: AppStep) {
-    await this.assertGroupStagesDone(conn, id, step, 'disetujui');
+    await this.assertGroupStagesDone(conn, id, step, 'approved');
     if (step.scope !== 'STAGE' || !step.stageCode) return;
     await this.assertMandatoryDocumentsVerified(conn, id, step.stageCode);
     await this.assertComparisonApproved(conn, id, step);
@@ -1974,8 +1990,8 @@ export class ApplicationsService {
       if (!open.length && !approved) {
         open.push({
           target: 'LEGAL',
-          label: 'Minimum 1 Establishment Deed is required',
-          detail: 'Add and get at least 1 establishment deed approved in the Legal tab',
+          label: NO_DEED_APPROVED_LABEL,
+          detail: 'Get at least 1 deed approved in the Legal tab',
         });
       }
     }
@@ -2082,7 +2098,7 @@ export class ApplicationsService {
     if (round.length && !unapproved.length && (docs as any[]).every(d => d.approval_status === 'APPROVED') && !(await this.documents.comparisonStale(conn, id))) return;
     const who = approverList(unapproved.map(stepApprover));
     const detail = unapproved.some(x => x.status === 'REJECTED') ? 'Rejected' : who ? `Haven't approved yet by ${who}` : "Haven't approved yet";
-    throw new Problem(422, `Document Comparison belum disetujui (${detail})`, [], [{target: 'DOCUMENTS', label: 'Document Comparison', detail}]);
+    throw new Problem(422, `Document Comparison is not approved yet (${detail})`, [], [{target: 'DOCUMENTS', label: 'Document Comparison', detail}]);
   }
 
   /**
@@ -2091,7 +2107,7 @@ export class ApplicationsService {
    */
   private async assertReadyIfFinished(conn: any, id: string, app: any, gaps: {target: string; label: string; detail?: string}[]) {
     if ((await this.approvals.stateFor(id, app.workflow_freeze_id, conn)) !== 'APPROVED') return;
-    if (gaps.length) throw new Problem(422, `Data dan dokumen wajib belum lengkap (${gaps.length}): ${gaps.map(g => g.label).join('; ')}`, [], gaps);
+    if (gaps.length) throw new Problem(422, `Mandatory data and documents are not complete (${gaps.length}): ${gaps.map(g => g.label).join('; ')}`, [], gaps);
   }
 
   /**
@@ -2250,7 +2266,7 @@ export class ApplicationsService {
     ensure(pending.length, 'This section has no approval level in the workflow.', 422);
     const label = await this.label(id);
     await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
-    const subjectName = sectionCode === DEED_SECTION ? `Akta ${subject[0].deed_number || ''}`.trim() : 'Row';
+    const subjectName = sectionCode === DEED_SECTION ? `Deed ${subject[0].deed_number || ''}`.trim() : 'Row';
     await recordActivity(
       {applicationId: id, stageCode: places[0].stage_code, ...itemOfScope('SECTION', sectionCode), actionType: 'SUBMIT', title: `${subjectName} submitted for approval`, details: waitingOn(pending)},
       actor,
@@ -2263,11 +2279,11 @@ export class ApplicationsService {
     gaps: {target: string; label: string; detail?: string}[],
     waiting: {target: string; label: string; detail?: string}[],
   ) {
-    const hasMissingEstDeed = gaps.some(g => g.target === 'LEGAL' && g.label === 'Minimum 1 Establishment Deed is required');
+    const hasMissingEstDeed = gaps.some(g => g.target === 'LEGAL' && g.label === NO_DEED_LABEL);
     return [
       ...gaps,
       ...waiting.filter(w => {
-        if (hasMissingEstDeed && w.target === 'LEGAL' && w.label === 'Minimum 1 Establishment Deed is required') {
+        if (hasMissingEstDeed && w.target === 'LEGAL' && (w.label === NO_DEED_LABEL || w.label === NO_DEED_APPROVED_LABEL)) {
           return false;
         }
         return !gaps.some(g => g.target === w.target && g.label.includes(w.label));
@@ -2404,11 +2420,11 @@ export class ApplicationsService {
         await this.assertMandatoryDocumentsDone(conn, id, step);
         // ... then the general rule: a stage is decided after the deeds and documents under it, a group after its stages (the screen only shows it then)
         if (lowerOpen((await this.approvals.raw(id, app.workflow_freeze_id, conn)).steps, step, cfg.stages.filter(x => x.groupCode === step.groupCode).map(x => x.code)))
-          throw new Problem(409, 'Persetujuan ini baru bisa diputuskan setelah semua yang ada di bawahnya (akta, dokumen, stage) disetujui.');
+          throw new Problem(409, 'This approval can only be decided after everything below it (deeds, documents, stages) is approved.');
       },
       // a group cannot be rejected either while a stage under it is still not approved
       beforeRejected: async (conn, step) => {
-        await this.assertGroupStagesDone(conn, id, step, 'ditolak');
+        await this.assertGroupStagesDone(conn, id, step, 'rejected');
         if (step.scope === 'GROUP') reopenOf(step); // refuses an empty or foreign choice before anything is written
       },
       afterApproved: async conn => {
@@ -2460,9 +2476,18 @@ export class ApplicationsService {
     if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION) name = 'Document Comparison';
     if (step.scope === 'SECTION' && step.sectionCode === DEED_SECTION) {
       const deed = ((await this.legalData.read(id)).deeds as any[]).find(d => d.id === step.subjectId);
-      name = `Akta ${deed?.deedNumber || ''}`.trim();
+      name = `Deed ${deed?.deedNumber || ''}`.trim();
     }
-    if (step.scope === 'DOCUMENT') name = ((await this.detailOr404(id)) as any).documentChecks?.find((d: any) => d.id === step.checklistId)?.documentName;
+    if (step.scope === 'DOCUMENT') {
+      const [[doc]] = await this.db.pool.query<any[]>(
+        `SELECT COALESCE(t.name,o.custom_name,c.document_code) AS name FROM ${CRM.applicationDocumentChecklists} c
+         LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
+         LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
+         WHERE c.id=? AND c.application_id=?`,
+        [step.checklistId, id],
+      );
+      name = doc?.name;
+    }
     return {name: name || step.name, level};
   }
 
@@ -2598,7 +2623,7 @@ export class ApplicationsService {
         stripGenericLegalPlaceholders();
         gaps.push({
           target: 'LEGAL',
-          label: 'Minimum 1 Establishment Deed is required',
+          label: NO_DEED_LABEL,
           detail: ['Add an establishment deed with its stakeholders in the Legal tab', legalStageLabel].filter(Boolean).join(', '),
         });
       }
@@ -2624,7 +2649,7 @@ export class ApplicationsService {
           detail: `Currently ${total.toFixed(2)}%`,
         });
     }
-    const comparisonRequired = rules.some(r => r.section_code === 'DOCUMENT-COMPARISON' && Boolean(r.is_enforceable));
+    const comparisonRequired = rules.some(r => r.section_code === COMPARISON_SECTION && Boolean(r.is_enforceable));
     return {gaps, detail, mandatoryCounts: evaluated.counts, deedStage, comparisonRequired};
   }
 }

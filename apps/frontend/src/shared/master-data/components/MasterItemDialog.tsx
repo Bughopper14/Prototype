@@ -4,7 +4,7 @@ import {masterGroups, safeUUID, sortableMasterGroups, type MasterItem} from '@li
 import {X} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {equipmentChildren, locationGroups, saveCatalog, setMasterData, useMasterData} from '../catalog/store';
+import {addMasterItem, equipmentChildren, locationGroups, saveCatalog, setMasterData, useMasterData} from '../catalog/store';
 
 interface DrawerUsageSummary {
   usedIn: number;
@@ -360,7 +360,8 @@ export function MasterItemDialog({
             )
           : [...data[groupKey], row],
       };
-      await saveCatalog(next, groupKey);
+      if (item) await saveCatalog(next, groupKey);
+      else await addMasterItem(groupKey, row);
       onSaved?.(row);
       onClose();
     } catch (e: any) {

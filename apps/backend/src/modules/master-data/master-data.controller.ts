@@ -1,4 +1,4 @@
-import {Controller, Delete, Get, Put, Res} from '@nestjs/common';
+import {Controller, Delete, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
@@ -66,9 +66,18 @@ export class MasterDataController {
     );
   }
 
+  /** Quick add (an option added from a form): adds one item to a list and never edits or switches off an existing one. */
+  @Post('master-data/groups/:groupKey/items')
+  addItem(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE', 'CRM_MASTER-DATA_QUICK-ADD');
+    res.status(201);
+    return this.masterData.saveGroup(groupKeyParam(req.params.groupKey), [], req.body?.revision, userId(req.actor), req.body?.item);
+  }
+
+  /** Saves lists or the whole catalog (Master Data screen): edits existing items, so only the manager may. */
   @Put('master-data')
   saveCatalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE', 'CRM_MASTER-DATA_QUICK-ADD');
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
     const by = userId(req.actor);
     if (req.body.group && Array.isArray(req.body.items))
       return this.masterData.saveGroup(String(req.body.group), req.body.items, req.body.revision, by);

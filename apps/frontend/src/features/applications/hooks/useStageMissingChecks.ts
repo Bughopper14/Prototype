@@ -12,7 +12,7 @@ function fallbackProgress(gaps: Gap[]): number {
     ? 0
     : legalGaps.every(g => /is still in approval/i.test(g.label))
       ? 12
-      : legalGaps.some(g => /Minimum 1 Establishment Deed/i.test(g.label))
+      : legalGaps.some(g => /Minimum 1 Establishment Deed|No deed is approved yet/i.test(g.label))
         ? 40
         : 25;
   const docMissing = gaps.filter(g => g.target === 'DOCUMENTS').length;

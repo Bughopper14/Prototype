@@ -18,6 +18,11 @@ export function Documents(props: DocumentsProps & {onOpenChecklist?: () => void}
       />
     );
   }
+  return <StudioDocuments {...props} />;
+}
+
+/** The studio of the other stages. A component of its own: its hooks must not sit after the early return above (the hooks of a component never change between renders). */
+function StudioDocuments(props: DocumentsProps & {onOpenChecklist?: () => void}) {
   const state = useDocumentsStudio(props);
   const {selectedCode, error} = state;
   return (

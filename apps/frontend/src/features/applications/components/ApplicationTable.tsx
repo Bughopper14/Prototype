@@ -62,6 +62,7 @@ export type StageItem = {
   firstApprover?: string;
   waiting?: string;
   canStart?: string;
+  locked?: boolean;
   returnedBy?: string;
   returnAction?: string;
   approvedBy?: string;
@@ -246,7 +247,7 @@ function StageHoverCard({
   const owner = stage.owner || (picDept ? (picDeptCode ? `${picDept} (${picDeptCode})` : picDept) : 'Marketing (MKT)');
   // who approves comes from the approval layer of the workflow (the server); nothing is guessed here
   const approval = stage.approval || '-';
-  const canStart = stage.canStart || 'Anytime — stages run in parallel';
+  const canStart = stage.canStart || '-';
   const lastUpdateDate = formatDisplayDate(row?.updated_at || row?.created_at || row?.application_date);
 
   let docs = stage.mandatoryDocs || [];
