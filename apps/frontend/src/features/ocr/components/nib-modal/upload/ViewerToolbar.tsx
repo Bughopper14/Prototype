@@ -1,9 +1,9 @@
 /** Toolbar above the NIB preview: file name, zoom, rotate and replace. */
-import {FileText, Maximize2, RefreshCw, RotateCw, ZoomIn, ZoomOut} from 'lucide-react';
+import {FileText, Maximize2, RefreshCw, RotateCw, ScanLine, ZoomIn, ZoomOut} from 'lucide-react';
 import {useNibOcrModalContext} from '@/features/ocr/components/nib-modal/NibOcrModalContext';
 
 export function ViewerToolbar() {
-  const {fileInputRef, fileName, zoom, setZoom, setRotation} = useNibOcrModalContext();
+  const {fileInputRef, fileName, zoom, setZoom, setRotation, canRescan, rescanSaved, ocrLoading} = useNibOcrModalContext();
   return (
     <div
       style={{
@@ -114,6 +114,30 @@ export function ViewerToolbar() {
         >
           <Maximize2 size={14} />
         </button>
+        {canRescan && (
+          <button
+            type="button"
+            onClick={rescanSaved}
+            disabled={ocrLoading}
+            title="Read the saved file again and fill the empty fields"
+            style={{
+              background: '#334155',
+              border: 'none',
+              color: '#f8fafc',
+              padding: '5px 10px',
+              borderRadius: 5,
+              cursor: ocrLoading ? 'default' : 'pointer',
+              opacity: ocrLoading ? 0.6 : 1,
+              fontSize: '0.74rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            <ScanLine size={12} /> Re-scan
+          </button>
+        )}
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}

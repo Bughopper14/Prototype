@@ -21,6 +21,7 @@ export function NibFullAddressField() {
             fontWeight: 700,
             color: '#334155',
             display: 'flex',
+            flexDirection: 'row',
             alignItems: 'center',
             gap: 5,
           }}

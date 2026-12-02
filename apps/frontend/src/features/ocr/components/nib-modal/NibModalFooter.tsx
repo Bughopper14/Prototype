@@ -25,6 +25,9 @@ export function NibModalFooter() {
       >
         Cancel
       </button>
+      <span style={{flex: 1, textAlign: 'right', marginRight: 16, fontSize: '0.78rem', color: '#64748b'}}>
+        Review &amp; edit before applying
+      </span>
       <button
         type="button"
         className="button primary"

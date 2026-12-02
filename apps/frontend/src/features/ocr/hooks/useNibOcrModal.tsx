@@ -1,6 +1,13 @@
 /** All state, derived values and handlers of NibOcrModal; shared with its sections through NibOcrModalContext. */
 import {validateCompanyEmail} from '@/features/ocr/lib/nib/validate-email';
-import {EMPTY_NIB_FORM, nibStreetAddress, scanResultToForm, type NibFormData} from '@/features/ocr/lib/nib/scan-to-form';
+import {
+  EMPTY_NIB_FORM,
+  nibFormFromApplication,
+  nibStreetAddress,
+  scanResultToForm,
+  type NibFormData,
+} from '@/features/ocr/lib/nib/scan-to-form';
+import {rescanSavedFile, useSavedDocument} from '@/features/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/features/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
 import {useMasterData} from '@/shared/master-data';
@@ -40,6 +47,8 @@ export interface NibOcrModalProps {
   notify?: (msg: string) => void;
   /** The saved application the scan belongs to: the scanned NIB is also added to its document checklist. */
   applicationId?: string;
+  /** The application as the form holds it now (also what is not saved yet); shown in the pop-up before what is saved on the server. */
+  current?: any;
   existingDocumentUrl?: string;
   existingFileName?: string;
   onDocumentUploaded?: (updatedApp: any) => void;
@@ -52,6 +61,7 @@ export function useNibOcrModal({
   onApply,
   notify,
   applicationId,
+  current,
   existingDocumentUrl,
   existingFileName,
   onDocumentUploaded,
@@ -77,15 +87,51 @@ export function useNibOcrModal({
 
   const [formData, setFormData] = useState<NibFormData>(EMPTY_NIB_FORM);
 
+  // Set once the user picks a file in this opening: what was saved on the application then no longer fills the pop-up
+  const picked = useRef(false);
+  // Set when the form was applied to the application: what the pop-up holds then stays when it is opened again in this tab
+  const keepForm = useRef(false);
+  const saved = useSavedDocument(open, applicationId, ['NIB']);
+
   // Reset state when modal opens
   useEffect(() => {
-    if (open) {
+    if (!open) {
+      // The saved file's address is released when the pop-up closes: do not keep showing it. (A file picked here has its own address.)
+      if (!picked.current) {
+        setFileUrl(null);
+        setFileName('');
+        setFileType(null);
+      }
+      return;
+    }
+    {
       setZoom(1);
       setRotation(0);
       setIsDragging(false);
       setFileError('');
+      // A scan made earlier in this tab (not saved yet) stays as it was; otherwise the pop-up starts from what is saved
+      if (!picked.current) {
+        setFileUrl(null);
+        setFileName('');
+        setFileType(null);
+        setTempKey(null);
+        if (!keepForm.current) {
+          setRawText('');
+          setFormData(EMPTY_NIB_FORM);
+        }
+      }
     }
   }, [open]);
+
+  // An application that already has its NIB file: show the file and what is saved, not an empty pop-up
+  useEffect(() => {
+    if (!open || !saved.ready || picked.current || !saved.fileUrl) return;
+    setFileUrl(saved.fileUrl);
+    setFileName(saved.fileName);
+    setFileType(saved.fileType);
+    if (!keepForm.current) setFormData(nibFormFromApplication(current ?? saved.application, master));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, saved.ready, saved.fileUrl, saved.application]);
 
   const copyToClipboard = (key: string, val: string) => {
     if (!val) return;
@@ -108,6 +154,7 @@ export function useNibOcrModal({
 
   const processFile = async (f: File) => {
     if (!f || !validateNibFile(f)) return;
+    picked.current = true;
     setFileName(f.name);
     setOcrLoading(true);
     const isPdf = isPdfFile(f.name, f.type);
@@ -275,6 +322,7 @@ export function useNibOcrModal({
       if (notify) notify('No NIB data extracted to apply.');
       return;
     }
+    keepForm.current = true;
     onApply(formData);
     if (notify) {
       notify(`✓ ${filledCount} NIB fields successfully synced to form`);
@@ -292,6 +340,30 @@ export function useNibOcrModal({
   };
 
   const hasData = filledCount > 0;
+
+  // The file on show is the one saved on the application (not one just scanned here): it can be read again to fill what is empty
+  const canRescan = !!saved.fileUrl && fileUrl === saved.fileUrl;
+  const rescanSaved = async () => {
+    if (!saved.fileUrl) return;
+    setOcrLoading(true);
+    const data = await rescanSavedFile(saved.fileUrl, saved.fileName, 'nib', 'NIB', applicationId);
+    setOcrLoading(false);
+    if (!data) {
+      notify?.('The saved NIB file could not be scanned.');
+      return;
+    }
+    const scanned = scanResultToForm(data, master).formData;
+    const next: NibFormData = {...formData};
+    let filled = 0;
+    (Object.keys(scanned) as (keyof NibFormData)[]).forEach(k => {
+      if (!formData[k] && scanned[k]) {
+        next[k] = scanned[k];
+        filled++;
+      }
+    });
+    setFormData(next);
+    notify?.(filled ? `✓ ${filled} empty fields filled from the saved file` : 'No new data found in the saved file.');
+  };
 
   return {
     open,
@@ -332,6 +404,8 @@ export function useNibOcrModal({
     cancelPendingFile,
     handleApply,
     hasData,
+    canRescan,
+    rescanSaved,
     emailError,
     nibAcceptAttr,
     nibAcceptLabel,
