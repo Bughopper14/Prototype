@@ -9,16 +9,15 @@ export function FormBottomActions() {
     tab,
     draft,
     busy,
-    setSaveConfirm,
     save,
-    canLegal,
     canEdit,
     canEditCustomerPic,
     canProposal,
   } = useWorkspace();
   // Saving a tab needs the edit authority of that tab (taken from the user's DB role)
   // the FAP form holds company / contact, banks and the financing proposal: any of those rights saves its own part
-  const canSaveTab = tab === 0 ? canEditCustomerPic || canEdit || canProposal : tab === 5 ? canLegal : canProposal;
+  const canSaveTab = tab === 0 ? canEditCustomerPic || canEdit || canProposal : false;
+  if (!draft.isNew && !(tab === 0 && canSaveTab)) return null;
   return (
     <div className="form-bottom-actions">
       <div className="form-bottom-left">
@@ -35,12 +34,12 @@ export function FormBottomActions() {
             {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}Save & Create Application
           </button>
         ) : (
-          (tab === 0 || tab === 5) &&
+          tab === 0 &&
           canSaveTab && (
             <button
               className="button primary"
               disabled={busy}
-              onClick={tab === 5 ? () => setSaveConfirm(true) : save}
+              onClick={save}
             >
               {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}Save changes
             </button>

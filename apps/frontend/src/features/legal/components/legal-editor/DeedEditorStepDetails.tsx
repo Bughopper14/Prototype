@@ -1,5 +1,6 @@
 /** Step 1 of DeedEditorModal: deed type toggle, core fields, categories, deed file upload, and notes. */
 import {DeedRemarksTinyMCE} from '@/features/legal/components/DeedRemarksTinyMCE';
+import {DocumentPreviewPanel} from '@/features/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
 import {normalizeRemarksToHtml} from '@/features/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
@@ -16,8 +17,8 @@ import {
   formatDocumentFileTypes,
   legalDeedFields,
 } from '@liugong/shared';
-import {Check, Plus, Upload} from 'lucide-react';
-import {useRef, useState} from 'react';
+import {Check, Upload} from 'lucide-react';
+import {useMemo, useRef, useState} from 'react';
 
 function fmtSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return '';
@@ -50,6 +51,19 @@ export function DeedEditorStepDetails() {
   const deedAllowedTypes = acceptedFileTypesForDocument(master.documents, 'DEED');
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const drawerDeedFields = useMemo(
+    () =>
+      legalDeedFields.map(f => {
+        if (f.key === 'deedNumber') return {...f, label: 'Deed number'};
+        if (f.key === 'deedDate') return {...f, label: 'Deed date'};
+        if (f.key === 'ministerialDecreeNumber') return {...f, label: 'Ministerial decree (SK) number'};
+        if (f.key === 'ministerialDecreeDate') return {...f, label: 'SK date'};
+        return f;
+      }),
+    [],
+  );
 
   if (!editing) return null;
 
@@ -171,7 +185,7 @@ export function DeedEditorStepDetails() {
       {/* Core Deed Fields (No Notary) */}
       <div className="deed-editor-fields-2col">
         <Fields
-          fields={legalDeedFields}
+          fields={drawerDeedFields}
           section="Legal Deeds & Amendments"
           ruleSection={FORM_SECTION.DEEDS}
           value={editing}
@@ -203,13 +217,17 @@ export function DeedEditorStepDetails() {
         />
       </div>
 
-      {/* What does this deed cover? (Master Legal Remark Categories) */}
+      {/* What does this deed cover / change? (Master Legal Remark Categories) */}
       <div className="deed-editor-block">
         <span className="field-label">
-          What does this deed cover?
+          {editing.type === 'amendment' ? 'What does this deed change?' : 'What does this deed cover?'}
           <RequiredStar field="remarkCategoryIds" section={FORM_SECTION.DEEDS} />
         </span>
-        <div className="legal-remarks-chips" role="group" aria-label="What does this deed cover?">
+        <div
+          className="legal-remarks-chips"
+          role="group"
+          aria-label={editing.type === 'amendment' ? 'What does this deed change?' : 'What does this deed cover?'}
+        >
           {availableChips.map(cat => {
             const isSelected = selectedCats.includes(cat.id);
             return (
@@ -219,12 +237,14 @@ export function DeedEditorStepDetails() {
                 role="checkbox"
                 aria-checked={isSelected}
                 disabled={editorLocked}
-                className={`legal-remark-chip ${isSelected ? 'selected' : ''}`}
+                className={`legal-remark-chip${isSelected ? ' selected' : ''}`}
                 onClick={() => toggleCategory(cat.id)}
               >
-                <span className="legal-chip-check">
-                  {isSelected ? <Check size={10} strokeWidth={3} /> : <Plus size={10} />}
-                </span>
+                {isSelected && (
+                  <span className="legal-chip-check">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                )}
                 <span>
                   {cat.name}
                   {!cat.active && ' (Inactive)'}
@@ -233,6 +253,14 @@ export function DeedEditorStepDetails() {
             );
           })}
         </div>
+        {editing.type === 'amendment' &&
+          amendmentRemarkCategories.length > 0 &&
+          amendmentRemarkCategories.every(cat => selectedCats.includes(cat.id)) && (
+            <div className="deed-info-callout" role="status">
+              <strong>All categories selected</strong>
+              <span>This amendment replaces the whole articles of association. Every part will be checked.</span>
+            </div>
+          )}
       </div>
 
       {/* Deed file upload */}
@@ -261,15 +289,35 @@ export function DeedEditorStepDetails() {
                 </span>
               </div>
             </div>
-            {canUploadFile && (
+            <div className="deed-drawer-doc-actions">
               <button
                 type="button"
-                className="deed-drawer-doc-open"
-                disabled={uploadBusy}
-                onClick={() => fileRef.current?.click()}
+                className="deed-drawer-doc-open is-preview"
+                onClick={() => setPreviewOpen(v => !v)}
               >
-                {uploadBusy ? 'Uploading...' : 'Replace'}
+                {previewOpen ? 'Hide preview' : 'Preview'}
               </button>
+              {canUploadFile && (
+                <button
+                  type="button"
+                  className="deed-drawer-doc-open"
+                  disabled={uploadBusy}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {uploadBusy ? 'Uploading...' : 'Replace'}
+                </button>
+              )}
+            </div>
+            {previewOpen && (
+              <DocumentPreviewPanel
+                title="Deed preview"
+                fileName={attachedFile.fileName}
+                mime={attachedFile.mimeType}
+                fileId={attachedFile.id}
+                closeLabel="Continue editing"
+                drawerWidth={620}
+                onClose={() => setPreviewOpen(false)}
+              />
             )}
           </div>
             );
@@ -286,7 +334,7 @@ export function DeedEditorStepDetails() {
             </div>
             <button
               type="button"
-              className="button small"
+              className="r1-btn-outline sm"
               disabled={!canUploadFile || uploadBusy}
               onClick={() => fileRef.current?.click()}
             >
@@ -326,7 +374,7 @@ export function DeedEditorStepDetails() {
       {/* Notes */}
       <div className="deed-editor-block legal-unified-remarks-box">
         <span className="field-label">
-          Notes <small className="muted">(optional)</small>
+          {editing.fixAndSend ? 'Note to reviewer' : 'Notes'} <small className="muted">(optional)</small>
           {isRemarksMandatory && <span className="field-required">*</span>}
         </span>
         <DeedRemarksTinyMCE

@@ -1,6 +1,7 @@
 /** Tab bar for the current stage. */
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
+import {countDeedsNeedingAttention} from '@/features/legal/lib/deed-approver-labels';
 
 /** Tabs a new application can use before its first save: FAP form, financial statements, Pre-Analysis. */
 const OPEN_BEFORE_SAVE = [0, 4, 8];
@@ -33,6 +34,7 @@ export function DetailTabs() {
   const selectedSp = stageProgress.find((s: any) => s.stage === selectedStageCode);
   const selectedOpen = Boolean(selectedSp?.canSubmit && !selectedSp?.submitted && !selectedSp?.completed);
   const readyToSubmit = selectedOpen ? (missingByStage[selectedStageCode] || []).length : 0;
+  const legalAttention = countDeedsNeedingAttention(a);
   const waitingForMe = ((a?.approval?.current || []) as any[])
     .filter((c: any) => {
       if (!selectedStageCode) return true;
@@ -62,6 +64,7 @@ export function DetailTabs() {
           }
         >
           {tabs[id]}
+          {id === 5 && legalAttention > 0 && <span className="tab-count ready">{legalAttention}</span>}
           {id === 10 && waitingForMe > 0 && <span className="tab-count">{waitingForMe}</span>}
           {id === 11 && readyToSubmit > 0 && <span className="tab-count ready">{readyToSubmit}</span>}
         </button>

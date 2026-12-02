@@ -1,4 +1,5 @@
-import {date, deedValidity} from '@/shared/lib/format';
+import {deedExpiry} from '@/features/legal/lib/deed-expiry';
+import {date} from '@/shared/lib/format';
 import {deedInApproval, publishedDeeds} from '@liugong/shared';
 import {Users} from 'lucide-react';
 
@@ -91,7 +92,12 @@ export function StakeholderDeedView({legal}: {legal: any}) {
         {deeds.map((d, index) => {
           const displayRows: any[] = Array.isArray(d.stakeholders) ? d.stakeholders : [];
           const total = displayRows.reduce((sum: number, r: any) => sum + Number(r.sharePercentage || 0), 0),
-            validity = deedValidity(d.deedDate);
+            expiry = deedExpiry(d),
+            validity = {
+              active: expiry.date ? !expiry.expired : null,
+              status: expiry.date ? (expiry.expired ? 'Inactive' : 'Active') : 'Date not filled',
+              expiry: expiry.date,
+            };
           return (
             <div
               className={index === 0 ? 'stakeholder-latest-section' : 'stakeholder-history-item'}
@@ -203,54 +209,6 @@ export function StakeholderDeedView({legal}: {legal: any}) {
           No deeds registered yet. Please add deeds and stakeholders through the Legal tab.
         </div>
       )}
-    </div>
-  );
-}
-
-export function ShareholderCountContent({rows}: {rows: any[]}) {
-  const owners = rows.filter(r => Number(r.sharePercentage) > 0),
-    total = owners.reduce((sum, r) => sum + Number(r.sharePercentage || 0), 0),
-    name = (r: any, i: number) =>
-      [r.firstName, r.middleName, r.lastName].filter(Boolean).join(' ') || r.name || `Shareholder ${i + 1}`;
-  return (
-    <div className="modal-body shareholder-count-modal">
-      <div className="shareholder-count-top">
-        <div>
-          <small>SHAREHOLDER COUNT</small>
-          <strong>{owners.length}</strong>
-          <span>Dihitung dari Percentage share &gt; 0</span>
-        </div>
-        <div>
-          <small>TOTAL OWNERSHIP</small>
-          <strong className={total > 100.01 ? 'text-red' : 'text-brand'}>{total.toFixed(2)}%</strong>
-          <span>
-            {total > 100.01 ? 'Exceeds maximum limit of 100%' : 'Maximum 100% (not required to be 100%)'}
-          </span>
-        </div>
-      </div>
-      {owners.length ? (
-        <div className="shareholder-count-list">
-          {owners.map((r, i) => (
-            <div key={r.id || i}>
-              <span>
-                <b>{String(i + 1).padStart(2, '0')}</b>
-                {name(r, i)}
-              </span>
-              <strong>{Number(r.sharePercentage).toFixed(2)}%</strong>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="empty-small">No stakeholders with share percentage greater than 0 on this deed.</div>
-      )}
-      <p className="legal-ownership-rule">
-        Total share percentage on the deed must not exceed 100%. Stakeholder data does not need to reach 100%
-        (partial ownership portions may be recorded).
-      </p>
-      <p className="field-note">
-        Count and percentage follow Stakeholder data on this deed. Change share percentage via the
-        Stakeholders button on the deed row.
-      </p>
     </div>
   );
 }

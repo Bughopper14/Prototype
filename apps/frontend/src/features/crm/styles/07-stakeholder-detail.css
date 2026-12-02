@@ -39,59 +39,6 @@
   box-shadow: 0 2px 5px rgba(0, 32, 96, 0.2) !important;
 }
 
-/* Modal Wide Container */
-.modal-stakeholder-detail-view {
-  width: min(840px, 90vw) !important;
-  max-width: 90vw !important;
-  height: auto !important;
-  max-height: 86vh !important;
-}
-
-.stakeholder-detail-body {
-  padding: 16px 20px !important;
-  max-height: calc(86vh - 125px) !important;
-  overflow-y: auto !important;
-}
-
-/* Hero Section */
-.stakeholder-detail-hero {
-  display: flex !important;
-  align-items: center !important;
-  gap: 18px !important;
-  padding: 16px 20px !important;
-  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%) !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 12px !important;
-  margin-bottom: 18px !important;
-}
-
-.stakeholder-detail-avatar-large {
-  width: 54px !important;
-  height: 54px !important;
-  border-radius: 50% !important;
-  background: linear-gradient(135deg, #002060, #2563eb) !important;
-  color: #ffffff !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  font-size: 22px !important;
-  font-weight: 700 !important;
-  flex-shrink: 0 !important;
-  box-shadow: 0 4px 10px rgba(0, 32, 96, 0.25) !important;
-}
-
-.stakeholder-detail-hero-info {
-  flex: 1 !important;
-}
-
-.stakeholder-detail-hero-badges {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  flex-wrap: wrap !important;
-  margin-bottom: 6px !important;
-}
-
 .detail-badge-pill {
   font-size: 10.5px !important;
   font-weight: 700 !important;
@@ -121,36 +68,6 @@
   background: #eff6ff;
   color: #1d4ed8;
   border: 1px solid #bfdbfe;
-}
-
-.stakeholder-detail-name {
-  margin: 0 !important;
-  font-size: 20px !important;
-  font-weight: 700 !important;
-  color: #0f172a !important;
-}
-
-.stakeholder-detail-deed-ref {
-  margin: 4px 0 0 0 !important;
-  font-size: 12px !important;
-  color: #64748b !important;
-}
-
-/* Bento Grid */
-.stakeholder-detail-grid {
-  display: grid !important;
-  grid-template-columns: repeat(2, 1fr) !important;
-  gap: 16px !important;
-}
-
-.detail-bento-card {
-  background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 10px !important;
-  padding: 16px !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-  display: flex !important;
-  flex-direction: column !important;
 }
 
 .bento-card-head {
@@ -303,57 +220,6 @@
   font-size: 12px !important;
   line-height: 1.5 !important;
   color: #334155 !important;
-}
-
-/* KTP Card */
-.detail-ktp-preview-box {
-  position: relative !important;
-  border-radius: 8px !important;
-  overflow: hidden !important;
-  border: 1px solid #cbd5e1 !important;
-  background: #000000 !important;
-  max-height: 190px !important;
-}
-
-.detail-ktp-img {
-  width: 100% !important;
-  height: 100% !important;
-  max-height: 190px !important;
-  object-fit: contain !important;
-  display: block !important;
-}
-
-.detail-ktp-status-pill {
-  position: absolute !important;
-  bottom: 8px !important;
-  right: 8px !important;
-  background: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(4px) !important;
-  border: 1px solid #93c5fd !important;
-  border-radius: 999px !important;
-  padding: 3px 8px !important;
-  font-size: 10px !important;
-  font-weight: 700 !important;
-  color: #1e40af !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
-}
-
-.detail-ktp-empty {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 24px 16px !important;
-  background: #f8fafc !important;
-  border: 1px dashed #cbd5e1 !important;
-  border-radius: 8px !important;
-  color: #64748b !important;
-  font-size: 12px !important;
-  text-align: center !important;
-  min-height: 150px !important;
 }
 
 /* ==========================================================================

@@ -232,7 +232,7 @@ export function FieldCell({
           }}
         >
           {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
-          <option value="" disabled={isRequired} hidden={isRequired}></option>
+          <option value="" disabled={isRequired} hidden></option>
           {[...f.options].sort(compareLabels).map(o => (
               <option key={o} value={o}>
                 {f.optionLabels?.[o] ?? toTitleCase(label(o))}

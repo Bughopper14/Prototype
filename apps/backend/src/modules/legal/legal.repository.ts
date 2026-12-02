@@ -32,6 +32,7 @@ const STAKEHOLDER: {key: string; column: string; master?: CodeMaster; type?: 'en
   {key: 'firstName', column: 'first_name'},
   {key: 'middleName', column: 'middle_name'},
   {key: 'lastName', column: 'last_name'},
+  {key: 'placeOfBirth', column: 'place_of_birth'},
   {key: 'dateOfBirth', column: 'date_of_birth', type: 'date'},
   {key: 'maritalStatus', column: 'marital_status', type: 'enum'},
   {key: 'occupation', column: 'occupation'},
@@ -66,7 +67,7 @@ const enumValue = (v: any) => {
 
 /**
  * Deeds, their remark categories, stakeholders and review state of an application (crm_fap_legal_*). The API keeps the
- * shape of the legal editor: {deeds: [...], hiddenDeedIds, selectedDeedId}.
+ * shape of the legal editor: {deeds: [...], selectedDeedId}.
  */
 @Injectable()
 export class LegalRepository {
@@ -92,7 +93,6 @@ export class LegalRepository {
     out.postalCode = await this.ids.postalCodeOf(row.postal_code_id);
     out.foreignRegion = row.foreign_region_text ?? null;
     Object.assign(out, ageFromDateOfBirth(row.date_of_birth));
-    out.isInherited = !!row.is_inherited;
     out.sourceDeedId = row.source_deed_id ?? null;
     // a foreign stakeholder (passport / KITAS) always has "Others" in every address field
     if (isForeignStakeholder(out)) for (const k of FOREIGN_REGION_KEYS) out[k] = FOREIGN_REGION_VALUE;
@@ -148,11 +148,13 @@ export class LegalRepository {
         deedDate: clean(row.deed_date, 'date'),
         ministerialDecreeNumber: row.ministerial_decree_number,
         ministerialDecreeDate: clean(row.ministerial_decree_date, 'date'),
+        documentId: row.document_file_id ?? null,
         remarkCategoryId: codes[0] ?? null,
         remarkCategoryIds: codes,
         remarks: row.remarks || '',
         parties: {representative: row.representative_note || '', companyShareholder: row.company_shareholder_note || ''},
-        status: row.deed_status,
+        // follows the expiry date at the time of reading (the stored deed_status only changes when the deed is saved)
+        status: row.valid_until ? (clean(row.valid_until, 'date') as string) >= new Date().toISOString().slice(0, 10) ? 'ACTIVE' : 'INACTIVE' : row.deed_status,
         expiryDate: clean(row.valid_until, 'date'),
         isLatestDeed: !!row.is_latest_deed,
         shareholders: deedStakeholders.filter(s => Number(s.sharePercentage) > 0).length,
@@ -163,13 +165,8 @@ export class LegalRepository {
         ...this.approvalOf(row, who),
       });
     }
-    const [hidden] = await this.db.pool.execute<any[]>(
-      `SELECT id FROM ${CRM.fapLegalDeeds} WHERE application_id=? AND deleted_at IS NOT NULL`,
-      [applicationId],
-    );
     return {
       deeds,
-      hiddenDeedIds: hidden.map(r => r.id),
       selectedDeedId: rows.find(r => r.is_selected)?.id || deeds[0]?.id,
       // the time of the last change of any deed or stakeholder: a save made from an older view of the Legal tab is refused (see assertFresh)
       revision: (await this.lastChange(this.db.pool, applicationId)).at,
@@ -217,23 +214,24 @@ export class LegalRepository {
    */
   private approvalOf(row: any, who: (id: unknown) => string | null) {
     const changed = row.updated_at || row.created_at;
-    let approvedSnapshot = null;
-    try {
-      approvedSnapshot = row.approved_snapshot_text ? JSON.parse(row.approved_snapshot_text) : null;
-    } catch {}
+    const docId = row.document_file_id ?? null;
     return {
       approval: {
         status: row.approval_status,
         revision: changed ? new Date(changed).getTime() : 1,
         remarks: row.approval_remarks,
-        submittedById: row.approval_status === 'IN_APPROVAL' ? row.updated_by || row.created_by : null,
-        submittedBy: row.approval_status === 'IN_APPROVAL' ? who(row.updated_by || row.created_by) : null,
+        documentId: docId,
+        submittedById: row.approval_status === 'IN_APPROVAL' ? row.updated_by || row.created_by : row.created_by || null,
+        submittedBy:
+          row.approval_status === 'IN_APPROVAL'
+            ? who(row.updated_by || row.created_by)
+            : who(row.created_by),
+        submittedAt: row.approval_status === 'IN_APPROVAL' ? changed : null,
         decidedBy: who(row.decided_by),
         decidedAt: row.decided_at,
         // submitted in a workflow without an approval for the deeds: locked, but nobody decided on it
         submittedOnly: row.approval_status === 'APPROVED' && row.decided_by == null,
       },
-      ...(approvedSnapshot ? {approvedSnapshot, approvedAt: row.decided_at} : {}),
     };
   }
 
@@ -294,7 +292,6 @@ export class LegalRepository {
     // the address column holds the full address (the form shows its street part)
     if (!isForeign)
       out.address = await this.ids.fullAddress(out.address, {rt: out.rt, rw: out.rw, villageId: out.village_id, districtId: out.district_id, cityId: out.city_id, provinceId: out.province_id, postalCode: s.postalCode}, conn);
-    out.is_inherited = s.isInherited ? 1 : 0;
     out.source_deed_id = clean(s.sourceDeedId);
     if (!out.first_name && clean(s.name)) {
       const parts = String(s.name).trim().split(/\s+/);
@@ -360,10 +357,16 @@ export class LegalRepository {
       if (no) numbers.add(no);
     }
     const [stored] = await conn.execute<any[]>(
-      `SELECT id FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
+      `SELECT id,document_file_id FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
       [applicationId],
     );
     const known = new Set(stored.map(r => r.id));
+    const existingDocByDeed = new Map<string, string | null>(stored.map(r => [r.id, r.document_file_id ?? null]));
+    const [appFiles] = await conn.execute<any[]>(
+      `SELECT id FROM ${CRM.applicationDocumentFiles} WHERE application_id=? AND deleted_at IS NULL`,
+      [applicationId],
+    );
+    const validFileIds = new Set(appFiles.map(r => r.id));
     const today = new Date().toISOString().slice(0, 10);
     const kept: string[] = [];
     let selected: string | undefined = legal?.selectedDeedId;
@@ -382,6 +385,13 @@ export class LegalRepository {
         until.setUTCFullYear(until.getUTCFullYear() + DEED_VALID_YEARS);
         validUntil = until.toISOString().slice(0, 10);
       }
+      const rawDocId = d.documentId !== undefined ? d.documentId : d.approval?.documentId;
+      const resolvedDocId =
+        rawDocId === undefined
+          ? (existingDocByDeed.get(id) ?? null)
+          : rawDocId && validFileIds.has(String(rawDocId).trim())
+            ? String(rawDocId).trim()
+            : null;
       await this.upsert(
         conn,
         CRM.fapLegalDeeds,
@@ -395,6 +405,7 @@ export class LegalRepository {
           valid_until: validUntil,
           ministerial_decree_number: clean(d.ministerialDecreeNumber),
           ministerial_decree_date: clean(d.ministerialDecreeDate, 'date'),
+          document_file_id: resolvedDocId,
           remarks: cleanRichText(clean(d.remarks)),
           representative_note: clean(d.parties?.representative),
           company_shareholder_note: clean(d.parties?.companyShareholder),
@@ -447,16 +458,24 @@ export class LegalRepository {
     const removed = [...known].filter(id => !kept.includes(id));
     if (removed.length) {
       const marks = removed.map(() => '?').join(',');
+      // only drafts can be removed (a submitted or approved deed is kept, see LegalService): they are deleted for good.
+      // The ID scans of their stakeholders are files of the application, so those are put in the bin; the stakeholders, remark
+      // categories and notifications of the deed go with it (ON DELETE CASCADE).
       await conn.execute(
-        `UPDATE ${CRM.fapLegalStakeholders} SET is_active=NULL,deleted_at=CURRENT_TIMESTAMP(3),updated_by=?
-         WHERE is_active=1 AND deed_id IN (${marks})`,
+        `UPDATE ${CRM.applicationDocumentFiles} f JOIN ${CRM.fapLegalStakeholders} s ON s.id=f.stakeholder_id
+         SET f.deleted_at=CURRENT_TIMESTAMP(3),f.is_active=0,f.updated_by=?
+         WHERE f.deleted_at IS NULL AND s.deed_id IN (${marks})`,
         [by, ...removed],
       );
+      // the file of the deed goes to the bin with it, unless another deed uses the same file
       await conn.execute(
-        `UPDATE ${CRM.fapLegalDeeds} SET deleted_at=CURRENT_TIMESTAMP(3),is_selected=0,is_latest_deed=0,updated_by=?
-         WHERE deleted_at IS NULL AND id IN (${marks})`,
-        [by, ...removed],
+        `UPDATE ${CRM.applicationDocumentFiles} f JOIN ${CRM.fapLegalDeeds} d ON d.document_file_id=f.id
+         SET f.deleted_at=CURRENT_TIMESTAMP(3),f.is_active=0,f.updated_by=?
+         WHERE f.deleted_at IS NULL AND d.id IN (${marks})
+           AND NOT EXISTS (SELECT 1 FROM ${CRM.fapLegalDeeds} o WHERE o.document_file_id=f.id AND o.id NOT IN (${marks}))`,
+        [by, ...removed, ...removed],
       );
+      await conn.execute(`DELETE FROM ${CRM.fapLegalDeeds} WHERE application_id=? AND id IN (${marks})`, [applicationId, ...removed]);
       // a deleted deed is not asked for approval any more: a round still waiting for it is cancelled (a rejected one is ignored by the readers)
       await conn.execute(
         `UPDATE ${CRM.applicationApprovalSteps} SET status='CANCELLED',completed_at=CURRENT_TIMESTAMP(3),updated_by=?
@@ -517,21 +536,21 @@ export class LegalRepository {
 
   /**
    * The ONE place that writes the approval state of a deed. The decider and time belong to a final result (APPROVED / REJECTED) and are cleared
-   * otherwise; the snapshot is kept once given (it describes the last approval).
+   * otherwise.
    */
   async setApproval(
     conn: Conn,
     applicationId: string,
     deedId: string,
     status: 'NOT_STARTED' | 'IN_APPROVAL' | 'REJECTED' | 'APPROVED',
-    v: {remarks?: string | null; snapshot?: string | null; decidedBy?: UserId; decidedAt?: Date | null; by: UserId},
+    v: {remarks?: string | null; decidedBy?: UserId; decidedAt?: Date | null; by: UserId},
   ) {
     await conn.execute(
       `UPDATE ${CRM.fapLegalDeeds}
-       SET approval_status=?,approval_remarks=?,approved_snapshot_text=COALESCE(?,approved_snapshot_text),
+       SET approval_status=?,approval_remarks=?,
            decided_by=?,decided_at=?,updated_by=?
        WHERE id=? AND application_id=?`,
-      [status, v.remarks ?? null, v.snapshot ?? null, v.decidedBy ?? null, v.decidedAt ?? null, v.by, deedId, applicationId],
+      [status, v.remarks ?? null, v.decidedBy ?? null, v.decidedAt ?? null, v.by, deedId, applicationId],
     );
   }
 }

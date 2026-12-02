@@ -44,10 +44,10 @@ export function DeedTable({
               <tr>
                 <th>DEED</th>
                 <th>DATE</th>
-                <th>MINISTERIAL DECREE</th>
+                {section === 'drafts' && <th>MINISTERIAL DECREE</th>}
                 <th>WHAT CHANGED</th>
                 <th>STATUS</th>
-                <th aria-label="Action" />
+                <th>ACTIONS</th>
               </tr>
             </thead>
             <tbody>

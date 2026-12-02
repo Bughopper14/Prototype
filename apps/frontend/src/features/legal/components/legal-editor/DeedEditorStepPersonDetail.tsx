@@ -1,4 +1,5 @@
 /** Step 2 ("More") of DeedEditorModal: ID-type switched inline OCR cards (KTP+NPWP or Passport+KITAS), lightbox preview & all Stakeholder fields. */
+import {DocumentPreviewPanel} from '@/features/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
 import {mergeExtractedDoc} from '@/features/legal/lib/stakeholder-doc-ocr';
 import {stakeholderSaveError} from '@/features/legal/lib/stakeholder-validation';
@@ -29,18 +30,7 @@ import {
   isImageDocumentFile,
   stakeholderFields,
 } from '@liugong/shared';
-import {
-  CheckCircle2,
-  ChevronLeft,
-  Download,
-  IdCard,
-  Loader2,
-  RotateCw,
-  Upload,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import {ChevronLeft, IdCard, Upload} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -112,7 +102,7 @@ const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
     badge: 'KTP',
     label: 'e-KTP',
     emptyTitle: 'Scan KTP to fill',
-    emptyHint: 'Upload a KTP photo or PDF — the fields below are filled automatically.',
+    emptyHint: 'Upload a KTP photo, then compare it with the filled fields.',
     uploadBtn: 'Upload KTP',
     scanningLabel: 'Reading KTP...',
     scanningHint: 'The fields below are filled in a few seconds.',
@@ -209,6 +199,7 @@ export function DeedEditorStepPersonDetail({
   onChangePerson,
   onDone,
   onCancel,
+  footerHost,
 }: {
   personIndex: number;
   person: any;
@@ -216,6 +207,7 @@ export function DeedEditorStepPersonDetail({
   onChangePerson: (next: any) => void;
   onDone: (nextPerson: any) => Promise<boolean | void> | boolean | void;
   onCancel: () => void;
+  footerHost?: HTMLElement | null;
 }) {
   const {application, editorLocked, formError, setFormError, notify} = useLegalEditorContext();
   const mandatoryRules = useMandatoryRules();
@@ -238,9 +230,7 @@ export function DeedEditorStepPersonDetail({
 
   const [scanningDocs, setScanningDocs] = useState<Partial<Record<StakeholderDocType, ScanningDocState>>>({});
   const [scanErrors, setScanErrors] = useState<Partial<Record<StakeholderDocType, ScanErrorState>>>({});
-  const [lightboxDoc, setLightboxDoc] = useState<StakeholderDocType | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [rotation, setRotation] = useState(0);
+  const [preview, setPreview] = useState<{label: string; url: string; fileName: string; mime?: string; hint: string} | null>(null);
   const [saving, setSaving] = useState(false);
 
   const rawIdType = String(curVal.idType || '')
@@ -271,15 +261,6 @@ export function DeedEditorStepPersonDetail({
     }
   }, [curVal.dateOfBirth]);
 
-  useEffect(() => {
-    if (!lightboxDoc) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxDoc(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxDoc]);
-
   const handleFieldChange = (val: any) => {
     const next = applyForeignAddress(val, curVal);
     if (next.idType !== curVal.idType) {
@@ -303,7 +284,7 @@ export function DeedEditorStepPersonDetail({
         return nextScan;
       });
       setScanErrors({});
-      if (lightboxDoc && !allowed.has(lightboxDoc)) setLightboxDoc(null);
+      setPreview(null);
     }
     const fullName = [next.firstName, next.middleName, next.lastName]
       .map((x: any) => String(x || '').trim())
@@ -333,6 +314,7 @@ export function DeedEditorStepPersonDetail({
     if (f.key === 'idType') {
       return {
         ...f,
+        label: 'ID type',
         options: ['KTP_NPWP', 'PASSPORT_KITAS'],
         optionLabels: {KTP_NPWP: 'KTP - NPWP', PASSPORT_KITAS: 'PASSPORT - KITAS'},
       };
@@ -342,10 +324,10 @@ export function DeedEditorStepPersonDetail({
         ...f,
         label:
           activeIdGroup === 'KTP_NPWP'
-            ? 'ID Number - KTP'
+            ? 'KTP number (NIK)'
             : activeIdGroup === 'PASSPORT_KITAS'
-              ? 'ID Number - PASSPORT'
-              : 'ID Number - [KTP or PASSPORT]',
+              ? 'Passport number'
+              : 'ID number (KTP / Passport)',
       };
     }
     if (f.key === 'idNumberSecondary') {
@@ -353,10 +335,10 @@ export function DeedEditorStepPersonDetail({
         ...f,
         label:
           activeIdGroup === 'KTP_NPWP'
-            ? 'ID Number - NPWP'
+            ? 'NPWP number'
             : activeIdGroup === 'PASSPORT_KITAS'
-              ? 'ID Number - KITAS'
-              : 'ID Number - [NPWP or KITAS]',
+              ? 'KITAS number'
+              : 'NPWP / KITAS number',
       };
     }
     if (foreign && FOREIGN_REGION_KEYS.includes(f.key)) {
@@ -366,8 +348,7 @@ export function DeedEditorStepPersonDetail({
   });
 
   const roleFields = mappedFields.filter(f => ROLE_FIELD_KEYS.has(f.key));
-  const idTypeField = mappedFields.find(f => f.key === 'idType');
-  const identityFields = mappedFields.filter(f => !ROLE_FIELD_KEYS.has(f.key) && f.key !== 'idType');
+  const identityFields = mappedFields.filter(f => !ROLE_FIELD_KEYS.has(f.key));
 
   const handleDocFileSelected = async (
     docType: StakeholderDocType,
@@ -517,23 +498,19 @@ export function DeedEditorStepPersonDetail({
 
   const hasAnyScanning = Object.keys(scanningDocs).length > 0;
 
-  const openLightbox = (docType: StakeholderDocType) => {
+  /** The photo as handed in: the stored file, or the picked file while it is still being read. */
+  const openPreview = (docType: StakeholderDocType, hint: string, picked?: {url?: string; name: string}) => {
     const spec = DOC_SPECS[docType];
-    if (!curVal[spec.urlKey]) return;
-    setZoom(1);
-    setRotation(0);
-    setLightboxDoc(docType);
+    const url = picked?.url || String(curVal[spec.urlKey] || '');
+    if (!url) return;
+    setPreview({
+      label: spec.label,
+      url,
+      fileName: picked?.name || String(curVal[spec.fileNameKey] || spec.defaultFileName),
+      mime: String(curVal[spec.mimeKey] || ''),
+      hint,
+    });
   };
-
-  const activeLightboxSpec = lightboxDoc ? DOC_SPECS[lightboxDoc] : null;
-  const activeLightboxUrl = activeLightboxSpec ? String(curVal[activeLightboxSpec.urlKey] || '') : '';
-  const activeLightboxFileName = activeLightboxSpec
-    ? String(curVal[activeLightboxSpec.fileNameKey] || activeLightboxSpec.defaultFileName)
-    : '';
-  const activeLightboxMime = activeLightboxSpec ? String(curVal[activeLightboxSpec.mimeKey] || '') : '';
-  const activeLightboxIsPdf = isPdfAsset(activeLightboxUrl, activeLightboxFileName, activeLightboxMime);
-  const activeLightboxIsImage = !activeLightboxIsPdf && isImageDocumentFile(activeLightboxFileName, activeLightboxMime);
-  const activeLightboxBadge = documentFileBadgeInfo(activeLightboxFileName, activeLightboxMime);
 
   return (
     <div className="deed-editor-step deed-person-detail-step">
@@ -543,7 +520,7 @@ export function DeedEditorStepPersonDetail({
           Back to people
         </button>
         <strong>{displayName}</strong>
-        <span className="deed-person-share-pill">{fmtPct(curVal.sharePercentage)}% share</span>
+        <span className="deed-person-share-pill">{fmtPct(curVal.sharePercentage)}% shares</span>
       </div>
 
       {formError && (
@@ -552,10 +529,10 @@ export function DeedEditorStepPersonDetail({
         </div>
       )}
 
-      {/* ROLE & CAPITAL ON THIS DEED */}
+      {/* ROLE ON THIS DEED */}
       <div className="deed-editor-block">
         <span className="deed-drawer-eyebrow" style={{color: '#64748b', marginBottom: 0}}>
-          ROLE &amp; CAPITAL ON THIS DEED
+          ROLE ON THIS DEED
         </span>
         <div className="deed-drawer-person-form">
           <Fields
@@ -570,24 +547,11 @@ export function DeedEditorStepPersonDetail({
         </div>
       </div>
 
-      {/* IDENTITY: ID Type selector above inline OCR cards (KTP+NPWP or PASSPORT+KITAS) + full fields */}
+      {/* IDENTITY: inline OCR cards (KTP+NPWP or PASSPORT+KITAS) + 2-col identity fields */}
       <div className="deed-editor-block">
         <span className="deed-drawer-eyebrow" style={{color: '#64748b', marginBottom: 0}}>
           IDENTITY
         </span>
-
-        {idTypeField && (
-          <div className="deed-drawer-person-form">
-            <Fields
-              fields={[{...idTypeField, wide: true}]}
-              value={formValue}
-              section="Shareholders & Management"
-              ruleSection={FORM_SECTION.STAKEHOLDERS}
-              disabled={editorLocked}
-              onChange={handleFieldChange}
-            />
-          </div>
-        )}
 
         {visibleDocTypes.length === 0 ? (
           <div className="deed-ktp-ocr-card is-empty-hint">
@@ -596,9 +560,9 @@ export function DeedEditorStepPersonDetail({
                 <IdCard size={15} />
               </span>
               <div>
-                <strong>Select ID Type above</strong>
+                <strong>Select ID type below</strong>
                 <small>
-                  Choose <strong>KTP - NPWP</strong> or <strong>PASSPORT - KITAS</strong> in the ID Type dropdown above to upload and scan identity documents.
+                  Choose <strong>KTP - NPWP</strong> or <strong>PASSPORT - KITAS</strong> in the ID type dropdown below to upload and scan identity documents.
                 </small>
               </div>
             </div>
@@ -615,6 +579,10 @@ export function DeedEditorStepPersonDetail({
               const docIsPdf = isPdfAsset(fileUrl, fileName, fileMime);
               const docIsImage = !docIsPdf && isImageDocumentFile(fileName, fileMime);
               const docBadge = documentFileBadgeInfo(fileName, fileMime);
+              // fields the scan read: what the last scan of this document returned (kept on the person until it is scanned again)
+              const scanned = (curVal[`${docType.toLowerCase()}Data`] || {}) as Record<string, unknown>;
+              const READ_SKIP = new Set(['scan', 'rawText', 'fileUrl', 'fileName', 'documentPath', 'ocrRecordId', 'tempatTglLahir', 'tanggalLahir', 'nama', 'status', 'kewarganegaraan', 'rtRw']);
+              const filledCount = Object.entries(scanned).filter(([k, v]) => !READ_SKIP.has(k) && typeof v !== 'object' && String(v ?? '').trim() !== '').length;
               const docAllowed = allowedTypesFor(docType);
               const docAcceptAttr = documentAcceptAttr(docAllowed);
               const docAcceptLabel = formatDocumentFileTypes(docAllowed);
@@ -642,20 +610,30 @@ export function DeedEditorStepPersonDetail({
                           )}
                         </div>
                         <div>
-                          <strong className="deed-ktp-scanning-title">
-                            <Loader2 size={13} className="spin" />
-                            {scanning.name}, {spec.scanningLabel}
-                          </strong>
-                          <small>{spec.scanningHint}</small>
+                          <strong>{scanning.name}</strong>
+                          <span className="deed-scan-pill is-reading">{spec.scanningLabel}</span>
+                          <small>Keep this photo handy while we fill the form.</small>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => handleCancelScan(docType)}
-                      >
-                        Cancel
-                      </button>
+                      <div className="deed-scan-actions">
+                        {scanning.previewUrl && !scanning.isPdf && (
+                          <button
+                            type="button"
+                            className="r1-btn-outline sm is-view"
+                            onClick={() =>
+                              openPreview(docType, 'Keep the photo open while reviewing the scan.', {
+                                url: scanning.previewUrl,
+                                name: scanning.name,
+                              })
+                            }
+                          >
+                            View photo
+                          </button>
+                        )}
+                        <button type="button" className="deed-scan-link" onClick={() => handleCancelScan(docType)}>
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   ) : scanErr ? (
                     <div className="deed-ktp-ocr-card is-error" role="alert">
@@ -670,29 +648,40 @@ export function DeedEditorStepPersonDetail({
                           )}
                         </div>
                         <div>
-                          <strong className="deed-ktp-error-title">{scanErr.title}</strong>
-                          <small className="deed-ktp-error-sub">{scanErr.message}</small>
+                          <strong>{fileName || spec.defaultFileName}</strong>
+                          <span className="deed-scan-pill is-unclear">{scanErr.title}</span>
+                          <small>{scanErr.message}</small>
                         </div>
                       </div>
-                      {!editorLocked && (
-                        <button
-                          type="button"
-                          className="button small"
-                          onClick={() => fileInputRefs.current[docType]?.click()}
-                        >
-                          <Upload size={13} />
-                          Try again
-                        </button>
-                      )}
+                      <div className="deed-scan-actions">
+                        {scanErr.previewDataUrl && !scanErr.isPdf && (
+                          <button
+                            type="button"
+                            className="r1-btn-outline sm is-view"
+                            onClick={() =>
+                              openPreview(docType, 'Check whether the photo is sharp and complete before scanning again.', {
+                                url: scanErr.previewDataUrl,
+                                name: fileName || spec.defaultFileName,
+                              })
+                            }
+                          >
+                            View photo
+                          </button>
+                        )}
+                        {!editorLocked && (
+                          <button
+                            type="button"
+                            className="deed-scan-link"
+                            onClick={() => fileInputRefs.current[docType]?.click()}
+                          >
+                            Try again
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : fileUrl ? (
                     <div className="deed-ktp-ocr-card is-uploaded">
-                      <button
-                        type="button"
-                        className="deed-ktp-preview-trigger"
-                        onClick={() => openLightbox(docType)}
-                        title={`Click to inspect full-size ${spec.label}`}
-                      >
+                      <div className="deed-ktp-ocr-left">
                         <div className="deed-ktp-thumb">
                           {docIsPdf ? (
                             <span className="r1-file-badge pdf deed-doc-badge">PDF</span>
@@ -704,20 +693,32 @@ export function DeedEditorStepPersonDetail({
                         </div>
                         <div>
                           <strong>{fileName || spec.defaultFileName}</strong>
-                          <small className="deed-ktp-uploaded-note">
-                            <CheckCircle2 size={12} /> {spec.uploadedHint}
-                          </small>
+                          <span className="deed-scan-pill is-done">
+                            {filledCount > 0
+                              ? `OCR complete, ${filledCount} field${filledCount === 1 ? '' : 's'} filled`
+                              : 'Uploaded'}
+                          </span>
+                          <small>Compare the photo with the fields below before saving.</small>
                         </div>
-                      </button>
-                      {!editorLocked && (
+                      </div>
+                      <div className="deed-scan-actions">
                         <button
                           type="button"
-                          className="button small"
-                          onClick={() => fileInputRefs.current[docType]?.click()}
+                          className="r1-btn-outline sm is-view"
+                          onClick={() => openPreview(docType, 'Compare the photo with the fields on the right.')}
                         >
-                          Scan again
+                          View photo
                         </button>
-                      )}
+                        {!editorLocked && (
+                          <button
+                            type="button"
+                            className="deed-scan-link"
+                            onClick={() => fileInputRefs.current[docType]?.click()}
+                          >
+                            Scan again
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="deed-ktp-ocr-card">
@@ -731,7 +732,7 @@ export function DeedEditorStepPersonDetail({
                       {!editorLocked && (
                         <button
                           type="button"
-                          className="button small"
+                          className="r1-btn-outline sm"
                           onClick={() => fileInputRefs.current[docType]?.click()}
                         >
                           <Upload size={13} />
@@ -759,123 +760,42 @@ export function DeedEditorStepPersonDetail({
         </div>
       </div>
 
-      <div className="deed-person-detail-inline-actions">
-        <button type="button" className="button" disabled={saving} onClick={onCancel}>
-          Cancel
-        </button>
-        {!editorLocked && (
-          <button
-            type="button"
-            className="button primary"
-            disabled={shareExceeded || hasAnyScanning || saving}
-            onClick={handleDoneClick}
-          >
-            {saving ? 'Saving...' : 'Save stakeholder'}
-          </button>
-        )}
-      </div>
+      {(() => {
+        const actionsBar = (
+          <div className="deed-drawer-foot-inner">
+            <button type="button" className="r1-btn-outline" disabled={saving} onClick={onCancel}>
+              Cancel
+            </button>
+            {!editorLocked && (
+              <button
+                type="button"
+                className="r1-btn-navy"
+                disabled={shareExceeded || hasAnyScanning || saving}
+                onClick={handleDoneClick}
+              >
+                {saving ? 'Saving...' : 'Save stakeholder'}
+              </button>
+            )}
+          </div>
+        );
+        return footerHost ? (
+          createPortal(actionsBar, footerHost)
+        ) : (
+          <div className="deed-person-detail-inline-actions">{actionsBar}</div>
+        );
+      })()}
 
-      {/* Full-size dark document Lightbox preview */}
-      {activeLightboxSpec &&
-        activeLightboxUrl &&
-        createPortal(
-          <div
-            className="deed-lightbox-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${activeLightboxSpec.label} full preview`}
-            onClick={() => setLightboxDoc(null)}
-          >
-            <div className="deed-lightbox-shell" onClick={e => e.stopPropagation()}>
-              <header className="deed-lightbox-head">
-                <div className="deed-lightbox-meta">
-                  <strong>{activeLightboxFileName}</strong>
-                  <small>
-                    {activeLightboxSpec.label}, {displayName}
-                  </small>
-                </div>
-                <div className="deed-lightbox-controls">
-                  {activeLightboxIsImage && (
-                    <>
-                      <button
-                        type="button"
-                        className="deed-lightbox-btn"
-                        aria-label="Zoom out"
-                        onClick={() => setZoom(z => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                      >
-                        <ZoomOut size={14} />
-                      </button>
-                      <span className="deed-lightbox-zoom">{Math.round(zoom * 100)}%</span>
-                      <button
-                        type="button"
-                        className="deed-lightbox-btn"
-                        aria-label="Zoom in"
-                        onClick={() => setZoom(z => Math.min(3, Number((z + 0.25).toFixed(2))))}
-                      >
-                        <ZoomIn size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="deed-lightbox-btn"
-                        onClick={() => setRotation(r => (r + 90) % 360)}
-                      >
-                        <RotateCw size={13} />
-                        <span>Rotate</span>
-                      </button>
-                    </>
-                  )}
-                  <a
-                    className="deed-lightbox-btn"
-                    href={activeLightboxUrl}
-                    download={activeLightboxFileName}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Download size={13} />
-                    <span>Download</span>
-                  </a>
-                  <button
-                    type="button"
-                    className="deed-lightbox-btn icon-only"
-                    aria-label="Close preview"
-                    onClick={() => setLightboxDoc(null)}
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-              </header>
-              <div className="deed-lightbox-stage">
-                {activeLightboxIsPdf ? (
-                  <iframe
-                    src={activeLightboxUrl}
-                    title={`${activeLightboxSpec.label} Full Preview`}
-                    className="deed-lightbox-iframe"
-                  />
-                ) : activeLightboxIsImage ? (
-                  <div className="deed-lightbox-img-wrap">
-                    <img
-                      src={activeLightboxUrl}
-                      alt={activeLightboxFileName}
-                      style={{
-                        transform: `scale(${zoom}) rotate(${rotation}deg)`,
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div style={{textAlign: 'center', color: '#e2e8f0', padding: 32}}>
-                    <strong style={{display: 'block', marginBottom: 8}}>
-                      {activeLightboxFileName} ({activeLightboxBadge.label})
-                    </strong>
-                    <span style={{fontSize: 13, color: '#94a3b8'}}>
-                      Preview is not available for {activeLightboxBadge.label} files. Use Download above.
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {preview && (
+        <DocumentPreviewPanel
+          title={`${preview.label} photo`}
+          fileName={preview.fileName}
+          mime={preview.mime}
+          url={preview.url}
+          hint={preview.hint}
+          drawerWidth={620}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </div>
   );
 }

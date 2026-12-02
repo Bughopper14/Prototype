@@ -82,12 +82,6 @@ th.fap-preview-sync-highlight,
   z-index: 10 !important;
 }
 
-.modal-stakeholder-ktp .formgrid label.full,
-.modal-stakeholder-ktp .formgrid label.field-wide,
-.modal-stakeholder-form-only .formgrid label.field-wide {
-  grid-column: 1 / -1 !important;
-}
-
 .preana-rich-editor-wrapper .tox.tox-tinymce {
   border: none !important;
   border-radius: 6px !important;
@@ -248,33 +242,6 @@ th.fap-preview-sync-highlight,
 
 .preana-rich-editor-wrapper .tox-statusbar__path-item {
   display: none !important;
-}
-
-.modal-stakeholder-detail-view {
-  width: min(840px, 90vw) !important;
-  max-width: 90vw !important;
-  height: auto !important;
-  max-height: calc(100vh - 110px) !important;
-  margin-top: 16px !important;
-}
-
-.stakeholder-detail-body {
-  padding: 16px 20px !important;
-  max-height: calc(100vh - 220px) !important;
-  overflow-y: auto !important;
-}
-
-.detail-ktp-preview-box {
-  position: relative !important;
-  border-radius: 8px !important;
-  overflow: hidden !important;
-  border: 1px solid #cbd5e1 !important;
-  background: #f8fafc !important;
-  max-height: 190px !important;
-  min-height: 140px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
 }
 
 .modal-scrim {

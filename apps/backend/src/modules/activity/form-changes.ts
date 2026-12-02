@@ -14,13 +14,14 @@ type Snapshot = Map<string, Group>;
 const TECHNICAL = [
   'id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'estimatedInstallment', 'ageYears', 'ageMonths',
   'ktpUrl', 'ktpFileName', 'ktpMime', 'document_path', 'documentPath', 'file_name', 'fileName', 'fileUrl', 'filePath',
+  'documentId', 'uploadedDeedFile',
 ];
 const DEED_DERIVED = [
   'stakeholders', 'status', 'expiryDate', 'isLatestDeed', 'shareholders', 'infoAdded', 'approval', 'approvalStatus', 'approvalHistory', 'history',
-  'approvedSnapshot', 'approvedAt', 'frozen', 'source', 'revision',
+  'frozen', 'source', 'revision',
 ];
 /** `name` of a stakeholder is built from the name fields. */
-const STAKEHOLDER_DERIVED = ['name', 'isInherited', 'sourceDeedId'];
+const STAKEHOLDER_DERIVED = ['name', 'sourceDeedId'];
 
 const COMPANY_FIELDS = [
   'companyName', 'customerStatus', 'branchCode', 'companyAddress', 'companyFullAddress', 'province', 'city', 'district', 'village', 'rt', 'rw',

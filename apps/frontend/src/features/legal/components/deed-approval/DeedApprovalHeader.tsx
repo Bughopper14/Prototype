@@ -1,42 +1,59 @@
-/** Slide-over drawer header showing DEED eyebrow, deed title, status pill, and close button. */
+/** Slide-over drawer header showing DEED / DEED - YOUR REVIEW / PERSON ON DEED eyebrow, title, status pill, and close button. */
+import {getDeedWaitingText, isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
 import {deedApprovalStatus} from '@liugong/shared';
 import {X} from 'lucide-react';
 
-const STATUS_DISPLAY: Record<string, {tone: string; label: string}> = {
-  APPROVED: {tone: 'approved', label: 'Approved'},
-  IN_APPROVAL: {tone: 'waiting', label: 'Waiting for review'},
-  REJECTED: {tone: 'rejected', label: 'Rejected'},
-  NOT_STARTED: {tone: 'draft', label: 'Draft'},
-};
+export function getDrawerDeedStatusInfo(application: any, deed: any): {tone: string; label: string} {
+  const status = deedApprovalStatus(deed);
+  const reopened = isDeedReopened(application, deed);
+  if (deed?.approval?.submittedOnly && !reopened) return {tone: 'approved', label: 'Submitted'};
+  if (reopened) return {tone: 'rejected', label: 'Rejected'};
+  if (status === 'APPROVED') return {tone: 'approved', label: 'Approved'};
+  if (status === 'IN_APPROVAL') return {tone: 'waiting', label: getDeedWaitingText(application, deed)};
+  if (status === 'REJECTED') return {tone: 'rejected', label: 'Rejected'};
+  return {tone: 'draft', label: 'Draft'};
+}
 
 export function DeedApprovalHeader({
+  application,
   deed,
+  canDecide = false,
+  personName,
   busy,
   onClose,
 }: {
   application?: any;
   deed: any;
+  canDecide?: boolean;
+  personName?: string | null;
   busy: boolean;
   onClose: () => void;
 }) {
-  const status = deedApprovalStatus(deed);
-  const info = STATUS_DISPLAY[status] || STATUS_DISPLAY.NOT_STARTED;
+  const info = getDrawerDeedStatusInfo(application, deed);
   const typeTitle = deed.type === 'amendment' ? 'Amendment deed' : 'Establishment deed';
   const heading = deed.deedNumber ? `${typeTitle} No. ${deed.deedNumber}` : typeTitle;
+
+  const eyebrow = personName
+    ? `PERSON ON DEED${deed.deedNumber ? ` No. ${deed.deedNumber}` : ''}`
+    : canDecide
+      ? 'DEED - YOUR REVIEW'
+      : 'DEED';
 
   return (
     <header className="deed-drawer-head">
       <div className="deed-drawer-head-main">
-        <span className="deed-drawer-eyebrow">DEED</span>
+        <span className="deed-drawer-eyebrow">{eyebrow}</span>
         <div className="deed-drawer-title-row">
-          <h2>{heading}</h2>
-          <span className={`legal-status-pill ${info.tone}`}>
-            <i aria-hidden="true" />
-            {info.label}
-          </span>
+          <h2>{personName || heading}</h2>
+          {!personName && (
+            <span className={`legal-status-pill ${info.tone}`}>
+              <i aria-hidden="true" />
+              {info.label}
+            </span>
+          )}
         </div>
       </div>
-      <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Close review">
+      <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Close">
         <X size={18} />
       </button>
     </header>

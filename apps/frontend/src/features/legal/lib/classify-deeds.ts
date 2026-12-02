@@ -5,6 +5,7 @@
  * 3. activeDeeds     - Fully APPROVED latest amendment (first) + primary establishment (second)
  * 4. historicalDeeds - Older fully APPROVED amendments superseded by a newer amendment
  */
+import {isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
 import {deedApprovalStatus} from '@liugong/shared';
 
 function deedTime(d: any) {
@@ -18,7 +19,7 @@ function compareNewestDeed(a: any, b: any) {
     if (a?.type === 'amendment') return -1;
     if (b?.type === 'amendment') return 1;
   }
-  return String(b?.approvedAt || b?.createdAt || '').localeCompare(String(a?.approvedAt || a?.createdAt || ''));
+  return String(b?.approval?.decidedAt || b?.createdAt || '').localeCompare(String(a?.approval?.decidedAt || a?.createdAt || ''));
 }
 
 function compareOldestDeed(a: any, b: any) {
@@ -31,23 +32,26 @@ export function classifyDeeds(deeds: any[], application: any) {
   const establishmentDeeds = deeds.filter((d: any) => d.type === 'establishment');
   const amendmentDeeds = deeds.filter((d: any) => d.type === 'amendment');
 
-  // 1. Drafts: not submitted yet or returned/rejected for revision
+  // 1. Drafts: not submitted yet or returned/rejected/reopened for revision
   const draftDeeds = deeds
     .filter((d: any) => {
       const s = deedApprovalStatus(d);
+      if (isDeedReopened(application, d)) return true;
       return s !== 'IN_APPROVAL' && s !== 'APPROVED';
     })
     .slice()
     .sort(compareNewestDeed);
 
-  // 2. Waiting for Legal review: submitted and currently IN_APPROVAL
+  // 2. Waiting for review: submitted and currently IN_APPROVAL
   const waitingDeeds = deeds
-    .filter((d: any) => deedApprovalStatus(d) === 'IN_APPROVAL')
+    .filter((d: any) => deedApprovalStatus(d) === 'IN_APPROVAL' && !isDeedReopened(application, d))
     .slice()
     .sort(compareNewestDeed);
 
   // 3. Approved deeds -> split strictly into Active deeds & History
-  const approvedDeeds = deeds.filter((d: any) => deedApprovalStatus(d) === 'APPROVED');
+  const approvedDeeds = deeds.filter(
+    (d: any) => deedApprovalStatus(d) === 'APPROVED' && !isDeedReopened(application, d),
+  );
   const approvedEstablishments = approvedDeeds.filter((d: any) => d.type === 'establishment');
   const approvedAmendments = approvedDeeds.filter((d: any) => d.type === 'amendment');
 

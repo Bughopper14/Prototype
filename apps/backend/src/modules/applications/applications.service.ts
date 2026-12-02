@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedData, formatCompanyName, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, formatCompanyName, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {Problem, ensure} from '../../core/domain';
@@ -2187,14 +2187,12 @@ export class ApplicationsService {
 
   /**
    * The deed has ONE approval: the master approval round of its section. The approval state the Legal tab and the rest of the CRM read
-   * (crm_fap_legal_deeds.approval_status ...) follows that round: IN_APPROVAL when it is asked, APPROVED when every level approved it (with the
-   * snapshot of the deed), REJECTED when a level rejected it.
+   * (crm_fap_legal_deeds.approval_status ...) follows that round: IN_APPROVAL when it is asked, APPROVED when every level approved it, REJECTED when a level rejected it.
    */
-  private async syncDeedApproval(conn: any, applicationId: string, deedId: string, status: 'IN_APPROVAL' | 'APPROVED' | 'REJECTED', actor: Actor, notes?: string | null, snapshot: string | null = null) {
+  private async syncDeedApproval(conn: any, applicationId: string, deedId: string, status: 'IN_APPROVAL' | 'APPROVED' | 'REJECTED', actor: Actor, notes?: string | null) {
     const decided = status !== 'IN_APPROVAL';
     await this.legalData.setApproval(conn, applicationId, deedId, status, {
       remarks: decided ? notes ?? null : null,
-      snapshot,
       decidedBy: decided ? by(actor) : null,
       decidedAt: decided ? new Date() : null,
       by: by(actor),
@@ -2353,12 +2351,6 @@ export class ApplicationsService {
     };
     // read before the transaction (see assertReadyIfFinished): the state of the deed about to be approved, and what a final approval still lacks
     const approving = input.decision === 'APPROVED';
-    const target = approving ? await this.approvals.repo.stepOf(this.db.pool, id, stepId) : null;
-    let deedSnapshot: string | null = null;
-    if (target?.scope === 'SECTION' && target.sectionCode === DEED_SECTION) {
-      const deed = ((await this.legalData.read(id)).deeds as any[]).find(d => d.id === target.subjectId);
-      deedSnapshot = JSON.stringify(deedData(deed ?? {}));
-    }
     const finalGaps = approving ? await this.approvalGaps(id, app) : [];
     let groupStarted: AppStep[] = [];
     const result = await this.approvals.decide(id, stepId, actor, input, {
@@ -2400,7 +2392,7 @@ export class ApplicationsService {
       },
       onScopeApproved: async (conn, scope) => {
         if (scope.type === 'SECTION' && scope.sectionCode === DEED_SECTION && scope.subjectId) {
-          await this.syncDeedApproval(conn, id, scope.subjectId, 'APPROVED', actor, null, deedSnapshot);
+          await this.syncDeedApproval(conn, id, scope.subjectId, 'APPROVED', actor, null);
           await this.documents.approveDeedFiles(conn, id, app.workflow_freeze_id, scope.subjectId, by(actor));
         }
         const note = String(input.remarks ?? '').trim() || null;

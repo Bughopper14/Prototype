@@ -3310,68 +3310,6 @@ nav button {
 .legal-share-count-button:hover {
   background: #eaf3f8;
 }
-.shareholder-count-modal {
-  display: block;
-}
-.shareholder-count-top {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.shareholder-count-top > div {
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  background: #f8fafc;
-}
-.shareholder-count-top small {
-  display: block;
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  color: #64748b;
-}
-.shareholder-count-top strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 25px;
-  color: #002060;
-}
-.shareholder-count-top span {
-  display: block;
-  font-size: 10px;
-  color: #64748b;
-  margin-top: 3px;
-}
-.shareholder-count-list {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.shareholder-count-list > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 11px;
-}
-.shareholder-count-list > div:last-child {
-  border-bottom: 0;
-}
-.shareholder-count-list span {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.shareholder-count-list b {
-  color: #64748b;
-  font-size: 10px;
-}
-.shareholder-count-list strong {
-  color: #002060;
-}
 .shareholder-recorded {
   display: flex;
   justify-content: space-between;
@@ -3381,37 +3319,10 @@ nav button {
   border-top: 1px solid #e2e8f0;
   font-size: 11px;
 }
-.shareholder-count-modal .field-note {
-  margin-top: 10px;
-  font-size: 10px;
-  line-height: 1.5;
-}
 @media (max-width: 520px) {
   .shareholder-count-top {
     grid-template-columns: 1fr;
   }
-}
-
-.shareholder-count-top label {
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  background: #f8fafc;
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  color: #64748b;
-}
-.shareholder-count-top label input {
-  display: block;
-  width: 100%;
-  max-width: 150px;
-  margin-top: 8px;
-  font-size: 22px;
-  font-weight: 700;
-  color: #002060;
-}
-.shareholder-count-modal .error {
-  margin-bottom: 14px;
 }
 
 .legal-ownership-rule {
@@ -3424,40 +3335,6 @@ nav button {
   font-size: 11px;
   line-height: 1.5;
   font-weight: 700;
-}
-.stakeholder-deed-heading {
-  margin-bottom: 14px;
-}
-.stakeholder-deed-heading p {
-  font-size: 11px;
-  margin-top: 5px;
-}
-.stakeholder-deed-table {
-  min-width: 690px;
-}
-.stakeholder-deed-table td:first-child b {
-  font-size: 11px;
-  color: #0f172a;
-}
-.stakeholder-deed-table tbody tr {
-  cursor: pointer;
-}
-.stakeholder-deed-table + .empty-small {
-  padding: 22px;
-}
-.stakeholder-deed-table ~ .empty-small {
-  padding: 22px;
-}
-.stakeholder-deed-heading + .legal-table-wrap {
-  margin-bottom: 22px;
-}
-.stakeholder-view-section {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid #e2e8f0;
-}
-.stakeholder-view-section > h3 {
-  margin-bottom: 18px;
 }
 .legal-table-actions {
   display: flex;
@@ -4575,20 +4452,6 @@ nav button {
   justify-content: flex-end;
   margin-bottom: 12px;
 }
-
-.stakeholder-ownership-view {
-  margin-top: 26px;
-  padding-top: 22px;
-  border-top: 1px solid var(--border);
-}
-.stakeholder-ownership-view .section-title {
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.stakeholder-ownership-view .muted {
-  margin-top: 7px;
-  font-size: 11px;
-}
 .shareholder-view-table {
   min-width: 520px;
 }
@@ -4853,14 +4716,6 @@ nav button {
 .formgrid input[aria-invalid='true'] {
   border-color: #cf8179;
   background: #fffafa;
-}
-.modal-legal-deed-wide .input-validation-error {
-  white-space: normal !important;
-  font-size: 11px !important;
-  line-height: 1.35 !important;
-  margin-top: 4px !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
 }
 
 .location-config {
@@ -6963,13 +6818,6 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   color: #64748b;
   margin-top: 1px;
 }
-.deed-ktp-uploaded-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #15803d;
-  font-weight: 600;
-}
 .deed-ktp-ocr-card.is-scanning {
   background: #eff6ff;
   border-color: #bfdbfe;
@@ -6982,24 +6830,12 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   background: #fef2f2;
   border-color: #fecaca;
 }
-.deed-ktp-error-title {
-  color: #991b1b !important;
-}
-.deed-ktp-error-sub {
-  color: #b91c1c !important;
-}
 .deed-ktp-ocr-card > .button {
   flex-shrink: 0;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-.deed-ktp-scanning-title {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 6px;
-  color: #1e40af !important;
 }
 .deed-ktp-thumb {
   width: 48px;
@@ -7018,163 +6854,6 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   height: 100%;
   object-fit: cover;
   display: block;
-}
-.deed-ktp-preview-trigger {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.deed-ktp-preview-trigger strong {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: #0f172a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.deed-ktp-preview-trigger:hover strong {
-  color: #1d4ed8;
-  text-decoration: underline;
-}
-.deed-ktp-scan-error {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-/* Full-size KTP Lightbox Preview Modal */
-.deed-lightbox-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  background: rgba(15, 23, 42, 0.72);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-.deed-lightbox-shell {
-  width: min(1040px, 94vw);
-  height: min(760px, 90vh);
-  background: #090d16;
-  border: 1px solid #1e293b;
-  border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.deed-lightbox-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
-  background: #0f172a;
-  border-bottom: 1px solid #1e293b;
-  flex-shrink: 0;
-}
-.deed-lightbox-meta {
-  min-width: 0;
-}
-.deed-lightbox-meta strong {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  color: #f8fafc;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.deed-lightbox-meta small {
-  display: block;
-  font-size: 10.5px;
-  color: #94a3b8;
-  margin-top: 2px;
-}
-.deed-lightbox-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.deed-lightbox-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid #334155;
-  border-radius: 6px;
-  background: #1e293b;
-  color: #f8fafc;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-.deed-lightbox-btn.icon-only {
-  width: 30px;
-  padding: 0;
-}
-.deed-lightbox-btn:hover {
-  background: #334155;
-}
-.deed-lightbox-zoom {
-  min-width: 42px;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-.deed-lightbox-stage {
-  flex: 1;
-  min-height: 0;
-  background: #050811;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: auto;
-  padding: 20px;
-}
-.deed-lightbox-img-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 100%;
-  min-height: 100%;
-}
-.deed-lightbox-img-wrap img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: 8px;
-  transition: transform 0.16s ease;
-}
-.deed-lightbox-iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #ffffff;
-  border-radius: 8px;
 }
 .deed-drawer-person-form .formgrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));

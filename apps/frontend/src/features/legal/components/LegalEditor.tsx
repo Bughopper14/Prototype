@@ -1,21 +1,17 @@
 /** Legal tab: deeds, stakeholders, KTP OCR and deed approval. */
 import {deedNames} from '@/features/legal/components/DeedViews';
+import {getDeedApproversText, getDeedRejectionDetails} from '@/features/legal/lib/deed-approver-labels';
 import {safeHtml} from '@/shared/lib/sanitize-html';
-import {StakeholderDetailDialog} from '@/features/legal/components/StakeholderDetailDialog';
-import {StakeholderModalDialog} from '@/features/legal/components/StakeholderModalDialog';
 import {stakeholderEditorValues} from '@/features/legal/lib/stakeholder-values';
 import {date} from '@/shared/lib/format';
 import {Modal} from '@/shared/ui/Modal';
 import {stakeholderFields} from '@liugong/shared';
-import {Trash2} from 'lucide-react';
+import {Trash2, X} from 'lucide-react';
 
 import {DeedActionMenu} from '@/features/legal/components/legal-editor/DeedActionMenu';
 import {DeedTable} from '@/features/legal/components/legal-editor/DeedTable';
 import {DeedEditorModal} from '@/features/legal/components/legal-editor/DeedEditorModal';
-import {DeedStakeholdersModal} from '@/features/legal/components/legal-editor/DeedStakeholdersModal';
-import {DeleteStakeholderModal} from '@/features/legal/components/legal-editor/DeleteStakeholderModal';
 import {LegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
-import {ShareholderCountModal} from '@/features/legal/components/legal-editor/ShareholderCountModal';
 import {useLegalEditor, type LegalEditorProps} from '@/features/legal/hooks/useLegalEditor';
 
 export function LegalEditor(props: LegalEditorProps) {
@@ -25,21 +21,14 @@ export function LegalEditor(props: LegalEditorProps) {
     formError,
     deleting,
     setDeleting,
-    stakeholderModal,
-    setStakeholderModal,
-    setStakeholderList,
-    viewStakeholderDetail,
-    setViewStakeholderDetail,
     viewRemarkDeed,
     setViewRemarkDeed,
     remarkCategories,
     getDeedCategoryIds,
     deeds,
     rowsFor,
-    listLocked,
     editorLocked,
     removeDeed,
-    saveStakeholder,
     latestAmendmentDeed,
     draftDeeds,
     waitingDeeds,
@@ -47,36 +36,48 @@ export function LegalEditor(props: LegalEditorProps) {
     historicalDeeds,
   } = state;
 
-  const sections = [
+  const approversText = getDeedApproversText(application);
+  const isApprovedReadOnly = Boolean(application?.fapStageApproved || application?.status === 'APPROVED');
+
+  const allSections = [
     {
       section: 'drafts' as const,
       title: 'Drafts',
-      subtitle: 'Saved but not sent to Legal yet, or sent back by Legal to edit.',
+      subtitle: approversText
+        ? `Saved, not sent to ${approversText} yet, or returned for changes.`
+        : 'Saved, not submitted yet, or returned for changes.',
       emptyLabel: 'No drafts',
       list: draftDeeds,
+      visible: !isApprovedReadOnly || draftDeeds.length > 0,
     },
     {
       section: 'waiting' as const,
-      title: 'Waiting for Legal review',
-      subtitle: 'Sent to Legal. Read only until Legal decides.',
+      title: 'Waiting for review',
+      subtitle: approversText
+        ? `Sent to ${approversText}. Read-only until decided.`
+        : 'Sent for review. Read-only until decided.',
       emptyLabel: 'Nothing waiting',
       list: waitingDeeds,
+      visible: (!isApprovedReadOnly && Boolean(approversText)) || waitingDeeds.length > 0,
     },
     {
       section: 'active' as const,
       title: 'Active deeds',
-      subtitle: "The establishment deed and the latest amendment — the company's legal reference today.",
-      emptyLabel: 'No active deeds',
+      subtitle: "The establishment deed and the latest amendment - the company's legal reference today.",
+      emptyLabel: 'No approved deed yet',
       list: activeDeeds,
+      visible: true,
     },
     {
       section: 'history' as const,
       title: 'History',
-      subtitle: 'Older amendments that were replaced. Kept for reference — read only.',
-      emptyLabel: 'No replaced amendments',
+      subtitle: 'Older amendments that were replaced. Kept for reference - read-only.',
+      emptyLabel: 'No replaced deeds yet',
       list: historicalDeeds,
+      visible: true,
     },
   ];
+  const sections = allSections.filter(s => s.visible);
 
   return (
     <LegalEditorContext.Provider value={state}>
@@ -102,80 +103,75 @@ export function LegalEditor(props: LegalEditorProps) {
 
         <DeedActionMenu />
         <DeedEditorModal />
-        <ShareholderCountModal />
-        <DeedStakeholdersModal />
-        {stakeholderModal && (
-          <StakeholderModalDialog
-            modal={stakeholderModal}
-            applicationId={props.application?.id}
-            editorLocked={editorLocked}
-            formError={formError}
-            onClose={() => {
-              // Closing the stakeholder form goes back to that deed's stakeholder list
-              const deedId = stakeholderModal.deedId;
-              setStakeholderModal(null);
-              if (deedId) setStakeholderList(deedId);
-            }}
-            onSave={saveStakeholder}
-            deedStakeholders={rowsFor(deeds.find(x => x.id === stakeholderModal.deedId))}
-            onChangeValue={val => {
-              const fullName = [val.firstName, val.middleName, val.lastName]
-                .map((x: any) => String(x || '').trim())
-                .filter(Boolean)
-                .join(' ');
-              setStakeholderModal({...stakeholderModal, value: {...val, name: fullName || val.name}});
-            }}
-            fields={stakeholderFields}
-          />
-        )}
-        {viewStakeholderDetail && (
-          <StakeholderDetailDialog
-            item={viewStakeholderDetail.stakeholder}
-            deed={deeds.find((x: any) => x.id === viewStakeholderDetail.deedId)}
-            onClose={() => setViewStakeholderDetail(null)}
-            onEdit={() => {
-              const item = viewStakeholderDetail.stakeholder;
-              const deedId = viewStakeholderDetail.deedId;
-              const idx = viewStakeholderDetail.index;
-              setViewStakeholderDetail(null);
-              setStakeholderList(null);
-              setStakeholderModal({
-                deedId: deedId,
-                index: idx,
-                value: stakeholderEditorValues(item),
-              });
-            }}
-            locked={listLocked}
-          />
-        )}
-        <DeleteStakeholderModal />
-        {deleting && (
-          <Modal title="Delete Deed" onClose={() => setDeleting(null)}>
-            <div className="modal-body">
-              <p>
-                Delete {deedNames[deleting.type]} <strong>{deleting.deedNumber || 'no number'}</strong> from
-                the Legal list?
-              </p>
-              {deleting.source === 'Sistem' && (
-                <p className="muted legal-delete-note">
-                  Original data in Customer or profile remains; this deed will be hidden from the Legal list.
-                </p>
-              )}
-              <p className="muted legal-delete-note">
-                Click Save changes after deleting to keep changes saved.
-              </p>
-            </div>
-            <div className="modal-actions">
-              <button className="button" onClick={() => setDeleting(null)}>
-                Cancel
-              </button>
-              <button className="button legal-confirm-delete" onClick={removeDeed}>
-                <Trash2 size={15} />
-                Delete deed
-              </button>
-            </div>
-          </Modal>
-        )}
+        {deleting &&
+          (() => {
+            const delTypeLabel = deleting.type === 'amendment' ? 'amendment deed' : 'establishment deed';
+            const delTitle = `Delete ${delTypeLabel}${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}?`;
+            const companyLabel =
+              application?.customer?.companyName || application?.companyName || 'Application';
+            const rejectInfo = getDeedRejectionDetails(application, deleting);
+            const stateSuffix = rejectInfo
+              ? rejectInfo.isReopened
+                ? `rejected (${rejectInfo.headline})`
+                : `rejected by ${rejectInfo.byLabel}`
+              : 'draft';
+            const delPeopleCount = rowsFor(deleting).length;
+            return (
+              <div className="modal-scrim" onClick={() => setDeleting(null)}>
+                <div
+                  className="modal deed-confirm-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={delTitle}
+                  onClick={e => e.stopPropagation()}
+                >
+                  <header className="deed-confirm-head">
+                    <div>
+                      <h3>{delTitle}</h3>
+                      <p className="deed-confirm-sub">
+                        {companyLabel}, {stateSuffix}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Close"
+                      onClick={() => setDeleting(null)}
+                    >
+                      <X size={17} />
+                    </button>
+                  </header>
+                  <div className="modal-body deed-confirm-body">
+                    <p className="deed-confirm-lead">
+                      The deed, its file and the {delPeopleCount} {delPeopleCount === 1 ? 'person' : 'people'} on it are removed for good.
+                    </p>
+                    {deleting.source === 'Sistem' && (
+                      <p className="muted legal-delete-note">
+                        Original data in Customer or profile remains; this deed will be hidden from the Legal list.
+                      </p>
+                    )}
+                    <div className="deed-modal-next-box">
+                      <strong>What happens next</strong>
+                      <p>
+                        {approversText
+                          ? `Nothing is sent to ${approversText}. You can add the deed again from Drafts.`
+                          : 'Nothing is submitted. You can add the deed again from Drafts.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="deed-confirm-foot">
+                    <button type="button" className="r1-btn-outline" onClick={() => setDeleting(null)}>
+                      Cancel
+                    </button>
+                    <button type="button" className="r1-btn-reject-solid" onClick={removeDeed}>
+                      <Trash2 size={14} />
+                      Delete deed
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         {viewRemarkDeed &&
           (() => {
             const deed = viewRemarkDeed.deed,

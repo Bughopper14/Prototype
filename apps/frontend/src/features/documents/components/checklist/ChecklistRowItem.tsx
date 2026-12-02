@@ -66,17 +66,10 @@ export function ChecklistRowItem({
   const ext = currentFile?.fileName ? String(currentFile.fileName).split('.').pop()?.toUpperCase() || 'FILE' : '';
 
   const showOpened = hasFile && isOpened;
-  const resubmit = waitingFor
-    ? `Submit ${waitingFor} again`
-    : approval?.inheritedFrom
-      ? approval.inheritedFrom.type === 'FORM'
-        ? `Submit the ${stageTitle(approval.inheritedFrom.label)} again`
-        : `Submit ${approval.inheritedFrom.label} again`
-      : 'Submit for approval again';
-
-  const dotClass = isApproved
+  // approved before and opened again by the rejection of its stage or group: it keeps reading Approved here (the rejected part says why)
+  const dotClass = isApproved || showOpened
     ? 'doc-chk-dot--approved'
-    : showOpened || isRejected
+    : isRejected
       ? 'doc-chk-dot--rejected'
       : isInReview || isWaiting
         ? 'doc-chk-dot--review'
@@ -86,9 +79,9 @@ export function ChecklistRowItem({
 
   const statusTitle = !hasFile
     ? 'Waiting for file'
-    : isOpened || isRejected
+    : isRejected
       ? 'Rejected'
-      : isApproved
+      : isApproved || isOpened
         ? 'Approved'
         : isInReview
           ? 'In approval'
@@ -102,9 +95,9 @@ export function ChecklistRowItem({
 
   const statusColor = !hasFile
     ? '#64748b'
-    : isOpened || isRejected
+    : isRejected
       ? '#dc2626'
-      : isApproved
+      : isApproved || isOpened
         ? '#16a34a'
         : isInReview || isWaiting
           ? '#d97706'
@@ -117,7 +110,7 @@ export function ChecklistRowItem({
         ? `Upload via ${uploadVia || 'form'}`
         : 'Upload a file to start'
     : isOpened
-      ? resubmit
+      ? `All ${Math.max(1, totalSteps)} approved`
       : waitingFor
       ? isRejected
         ? `Via ${waitingFor}`
@@ -156,9 +149,9 @@ export function ChecklistRowItem({
       <td>
         <div className="doc-chk-doc-cell">
           <span className={`doc-chk-dot ${dotClass}`}>
-            {isApproved && <Check size={10} strokeWidth={3} />}
+            {(isApproved || showOpened) && <Check size={10} strokeWidth={3} />}
             {(isInReview || isWaiting) && <Clock size={10} />}
-            {(isRejected || showOpened) && <X size={10} strokeWidth={3} />}
+            {isRejected && <X size={10} strokeWidth={3} />}
           </span>
           <div>
             <div className="doc-chk-name">{row.name}</div>
