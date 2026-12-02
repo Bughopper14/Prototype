@@ -39,5 +39,8 @@ export const bodyParserErrors: ErrorRequestHandler = (error, _req, res, next) =>
   else if (error?.code === 'LIMIT_FILE_SIZE') problem = new Problem(422, 'File exceeds the 20 MB limit');
   else if (error instanceof multer.MulterError) problem = new Problem(400, error.message);
   const {status, body} = toProblem(problem);
+  // the request log line says why the request failed (this answer does not pass the error filter)
+  res.locals.logMessage = String(body.message ?? body.title ?? '');
+  res.locals.logError = problem;
   res.status(status).type('application/problem+json').send(JSON.stringify(body));
 };

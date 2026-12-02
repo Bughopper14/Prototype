@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Injectable, type OnModuleDestroy} from '@nestjs/common';
+import {appLog, logOcrWorkerLine} from '../../core/logging/app-logger';
 
 /**
  * Client for the Python OCR workers (apps/backend/ocr/ocr_worker.py).
@@ -114,6 +115,7 @@ class OcrWorker {
       child.stderr.setEncoding('utf8');
       child.stderr.on('data', chunk => {
         this.stderrTail = (this.stderrTail + chunk).slice(-2000);
+        this.forwardStderr(String(chunk), child.pid);
       });
       child.on('error', error => {
         clearTimeout(startupTimer);
@@ -130,6 +132,20 @@ class OcrWorker {
     });
     this.starting.catch(() => undefined);
     return this.starting;
+  }
+
+  private stderrBuffer = '';
+
+  /** What the Python worker writes to stderr (timing per document, warnings, errors) goes to the log, line by line. */
+  private forwardStderr(chunk: string, pid?: number) {
+    this.stderrBuffer += chunk;
+    let newline: number;
+    while ((newline = this.stderrBuffer.indexOf('\n')) !== -1) {
+      const line = this.stderrBuffer.slice(0, newline).trim();
+      this.stderrBuffer = this.stderrBuffer.slice(newline + 1);
+      if (line) logOcrWorkerLine(line, pid);
+    }
+    if (this.stderrBuffer.length > 8000) this.stderrBuffer = '';
   }
 
   /** Queues one request on this worker. */
@@ -246,6 +262,18 @@ export class OcrWorkerService implements OnModuleDestroy {
     const waiting = this.workers.reduce((n, w) => n + Math.max(0, w.load - 1), 0);
     if (waiting >= MAX_QUEUE) return Promise.reject(new OcrBusyError());
     const worker = this.workers.reduce((best, w) => (w.load < best.load ? w : best));
-    return worker.enqueue(source, type, timeoutMs);
+    // every OCR job is written to the log with how long it took (waiting for a free worker included)
+    const started = Date.now();
+    const what = `${type} ${'file' in source ? path.basename(String(source.file)) : String(source.name)}`;
+    return worker.enqueue(source, type, timeoutMs).then(
+      result => {
+        appLog.ocr('INFO', Date.now() - started, `scanned ${what}`);
+        return result;
+      },
+      error => {
+        appLog.ocr('ERROR', Date.now() - started, `failed ${what}: ${error?.message ?? error}`);
+        throw error;
+      },
+    );
   }
 }

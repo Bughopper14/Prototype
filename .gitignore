@@ -4,6 +4,8 @@ Thumbs.db
 desktop.ini
 
 # Logs & Diagnostics
+apps/backend/logs/
+apps/frontend/logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

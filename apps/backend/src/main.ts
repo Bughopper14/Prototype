@@ -8,12 +8,17 @@ import {AppModule} from './app.module';
 import {CRM} from './core/db/crm-tables';
 import {CrmDatabase} from './core/db/crm-database';
 import {bodyParserErrors, bodyParsers} from './core/http/body-parsers';
+import {installLogging, requestLogger} from './core/logging/app-logger';
 
 async function bootstrap() {
+  // Console output, crashes and every request also go to the daily log files (apps/backend/logs).
+  installLogging();
+
   // Body parsing is configured below (JSON, form posts and multipart uploads), so Nest's default parser is off.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {bodyParser: false});
 
   // Behind a reverse proxy (nginx), trust its X-Forwarded-* headers. Set TRUST_PROXY=1 (hops) or false.
+  app.use(requestLogger);
   app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback');
   app.disable('x-powered-by');
 

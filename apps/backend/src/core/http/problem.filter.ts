@@ -18,6 +18,7 @@ export class ProblemFilter implements ExceptionFilter {
     }
 
     if (error instanceof SessionRequired) {
+      res.locals.logMessage = error.reason;
       res
         .status(401)
         .setHeader('Set-Cookie', sessionCookie(null, toApiRequest(req).headers))
@@ -28,6 +29,10 @@ export class ProblemFilter implements ExceptionFilter {
 
     const cause = error instanceof NotFoundException ? new Problem(404, 'Endpoint not found') : error;
     const {status, body} = toProblem(cause);
+    // the real error behind a generic answer (a 500 says only "unexpected error") goes to the log, not to the browser
+    res.locals.logError = cause;
+    // the request log line says why the request failed
+    res.locals.logMessage = String(body.message ?? body.title ?? '');
     res.status(status).type('application/problem+json').send(JSON.stringify(body));
   }
 }

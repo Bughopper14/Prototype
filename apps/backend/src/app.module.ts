@@ -8,6 +8,7 @@ import {StorageModule} from './core/storage';
 import {ActivityModule} from './modules/activity/activity.module';
 import {ApplicationsModule} from './modules/applications/applications.module';
 import {AuthModule} from './modules/auth/auth.module';
+import {ClientLogsModule} from './modules/client-logs/client-logs.module';
 import {CustomersModule} from './modules/customers/customers.module';
 import {DocumentsModule} from './modules/documents/documents.module';
 import {FapModule} from './modules/fap/fap.module';
@@ -31,6 +32,7 @@ import {WorkflowsModule} from './modules/workflows/workflows.module';
     CrmDatabaseModule,
     StorageModule,
     SystemModule,
+    ClientLogsModule,
     AuthModule,
     PortalModule,
     UsersModule,

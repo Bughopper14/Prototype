@@ -18,6 +18,8 @@ export class ApiResultInterceptor implements NestInterceptor {
     const res = ctx.switchToHttp().getResponse<Response>();
     // Nest pre-sets 201 for POST; the API answers 200 unless the handler chooses another status (e.g. 201 on create).
     res.status(200).setHeader('Cache-Control', 'no-store');
+    // the request log says which controller method answered
+    res.locals.handler = `${ctx.getClass().name}.${ctx.getHandler().name}`;
 
     return from(
       withActor(req.actor ?? null, () => lastValueFrom(next.handle(), {defaultValue: undefined})),
