@@ -4,12 +4,12 @@
  */
 import {type MasterCatalog, type MasterItem} from '@liugong/shared';
 
-export const cleanWilayahStr = (s: string) =>
+const cleanWilayahStrRaw = (s: string) =>
   String(s || '')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toLowerCase();
 
-export function stripWilayahPrefix(str: string): string {
+function stripWilayahPrefixRaw(str: string): string {
   if (!str) return '';
   return String(str)
     .trim()
@@ -20,11 +20,30 @@ export function stripWilayahPrefix(str: string): string {
     .trim();
 }
 
-export function normalizeWilayahInput(str: string): string {
+function normalizeWilayahInputRaw(str: string): string {
   if (!str) return '';
   const stripped = stripWilayahPrefix(str);
   return stripped.replace(/\b([a-zA-Z]+)\b/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
+
+/**
+ * The region matching runs these pure string functions for every item of lists with thousands of names, on every render, and the same names come
+ * back all the time: their results are kept. The memory is cleared when it grows past a limit.
+ */
+function memoString(fn: (s: string) => string): (s: string) => string {
+  const cache = new Map<string, string>();
+  return s => {
+    const hit = cache.get(s);
+    if (hit !== undefined) return hit;
+    const out = fn(s);
+    if (cache.size > 200_000) cache.clear();
+    cache.set(s, out);
+    return out;
+  };
+}
+export const cleanWilayahStr = memoString(cleanWilayahStrRaw);
+export const stripWilayahPrefix = memoString(stripWilayahPrefixRaw);
+export const normalizeWilayahInput = memoString(normalizeWilayahInputRaw);
 
 export function matchWilayahName(masterName: string, input: string): boolean {
   if (!masterName || !input) return false;

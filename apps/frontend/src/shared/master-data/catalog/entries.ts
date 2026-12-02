@@ -42,6 +42,34 @@ const isOther = (label: string) => /(other|others|lainnya)/i.test(label);
 export const compareLabels = (a: string, b: string) =>
   Number(isOther(a)) - Number(isOther(b)) || a.localeCompare(b, 'id', {numeric: true, sensitivity: 'base'});
 
+/**
+ * The items of a master list by value (first one wins), built once per catalog object: a catalog is replaced as a whole when master data changes, so the
+ * index is never stale. Finding a parent in a list of 7,000 districts for each of 83,000 villages took seconds per render.
+ */
+const indexCache = new WeakMap<MasterCatalog, Map<string, Map<string, {active?: boolean; parentValue?: string}>>>();
+function indexOf(data: MasterCatalog, key: string) {
+  let perCatalog = indexCache.get(data);
+  if (!perCatalog) indexCache.set(data, (perCatalog = new Map()));
+  let index = perCatalog.get(key);
+  if (!index) {
+    index = new Map();
+    for (const x of (data[key] || []) as {value: string; active?: boolean; parentValue?: string}[]) if (!index.has(x.value)) index.set(x.value, x);
+    perCatalog.set(key, index);
+  }
+  return index;
+}
+
+/** The first `max` items of a list that pass `keep` (the lists can have tens of thousands of items; only a few are shown). */
+function firstMatching<T>(list: readonly T[], keep: (x: T) => boolean, max: number): T[] {
+  const out: T[] = [];
+  for (const x of list) {
+    if (!keep(x)) continue;
+    out.push(x);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** Returns true only when the item and every ancestor present in its master hierarchy are active. */
 function isHierarchyActive(
   data: MasterCatalog,
@@ -58,7 +86,7 @@ function isHierarchyActive(
     const visitKey = `${group.parent}|${curParentVal}`;
     if (visited.has(visitKey)) break;
     visited.add(visitKey);
-    const parent = (data[group.parent] || []).find(x => x.value === curParentVal);
+    const parent = indexOf(data, group.parent).get(curParentVal);
     if (!parent) break;
     if (!parent.active) return false;
     curKey = group.parent;
@@ -82,10 +110,10 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
       );
       const targetCity = city?.value || cityValue;
       return (data.postalCode || []).filter(
-        x => isHierarchyActive(data, 'postalCode', x) && x.parentValue === targetCity,
+        x => x.parentValue === targetCity && isHierarchyActive(data, 'postalCode', x),
       );
     }
-    return (data.postalCode || []).filter(x => isHierarchyActive(data, 'postalCode', x)).slice(0, 50);
+    return firstMatching(data.postalCode || [], x => isHierarchyActive(data, 'postalCode', x), 50);
   }
   if (group.key === 'village') {
     let parentDistrict = group.parentField
@@ -95,7 +123,7 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
       const pDid =
         (data.district || []).find(x => matchesMasterItem(x, parentDistrict))?.value || parentDistrict;
       return (data.village || []).filter(
-        x => isHierarchyActive(data, 'village', x) && x.parentValue === pDid,
+        x => x.parentValue === pDid && isHierarchyActive(data, 'village', x),
       );
     }
     const cVal = value?.city || value?.cityRegency;
@@ -104,15 +132,15 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
       if (cObj) {
         const dSet = new Set(
           (data.district || [])
-            .filter(x => isHierarchyActive(data, 'district', x) && x.parentValue === cObj.value)
+            .filter(x => x.parentValue === cObj.value && isHierarchyActive(data, 'district', x))
             .map(x => x.value),
         );
         return (data.village || []).filter(
-          x => isHierarchyActive(data, 'village', x) && !!x.parentValue && dSet.has(x.parentValue),
+          x => !!x.parentValue && dSet.has(x.parentValue) && isHierarchyActive(data, 'village', x),
         );
       }
     }
-    return (data.village || []).filter(x => isHierarchyActive(data, 'village', x)).slice(0, 50);
+    return firstMatching(data.village || [], x => isHierarchyActive(data, 'village', x), 50);
   }
   let parentValue = group.parentField
     ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
@@ -128,26 +156,26 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
       const province = data.province?.find(x => matchesMasterItem(x, value.province));
       const cities = new Set(
         (data.city || [])
-          .filter(x => isHierarchyActive(data, 'city', x) && x.parentValue === province?.value)
+          .filter(x => x.parentValue === province?.value && isHierarchyActive(data, 'city', x))
           .map(x => x.value),
       );
       if (province)
         return (data.district || []).filter(
-          x => isHierarchyActive(data, 'district', x) && !!x.parentValue && cities.has(x.parentValue),
+          x => !!x.parentValue && cities.has(x.parentValue) && isHierarchyActive(data, 'district', x),
         );
     }
     if (!parentValue)
-      return (data[group.key] || []).filter(x => isHierarchyActive(data, group.key, x)).slice(0, 50);
+      return firstMatching(data[group.key] || [], x => isHierarchyActive(data, group.key, x), 50);
     return (data[group.key] || []).filter(
-      x => isHierarchyActive(data, group.key, x) && x.parentValue === parentValue,
+      x => x.parentValue === parentValue && isHierarchyActive(data, group.key, x),
     );
   }
   if (equipmentChildren.has(group.key))
     return (data[group.key] || []).filter(
-      x => isHierarchyActive(data, group.key, x) && !!parentValue && x.parentValue === parentValue,
+      x => !!parentValue && x.parentValue === parentValue && isHierarchyActive(data, group.key, x),
     );
   return (data[group.key] || []).filter(
-    x => isHierarchyActive(data, group.key, x) && (!parentValue || !x.parentValue || x.parentValue === parentValue),
+    x => (!parentValue || !x.parentValue || x.parentValue === parentValue) && isHierarchyActive(data, group.key, x),
   );
 }
 export function resetMasterChildren(key: string, next: any, fieldKeys: string[]) {
