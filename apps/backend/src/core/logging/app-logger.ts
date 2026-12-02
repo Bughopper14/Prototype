@@ -61,33 +61,32 @@ export const appLog = {
   ocr: (level: LogLevel, tookMs: number, message: string) => logBackend({level, service: 'OCR', tookMs, message}),
 };
 
+/** What the Python worker reports about one document: how the time was spent. */
+export type OcrTiming = {type: string; file: string; status: string; pages?: number; boxes?: number; total_ms: number; ocr_ms: number; render_ms: number; other_ms: number; error?: string};
+
+/** The `[ocr-timing]` line the worker writes after every document (JSON), or null for any other line. */
+export function parseOcrTiming(line: string): OcrTiming | null {
+  if (!line.startsWith('[ocr-timing]')) return null;
+  try {
+    return JSON.parse(line.slice('[ocr-timing]'.length));
+  } catch {
+    return null;
+  }
+}
+
+/** "3 page(s), 95 text boxes; render 0ms, OCR 2030ms, other 47ms": where the time of one scan went. */
+export function describeOcrTiming(t: OcrTiming) {
+  return `${t.pages ?? '?'} page(s), ${t.boxes ?? '?'} text boxes; render ${t.render_ms}ms, OCR ${t.ocr_ms}ms, other ${t.other_ms}ms`;
+}
+
+/** OCR scans take seconds by nature: they are only marked slow after this long. */
+export const OCR_SLOW_MS = 10_000;
+
 /**
- * One line the Python OCR worker wrote to stderr. The `[ocr-timing]` line (one per document, JSON) becomes an OCR event with
- * the time split into render / OCR / other, so a slow scan shows where the time went; any other line is logged as it is
- * (an error or a warning from the engine keeps its level).
+ * Any other line the Python OCR worker wrote to stderr. Only warnings and errors are kept: the engine's progress chatter
+ * (model loading, session setup) is not worth a line, and the timing of each scan is written with its request instead.
  */
 export function logOcrWorkerLine(line: string, pid?: number) {
-  const worker = pid ? `worker ${pid}` : 'worker';
-  if (line.startsWith('[ocr-timing]')) {
-    try {
-      const t = JSON.parse(line.slice('[ocr-timing]'.length));
-      const failed = t.status === 'error' || t.error;
-      logBackend({
-        level: failed ? 'ERROR' : t.total_ms > SLOW_MS ? 'WARN' : 'INFO',
-        service: 'OCR',
-        reqId: undefined,
-        user: undefined,
-        tookMs: t.total_ms,
-        message:
-          `${worker}: ${t.type} ${t.file} ${t.status}, ${t.pages ?? '?'} page(s), ${t.boxes ?? '?'} text boxes; ` +
-          `render ${t.render_ms}ms, OCR ${t.ocr_ms}ms, other ${t.other_ms}ms` +
-          (t.error ? `; ${t.error}` : ''),
-      });
-      return;
-    } catch {
-      /* not JSON after all: logged as a plain line below */
-    }
-  }
   const text = line.replace(/^\[ocr\]\s*/, '');
   if (!text.trim() || /^\s*warnings\.warn\(/.test(text)) return;
   const level: LogLevel = /\b(error|exception|traceback|failed)\b/i.test(text)
@@ -95,9 +94,16 @@ export function logOcrWorkerLine(line: string, pid?: number) {
     : /\b(warn|warning|skipped|could not|note)\b/i.test(text)
       ? 'WARN'
       : 'INFO';
-  // the engine's own progress chatter (model loading, session setup) is not logged; the timing line above says what happened
   if (level === 'INFO') return;
-  logBackend({level, service: 'OCR', reqId: undefined, user: undefined, message: `${worker}: ${text}`.slice(0, 600)});
+  // not tied to the request that happened to start the worker
+  logBackend({
+    level,
+    service: 'OCR',
+    reqId: undefined,
+    user: undefined,
+    handler: undefined,
+    message: `${pid ? `worker ${pid}` : 'worker'}: ${text}`.slice(0, 600),
+  });
 }
 
 /** "ApplicationsService.save applications.service.js:512": the first place in our own code the error passed through. */
@@ -174,12 +180,20 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
   const end = res.end.bind(res) as (...args: any[]) => Response;
   const sizeOf = (chunk: unknown) =>
     typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk instanceof Uint8Array ? chunk.byteLength : 0;
+  // An error answer that did not pass the error filter (the login, for one) still says why in its body: kept (the start of it) to be read in the log.
+  let errorBody = '';
+  const keepErrorBody = (chunk: unknown) => {
+    if (res.statusCode < 400 || errorBody.length > 2000 || !chunk || typeof chunk === 'function') return;
+    errorBody += typeof chunk === 'string' ? chunk : chunk instanceof Uint8Array ? Buffer.from(chunk).toString('utf8') : '';
+  };
   (res as any).write = (chunk: unknown, ...rest: any[]) => {
     sentBytes += sizeOf(chunk);
+    keepErrorBody(chunk);
     return write(chunk, ...rest);
   };
   (res as any).end = (chunk?: unknown, ...rest: any[]) => {
     sentBytes += sizeOf(chunk);
+    keepErrorBody(chunk);
     return end(chunk, ...rest);
   };
 
@@ -188,10 +202,20 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
     if (endpoint.startsWith('/client-logs')) return;
     const tookMs = Number(process.hrtime.bigint() - started) / 1e6;
     const status = res.statusCode;
-    const level: LogLevel = status >= 500 ? 'ERROR' : status >= 400 || tookMs > SLOW_MS ? 'WARN' : 'INFO';
+    // an OCR scan takes seconds by nature: it is only slow after a longer time
+    const slow = tookMs > (endpoint.startsWith('/ocr/') ? Math.max(SLOW_MS, OCR_SLOW_MS) : SLOW_MS);
+    const level: LogLevel = status >= 500 ? 'ERROR' : status >= 400 || slow ? 'WARN' : 'INFO';
     // Screens ask these every few seconds just to stay up to date: a line each would bury the rest. They are logged when they go wrong or slow.
     if (level === 'INFO' && QUIET_PATHS.has(endpoint.split('?')[0])) return;
-    const failure = res.locals.logMessage as string | undefined;
+    let failure = res.locals.logMessage as string | undefined;
+    if (!failure && status >= 400 && errorBody) {
+      try {
+        const parsed = JSON.parse(errorBody);
+        failure = String(parsed.message ?? parsed.error ?? parsed.title ?? '') || undefined;
+      } catch {
+        /* not JSON: no reason to show */
+      }
+    }
     const thrown = res.locals.logError as unknown;
     // a server error: what really went wrong and where (the browser only got "unexpected error")
     const cause = status >= 500 && thrown instanceof Error ? thrown : undefined;
@@ -200,8 +224,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
     const parts = [
       cause
         ? `${cause.name}${(cause as {code?: unknown}).code ? ` (${String((cause as {code?: unknown}).code)})` : ''}: ${cause.message} [${whereThrown(cause)}]`
-        : failure || (tookMs > SLOW_MS ? '' : 'ok'),
-      tookMs > SLOW_MS ? 'slow request' : '',
+        : failure || (slow ? '' : 'ok'),
+      slow ? 'slow request' : '',
       received >= SIZE_NOTED_BYTES ? `in ${formatBytes(received)}` : '',
       sentBytes >= SIZE_NOTED_BYTES ? `out ${formatBytes(sentBytes)}` : '',
     ].filter(Boolean);

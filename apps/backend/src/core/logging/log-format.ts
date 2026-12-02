@@ -11,8 +11,12 @@
 
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 
-/** API = a request to the backend, APP = the backend itself (console output, crashes), OCR = the OCR engine, FE = the browser. */
-export type LogService = 'API' | 'APP' | 'OCR' | 'FE';
+/**
+ * Backend: API = a request it served, APP = the backend itself (console output, crashes), OCR = the OCR engine.
+ * Browser (its own file, frontend-YYYY-MM-DD.log): API = a request the browser made, JS = a script error, NAV = a page change,
+ * CONS = console output.
+ */
+export type LogService = 'API' | 'APP' | 'OCR' | 'JS' | 'NAV' | 'CONS';
 
 export type LogEvent = {
   /** milliseconds since the epoch; now when left out */

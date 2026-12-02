@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Injectable, type OnModuleDestroy} from '@nestjs/common';
-import {appLog, logOcrWorkerLine} from '../../core/logging/app-logger';
+import {appLog, describeOcrTiming, logOcrWorkerLine, OCR_SLOW_MS, parseOcrTiming, type OcrTiming} from '../../core/logging/app-logger';
 
 /**
  * Client for the Python OCR workers (apps/backend/ocr/ocr_worker.py).
@@ -135,6 +135,14 @@ class OcrWorker {
   }
 
   private stderrBuffer = '';
+  /** What the worker said about the document it just finished (how the time went); taken by the request that waited for it. */
+  private lastTiming: OcrTiming | null = null;
+
+  takeTiming() {
+    const timing = this.lastTiming;
+    this.lastTiming = null;
+    return timing;
+  }
 
   /** What the Python worker writes to stderr (timing per document, warnings, errors) goes to the log, line by line. */
   private forwardStderr(chunk: string, pid?: number) {
@@ -143,7 +151,10 @@ class OcrWorker {
     while ((newline = this.stderrBuffer.indexOf('\n')) !== -1) {
       const line = this.stderrBuffer.slice(0, newline).trim();
       this.stderrBuffer = this.stderrBuffer.slice(newline + 1);
-      if (line) logOcrWorkerLine(line, pid);
+      if (!line) continue;
+      const timing = parseOcrTiming(line);
+      if (timing) this.lastTiming = timing;
+      else logOcrWorkerLine(line, pid);
     }
     if (this.stderrBuffer.length > 8000) this.stderrBuffer = '';
   }
@@ -267,10 +278,14 @@ export class OcrWorkerService implements OnModuleDestroy {
     const what = `${type} ${'file' in source ? path.basename(String(source.file)) : String(source.name)}`;
     return worker.enqueue(source, type, timeoutMs).then(
       result => {
-        appLog.ocr('INFO', Date.now() - started, `scanned ${what}`);
+        // one line per scan: who asked (the request), how long it took with the waiting, and where the time of the document went
+        const took = Date.now() - started;
+        const timing = worker.takeTiming();
+        appLog.ocr(took > OCR_SLOW_MS ? 'WARN' : 'INFO', took, `scanned ${what}${timing ? `, ${describeOcrTiming(timing)}` : ''}`);
         return result;
       },
       error => {
+        worker.takeTiming();
         appLog.ocr('ERROR', Date.now() - started, `failed ${what}: ${error?.message ?? error}`);
         throw error;
       },

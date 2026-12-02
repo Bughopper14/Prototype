@@ -32,7 +32,11 @@ export class ProblemFilter implements ExceptionFilter {
     // the real error behind a generic answer (a 500 says only "unexpected error") goes to the log, not to the browser
     res.locals.logError = cause;
     // the request log line says why the request failed
-    res.locals.logMessage = String(body.message ?? body.title ?? '');
+    const fields = (Array.isArray(body.errors) ? body.errors : [])
+      .map((e: {field?: string; detail?: string}) => (e.field ? `${e.field}: ${e.detail}` : String(e.detail ?? '')))
+      .filter(text => text && !String(body.message ?? '').includes(text.replace(/^[^:]*: /, '')))
+      .slice(0, 5);
+    res.locals.logMessage = String(body.message ?? body.title ?? '') + (fields.length ? ` (${fields.join('; ')})` : '');
     res.status(status).type('application/problem+json').send(JSON.stringify(body));
   }
 }

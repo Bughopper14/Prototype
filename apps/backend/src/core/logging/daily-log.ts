@@ -42,6 +42,7 @@ export class DailyLog {
         mkdirSync(this.dir, {recursive: true});
         const file = this.fileFor(time);
         this.file = file;
+        this.checkedAt = Date.now(); // the file appears when the stream has opened it: the first look for it comes later
         // a new file starts with the column names (an existing one already has them)
         const isNew = !existsSync(file) || statSync(file).size === 0;
         const stream = createWriteStream(file, {flags: 'a', encoding: 'utf8'});

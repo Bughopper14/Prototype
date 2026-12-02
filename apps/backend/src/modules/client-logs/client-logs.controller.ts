@@ -3,10 +3,11 @@ import {API_PREFIX, ApiReq, type ApiRequest} from '../../core/http/api-request';
 import {Public} from '../../core/http/public.decorator';
 import {Problem} from '../../core/domain';
 import {logFrontend} from '../../core/logging/app-logger';
-import type {LogLevel} from '../../core/logging/log-format';
+import type {LogLevel, LogService} from '../../core/logging/log-format';
 import {SESSION_COOKIE, authenticate, readCookie} from '../auth/session';
 
 const LEVELS = new Set<LogLevel>(['DEBUG', 'INFO', 'WARN', 'ERROR']);
+const SERVICES = new Set<LogService>(['API', 'JS', 'NAV', 'CONS']);
 const MAX_EVENTS = 100;
 /** The browser sends its log in small batches; more than this many batches a minute from one address is refused. */
 const MAX_BATCHES_PER_MINUTE = 120;
@@ -47,7 +48,7 @@ export class ClientLogsController {
         // the browser's clock is trusted only when it is close to the server's
         time: time && Math.abs(time - now) < 24 * 3600 * 1000 ? time : now,
         level: LEVELS.has(e.level) ? e.level : 'INFO',
-        service: 'FE',
+        service: SERVICES.has(e.service) ? e.service : 'JS',
         tookMs: num(e.tookMs),
         status: num(e.status),
         method: str(e.method, 6),

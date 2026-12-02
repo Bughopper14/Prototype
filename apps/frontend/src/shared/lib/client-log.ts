@@ -16,8 +16,10 @@ const FLUSH_AT = 20;
 const MAX_QUEUE = 500;
 
 type Level = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+type Service = 'API' | 'JS' | 'NAV' | 'CONS';
 type Entry = {
   time: number;
+  service: Service;
   level: Level;
   tookMs?: number;
   status?: number;
@@ -66,6 +68,7 @@ function log(entry: Omit<Entry, 'time' | 'repeat'>) {
   if (
     last &&
     !entry.reqId &&
+    last.service === entry.service &&
     last.level === entry.level &&
     last.method === entry.method &&
     last.endpoint === entry.endpoint &&
@@ -147,22 +150,23 @@ function patchFetch() {
       const base = {tookMs, status: res.status, method, endpoint, reqId, handler};
       if (res.ok) {
         // A request that worked is already in the backend log under the same id; here it is only worth a line when the browser waited long
-        if (tookMs > SLOW_MS) log({...base, level: 'WARN', message: `slow request (page ${here()})`});
+        if (tookMs > SLOW_MS) log({...base, service: 'API', level: 'WARN', message: `slow request (page ${here()})`});
       } else {
         const level: Level = res.status >= 500 ? 'ERROR' : 'WARN';
         res
           .clone()
           .text()
           .then(text =>
-            log({...base, level, message: `${reasonOf(text) || res.statusText || 'request failed'} (page ${here()})`}),
+            log({...base, service: 'API', level, message: `${reasonOf(text) || res.statusText || 'request failed'} (page ${here()})`}),
           )
-          .catch(() => log({...base, level, message: `request failed (page ${here()})`}));
+          .catch(() => log({...base, service: 'API', level, message: `request failed (page ${here()})`}));
       }
       return res;
     } catch (error: any) {
       // a request the page cancelled itself (leaving the screen, a newer request) is normal, not worth a line
       if (error?.name !== 'AbortError') {
         log({
+          service: 'API',
           level: 'ERROR',
           tookMs: performance.now() - started,
           status: 0,
@@ -202,8 +206,8 @@ function patchConsole() {
         const text = args.map(asText).join(' ');
         const error = args.find(a => a instanceof Error) as Error | undefined;
         log({
+          service: 'CONS',
           level,
-          method: 'CONS',
           handler: callerOf(new Error().stack),
           endpoint: here(),
           message: `console.${method}: ${text}`.slice(0, 900),
@@ -224,16 +228,16 @@ function watchErrors() {
       if (target && target !== (window as unknown) && target.tagName) {
         const address = (target.src || target.href || '').replace(SECRET_QUERY, '$1***').slice(0, 200);
         log({
+          service: 'JS',
           level: 'ERROR',
-          method: 'JS',
           endpoint: here(),
           message: `resource failed to load: <${target.tagName.toLowerCase()}> ${address}`,
         });
         return;
       }
       log({
+        service: 'JS',
         level: 'ERROR',
-        method: 'JS',
         endpoint: here(),
         handler: callerOf(`at ${event.filename || ''}:${event.lineno}:${event.colno}`) ?? callerOf((event.error as Error | undefined)?.stack),
         message: `${event.message || 'script error'} at ${event.filename || '?'}:${event.lineno}:${event.colno}`,
@@ -245,8 +249,8 @@ function watchErrors() {
   window.addEventListener('unhandledrejection', event => {
     const reason = event.reason;
     log({
+      service: 'JS',
       level: 'ERROR',
-      method: 'JS',
       endpoint: here(),
       handler: reason instanceof Error ? callerOf(reason.stack) : undefined,
       message: `unhandled promise rejection: ${reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason)}`.slice(0, 900),
@@ -260,7 +264,7 @@ function watchPages() {
   const changed = () => {
     if (here() === last) return;
     last = here();
-    log({level: 'INFO', method: 'NAV', endpoint: last, message: 'page change'});
+    log({service: 'NAV', level: 'INFO', endpoint: last, message: 'page change'});
   };
   for (const name of ['pushState', 'replaceState'] as const) {
     const original = history[name].bind(history);
@@ -273,7 +277,7 @@ function watchPages() {
   window.addEventListener('load', () => {
     setTimeout(() => {
       const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-      log({level: 'INFO', tookMs: nav?.duration, method: 'NAV', endpoint: here(), message: 'page loaded'});
+      log({service: 'NAV', level: 'INFO', tookMs: nav?.duration, endpoint: here(), message: 'page loaded'});
     }, 0);
   });
 }
