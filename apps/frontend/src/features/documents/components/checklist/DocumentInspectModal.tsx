@@ -261,7 +261,7 @@ export function DocumentInspectModal({
             : fRunning
               ? {label: 'In approval', bg: '#fef3c7', color: '#b45309'}
               : approval?.again || files.some((x: any) => x.approvalStatus === 'APPROVED')
-                ? {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'}
+                ? {label: 'Not submitted', bg: '#ffedd5', color: '#c2410c'}
                 : row.check?.submitted
                   ? {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'}
                   : {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'};
@@ -529,7 +529,7 @@ export function DocumentInspectModal({
                       ? {label: f.approvedAt ? `Approved on ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
                       : fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED'
                         ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
-                        : {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'};
+                        : {label: 'Not submitted', bg: '#ffedd5', color: '#c2410c'};
                   return (
                     <button
                       key={f.id}

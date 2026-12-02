@@ -95,7 +95,7 @@ export function ChecklistRowItem({
           : isWaiting
             ? `Waiting for ${waitingFor}`
             : approval?.inheritedFrom && approval.again
-              ? 'Not approved'
+              ? 'Not submitted'
               : isSubmitted
                 ? 'Submitted'
                 : 'Ready to submit';
@@ -198,11 +198,11 @@ export function ChecklistRowItem({
                       }}
                       title={
                         approvedFileCount > 0
-                          ? `${approvedFileCount} file(s) already approved, ${unapprovedCount} new file(s) not approved yet`
-                          : `${unapprovedCount} file(s) not approved yet`
+                          ? `${approvedFileCount} file(s) already approved, ${unapprovedCount} new file(s) not submitted yet`
+                          : `${unapprovedCount} file(s) not submitted yet`
                       }
                     >
-                      {approvedFileCount > 0 ? `${unapprovedCount} new, not approved` : 'Not approved'}
+                      {approvedFileCount > 0 ? `${unapprovedCount} new, not submitted` : 'Not submitted'}
                     </span>
                   )}
                 </>

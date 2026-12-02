@@ -42,7 +42,7 @@ const BADGE = {
   REOPENED: {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'},
   IN_APPROVAL: {label: 'In approval', bg: '#fef3c7', color: '#b45309'},
   NONE: {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'},
-  NOT_APPROVED: {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'},
+  NOT_APPROVED: {label: 'Not submitted', bg: '#ffedd5', color: '#c2410c'},
 };
 
 export function ApprovalItemDrawer({
@@ -76,7 +76,7 @@ export function ApprovalItemDrawer({
   const earlier = scope.earlier;
   const earlierFiles: any[] = earlier ? filesOfRound(earlier, doc) : [];
   const earlierRejected = !!earlier?.steps.some(s => shownStatus(s) === 'REJECTED');
-  // a file no round was about reads as in the document view: Not approved beside approved files, else Ready to submit
+  // a file no round was about reads as in the document view: Not submitted beside approved files, else Ready to submit
   const addedAfterApproval = !!doc?.approval?.again || !!doc?.files?.some((x: any) => x.approvalStatus === 'APPROVED');
   const badgeOf = (f: any) => BADGE[((doc && fileDecision(f, scope, a.approval as Approval, doc)) || (addedAfterApproval ? 'NOT_APPROVED' : 'NONE')) as keyof typeof BADGE];
   const stageObj = stages.find(s => s.code === scope.stageCode);
