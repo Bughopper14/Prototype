@@ -20,7 +20,7 @@ const DEED_DERIVED = [
   'approvedSnapshot', 'approvedAt', 'frozen', 'source', 'revision',
 ];
 /** `name` of a stakeholder is built from the name fields. */
-const STAKEHOLDER_DERIVED = ['name', 'isInherited', 'sourceDeedId'];
+const STAKEHOLDER_DERIVED = ['name'];
 
 const COMPANY_FIELDS = [
   'companyName', 'customerStatus', 'branchCode', 'companyAddress', 'companyFullAddress', 'province', 'city', 'district', 'village', 'rt', 'rw',

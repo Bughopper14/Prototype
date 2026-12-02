@@ -122,10 +122,11 @@ export function useSaveApplication({
 
       const deedsWithStakeholders = (draft.legal?.deeds || []).map((d: any) => ({
         ...d,
-        stakeholders:
-          d.id === (draft.legal.selectedDeedId || draft.legal?.deeds?.[0]?.id)
-            ? draft.stakeholders || d.stakeholders || []
-            : d.stakeholders || [],
+        stakeholders: Array.isArray(d.stakeholders)
+          ? d.stakeholders
+          : d.id === (draft.legal.selectedDeedId || draft.legal?.deeds?.[0]?.id)
+            ? draft.stakeholders || []
+            : [],
       }));
       const legalPayload = {
         ...(draft.legal || {}),

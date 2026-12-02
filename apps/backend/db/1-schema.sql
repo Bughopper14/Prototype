@@ -604,8 +604,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_legal_stakeholders` (
   `rt` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `rw` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `is_inherited` tinyint(1) NOT NULL DEFAULT '0',
-  `source_deed_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `deleted_at` timestamp(3) NULL DEFAULT NULL,
@@ -624,7 +622,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_legal_stakeholders` (
   KEY `fk_fap_stk_district` (`district_id`),
   KEY `fk_fap_stk_village` (`village_id`),
   KEY `fk_fap_stk_postal` (`postal_code_id`),
-  KEY `fk_fap_stk_src_deed` (`source_deed_id`),
   CONSTRAINT `fk_fap_stk_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_country` FOREIGN KEY (`country_id`) REFERENCES `crm_master_countries` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -635,7 +632,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_legal_stakeholders` (
   CONSTRAINT `fk_fap_stk_postal` FOREIGN KEY (`postal_code_id`) REFERENCES `crm_master_postal_codes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_rep_type` FOREIGN KEY (`representative_type_id`) REFERENCES `crm_master_legal_representative_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_fap_stk_src_deed` FOREIGN KEY (`source_deed_id`) REFERENCES `crm_fap_legal_deeds` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_fap_primary_contacts` (
@@ -1098,8 +1094,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_fap_legal_stakeholders` (
   `rt` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `rw` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `is_inherited` tinyint(1) NOT NULL DEFAULT '0',
-  `source_deed_number` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_frz_stk_freeze` (`fap_freeze_id`),
   KEY `idx_frz_stk_deed` (`frozen_deed_id`),

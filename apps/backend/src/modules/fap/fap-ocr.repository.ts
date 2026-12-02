@@ -118,16 +118,17 @@ export class FapOcrRepository {
   }
 
   /**
-   * Names as printed on the signed FAP: provinces and cities by id, PIC positions by code (the application stores ids
-   * and codes).
+   * Names as printed on the signed FAP: provinces and cities by id, PIC positions and branches by code (the application stores ids
+   * and codes). Branches are prefixed with `branch:` so a branch code can never collide with a PIC position code.
    */
   async printedNames(ids: unknown[]): Promise<Map<string, string>> {
     const wanted = [...new Set(ids.filter(x => typeof x === 'string' && x))];
     if (!wanted.length) return new Map();
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT id,name FROM ${CRM.masterProvinces} WHERE id IN (?) UNION ALL SELECT id,name FROM ${CRM.masterCities} WHERE id IN (?)
-       UNION ALL SELECT code,name FROM ${CRM.masterPicPositions} WHERE code IN (?)`,
-      [wanted, wanted, wanted],
+       UNION ALL SELECT code,name FROM ${CRM.masterPicPositions} WHERE code IN (?)
+       UNION ALL SELECT CONCAT('branch:', code) AS id,name FROM ${CRM.masterBranches} WHERE code IN (?)`,
+      [wanted, wanted, wanted, wanted],
     );
     return new Map(rows.map(r => [r.id, r.name]));
   }

@@ -2,6 +2,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 import {buildComparisonRows} from '@/features/documents/lib/fap-comparison-rows';
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {FapComparisonTableView} from './FapComparisonTableView';
 import {FapEmptyUploadView} from './FapEmptyUploadView';
 import {FapFileHeaderCard} from './FapFileHeaderCard';
@@ -10,6 +11,7 @@ import {FapSideBySideView} from './FapSideBySideView';
 
 export function FapRedesignView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
   const {a, activeFiles, fapComparison, liveFapData, ocrFapData} = useDocumentsStudioContext();
+  const master = useMasterData();
   const [viewMode, setViewMode] = useState<'comparison' | 'side-by-side'>('comparison');
   const [statusFilter, setStatusFilter] = useState<'all' | 'diff' | 'match'>('diff');
   const [sectionFilter, setSectionFilter] = useState<string>('all');
@@ -24,8 +26,16 @@ export function FapRedesignView({onOpenChecklist}: {onOpenChecklist?: () => void
   }, [a.id]);
 
   const rows = useMemo(
-    () => buildComparisonRows(fapComparison, liveFapData, ocrFapData),
-    [fapComparison, liveFapData, ocrFapData],
+    () =>
+      buildComparisonRows(fapComparison, liveFapData, ocrFapData).map(row => {
+        if (row.field !== 'branchCode') return row;
+        const sysDisplay = row.systemValue ? masterDisplayValue(master, 'branchCode', row.systemValue) : row.systemValue;
+        const ocrDisplay = row.ocrValue ? masterDisplayValue(master, 'branchCode', row.ocrValue) : row.ocrValue;
+        // Avoid showing identical translated names under a "Different" status when an older diff compared code vs name.
+        if (row.status !== 'match' && sysDisplay && sysDisplay === ocrDisplay) return row;
+        return {...row, systemValue: sysDisplay, ocrValue: ocrDisplay};
+      }),
+    [fapComparison, liveFapData, ocrFapData, master],
   );
 
   // If there are 0 diffs, automatically default filter to 'all' so user sees matched rows

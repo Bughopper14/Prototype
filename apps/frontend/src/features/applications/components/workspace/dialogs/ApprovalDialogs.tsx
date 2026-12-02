@@ -556,9 +556,11 @@ export function SubmitStageDialog() {
     }
   };
 
-  const formGaps = gaps.filter(g => g.target === 'FAP_FORM' || g.target === 'PRE_ANALYSIS');
+  const modalGaps = gaps.filter(
+    g => g.target === 'FAP_FORM' || g.target === 'PRE_ANALYSIS' || g.target === 'LEGAL',
+  );
   const hasAnyGaps = gaps.length > 0;
-  const hasOnlyNonFormGaps = hasAnyGaps && formGaps.length === 0;
+  const hasOnlyDocGaps = hasAnyGaps && modalGaps.length === 0;
 
   return (
     <div className="r1-modal-backdrop" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && close()}>
@@ -598,15 +600,16 @@ export function SubmitStageDialog() {
             />
           </div>
 
-          {formGaps.length > 0 ? (
+          {modalGaps.length > 0 ? (
             <GapList
-              gaps={formGaps}
+              gaps={modalGaps}
               onOpen={openGap}
               maxHeight={220}
               stageName={stageShortName}
               groupNames={{
                 FAP_FORM: 'Columns in FAP Form',
                 PRE_ANALYSIS: 'Columns in Pre-analysis Form',
+                LEGAL: 'Legal Deeds',
               }}
             />
           ) : modalError ? (
@@ -623,7 +626,7 @@ export function SubmitStageDialog() {
             >
               {modalError}
             </div>
-          ) : hasOnlyNonFormGaps ? (
+          ) : hasOnlyDocGaps ? (
             <div
               style={{
                 padding: '10px 12px',
@@ -635,7 +638,7 @@ export function SubmitStageDialog() {
                 fontWeight: 600,
               }}
             >
-              Please complete all required Documents and Legal Deeds on the Submit tab before submitting.
+              Please complete all required Documents on the Submit tab before submitting.
             </div>
           ) : null}
         </div>

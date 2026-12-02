@@ -1,4 +1,5 @@
 import {AccessGate} from '@/features/crm/components/AccessGate';
+import {CrmPageLoading} from '@/features/crm/components/CrmPageLoading';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {CRM_PAGES} from '@/shared/lib/routes';
@@ -43,7 +44,7 @@ function ApplicationDetail() {
   }, [id]);
 
   if (error) return <div className="error">{error}</div>;
-  if (!application) return <div className="loading-strip" />;
+  if (!application) return <CrmPageLoading label="Loading application..." />;
 
   // the first tab of the screen of its stage: Pre-analysis form, Document Comparison for a stage without a form screen, else the FAP form.
   // Someone with a decision to make opens on Approvals instead, unless the link asks for a particular tab (0 is what the lists ask for).

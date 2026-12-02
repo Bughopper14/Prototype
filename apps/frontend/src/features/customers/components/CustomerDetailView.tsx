@@ -7,7 +7,7 @@ import {
   branchName,
   segmentBadgeClass,
 } from '@/features/customers/components/CustomerDirectory';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';

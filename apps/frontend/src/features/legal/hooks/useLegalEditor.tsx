@@ -143,8 +143,7 @@ export function useLegalEditor({
   }, [application?.id, application?.customer?.establishmentActNo, application?.customer?.establishmentDate, application?.latestDeedNo, application?.latestDeedDate, deeds.length]);
   const listLocked = locked(deeds.find(d => d.id === stakeholderList));
   const editorLocked = locked(stakeholderModal ? deeds.find(d => d.id === stakeholderModal.deedId) : editing);
-  const rowsFor = (x: any): any[] =>
-    Array.isArray(x?.stakeholders) ? x.stakeholders : Array.isArray(stakeholders) ? stakeholders : [];
+  const rowsFor = (x: any): any[] => (Array.isArray(x?.stakeholders) ? x.stakeholders : []);
   const findSavedDeed = (legalData: any, deedId: string, refDeed?: any) => {
     const list = legalData?.deeds;
     if (!Array.isArray(list)) return undefined;
@@ -166,7 +165,7 @@ export function useLegalEditor({
     const savedRows = rows.map(stakeholderForSave);
     const hydrated = deeds.map(x => ({
       ...x,
-      stakeholders: Array.isArray(x.stakeholders) ? x.stakeholders : stakeholders,
+      stakeholders: Array.isArray(x.stakeholders) ? x.stakeholders : [],
     }));
     const updated = hydrated.map(x => (x.id === deedId ? {...x, stakeholders: rows} : x));
     const nextLegal = {...value, deeds: updated, selectedDeedId: deedId};
@@ -205,11 +204,6 @@ export function useLegalEditor({
     if (disabled || application.fapStageApproved) return;
     const hasEstablishment = deeds.some(x => x.type === 'establishment');
     const nextType = hasEstablishment ? 'amendment' : 'establishment';
-    const copiedStakeholders = hasEstablishment
-      ? (activeAmendmentDeed?.stakeholders || primaryEstablishmentDeed?.stakeholders || deeds[0]?.stakeholders || stakeholders || []).map(
-          (r: any) => ({...stakeholderEditorValues(r), id: safeUUID()}),
-        )
-      : [];
     setFormError('');
     setEditing({
       id: safeUUID(),
@@ -218,7 +212,7 @@ export function useLegalEditor({
       createdAt: new Date().toISOString(),
       remarkCategoryIds: nextType === 'establishment' && establishmentDeedCat ? [establishmentDeedCat.id] : [],
       remarkCategoryId: nextType === 'establishment' && establishmentDeedCat ? establishmentDeedCat.id : '',
-      stakeholders: copiedStakeholders,
+      stakeholders: [],
     });
   };
   const validateDeedStep1 = (deed: any = editing): boolean => {

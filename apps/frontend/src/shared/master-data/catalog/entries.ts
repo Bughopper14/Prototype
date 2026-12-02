@@ -1,17 +1,162 @@
 /** Helpers for reading master-data entries, resolving display names, and resetting dependent fields. */
-import {label, masterGroups, masterKey, type Field, type MasterCatalog} from '@liugong/shared';
+import {label, masterGroups, masterKey, type Field, type MasterCatalog, type MasterItem} from '@liugong/shared';
 import {equipmentChildren} from './store';
 import {matchesMasterItem} from '../wilayah';
+
+const idCollator = new Intl.Collator('id', {numeric: true, sensitivity: 'base'});
+const groupByKey = new Map(masterGroups.map(g => [g.key, g]));
+
+interface GroupIndex {
+  source: MasterItem[];
+  length: number;
+  byValue: Map<string, MasterItem>;
+  activeByValue: Map<string, MasterItem>;
+  activeValues: Set<string>;
+  activeItems: MasterItem[];
+  activeByParent: Map<string, MasterItem[]>;
+  first50Active: MasterItem[];
+  entriesCache: Map<string, MasterItem[]>;
+  sortedCache: Map<string, MasterItem[]>;
+  lowerLookup?: Map<string, MasterItem>;
+  matchCache?: Map<string, MasterItem | null>;
+}
+
+const catalogIndexes = new WeakMap<MasterCatalog, Map<string, GroupIndex>>();
+
+function getCatalogIndexMap(data: MasterCatalog): Map<string, GroupIndex> {
+  let map = catalogIndexes.get(data);
+  if (!map) {
+    map = new Map();
+    catalogIndexes.set(data, map);
+  }
+  return map;
+}
+
+function getGroupIndex(data: MasterCatalog, key: string, visiting?: Set<string>): GroupIndex {
+  const canonical = masterKey(key);
+  const list = Array.isArray(data?.[canonical]) ? data[canonical] : [];
+  const cache = getCatalogIndexMap(data);
+  const cached = cache.get(canonical);
+  if (cached && cached.source === list && cached.length === list.length) {
+    return cached;
+  }
+
+  const group = groupByKey.get(canonical);
+  const visited = visiting ?? new Set<string>();
+  let parentIdx: GroupIndex | null = null;
+  if (group?.parent && !visited.has(group.parent)) {
+    visited.add(canonical);
+    parentIdx = getGroupIndex(data, group.parent, visited);
+  }
+
+  const byValue = new Map<string, MasterItem>();
+  const activeByValue = new Map<string, MasterItem>();
+  const activeValues = new Set<string>();
+  const activeItems: MasterItem[] = [];
+  const activeByParent = new Map<string, MasterItem[]>();
+  const first50Active: MasterItem[] = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item) continue;
+    if (!byValue.has(item.value)) byValue.set(item.value, item);
+    if (!item.active) continue;
+    if (!activeByValue.has(item.value)) activeByValue.set(item.value, item);
+
+    const pv = item.parentValue;
+    if (parentIdx && pv && parentIdx.byValue.has(pv) && !parentIdx.activeValues.has(pv)) {
+      continue;
+    }
+
+    activeValues.add(item.value);
+    activeItems.push(item);
+    if (first50Active.length < 50) first50Active.push(item);
+
+    if (pv) {
+      let bucket = activeByParent.get(pv);
+      if (!bucket) {
+        bucket = [];
+        activeByParent.set(pv, bucket);
+      }
+      bucket.push(item);
+    }
+  }
+
+  const idx: GroupIndex = {
+    source: list,
+    length: list.length,
+    byValue,
+    activeByValue,
+    activeValues,
+    activeItems,
+    activeByParent,
+    first50Active,
+    entriesCache: new Map(),
+    sortedCache: new Map(),
+  };
+  cache.set(canonical, idx);
+  return idx;
+}
+
+function getLowerLookup(idx: GroupIndex): Map<string, MasterItem> {
+  if (idx.lowerLookup) return idx.lowerLookup;
+  const map = new Map<string, MasterItem>();
+  for (let i = 0; i < idx.source.length; i++) {
+    const item = idx.source[i];
+    if (!item) continue;
+    const vLow = item.value.toLowerCase();
+    if (!map.has(vLow)) map.set(vLow, item);
+    const nLow = item.name.toLowerCase();
+    if (!map.has(nLow)) map.set(nLow, item);
+  }
+  idx.lowerLookup = map;
+  return map;
+}
+
+/** Finds a matching item (exact code/id first, then case-insensitive / wilayah name match), memoized per catalog snapshot. */
+export function resolveMasterItem(
+  data: MasterCatalog,
+  key: string,
+  raw: unknown,
+  preferActive = true,
+): MasterItem | undefined {
+  const val = String(raw ?? '').trim();
+  if (!val || !data) return undefined;
+  const idx = getGroupIndex(data, key);
+  if (!idx.source.length) return undefined;
+
+  if (preferActive) {
+    const activeExact = idx.activeByValue.get(val);
+    if (activeExact) return activeExact;
+    // Skip regex-based wilayah fallback when an exact inactive code/ID matches on large region lists.
+    const anyExact = idx.byValue.get(val);
+    if (anyExact && idx.source.length > 500) return anyExact;
+  } else {
+    const anyExact = idx.byValue.get(val);
+    if (anyExact) return anyExact;
+  }
+
+  if (!idx.matchCache) idx.matchCache = new Map();
+  const cacheKey = `${preferActive ? '1' : '0'}|${val}`;
+  if (idx.matchCache.has(cacheKey)) return idx.matchCache.get(cacheKey) ?? undefined;
+
+  const found = preferActive
+    ? idx.source.find(x => x.active && matchesMasterItem(x, val)) ?? idx.source.find(x => matchesMasterItem(x, val))
+    : idx.source.find(x => matchesMasterItem(x, val));
+  idx.matchCache.set(cacheKey, found ?? null);
+  return found;
+}
 
 /** Resolves a stored master ID / code (e.g. province, city, district, village UUID or code) to its display name. */
 export function masterDisplayValue(data: MasterCatalog, key: string, raw: unknown): string {
   const str = String(raw ?? '').trim();
   if (!str) return '';
   if (key === 'postalCode') return str;
-  const list = data?.[masterKey(key)];
-  if (!Array.isArray(list) || !list.length) return str;
-  const low = str.toLowerCase();
-  const found = list.find(x => x.value.toLowerCase() === low || x.name.toLowerCase() === low);
+  const idx = getGroupIndex(data, key);
+  if (!idx.source.length) return str;
+  const exact = idx.byValue.get(str);
+  if (exact) return exact.name || str;
+  const found = getLowerLookup(idx).get(str.toLowerCase());
   return found?.name || str;
 }
 
@@ -38,146 +183,150 @@ export function formatFieldDisplayValue(
 }
 
 /** Alphabetical order for dropdown choices (Indonesian collation, numbers by value); "Other" style choices go last. */
-const isOther = (label: string) => /(other|others|lainnya)/i.test(label);
+const isOther = (label: string) => / (other|others|lainnya) /i.test(label);
 export const compareLabels = (a: string, b: string) =>
-  Number(isOther(a)) - Number(isOther(b)) || a.localeCompare(b, 'id', {numeric: true, sensitivity: 'base'});
+  Number(isOther(a)) - Number(isOther(b)) || idCollator.compare(a, b);
 
-/**
- * The items of a master list by value (first one wins), built once per catalog object: a catalog is replaced as a whole when master data changes, so the
- * index is never stale. Finding a parent in a list of 7,000 districts for each of 83,000 villages took seconds per render.
- */
-const indexCache = new WeakMap<MasterCatalog, Map<string, Map<string, {active?: boolean; parentValue?: string}>>>();
-function indexOf(data: MasterCatalog, key: string) {
-  let perCatalog = indexCache.get(data);
-  if (!perCatalog) indexCache.set(data, (perCatalog = new Map()));
-  let index = perCatalog.get(key);
-  if (!index) {
-    index = new Map();
-    for (const x of (data[key] || []) as {value: string; active?: boolean; parentValue?: string}[]) if (!index.has(x.value)) index.set(x.value, x);
-    perCatalog.set(key, index);
-  }
-  return index;
-}
-
-/** The first `max` items of a list that pass `keep` (the lists can have tens of thousands of items; only a few are shown). */
-function firstMatching<T>(list: readonly T[], keep: (x: T) => boolean, max: number): T[] {
-  const out: T[] = [];
-  for (const x of list) {
-    if (!keep(x)) continue;
-    out.push(x);
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
-/** Returns true only when the item and every ancestor present in its master hierarchy are active. */
-function isHierarchyActive(
+function computeMasterEntries(
   data: MasterCatalog,
   key: string,
-  item: {active?: boolean; parentValue?: string} | undefined,
-): boolean {
-  if (!item?.active) return false;
-  const visited = new Set<string>();
-  let curKey = masterKey(key);
-  let curParentVal = item.parentValue;
-  while (curParentVal) {
-    const group = masterGroups.find(g => g.key === curKey);
-    if (!group?.parent) break;
-    const visitKey = `${group.parent}|${curParentVal}`;
-    if (visited.has(visitKey)) break;
-    visited.add(visitKey);
-    const parent = indexOf(data, group.parent).get(curParentVal);
-    if (!parent) break;
-    if (!parent.active) return false;
-    curKey = group.parent;
-    curParentVal = parent.parentValue;
+  value: any,
+): {cacheKey: string; items: MasterItem[]} | null {
+  const group = groupByKey.get(masterKey(key));
+  if (!group) return null;
+  const idx = getGroupIndex(data, group.key);
+
+  if (group.key === 'postalCode') {
+    const provinceValue = String(value?.province || '');
+    const cityValue = String(value?.city || value?.cityRegency || '');
+    const cacheKey = `postalCode|${provinceValue}|${cityValue}`;
+    const cached = idx.entriesCache.get(cacheKey);
+    if (cached) return {cacheKey, items: cached};
+
+    let items: MasterItem[];
+    if (cityValue) {
+      const province = provinceValue ? resolveMasterItem(data, 'province', provinceValue, false) : undefined;
+      const city = province
+        ? (data.city || []).find(x => matchesMasterItem(x, cityValue) && x.parentValue === province.value)
+        : resolveMasterItem(data, 'city', cityValue, false);
+      const targetCity = city?.value || cityValue;
+      items = idx.activeByParent.get(targetCity) || [];
+    } else {
+      items = idx.first50Active;
+    }
+    idx.entriesCache.set(cacheKey, items);
+    return {cacheKey, items};
   }
-  return true;
+
+  if (group.key === 'village') {
+    const rawDistrict = group.parentField
+      ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
+      : value?.district;
+    const parentDistrict = String(rawDistrict || '');
+    if (parentDistrict) {
+      const cacheKey = `village|d=${parentDistrict}`;
+      const cached = idx.entriesCache.get(cacheKey);
+      if (cached) return {cacheKey, items: cached};
+      const pDid = resolveMasterItem(data, 'district', parentDistrict, false)?.value || parentDistrict;
+      const items = idx.activeByParent.get(pDid) || [];
+      idx.entriesCache.set(cacheKey, items);
+      return {cacheKey, items};
+    }
+
+    const cVal = String(value?.city || value?.cityRegency || '');
+    if (cVal) {
+      const cacheKey = `village|c=${cVal}`;
+      const cached = idx.entriesCache.get(cacheKey);
+      if (cached) return {cacheKey, items: cached};
+      const cObj = resolveMasterItem(data, 'city', cVal, false);
+      if (cObj) {
+        const districtIdx = getGroupIndex(data, 'district');
+        const activeDistricts = districtIdx.activeByParent.get(cObj.value) || [];
+        const seenDistricts = new Set<string>();
+        const items: MasterItem[] = [];
+        for (const d of activeDistricts) {
+          if (seenDistricts.has(d.value)) continue;
+          seenDistricts.add(d.value);
+          const vList = idx.activeByParent.get(d.value);
+          if (vList) items.push(...vList);
+        }
+        idx.entriesCache.set(cacheKey, items);
+        return {cacheKey, items};
+      }
+    }
+
+    return {cacheKey: 'village|', items: idx.first50Active};
+  }
+
+  let rawParentValue = group.parentField
+    ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
+    : undefined;
+  if (!rawParentValue && group.key === 'district') rawParentValue = value?.city || value?.cityRegency;
+  const rawParentStr = String(rawParentValue || '');
+
+  if (group.key === 'district' && !rawParentStr && value?.province) {
+    const provStr = String(value.province);
+    const cacheKey = `district|p=${provStr}`;
+    const cached = idx.entriesCache.get(cacheKey);
+    if (cached) return {cacheKey, items: cached};
+    const province = resolveMasterItem(data, 'province', provStr, false);
+    if (province) {
+      const cityIdx = getGroupIndex(data, 'city');
+      const activeCities = cityIdx.activeByParent.get(province.value) || [];
+      const seenCities = new Set<string>();
+      const items: MasterItem[] = [];
+      for (const c of activeCities) {
+        if (seenCities.has(c.value)) continue;
+        seenCities.add(c.value);
+        const dList = idx.activeByParent.get(c.value);
+        if (dList) items.push(...dList);
+      }
+      idx.entriesCache.set(cacheKey, items);
+      return {cacheKey, items};
+    }
+  }
+
+  const cacheKey = `${group.key}|v=${rawParentStr}`;
+  const cached = idx.entriesCache.get(cacheKey);
+  if (cached) return {cacheKey, items: cached};
+
+  let parentValue = rawParentStr || undefined;
+  if (parentValue && group.parent) {
+    const parent = resolveMasterItem(data, group.parent, parentValue, false);
+    parentValue = parent?.value || parentValue;
+  }
+
+  let items: MasterItem[];
+  if (group.key === 'district' || group.key === 'city') {
+    items = !parentValue ? idx.first50Active : idx.activeByParent.get(parentValue) || [];
+  } else if (equipmentChildren.has(group.key)) {
+    items = !parentValue ? [] : idx.activeByParent.get(parentValue) || [];
+  } else if (!parentValue) {
+    items = idx.activeItems;
+  } else {
+    items = idx.activeItems.filter(x => !x.parentValue || x.parentValue === parentValue);
+  }
+  idx.entriesCache.set(cacheKey, items);
+  return {cacheKey, items};
 }
 
 export function masterEntries(data: MasterCatalog, key: string, value: any) {
-  const group = masterGroups.find(g => g.key === masterKey(key));
-  if (!group) return null;
-  if (group.key === 'postalCode') {
-    const provinceValue = value?.province,
-      cityValue = value?.city || value?.cityRegency;
-    if (cityValue) {
-      const province = provinceValue
-        ? data.province?.find(x => matchesMasterItem(x, provinceValue))
-        : undefined;
-      const city = data.city?.find(
-        x => matchesMasterItem(x, cityValue) && (!province || x.parentValue === province.value),
-      );
-      const targetCity = city?.value || cityValue;
-      return (data.postalCode || []).filter(
-        x => x.parentValue === targetCity && isHierarchyActive(data, 'postalCode', x),
-      );
-    }
-    return firstMatching(data.postalCode || [], x => isHierarchyActive(data, 'postalCode', x), 50);
-  }
-  if (group.key === 'village') {
-    let parentDistrict = group.parentField
-      ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
-      : value?.district;
-    if (parentDistrict) {
-      const pDid =
-        (data.district || []).find(x => matchesMasterItem(x, parentDistrict))?.value || parentDistrict;
-      return (data.village || []).filter(
-        x => x.parentValue === pDid && isHierarchyActive(data, 'village', x),
-      );
-    }
-    const cVal = value?.city || value?.cityRegency;
-    if (cVal) {
-      const cObj = (data.city || []).find(x => matchesMasterItem(x, cVal));
-      if (cObj) {
-        const dSet = new Set(
-          (data.district || [])
-            .filter(x => x.parentValue === cObj.value && isHierarchyActive(data, 'district', x))
-            .map(x => x.value),
-        );
-        return (data.village || []).filter(
-          x => !!x.parentValue && dSet.has(x.parentValue) && isHierarchyActive(data, 'village', x),
-        );
-      }
-    }
-    return firstMatching(data.village || [], x => isHierarchyActive(data, 'village', x), 50);
-  }
-  let parentValue = group.parentField
-    ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
-    : undefined;
-  if (!parentValue && group.key === 'district') parentValue = value?.city || value?.cityRegency;
-  if (parentValue && group.parent) {
-    const parent = data[group.parent]?.find(x => matchesMasterItem(x, parentValue));
-    parentValue = parent?.value || parentValue;
-  }
-  if (group.key === 'district' || group.key === 'city') {
-    if (!parentValue && group.key === 'district' && value?.province) {
-      // no city yet: the districts of the active cities of the chosen province (parent ids of each level)
-      const province = data.province?.find(x => matchesMasterItem(x, value.province));
-      const cities = new Set(
-        (data.city || [])
-          .filter(x => x.parentValue === province?.value && isHierarchyActive(data, 'city', x))
-          .map(x => x.value),
-      );
-      if (province)
-        return (data.district || []).filter(
-          x => !!x.parentValue && cities.has(x.parentValue) && isHierarchyActive(data, 'district', x),
-        );
-    }
-    if (!parentValue)
-      return firstMatching(data[group.key] || [], x => isHierarchyActive(data, group.key, x), 50);
-    return (data[group.key] || []).filter(
-      x => x.parentValue === parentValue && isHierarchyActive(data, group.key, x),
-    );
-  }
-  if (equipmentChildren.has(group.key))
-    return (data[group.key] || []).filter(
-      x => !!parentValue && x.parentValue === parentValue && isHierarchyActive(data, group.key, x),
-    );
-  return (data[group.key] || []).filter(
-    x => (!parentValue || !x.parentValue || x.parentValue === parentValue) && isHierarchyActive(data, group.key, x),
-  );
+  return computeMasterEntries(data, key, value)?.items ?? null;
 }
+
+/** Returns alphabetically sorted active master choices, cached per catalog snapshot and parent selection. */
+export function sortedMasterEntries(data: MasterCatalog, key: string, value: any): MasterItem[] {
+  const computed = computeMasterEntries(data, key, value);
+  if (!computed) return [];
+  const idx = getGroupIndex(data, key);
+  let sorted = idx.sortedCache.get(computed.cacheKey);
+  if (!sorted) {
+    sorted = [...computed.items].sort((a, b) => compareLabels(a.name, b.name));
+    idx.sortedCache.set(computed.cacheKey, sorted);
+  }
+  return sorted;
+}
+
 export function resetMasterChildren(key: string, next: any, fieldKeys: string[]) {
   const changed = new Set([masterKey(key)]);
   // the record may carry the same value under an alias key (city / cityRegency): keep both in step

@@ -72,7 +72,7 @@ export class LegalService {
     if (body.stakeholders && Array.isArray(legal.deeds)) {
       const selected = legal.selectedDeedId || legal.deeds[0]?.id;
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
-      if (target) target.stakeholders = body.stakeholders;
+      if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);

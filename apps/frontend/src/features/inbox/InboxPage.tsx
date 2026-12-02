@@ -1,7 +1,7 @@
 import {AccessGate} from '@/features/crm/components/AccessGate';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {
   acceptedFileTypesForDocument,
   detectDocumentFileType,
@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {branchNameOf} from '@/shared/master-data';
 import './InboxPage.css';
@@ -131,10 +131,11 @@ export default function InboxPage() {
     const q = search.trim().toLowerCase();
     const filtered = raw.filter(app => {
       if (q) {
-        const hay = `${app.companyName || ''} ${app.applicationNumber || ''} ${app.branchCode || ''} ${branchNameOf(app.branchCode)}`.toLowerCase();
+        const bName = app.branchCode ? masterDisplayValue(master, 'branchCode', app.branchCode) : '';
+        const hay = `${app.companyName || ''} ${app.applicationNumber || ''} ${app.branchCode || ''} ${bName}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (branchFilter !== 'ALL' && branchNameOf(app.branchCode) !== branchFilter) return false;
+      if (branchFilter !== 'ALL' && app.branchCode !== branchFilter) return false;
       if (stageFilter !== 'ALL') {
         if (tab === 'documents' && app.stageName !== stageFilter) return false;
         if (tab === 'submit' && !(app.stages || []).some((s: any) => s.name === stageFilter)) return false;
@@ -153,7 +154,7 @@ export default function InboxPage() {
       const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
       return sortOrder === 'oldest' ? ta - tb : tb - ta;
     });
-  }, [tab, data, search, branchFilter, stageFilter, sortOrder, docQuickFilter]);
+  }, [tab, data, search, branchFilter, stageFilter, sortOrder, docQuickFilter, master]);
 
   useEffect(() => {
     if (!currentList.length) {
@@ -202,7 +203,7 @@ export default function InboxPage() {
   const branchOptions = useMemo(() => {
     const set = new Set<string>();
     for (const list of [data.documentChecklist, data.submitApps, data.approvalApps]) {
-      for (const a of list) if (a.branchCode) set.add(branchNameOf(a.branchCode));
+      for (const a of list) if (a.branchCode) set.add(a.branchCode);
     }
     return Array.from(set).sort();
   }, [data]);
@@ -445,7 +446,7 @@ export default function InboxPage() {
             <option value="ALL">Branch: All</option>
             {branchOptions.map(br => (
               <option key={br} value={br}>
-                Branch: {br}
+                Branch: {masterDisplayValue(master, 'branchCode', br)}
               </option>
             ))}
           </select>
@@ -527,7 +528,7 @@ export default function InboxPage() {
                       <div className="inbox-app-meta">
                         {app.applicationNumber}
                         {tab === 'documents' && app.stageName ? `, ${app.stageName}` : ''}
-                        {app.branchCode ? `, ${branchNameOf(app.branchCode)}` : ''}
+                        {app.branchCode ? `, ${masterDisplayValue(master, 'branchCode', app.branchCode)}` : ''}
                       </div>
 
                       <div className="inbox-app-card-bottom">
@@ -594,7 +595,7 @@ export default function InboxPage() {
                       </div>
                       <p className="inbox-detail-sub">
                         {selectedApp.applicationNumber}
-                        {selectedApp.branchCode ? `, ${branchNameOf(selectedApp.branchCode)}` : ''}
+                        {selectedApp.branchCode ? `, ${masterDisplayValue(master, 'branchCode', selectedApp.branchCode)}` : ''}
                         {selectedApp.mktPicName ? `, PIC ${selectedApp.mktPicName}` : ''}
                       </p>
                     </div>

@@ -92,8 +92,6 @@ export class LegalRepository {
     out.postalCode = await this.ids.postalCodeOf(row.postal_code_id);
     out.foreignRegion = row.foreign_region_text ?? null;
     Object.assign(out, ageFromDateOfBirth(row.date_of_birth));
-    out.isInherited = !!row.is_inherited;
-    out.sourceDeedId = row.source_deed_id ?? null;
     // a foreign stakeholder (passport / KITAS) always has "Others" in every address field
     if (isForeignStakeholder(out)) for (const k of FOREIGN_REGION_KEYS) out[k] = FOREIGN_REGION_VALUE;
     out.name = [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(' ');
@@ -294,8 +292,6 @@ export class LegalRepository {
     // the address column holds the full address (the form shows its street part)
     if (!isForeign)
       out.address = await this.ids.fullAddress(out.address, {rt: out.rt, rw: out.rw, villageId: out.village_id, districtId: out.district_id, cityId: out.city_id, provinceId: out.province_id, postalCode: s.postalCode}, conn);
-    out.is_inherited = s.isInherited ? 1 : 0;
-    out.source_deed_id = clean(s.sourceDeedId);
     if (!out.first_name && clean(s.name)) {
       const parts = String(s.name).trim().split(/\s+/);
       out.first_name = parts[0];

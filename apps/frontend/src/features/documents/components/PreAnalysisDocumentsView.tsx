@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import './PreAnalysisDocumentsView.css';
 
 function formatBytes(bytes?: number | null): string {

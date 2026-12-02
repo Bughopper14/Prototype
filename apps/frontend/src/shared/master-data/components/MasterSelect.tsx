@@ -1,8 +1,8 @@
 /** Select bound to a master-data list, used by every form field with master options. */
 import {masterGroups, masterKey} from '@liugong/shared';
-import {compareLabels, masterEntries} from '../catalog/entries';
+import {useMemo} from 'react';
+import {resolveMasterItem, sortedMasterEntries} from '../catalog/entries';
 import {useMasterData} from '../catalog/store';
-import {matchesMasterItem} from '../wilayah';
 
 export function MasterSelect({
   fieldKey,
@@ -21,16 +21,28 @@ export function MasterSelect({
   onChange: (v: string) => void;
   onFocus?: () => void;
 }) {
-  const data = useMasterData(),
-    entries = masterEntries(data, fieldKey, record) || [],
-    group = masterGroups.find(g => g.key === masterKey(fieldKey))!,
-    // A stored value may be the master value or (from OCR) a name; prefer active matches when resolving names.
-    list = data[group.key] || [],
-    existing = list.find(x => x.active && matchesMasterItem(x, value)) ?? list.find(x => matchesMasterItem(x, value)),
-    selectedValue = existing?.value || value;
+  const data = useMasterData();
+  const groupKey = masterKey(fieldKey);
+  const group = masterGroups.find(g => g.key === groupKey)!;
+  const choices = sortedMasterEntries(data, fieldKey, record);
+  // A stored value may be the master value or (from OCR) a name; prefer active matches when resolving names.
+  const existing = useMemo(() => resolveMasterItem(data, group.key, value, true), [data, group.key, value]);
+  const selectedValue = existing?.value || value;
+  const hasSelectedInChoices = useMemo(
+    () => (selectedValue ? choices.some(x => x.value === selectedValue) : true),
+    [choices, selectedValue],
+  );
+  const optionNodes = useMemo(
+    () =>
+      choices.map(x => (
+        <option key={x.value} value={x.value}>
+          {x.name}
+        </option>
+      )),
+    [choices],
+  );
   // Every master field stores the master value (codes; ids for province / city / district / village).
   const select = (id: string) => onChange(id);
-  const choices = [...entries].sort((a, b) => compareLabels(a.name, b.name));
   return (
     <select
       required={required}
@@ -41,17 +53,13 @@ export function MasterSelect({
     >
       {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
       <option value="" disabled={required} hidden={required}></option>
-      {selectedValue && !choices.some(x => x.value === selectedValue) && (
+      {selectedValue && !hasSelectedInChoices && (
         <option value={selectedValue}>
           {existing?.name || value}
           {existing && !existing.active ? ' (Inactive)' : ''}
         </option>
       )}
-      {choices.map(x => (
-        <option key={x.value} value={x.value}>
-          {x.name}
-        </option>
-      ))}
+      {optionNodes}
     </select>
   );
 }

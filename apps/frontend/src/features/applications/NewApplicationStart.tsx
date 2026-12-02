@@ -10,7 +10,7 @@
  */
 import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
-import {masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
 import {formatCompanyName, label} from '@liugong/shared';
 import {
   ArrowRight,
@@ -714,7 +714,7 @@ export function NewApplicationModal({
                         {[
                           'Already registered',
                           duplicateCustomer.companyType && label(duplicateCustomer.companyType),
-                          duplicateCustomer.branchCode,
+                          duplicateCustomer.branchCode && masterDisplayValue(master, 'branchCode', duplicateCustomer.branchCode),
                         ]
                           .filter(Boolean)
                           .join(' \u00B7 ')}

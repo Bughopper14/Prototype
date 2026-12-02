@@ -24,7 +24,7 @@ import {createPortal} from 'react-dom';
 import * as XLSX from 'xlsx';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {branchNameOf, useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {label} from '@liugong/shared';
 import {DateRangeFilter} from './DateRangeFilter';
@@ -683,6 +683,9 @@ function StagePill({
   );
 }
 
+const resolveBranchName = (masterData: ReturnType<typeof useMasterData>, code?: string | null) =>
+  code ? masterDisplayValue(masterData, 'branchCode', code) : '';
+
 function QuickViewPanel({
   app,
   onClose,
@@ -692,6 +695,7 @@ function QuickViewPanel({
   onClose: () => void;
   onOpen: (id: string, tab?: number) => void;
 }) {
+  const master = useMasterData();
   const drawerRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -710,7 +714,7 @@ function QuickViewPanel({
 
   const appNumber = app.application_number || app.fap_number || app.id;
   const companyName = app.company_name || '–';
-  const branch = branchNameOf(app.branch_code) || '–';
+  const branch = app.branch_code ? masterDisplayValue(master, 'branchCode', app.branch_code) : '–';
   const category = app.company_type ? label(app.company_type) : '–';
   const picName = app.mkt_pic_name || (app.mkt_pic_id ? `User #${app.mkt_pic_id}` : '–');
 
@@ -1061,7 +1065,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const branchList = useMemo(() => {
     const set = new Set<string>();
     for (const r of rows) {
-      if (r.branch_code) set.add(branchNameOf(r.branch_code));
+      if (r.branch_code) set.add(r.branch_code);
     }
     return Array.from(set).sort();
   }, [rows]);
@@ -1114,8 +1118,10 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const displayedBranches = useMemo(() => {
     const q = branchSearch.trim().toLowerCase();
     if (!q) return branchList;
-    return branchList.filter(b => b.toLowerCase().includes(q));
-  }, [branchList, branchSearch]);
+    return branchList.filter(
+      b => b.toLowerCase().includes(q) || resolveBranchName(master, b).toLowerCase().includes(q),
+    );
+  }, [branchList, branchSearch, master]);
 
   const toggleTempBranch = (code: string) => {
     setTempBranches(prev => {
@@ -1144,9 +1150,9 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
   const branchButtonLabel = useMemo(() => {
     if (selectedBranches.length === 0) return 'Branch: All';
-    if (selectedBranches.length === 1) return `Branch: ${selectedBranches[0]}`;
+    if (selectedBranches.length === 1) return `Branch: ${resolveBranchName(master, selectedBranches[0])}`;
     return `Branch: ${selectedBranches.length} selected`;
-  }, [selectedBranches]);
+  }, [selectedBranches, master]);
 
   // Stage & Status Filter handlers
   const openStagePopover = () => {
@@ -1590,7 +1596,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
           r.application_number,
           r.fap_number,
           r.branch_code,
-          branchNameOf(r.branch_code),
+          resolveBranchName(master, r.branch_code),
           r.mkt_pic_name,
         ]
           .filter(Boolean)
@@ -1602,7 +1608,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
       // Branch (Multi-select)
       if (selectedBranches.length > 0) {
-        if (!r.branch_code || !selectedBranches.includes(branchNameOf(r.branch_code))) {
+        if (!r.branch_code || !selectedBranches.includes(r.branch_code)) {
           return false;
         }
       }
@@ -1650,7 +1656,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
       return true;
     });
-  }, [rows, search, selectedBranches, selectedStage, selectedStatuses, selectedUserIds, dateFrom, dateTo]);
+  }, [rows, master, search, selectedBranches, selectedStage, selectedStatuses, selectedUserIds, dateFrom, dateTo]);
 
   // Sort rows
   const sorted = useMemo(() => {
@@ -1734,7 +1740,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       return {
         Application: r.application_number || r.fap_number || '',
         Company: r.company_name || '',
-        Branch: branchNameOf(r.branch_code),
+        Branch: resolveBranchName(master, r.branch_code) || '',
         'PIC Marketing': r.mkt_pic_name || (r.mkt_pic_id ? `User #${r.mkt_pic_id}` : ''),
         'Amount (IDR)': Number(r.financing_value || 0),
         FAP: stageLabel('FAP-STAGE', 'FAP'),
@@ -2008,7 +2014,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                           onChange={() => {}}
                           style={{margin: 0}}
                         />
-                        <span>{code}</span>
+                        <span>{resolveBranchName(master, code)}</span>
                       </div>
                     );
                   })}
@@ -2494,7 +2500,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   <td className="app-cell-application">{appNumber}</td>
                   <td className="app-cell-company">{r.company_name || '–'}</td>
                   <td>
-                    <span className="app-cell-branch">{branchNameOf(r.branch_code) || '–'}</span>
+                    <span className="app-cell-branch">{resolveBranchName(master, r.branch_code) || '–'}</span>
                   </td>
                   <td>
                     <div className="app-cell-pic">
@@ -2539,7 +2545,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 : 'No applications match the selected filters'}
             </h3>
             <p className="app-table-empty-desc">
-              Check the spelling, or search by FAP number, company name or branch code.
+              Check the spelling, or search by FAP number, company name or branch.
             </p>
             <div className="app-table-empty-actions">
               {search.trim() ? (
