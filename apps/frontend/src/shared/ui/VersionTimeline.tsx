@@ -58,7 +58,7 @@ export function VersionTimeline<T extends TimelineVersion>({
                 </span>
                 <span className="vt-when">
                   {when(v.at)}
-                  {v.by ? ` · by ${v.by}` : ''}
+                  {v.by ? `, by ${v.by}` : ''}
                 </span>
               </header>
 
@@ -125,8 +125,8 @@ function Applications<T extends TimelineVersion>({v, onViewAll}: {v: T; onViewAl
           {shown.map(a => (
             <li key={a.id}>
               <Link to={applicationHref(a.id)}>{a.companyName || 'Application'}</Link>
-              {a.applicationNumber && <span className="vt-muted"> · {a.applicationNumber}</span>}
-              <span className="vt-muted"> · {new Date(a.createdAt).toLocaleDateString('en-GB', {dateStyle: 'medium'})}</span>
+              {a.applicationNumber && <span className="vt-muted">, {a.applicationNumber}</span>}
+              <span className="vt-muted">, {new Date(a.createdAt).toLocaleDateString('en-GB', {dateStyle: 'medium'})}</span>
             </li>
           ))}
         </ul>

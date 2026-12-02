@@ -1,6 +1,7 @@
 /** Sends an ID image to the OCR service and parses the result per document type. */
 import {api} from '@/shared/lib/api';
 import {normalizeBirthDate} from '@/shared/lib/dates';
+import {isImageDocumentFile} from '@liugong/shared';
 import {parseKitasText} from './parse-kitas';
 import {parseKtpText} from './parse-ktp';
 import {parseNpwpText} from './parse-npwp';
@@ -55,7 +56,9 @@ function unclearDocError(docType: IdDocKind) {
  */
 export async function checkImageClarityBeforeOcr(file: File, docType: IdDocKind): Promise<void> {
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-  if (isPdf) return;
+  if (isPdf || !isImageDocumentFile(file.name, file.type)) return;
+  const lowerName = file.name.toLowerCase();
+  if (/\.(heic|heif|tif|tiff)$/i.test(lowerName) || /image\/(heic|heif|tiff)/i.test(file.type)) return;
   if (typeof window === 'undefined' || typeof Image === 'undefined') return;
 
   const objectUrl = URL.createObjectURL(file);
@@ -238,6 +241,7 @@ export async function extractIdDocumentFromImage(
   rawText: string;
   scan?: IdScan;
   quality?: ScanQuality;
+  ocrSkipped?: boolean;
 }> {
   if (meta?.strict && typeof File !== 'undefined' && fileOrInput instanceof File) {
     await checkImageClarityBeforeOcr(fileOrInput, docType);
@@ -263,6 +267,21 @@ export async function extractIdDocumentFromImage(
     if (meta?.stakeholderId) uploadPayload.append('stakeholder_id', meta.stakeholderId);
 
     const res = await api('/ocr/scan', 'POST', uploadPayload);
+    if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
+      return {
+        docType: res.doc_type || docType,
+        data: res.data || {},
+        rawText: '',
+        ocrSkipped: true,
+        scan: {
+          docType: String(res.doc_type || docType).toLowerCase(),
+          data: res.data || {},
+          fileName: res.file_name || null,
+          documentPath: res.document_path || null,
+          tempKey: res.temp_key || null,
+        },
+      };
+    }
     if (res && res.data) {
       const d = res.data;
       return {
@@ -286,6 +305,9 @@ export async function extractIdDocumentFromImage(
     if (err instanceof IdOcrScanError) throw err;
     if (err?.code === 'WRONG_DOCUMENT_TYPE') {
       throw new IdOcrScanError('WRONG_DOCUMENT_TYPE', err.message || 'Wrong document type.', 'Wrong document');
+    }
+    if (err?.status >= 400 && err?.status < 500) {
+      throw new IdOcrScanError('OCR_FAILED', err.message || 'Uploaded file was rejected.', 'Unsupported file');
     }
     if (meta?.strict) {
       const msg = String(err?.message || '');
@@ -321,7 +343,7 @@ export async function extractKtpTextFromImage(
 ): Promise<ParsedKtpData> {
   const res = await extractIdDocumentFromImage(fileOrInput, 'ktp', fileName, {subType: 'KTP', ...meta});
   const d = res.data || {};
-  const sLower = String(d.status_perkawinan || d.maritalStatus || d.status || '').toLowerCase();
+  const sLower = String(d.marital_status || '').toLowerCase();
   const isSingle = sLower.includes('belum') || sLower.includes('tidak') || sLower.includes('single');
   const isMarried =
     !isSingle && (sLower.includes('kawin') || sLower.includes('nikah') || sLower.includes('married'));
@@ -330,51 +352,44 @@ export async function extractKtpTextFromImage(
 
   const parsed: ParsedKtpData = {
     scan: res.scan,
-    nik: d.nik || d.idNumber,
-    nama: d.nama || d.name,
-    firstName: d.firstName,
-    middleName: d.middleName,
-    lastName: d.lastName,
-    tempatLahir: d.tempat_lahir || d.tempatLahir,
-    tanggalLahir:
-      normalizeBirthDate(d.tanggal_lahir || d.tanggalLahir || d.dateOfBirth) ||
-      d.tanggal_lahir ||
-      d.tanggalLahir ||
-      d.dateOfBirth,
-    dateOfBirth: normalizeBirthDate(d.tanggal_lahir || d.dateOfBirth) || d.tanggal_lahir || d.dateOfBirth,
-    tempatTglLahir: d.tempatTglLahir || (d.tempat_lahir ? `${d.tempat_lahir}, ${d.tanggal_lahir || ''}` : ''),
-    gender:
-      d.gender === 'FEMALE' || String(d.jenis_kelamin).toUpperCase().includes('PEREMPUAN')
-        ? 'FEMALE'
-        : 'MALE',
-    golonganDarah: d.golongan_darah || d.golonganDarah,
+    nik: d.id_number,
+    nama: d.full_name,
+    firstName: d.first_name,
+    middleName: d.middle_name,
+    lastName: d.last_name,
+    tempatLahir: d.place_of_birth,
+    tanggalLahir: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
+    dateOfBirth: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
+    tempatTglLahir: [d.place_of_birth, d.date_of_birth].filter(Boolean).join(', '),
+    gender: d.gender === 'FEMALE' ? 'FEMALE' : 'MALE',
+    golonganDarah: d.blood_type,
     status: resolvedMarital,
     maritalStatus: resolvedMarital,
-    kewarganegaraan: d.kewarganegaraan || 'WNI',
-    citizenship: String(d.kewarganegaraan || '')
+    kewarganegaraan: d.citizenship || 'WNI',
+    citizenship: String(d.citizenship || '')
       .toUpperCase()
       .includes('WNA')
       ? 'WNA'
       : 'WNI',
-    alamat: d.alamat || d.address || d.fullAddress,
-    rtRw: d.rt_rw || d.rtRw,
+    alamat: d.address,
+    rtRw: d.rt || d.rw ? `${d.rt || ''}/${d.rw || ''}` : '',
     rt: d.rt,
     rw: d.rw,
-    kelDesa: d.kel_desa || d.village,
-    village: d.kel_desa || d.village,
-    kecamatan: d.kecamatan || d.district,
-    district: d.kecamatan || d.district,
-    province: d.provinsi || d.province,
-    cityRegency: d.kabupaten_kota || d.cityRegency || d.city,
-    city: d.kabupaten_kota || d.cityRegency || d.city,
-    kodePos: d.kode_pos || d.postalCode,
-    postalCode: d.kode_pos || d.postalCode,
-    agama: d.agama,
-    pekerjaan: d.pekerjaan || d.occupation,
-    berlaku_hingga: d.berlaku_hingga || 'SEUMUR HIDUP',
+    kelDesa: d.village,
+    village: d.village,
+    kecamatan: d.district,
+    district: d.district,
+    province: d.province,
+    cityRegency: d.city,
+    city: d.city,
+    kodePos: d.postal_code,
+    postalCode: d.postal_code,
+    agama: d.religion,
+    pekerjaan: d.occupation,
+    berlaku_hingga: d.valid_until || 'SEUMUR HIDUP',
     rawText: res.rawText || '',
   };
-  if (meta?.strict) {
+  if (meta?.strict && !res.ocrSkipped) {
     assertIdExtractionReadable('ktp', parsed, res.quality);
   }
   return parsed;
@@ -410,7 +425,7 @@ export async function extractPassportTextFromImage(
     mrzLine2: d.mrz_line2 || d.mrzLine2,
     rawText: res.rawText || '',
   };
-  if (meta?.strict) {
+  if (meta?.strict && !res.ocrSkipped) {
     assertIdExtractionReadable('passport', parsed, res.quality);
   }
   return parsed;
@@ -426,7 +441,6 @@ export async function extractNpwpTextFromImage(
   const parsed: ParsedNpwpData = {
     scan: res.scan,
     npwpNumber: d.npwp_number || d.npwpNumber,
-    rawNpwp: d.raw_npwp || d.rawNpwp,
     nama: d.nama,
     nik: d.nik,
     alamat: d.alamat,
@@ -436,7 +450,7 @@ export async function extractNpwpTextFromImage(
     tanggalTerdaftar: d.tanggal_terdaftar || d.tanggalTerdaftar,
     rawText: res.rawText || '',
   };
-  if (meta?.strict) {
+  if (meta?.strict && !res.ocrSkipped) {
     assertIdExtractionReadable('npwp', parsed, res.quality);
   }
   return parsed;
@@ -465,7 +479,7 @@ export async function extractKitasTextFromImage(
     instansiPenerbit: d.instansi_penerbit || d.instansiPenerbit || 'Direktorat Jenderal Imigrasi',
     rawText: res.rawText || '',
   };
-  if (meta?.strict) {
+  if (meta?.strict && !res.ocrSkipped) {
     assertIdExtractionReadable('kitas', parsed, res.quality);
   }
   return parsed;

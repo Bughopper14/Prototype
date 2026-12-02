@@ -9,7 +9,7 @@ const SCAN_FIELDS = ['ktpData', 'npwpData', 'passportData', 'kitasData'];
  * stakeholder's id. A failed scan save does not undo the deed save; the next save sends it again.
  * Returns how many scanned documents were newly filed under the application.
  */
-export async function saveStakeholderScans(rows: any[]) {
+export async function saveStakeholderScans(rows: any[], notify?: (msg: string) => void) {
   let filed = 0;
   for (const row of rows || []) {
     if (!row?.id) continue;
@@ -24,7 +24,7 @@ export async function saveStakeholderScans(rows: any[]) {
         .then(res => {
           if (res?.status === 'saved') filed++;
         })
-        .catch(e => console.warn('Saving the scanned document failed:', e));
+        .catch(e => notify?.(e.message || 'A scanned document was not added to the document checklist.'));
     }
   }
   return filed;

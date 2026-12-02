@@ -10,9 +10,10 @@
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {DEED_SECTION} from '@liugong/shared';
-import {ShieldCheck} from 'lucide-react';
+import {ChevronDown, ShieldCheck} from 'lucide-react';
 import {useState, type ReactNode} from 'react';
-import {STEP_LABEL, type Scope, type Step} from './approval-shared';
+import {ReopenedDetails} from './ReopenedNotice';
+import {reopenCauses, STEP_LABEL, type Scope, type Step} from './approval-shared';
 import {useWorkspace} from './WorkspaceContext';
 
 type Props = {
@@ -41,6 +42,7 @@ const stateOf = (steps: Step[]) =>
 export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval}: Props) {
   const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
 
   const places: any[] = application?.approvalPlaces || [];
   const registered = places.some(p => p.scope === scope && p.sectionCode === code);
@@ -79,25 +81,41 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
     >
       {(!hideStatusPill || trailing) && (
         <div className="ap-slot-head">
-          {!hideStatusPill && (
-            <span
-              className={`ap-pill ${state.toLowerCase()}`}
-              style={{display: 'inline-flex', gap: 6, alignItems: 'center', minWidth: 0}}
-            >
-              <ShieldCheck size={13} />
-              {state === 'NONE'
-                ? 'Approval not requested'
-                : state === 'APPROVED'
-                  ? STEP_LABEL.APPROVED
-                  : state === 'REJECTED'
-                    ? STEP_LABEL.REJECTED
-                    : state === 'REOPENED'
-                      ? STEP_LABEL.REOPENED
-                      : 'In approval'}
-            </span>
-          )}
+          {!hideStatusPill &&
+            (state === 'REOPENED' && reopenCauses(steps).length > 0 ? (
+              <button
+                type="button"
+                className={`ap-pill ${state.toLowerCase()}`}
+                aria-expanded={reasonOpen}
+                onClick={() => setReasonOpen(v => !v)}
+                style={{display: 'inline-flex', gap: 5, alignItems: 'center', minWidth: 0, border: 0, cursor: 'pointer', fontFamily: 'inherit'}}
+              >
+                <ShieldCheck size={13} />
+                <span>{STEP_LABEL.REOPENED}</span>
+                <ChevronDown size={13} style={{transform: reasonOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease'}} />
+              </button>
+            ) : (
+              <span
+                className={`ap-pill ${state.toLowerCase()}`}
+                style={{display: 'inline-flex', gap: 6, alignItems: 'center', minWidth: 0}}
+              >
+                <ShieldCheck size={13} />
+                {state === 'NONE'
+                  ? 'Approval not requested'
+                  : state === 'APPROVED'
+                    ? STEP_LABEL.APPROVED
+                    : state === 'REJECTED'
+                      ? STEP_LABEL.REJECTED
+                      : state === 'REOPENED'
+                        ? STEP_LABEL.REOPENED
+                        : 'In approval'}
+              </span>
+            ))}
           {trailing}
         </div>
+      )}
+      {!hideStatusPill && state === 'REOPENED' && reasonOpen && (
+        <ReopenedDetails steps={steps} actionLabel="this deed" nextRound={(round?.roundNo || 1) + 1} />
       )}
       {canSubmit && (
         <button

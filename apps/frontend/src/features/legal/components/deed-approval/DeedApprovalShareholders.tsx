@@ -61,7 +61,7 @@ export function DeedApprovalShareholders({
             const pct = Number(r.sharePercentage || 0);
             const typeText = r.stakeholderType === 'CORPORATE' ? 'Corporate' : 'Individual';
             const roleText = r.position || r.role || '';
-            const subtitle = roleText ? `${typeText} · ${roleText}` : typeText;
+            const subtitle = roleText ? `${typeText}, ${roleText}` : typeText;
             const isOpen = Boolean(openRows[i]);
 
             return (

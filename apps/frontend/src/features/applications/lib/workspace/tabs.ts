@@ -14,7 +14,6 @@ export const TABS: Record<number, string> = {
   11: 'Submit',
 };
 
-export const TAB_NUMBERS: Record<number, number> = {0: 1, 5: 2, 1: 3, 6: 5, 9: 6, 7: 7, 8: 1, 4: 2, 10: 8, 11: 9};
 
 /**
  * Tab ids shown in each stage. References, financing proposal and financial statements are part of the
@@ -30,7 +29,6 @@ export function stageTabOrder(activeStage: string): number[] {
 export const TAB_VIEW_AUTHORITY: Record<number, string> = {
   0: 'CRM_CUSTOMER-PIC_VIEW',
   1: 'CRM_STAKEHOLDER_VIEW',
-  4: 'CRM_FINANCIAL_VIEW',
   5: 'CRM_LEGAL_VIEW',
   6: 'CRM_DOCUMENT_VIEW',
   7: 'CRM_APPLICATION-ACTIVITY_VIEW',

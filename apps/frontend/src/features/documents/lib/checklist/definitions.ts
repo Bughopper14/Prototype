@@ -1,5 +1,5 @@
 /** The documents every financing application needs, and which department owns each. */
-import type {MasterCatalog} from '@liugong/shared';
+import {normalizeDocumentFileTypes, type DocumentFileTypeKey, type MasterCatalog} from '@liugong/shared';
 import {stageName} from '@/shared/master-data';
 
 /** A department code (the departments come from User Management and the workflow); empty when the document has none. */
@@ -13,6 +13,7 @@ export interface MasterDocDef {
   isMandatory: boolean;
   defaultSection: string;
   description: string;
+  acceptedFileTypes: DocumentFileTypeKey[];
   /** Workflow stage the document belongs to (code, and its name from Master Data). */
   stage: string;
   stageName: string;
@@ -29,6 +30,7 @@ export function documentDefinitions(master: MasterCatalog): MasterDocDef[] {
       isMandatory: false,
       defaultSection: x.section || '',
       description: x.description || '',
+      acceptedFileTypes: normalizeDocumentFileTypes(x.acceptedFileTypes),
       stage: x.stage || '',
       stageName: stageName(x.stage, master),
     }));

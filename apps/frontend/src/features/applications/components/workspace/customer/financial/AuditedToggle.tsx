@@ -61,7 +61,7 @@ export function AuditedToggle({
         </span>
       </label>
       <span style={{fontSize: '0.78rem', color: '#64748b'}}>
-        (Yes / No) · Centang jika laporan keuangan diaudit / Check if statements are audited
+        (Yes / No). Centang jika laporan keuangan diaudit / Check if statements are audited
       </span>
     </div>
   );

@@ -1,6 +1,5 @@
-/** Activity feed of this application: live sync and jump to the changed section. */
+/** The audit trail of this application: kept up to date, with the jump to where an entry happened. */
 import {ACTIVITY_EVENT, fetchApplicationActivities} from '@/features/activity/lib/activity-store';
-import {type SystemActivity} from '@/features/activity/lib/types';
 import {SCREEN} from '@/shared/master-data';
 import {useEffect, useMemo} from 'react';
 
@@ -19,8 +18,10 @@ export function useApplicationActivity({
   setTab: React.Dispatch<React.SetStateAction<number>>;
   setError: React.Dispatch<React.SetStateAction<string>>;
   isPreAnalysisReached: boolean;
-  localActivities: SystemActivity[];
-  setLocalActivities: React.Dispatch<React.SetStateAction<SystemActivity[]>>;
+  localActivities: import('@/features/activity/lib/types').SystemActivity[];
+  setLocalActivities: React.Dispatch<
+    React.SetStateAction<import('@/features/activity/lib/types').SystemActivity[]>
+  >;
   a: any;
 }) {
   // The application's feed comes from the server (crm_application_activity_logs), refreshed after each recorded change.

@@ -1,4 +1,4 @@
-import {DEED_SECTION} from '@liugong/shared';
+import {COMPARISON_SECTION, DEED_SECTION} from '@liugong/shared';
 import type {MandatoryEvaluation} from './mandatory-check';
 
 /**
@@ -97,7 +97,7 @@ function scoreLegalPillar(input: StageProgressInput, hasDeedApproval: boolean): 
 
 function scoreComparisonState(detail: any, hasFapFile: boolean, comparisonStale: boolean): number {
   const compState = String(detail?.comparisonApproval?.state || 'NOT_STARTED').toUpperCase();
-  const compSteps = approvalRoundSteps(detail, 'SECTION', 'DOCUMENT-COMPARISON');
+  const compSteps = approvalRoundSteps(detail, 'SECTION', COMPARISON_SECTION);
 
   if (compState === 'REJECTED' || compState === 'REOPENED' || compSteps.some(s => s.status === 'REJECTED')) {
     return 0.25;
@@ -211,7 +211,7 @@ export function calculateWeightedStageProgress(input: StageProgressInput): numbe
     p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION && p.stageCode === input.stageCode,
   );
   const hasComparisonApproval = places.some(
-    p => p.scope === 'SECTION' && p.sectionCode === 'DOCUMENT-COMPARISON' && p.stageCode === input.stageCode,
+    p => p.scope === 'SECTION' && p.sectionCode === COMPARISON_SECTION && p.stageCode === input.stageCode,
   );
   const docApprovalCodes = new Set<string>(
     places

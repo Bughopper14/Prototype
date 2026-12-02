@@ -31,7 +31,7 @@ async function request(path: string, method: string, body?: unknown) {
 
   if (response.status === 401) {
     if (path.startsWith('/auth/')) return null;
-    return redirectToLogin('Sesi Anda telah berakhir. Silakan login kembali.');
+    return redirectToLogin('Your session has ended. Please sign in again.');
   }
 
   const text = await response.text();
@@ -44,7 +44,7 @@ async function request(path: string, method: string, body?: unknown) {
 
   if (!response.ok) {
     if (['SESSION_TIMEOUT', 'NO_SESSION', 'SESSION_EXPIRED'].includes(data?.code)) {
-      return redirectToLogin(data.error || 'Sesi Anda telah berakhir. Silakan login kembali.');
+      return redirectToLogin(data.error || 'Your session has ended. Please sign in again.');
     }
     const fieldErrors = data.errors?.length ? readableErrors(data.errors) : '';
     throw Object.assign(new Error(fieldErrors || data.message || data.error || 'Request failed'), {

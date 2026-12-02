@@ -1,15 +1,27 @@
 /**
- * Submit tab: shows what is still missing for the active stage before it can be submitted for approval,
- * the approval levels that run after submission, and quick links to other stages.
+ * Submit tab: shows what is still missing for the active stage before it can be submitted for approval (with why it came back, when it was
+ * rejected), the approval levels that run after submission below it, and beside it what happens to the group of the stage: its stages, the
+ * group approval when the workflow has one, and what opens next.
  */
-import {useMemo} from 'react';
-import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock} from 'lucide-react';
+import {COMPARISON_SECTION} from '@liugong/shared';
+import {useMemo, useState} from 'react';
+import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {GAP_PLACE, stripStageSuffix, type Gap} from '@/features/applications/components/workspace/dialogs/ApprovalDialogs';
+import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
+import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
-import {whoOf, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {
+  isMyTurn,
+  layersOf as stepLayersOf,
+  openedAgain,
+  rejectedPart,
+  shownStatus,
+  whoOf,
+  type Scope,
+  type Step,
+} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
 
 type StageProgressItem = {
@@ -28,7 +40,6 @@ type ApprovalPlace = {
   stageCode?: string | null;
   sectionCode?: string | null;
   groupCode?: string | null;
-  approvalName?: string | null;
   levels?: {levelNo: number; authorityName: string; isPicMarketing?: boolean}[];
 };
 
@@ -59,6 +70,14 @@ function ChecklistItemRow({item}: {item: ChecklistRowItem}) {
   );
 }
 
+/** The status word of a deed gap that is about its approval (the labels the server writes), else nothing. */
+function approvalWord(gap: Gap): string {
+  if (gap.label.endsWith(' was rejected')) return 'Rejected';
+  if (gap.label.endsWith(' is still in approval')) return 'In approval';
+  if (gap.label.endsWith(' has not been submitted for approval')) return 'Not submitted';
+  return '';
+}
+
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -74,6 +93,144 @@ function matchesDeedGap(gap: Gap, deed: any, deedTitle: string): boolean {
   const kind = deed.type === 'establishment' ? 'establishment deed' : 'amendment deed';
   return label.startsWith(`${kind} `);
 }
+
+/** "A", "A and B", "A, B and C". */
+const joinNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '');
+
+/** The approval levels of a place, each with who is asked on it. */
+function levelsOf(place?: ApprovalPlace): [number, string[]][] {
+  const map = new Map<number, string[]>();
+  for (const lv of place?.levels || []) {
+    const list = map.get(lv.levelNo) || [];
+    const who = whoOf({authorityName: lv.authorityName || ''} as Step);
+    if (!list.includes(who)) list.push(who);
+    map.set(lv.levelNo, list);
+  }
+  return [...map.entries()].sort((x, y) => x[0] - y[0]);
+}
+
+function fmtShortDate(v?: string | null): string {
+  if (!v) return '';
+  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
+}
+
+const stageStepState = (s: Step) => (s.reopened ? 'APPROVED' : shownStatus(s));
+
+function stepMetaText(step: Step, layer: Step[], layerIdx: number, roundLocked: boolean, isClosed: boolean): string {
+  const st = stageStepState(step);
+  const lastDec = step.decisions[step.decisions.length - 1];
+  if (st === 'APPROVED') {
+    return lastDec
+      ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      : 'Approved';
+  }
+  if (st === 'REJECTED') {
+    return lastDec
+      ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      : 'Rejected';
+  }
+  if (st === 'PENDING') {
+    if (roundLocked) return 'Waiting for documents or deeds';
+    if (isMyTurn(step)) return 'Waiting for your decision';
+    if (layer.some(isMyTurn)) return 'Waiting (parallel with you)';
+    return step.startedAt ? `Waiting since ${fmtShortDate(step.startedAt)}` : 'Waiting for decision';
+  }
+  return isClosed || layerIdx === 0 ? 'Not decided' : `Starts after level ${layerIdx}`;
+}
+
+/** Live stage approval levels: synced with the Approval tab's active round indicators and approver decisions. */
+function LiveStageLevels({layers, roundLocked, ended}: {layers: Step[][]; roundLocked: boolean; ended: boolean}) {
+  return (
+    <ol className="sub-levels">
+      {layers.map((layer, li) => {
+        const allDone = layer.every(s => stageStepState(s) === 'APPROVED');
+        const hasRej = layer.some(s => stageStepState(s) === 'REJECTED');
+        const isNow = !allDone && !hasRej && layer.some(s => stageStepState(s) === 'PENDING');
+        const isClosed = ended || layer.some(s => s.status === 'CANCELLED');
+        const lvlTone = allDone ? 'done' : hasRej ? 'rejected' : isNow ? (roundLocked ? 'locked' : 'now') : 'next';
+        const lvlLabel = allDone
+          ? 'Approved'
+          : hasRej
+            ? 'Rejected'
+            : isNow
+              ? roundLocked
+                ? 'Locked'
+                : 'In approval'
+              : isClosed
+                ? 'Not decided'
+                : 'Not started';
+
+        return (
+          <li key={li} className={`sub-level${allDone ? ' is-done' : ''}`}>
+            <span className={`sub-step-badge is-${lvlTone}`}>
+              {allDone ? (
+                <Check size={12} strokeWidth={3} />
+              ) : hasRej ? (
+                <X size={12} strokeWidth={3} />
+              ) : isNow ? (
+                roundLocked ? <Lock size={11} /> : <span className="sub-step-dot" />
+              ) : (
+                li + 1
+              )}
+            </span>
+            <div className="sub-step-body">
+              <span className="sub-level-name">Level {li + 1}</span>
+              <span className={`sub-step-state is-${lvlTone}`}>{lvlLabel}</span>
+            </div>
+            <ul className="sub-approvers sub-approvers-live">
+              {layer.map(step => {
+                const st = stageStepState(step);
+                const tone = st === 'APPROVED' ? 'done' : st === 'REJECTED' ? 'rejected' : st === 'PENDING' ? (roundLocked ? 'locked' : 'now') : 'next';
+                const meta = stepMetaText(step, layer, li, roundLocked, isClosed);
+                return (
+                  <li key={step.id} className={`sub-approver-live is-${tone}`}>
+                    <span className={`sub-approver-icon is-${tone}`}>
+                      {tone === 'done' ? (
+                        <Check size={10} strokeWidth={3} />
+                      ) : tone === 'rejected' ? (
+                        <X size={10} strokeWidth={3} />
+                      ) : tone === 'now' ? (
+                        <span className="sub-approver-dot" />
+                      ) : tone === 'locked' ? (
+                        <Lock size={10} />
+                      ) : (
+                        <UserRound size={11} />
+                      )}
+                    </span>
+                    <div className="sub-approver-copy">
+                      <span className="sub-approver-name">{whoOf(step)}</span>
+                      <span className={`sub-approver-meta is-${tone}`}>{meta}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Who is asked on one level: one tag each, they are asked at the same time. */
+function Approvers({names}: {names: string[]}) {
+  return (
+    <ul className="sub-approvers">
+      {names.map(name => (
+        <li key={name} className="sub-approver">
+          <UserRound size={12} />
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const plainText = (html?: string | null) =>
+  String(html || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
 
 export function ApprovalPanel() {
   const {
@@ -114,17 +271,9 @@ export function ApprovalPanel() {
   }, [stages, workflowStages, activeStage, activeStageCode]);
 
   const selectedStage = stages.find(st => st.stage === selectedStageCode) || stages[0];
-
   const hasCheckedStage = Boolean(selectedStage && Object.prototype.hasOwnProperty.call(missingByStage, selectedStage.stage));
   const gaps = selectedStage ? missingByStage[selectedStage.stage] || [] : [];
   const missingCount = gaps.length;
-  const stageProgressPct =
-    selectedStage && typeof progressByStage?.[selectedStage.stage] === 'number'
-      ? progressByStage[selectedStage.stage]
-      : missingCount === 0
-        ? 100
-        : Math.max(15, 100 - Math.min(20, missingCount * 4));
-
   const approvalPlaces: ApprovalPlace[] = a.approvalPlaces || [];
   const stagePlace = approvalPlaces.find(p => p.scope === 'STAGE' && p.stageCode === selectedStage?.stage);
   const groupPlace = approvalPlaces.find(p => p.scope === 'GROUP' && p.groupCode && p.groupCode === selectedStage?.groupCode);
@@ -144,7 +293,7 @@ export function ApprovalPanel() {
         .map((p: any) => p.documentCode),
     );
     const hasComparisonApproval = approvalPlaces.some(
-      p => p.scope === 'SECTION' && p.sectionCode === 'DOCUMENT-COMPARISON',
+      p => p.scope === 'SECTION' && p.sectionCode === COMPARISON_SECTION,
     );
     const matchedDocGaps = new Set<Gap>();
     const rows: ChecklistRowItem[] = ((a.documentChecks || []) as any[])
@@ -231,7 +380,9 @@ export function ApprovalPanel() {
       let statusLabel = '';
 
       if (primaryGap) {
-        statusLabel = primaryGap.detail ? stripStageSuffix(primaryGap.detail, stageLabel) : primaryGap.label;
+        // an approval state is told in the same word as on a document row; any other gap says what is wrong
+        statusLabel =
+          approvalWord(primaryGap) || (primaryGap.detail ? stripStageSuffix(primaryGap.detail, stageLabel) : primaryGap.label);
       } else if (missingEstStakeholder) {
         statusLabel = 'Requires at least 1 stakeholder';
       } else if (badShare) {
@@ -242,7 +393,7 @@ export function ApprovalPanel() {
             ? 'In approval'
             : approvalStatus === 'REJECTED'
               ? 'Rejected'
-              : 'Not submitted for approval';
+              : 'Not submitted';
       } else {
         isComplete = true;
       }
@@ -277,32 +428,62 @@ export function ApprovalPanel() {
     return rows;
   }, [showLegalDeeds, a.legal?.deeds, deedSectionPlace, legalGaps, stageLabel]);
 
-  const openPlace = (target: 'DOCUMENTS' | 'LEGAL') => {
+
+  const groupedLevels = useMemo(() => levelsOf(stagePlace), [stagePlace]);
+  const workflowGroups: {code: string; name: string; order: number}[] = a.workflow?.groups || [];
+  const group = workflowGroups.find(g => g.code === selectedStage?.groupCode);
+  const groupStages = stages.filter(st => st.groupCode === selectedStage?.groupCode);
+  const currentScopes = (a.approval?.current || []) as Scope[];
+  const stageRound = selectedStage ? currentScopes.find(c => c.scope === 'STAGE' && c.stageCode === selectedStage.stage) : undefined;
+  const groupRound = currentScopes.find(c => c.scope === 'GROUP' && c.groupCode === selectedStage?.groupCode);
+  const stageLayers = useMemo(() => (stageRound?.steps?.length ? stepLayersOf(stageRound.steps) : []), [stageRound]);
+  const stageEnded = useMemo(
+    () => Boolean(stageRound?.steps?.some(s => stageStepState(s) === 'REJECTED' || s.status === 'CANCELLED')),
+    [stageRound],
+  );
+  const stageFlowBadge = useMemo(() => {
+    if (!stageRound?.steps?.length) return null;
+    const roundPrefix = `Round ${stageRound.roundNo || 1}`;
+    const hasRej = stageRound.steps.some(s => stageStepState(s) === 'REJECTED');
+    if (hasRej) return {label: `${roundPrefix} · Rejected`, tone: 'red'};
+    if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} · Opened again`, tone: 'red'};
+    if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} · Approved`, tone: 'green'};
+    if (stageRound.locked) return {label: `${roundPrefix} · Locked`, tone: 'amber'};
+    return {label: `${roundPrefix} · In approval`, tone: 'blue'};
+  }, [stageRound]);
+
+  // A stage or group is shown as rejected while somebody rejected a step of its newest round and a stage under it still waits to be
+  // submitted again. A step opened again by the rejection of its group was not rejected by anybody (`reopened`).
+  const rejected = ((a.approval?.current || []) as Scope[]).flatMap(scope => {
+    if (scope.scope !== 'STAGE' && scope.scope !== 'GROUP') return [];
+    const step = scope.steps.find(s => s.status === 'REJECTED' && !s.reopened);
+    if (!step) return [];
+    const open = stages.filter(
+      st => !st.submitted && !st.completed && (scope.scope === 'STAGE' ? st.stage === scope.stageCode : st.groupCode === scope.groupCode),
+    );
+    return open.length ? [{scope, step, decision: step.decisions.find(d => d.decision === 'REJECTED'), open}] : [];
+  });
+
+  /** What needs changes under the rejected stages: the documents and deeds that are open again. */
+  const needsChanges = (openStages: StageProgressItem[]) => {
+    const codes = new Set(openStages.map(st => st.stage));
+    const documents: string[] = ((a.documentChecks || []) as any[])
+      .filter(d => codes.has(d.stageCode) && (d.approvalStatus === 'REJECTED' || d.approval?.reopened))
+      .map(d => d.documentName);
+    const holdsDeeds = workflowStages.some(w => codes.has(w.code) && screenOf(w) === SCREEN.FAP);
+    const deeds: string[] = holdsDeeds
+      ? ((a.legal?.deeds || []) as any[]).filter(d => d.approval?.status === 'REJECTED').map(d => d.deedNumber || 'Number not filled')
+      : [];
+    return {documents, deeds};
+  };
+
+  const openPlace = (target: string) => {
     const place = GAP_PLACE[target];
     if (!place) return;
     if (place.stage) setActiveStage(place.stage);
     setTab(place.tab);
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
-
-  const groupedLevels = useMemo(() => {
-    const map = new Map<number, string[]>();
-    for (const lv of stagePlace?.levels || []) {
-      const list = map.get(lv.levelNo) || [];
-      const who = whoOf({authorityName: lv.authorityName || ''} as Step);
-      if (!list.includes(who)) list.push(who);
-      map.set(lv.levelNo, list);
-    }
-    return [...map.entries()].sort((x, y) => x[0] - y[0]);
-  }, [stagePlace]);
-
-  const approval = a.approval || {current: []};
-  const rejected = (approval.current || []).filter((c: any) => c.state === 'REJECTED');
-  const reopenedByStage = new Map<string, {forms: string[]; documents: string[]; deeds: string[]}>();
-  for (const r of approval.current || []) {
-    if (r.scope !== 'STAGE' || !r.reopened) continue;
-    reopenedByStage.set(r.stageCode, r.reopened);
-  }
 
   const switchToStage = (st: StageProgressItem) => {
     selectWorkflowStage(st.stage);
@@ -314,56 +495,130 @@ export function ApprovalPanel() {
   const isLoadingFirst = checking && !hasCheckedStage && !isDone && !isSubmitted && !isBlocked;
   const isReady = !!selectedStage && selectedStage.canSubmit && !isSubmitted && !isDone && hasCheckedStage && missingCount === 0;
 
-  const progressPct = isDone || isSubmitted
-    ? 100
-    : isBlocked || isLoadingFirst
-      ? 0
-      : missingCount === 0
-        ? 100
-        : stageProgressPct;
+  // The percentage comes from the server (weighted over fields, deeds and documents); without it, it follows the number of items left.
+  const stagePct = selectedStage ? progressByStage?.[selectedStage.stage] : undefined;
+  const progressPct = isDone || isSubmitted || isReady ? 100 : (stagePct ?? Math.max(12, Math.min(88, 100 - missingCount * 5)));
   const progressTone = isDone || isReady ? 'green' : isSubmitted ? 'blue' : 'amber';
 
-  const otherStages = stages.filter(st => st.stage !== selectedStage?.stage);
+  // the stages of the other groups; those of this group are listed in its card
+  const otherStages = stages.filter(st => st.groupCode !== selectedStage?.groupCode);
+
+  const rejectionText = (r: (typeof rejected)[number]) => {
+    const reason = plainText(r.decision?.remarks);
+    return `Rejected by ${r.decision?.by || 'an approver'}${reason ? `: ${reason}` : ''}`;
+  };
+
+  const stageMissing = (st: StageProgressItem) => (missingByStage[st.stage] || []).length;
+  /** The rejections that left this stage to be submitted again. */
+  const rejectionsOf = (st?: StageProgressItem) => rejected.filter(r => r.open.some(o => o.stage === st?.stage));
+
+  /** A rejected group is told once, above the stages it opened again: never under one stage, as if only that stage was rejected. */
+  const groupRejections = (own: boolean) =>
+    rejected
+      .filter(r => r.scope.scope === 'GROUP' && (r.scope.groupCode === selectedStage?.groupCode) === own)
+      .map(r => {
+        const names = joinNames(r.open.map(st => st.name));
+        // the full reason is in the submit card when the stage on screen is one of them
+        const inSubmitCard = r.open.some(st => st.stage === selectedStage?.stage);
+        const reason = plainText(r.decision?.remarks);
+        return (
+          <div key={r.step.id} className="ap-rejected sub-group-rejected">
+            <AlertTriangle size={14} />
+            <div>
+              <b>
+                {r.scope.scopeName} was rejected by {r.decision?.by || 'an approver'}
+              </b>
+              {!inSubmitCard && reason && <p>{reason}</p>}
+              <small>
+                {names} {r.open.length > 1 ? 'are' : 'is'} rejected.
+              </small>
+            </div>
+          </div>
+        );
+      });
+
+  const stageRow = (st: StageProgressItem) => {
+    const missing = stageMissing(st);
+    const rejection = rejectionsOf(st)[0];
+    // only a rejection of this stage itself has its reason under the row
+    const ownRejection = rejectionsOf(st).find(r => r.scope.scope === 'STAGE');
+    const current = st.stage === selectedStage?.stage;
+    const status = st.completed
+      ? 'Approved'
+      : st.submitted
+        ? 'In approval'
+        : rejection
+          ? 'Rejected'
+          : st.canSubmit
+            ? missing > 0
+              ? `${missing} items left`
+              : 'Ready to submit'
+            : st.blockedReason || 'Waiting for previous stage';
+    return (
+      <div key={st.stage} className="sub-other-row">
+        <div className="sub-other-left">
+          {st.completed ? (
+            <CheckCircle2 size={15} color="#16a34a" style={{marginTop: 2, flexShrink: 0}} />
+          ) : st.submitted ? (
+            <Clock size={15} color="#2563eb" style={{marginTop: 2, flexShrink: 0}} />
+          ) : (
+            <Circle size={15} color={rejection ? '#dc2626' : st.canSubmit ? '#0f2942' : '#cbd5e1'} style={{marginTop: 2, flexShrink: 0}} />
+          )}
+          <div>
+            <div className="sub-other-name">{st.name}</div>
+            <div className={`sub-other-sub${rejection && !st.submitted && !st.completed ? ' bad' : st.canSubmit && !st.submitted && !st.completed && missing > 0 ? ' warn' : ''}`}>
+              {status}
+            </div>
+            {/* why another stage came back; the reason of the stage on screen is in its submit card */}
+            {!current && ownRejection && <div className="sub-other-reason">{rejectionText(ownRejection)}</div>}
+          </div>
+        </div>
+        {current ? (
+          <span className="sub-here">This stage</span>
+        ) : (
+          <button type="button" className="sub-link-btn" onClick={() => switchToStage(st)}>
+            Open <ArrowRight size={12} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const groupCard = () => {
+    if (!group || !groupStages.length) return null;
+    const names = joinNames(groupStages.map(st => st.name));
+    const many = groupStages.length > 1;
+    const sideBySide = new Set(workflowStages.filter(w => w.groupCode === group.code).map(w => w.order)).size === 1;
+    const stagesDone = groupStages.every(st => st.completed);
+    const approved = !!groupRound?.steps.length && groupRound.steps.every(s => s.status === 'APPROVED');
+    const laterOrder = Math.min(...workflowGroups.filter(g => g.order > group.order).map(g => g.order));
+    const next = joinNames(stages.filter(st => workflowGroups.some(g => g.order === laterOrder && g.code === st.groupCode)).map(st => st.name));
+    // what happens to the group; who approves it is on the Approvals tab
+    const nextText = (after: string) => (next ? ` ${next} can be submitted after ${after}.` : ' This is the last group.');
+    const note = !stagesDone
+      ? `Once ${names} ${many ? 'are' : 'is'} approved, ` +
+        (groupPlace
+          ? `Group ${group.name} goes to approval by itself. There is no group submit button.${nextText('the group is approved')}`
+          : `Group ${group.name} is complete without another approval.${nextText('that')}`)
+      : !groupPlace || approved
+        ? `Group ${group.name} is ${approved ? 'approved' : 'complete, it needs no approval of its own'}.${next ? ` ${next} can be submitted.` : ' This is the last group.'}`
+        : `Group ${group.name} is in approval.${nextText('the group is approved')}`;
+    return (
+      <div className="sub-side-card">
+        <h3 className="sub-side-title">Group {group.name}</h3>
+        {many && <p className="sub-group-hint">{sideBySide ? 'These stages run side by side, in any order.' : 'These stages run one after another.'}</p>}
+        {groupRejections(true)}
+        <div className="sub-other-list">{groupStages.map(stageRow)}</div>
+        <p className="sub-side-note">{note}</p>
+      </div>
+    );
+  };
 
   return (
     <section className="panel" style={{background: 'transparent', border: 'none', padding: 0, boxShadow: 'none'}}>
-      {rejected.map((r: any) => (
-        <div key={r.id} className="ap-rejected" style={{marginBottom: 16}}>
-          <AlertTriangle size={18} />
-          <div>
-            <b>{r.name} was rejected</b> — fix it and submit again.
-            {r.decision?.remarks && <p>{r.decision.remarks}</p>}
-            {(() => {
-              const items = reopenedByStage.get(r.stageCode);
-              if (!items) return null;
-              if (!items.forms.length && !items.documents.length && !items.deeds.length) return null;
-              return (
-                <div className="ap-reopened">
-                  <small>Opened again for revision:</small>
-                  <ul>
-                    {items.forms.map(name => (
-                      <li key={'f-' + name}>{name}</li>
-                    ))}
-                    {items.documents.map(name => (
-                      <li key={'d-' + name}>Document · {name}</li>
-                    ))}
-                    {items.deeds.map(name => (
-                      <li key={'e-' + name}>Legal deed · {name}</li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })()}
-            <small>
-              {r.decision?.by} · {r.decision?.decidedAt ? date(r.decision.decidedAt) : ''}
-              {r.decision?.via === 'LARK' ? ' · from Lark' : ''}
-            </small>
-          </div>
-        </div>
-      ))}
-
       <div className="sub-layout">
-        {/* Left Main Card */}
+        <div className="sub-main">
+        {/* Main card: what is left, and why the stage came back */}
         <div className="sub-card">
           <div className="sub-card-head">
             <div className="sub-card-title-row">
@@ -373,7 +628,7 @@ export function ApprovalPanel() {
                   {isDone
                     ? `${stageLabel} has been approved.`
                     : isSubmitted
-                      ? `${stageLabel} is locked and currently waiting for approval.`
+                      ? `${stageLabel} is in approval and locked.`
                       : isBlocked
                         ? selectedStage?.blockedReason || `Complete the prerequisite stage before submitting ${stageLabel}.`
                         : isLoadingFirst
@@ -393,7 +648,7 @@ export function ApprovalPanel() {
                 <span className="sub-pill muted">Checking…</span>
               ) : missingCount > 0 ? (
                 <span className="sub-pill amber">
-                  {progressPct}% · {missingCount} {missingCount === 1 ? 'item' : 'items'} left
+                  {progressPct}%, {missingCount} {missingCount === 1 ? 'item' : 'items'} left
                 </span>
               ) : (
                 <span className="sub-pill green">Ready</span>
@@ -402,6 +657,25 @@ export function ApprovalPanel() {
             <div className="sub-progress-track">
               <div className={`sub-progress-fill ${progressTone}`} style={{width: `${progressPct}%`}} />
             </div>
+            {rejectionsOf(selectedStage).map(r => {
+              const items = needsChanges(selectedStage ? [selectedStage] : []);
+              const changes = [...items.documents.map(name => `Document ${name}`), ...items.deeds.map(name => `Legal deed ${name}`)];
+              const reason = plainText(r.decision?.remarks);
+              return (
+                <div key={r.step.id} className="ap-rejected">
+                  <AlertTriangle size={14} />
+                  <div>
+                    <b>
+                      {rejectedPart({scope: r.scope.scope, name: r.scope.scopeName || r.step.name})} rejected by {r.decision?.by || 'an approver'}
+                      {r.decision?.decidedAt ? ` on ${date(r.decision.decidedAt)}` : ''}
+                      {r.decision?.via === 'LARK' ? ' (from Lark)' : ''}
+                    </b>
+                    {reason && <p>{reason}</p>}
+                    {changes.length > 0 && <small>Rejected: {changes.join(', ')}</small>}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div className="sub-card-body">
@@ -464,7 +738,7 @@ export function ApprovalPanel() {
             {isDone ? (
               <span className="sub-footer-hint">Stage approved</span>
             ) : isSubmitted ? (
-              <span className="sub-footer-hint">Waiting for approval</span>
+              <span className="sub-footer-hint">In approval</span>
             ) : isBlocked ? (
               <span className="sub-footer-hint">{selectedStage?.blockedReason || 'Not ready to submit yet'}</span>
             ) : isLoadingFirst ? (
@@ -484,85 +758,48 @@ export function ApprovalPanel() {
           </div>
         </div>
 
-        {/* Right Sidebar */}
-        <aside className="sub-sidebar">
-          <div className="sub-side-card">
-            <h3 className="sub-side-title">Stage Approval Flow</h3>
-            {groupedLevels.length > 0 || groupPlace ? (
-              <div className="sub-stepper">
-                {groupedLevels.map(([levelNo, roles]) => (
-                  <div key={levelNo} className="sub-step">
-                    <span className="sub-step-badge">{levelNo}</span>
-                    <div className="sub-step-body">
-                      <span className="sub-step-level">Level {levelNo}</span>
-                      <span className="sub-step-role">{roles.join(' & ') || 'Approver'}</span>
-                      <span className="sub-step-meta">
-                        {roles.length <= 1 ? '1 approver' : `${roles.length} approvers · all must approve`}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {groupPlace && (
-                  <div className="sub-step">
-                    <span className="sub-step-badge">→</span>
-                    <div className="sub-step-body">
-                      <span className="sub-step-level">Then</span>
-                      <span className="sub-step-role">
-                        {groupPlace.approvalName || `${selectedStage?.group || 'Group'} approval`}
-                      </span>
-                      <span className="sub-step-meta">Starts when all stages in group are approved</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="sub-card-subtitle" style={{margin: 0}}>
-                No stage approval levels configured.
-              </p>
-            )}
-            <p className="sub-side-note">If something is rejected, the stage opens again for revision.</p>
+        {/* The approval of this stage, after its submit */}
+        <div className="sub-side-card">
+          <div className="sub-side-head">
+            <h3 className="sub-side-title">
+              {stageLayers.length > 0 || isSubmitted || isDone ? `Approval of ${stageLabel}` : `Approval after you submit ${stageLabel}`}
+            </h3>
+            {stageFlowBadge && <span className={`sub-flow-pill is-${stageFlowBadge.tone}`}>{stageFlowBadge.label}</span>}
           </div>
+          {stageLayers.length > 0 ? (
+            <LiveStageLevels layers={stageLayers} roundLocked={Boolean(stageRound?.locked)} ended={stageEnded} />
+          ) : groupedLevels.length > 0 ? (
+            <ol className="sub-levels">
+              {groupedLevels.map(([levelNo, roles]) => (
+                <li key={levelNo} className="sub-level">
+                  <span className="sub-step-badge">{levelNo}</span>
+                  <div className="sub-step-body">
+                    <span className="sub-level-name">Level {levelNo}</span>
+                    {roles.length > 1 && <span className="sub-step-meta">All {roles.length} must approve</span>}
+                  </div>
+                  <Approvers names={roles.length ? roles : ['Approver']} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="sub-card-subtitle" style={{margin: 0}}>
+              This stage has no approval of its own: it counts as approved as soon as it is submitted.
+            </p>
+          )}
+          {(stageLayers.length > 0 || groupedLevels.length > 0) && (
+            <p className="sub-side-note">If something is rejected, the stage opens again for revision.</p>
+          )}
+        </div>
+        </div>
+
+        <aside className="sub-sidebar">
+          {groupCard()}
 
           {otherStages.length > 0 && (
             <div className="sub-side-card">
               <h3 className="sub-side-title">Other stages</h3>
-              <div className="sub-other-list">
-                {otherStages.map(st => {
-                  const stMissing = (missingByStage[st.stage] || []).length;
-                  return (
-                    <div key={st.stage} className="sub-other-row">
-                      <div className="sub-other-left">
-                        {st.completed ? (
-                          <CheckCircle2 size={15} color="#16a34a" style={{marginTop: 2, flexShrink: 0}} />
-                        ) : st.submitted ? (
-                          <Clock size={15} color="#2563eb" style={{marginTop: 2, flexShrink: 0}} />
-                        ) : st.canSubmit ? (
-                          <Circle size={15} color="#0f2942" style={{marginTop: 2, flexShrink: 0}} />
-                        ) : (
-                          <Circle size={15} color="#cbd5e1" style={{marginTop: 2, flexShrink: 0}} />
-                        )}
-                        <div>
-                          <div className="sub-other-name">{st.name}</div>
-                          <div className={`sub-other-sub ${st.canSubmit && !st.submitted && !st.completed && stMissing > 0 ? 'warn' : ''}`}>
-                            {st.completed
-                              ? 'Approved'
-                              : st.submitted
-                                ? 'In approval'
-                                : st.canSubmit
-                                  ? stMissing > 0
-                                    ? `${stMissing} items left`
-                                    : 'Ready to submit'
-                                  : st.blockedReason || 'Waiting for previous stage'}
-                          </div>
-                        </div>
-                      </div>
-                      <button type="button" className="sub-link-btn" onClick={() => switchToStage(st)}>
-                        Open <ArrowRight size={12} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+              {groupRejections(false)}
+              <div className="sub-other-list">{otherStages.map(stageRow)}</div>
             </div>
           )}
         </aside>

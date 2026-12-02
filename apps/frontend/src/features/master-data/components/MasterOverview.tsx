@@ -81,7 +81,7 @@ export function MasterOverview({
           <span>{formatCountLabel(visibleCategoryCount, 'category', 'categories')}</span>
           {meta?.lastChangedAt && (
             <>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">|</span>
               <span>
                 last change {formatMasterDate(meta.lastChangedAt)}
                 {meta.lastChangedBy ? ` by ${meta.lastChangedBy}` : ''}

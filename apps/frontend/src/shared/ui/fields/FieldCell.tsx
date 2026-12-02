@@ -186,7 +186,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNibOcr}
-              title="Upload & Scan Dokumen OSS/NIB · Auto-Fill OCR"
+              title="Upload & Scan Dokumen OSS/NIB - Auto-Fill OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />
@@ -197,7 +197,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNpwpOcr}
-              title="Upload & Scan Dokumen NPWP Perusahaan · Auto-Fill OCR"
+              title="Upload & Scan Dokumen NPWP Perusahaan - Auto-Fill OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />
@@ -231,7 +231,8 @@ export function FieldCell({
             if (onSelectOption) onSelectOption(f.key, e.target.value);
           }}
         >
-          <option value=""></option>
+          {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
+          <option value="" disabled={isRequired} hidden={isRequired}></option>
           {[...f.options].sort(compareLabels).map(o => (
               <option key={o} value={o}>
                 {f.optionLabels?.[o] ?? toTitleCase(label(o))}

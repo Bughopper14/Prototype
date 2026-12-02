@@ -60,7 +60,7 @@ export function FapArchiveModal({
         >
           <div>
             <div style={{fontWeight: 700, fontSize: 15, color: '#002060'}}>
-              {application.customer?.companyName || application.companyName || 'Application'} ·{' '}
+              {application.customer?.companyName || application.companyName || 'Application'},{' '}
               {application.fapNumber || 'FAP Intake'}
             </div>
             <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>

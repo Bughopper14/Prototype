@@ -20,7 +20,7 @@ export function stakeholderSaveError({
   const thisShare = parseFloat(String(valToSave.sharePercentage || 0)) || 0;
   const totalShare = Math.round((otherTotal + thisShare) * 100) / 100;
   if (totalShare > 100) {
-    return `Tidak dapat menyimpan: Total persentase saham pada akta ini menjadi ${totalShare.toFixed(2)}% (melebihi batas 100%). Pemegang saham lain: ${otherTotal.toFixed(2)}%. Maksimal yang dapat diinput: ${Math.max(0, 100 - otherTotal).toFixed(2)}%.`;
+    return `Cannot save: the total share percentage of this deed would be ${totalShare.toFixed(2)}% (above the 100% limit). Other shareholders: ${otherTotal.toFixed(2)}%. The most you can enter: ${Math.max(0, 100 - otherTotal).toFixed(2)}%.`;
   }
   // every mandatory field that is still empty is named at once, not one per click
   const missing = stakeholderFields

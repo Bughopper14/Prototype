@@ -43,7 +43,7 @@ export function DeedStakeholdersModal() {
                           `Stakeholder ${i + 1}`}
                       </b>
                       <small>
-                        {label(r.stakeholderType)} · {Number(r.sharePercentage || 0).toFixed(2)}% shares ·{' '}
+                        {label(r.stakeholderType)}, {Number(r.sharePercentage || 0).toFixed(2)}% shares,{' '}
                         {label(r.representativeType || 'SHAREHOLDER')}
                       </small>
                     </div>

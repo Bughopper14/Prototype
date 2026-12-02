@@ -135,7 +135,7 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             singular: 'unit & asset item',
             sectionId: 'project-asset',
             sectionTitle: 'Project & Asset',
-            subtitle: 'Five-level equipment catalog: category, brand, type, model and asset name.',
+            subtitle: 'Unit Category → Brand → Type → Model → Asset Name. Used in the financing proposal of the FAP form.',
             searchKeywords: 'unit category brand type model asset equipment',
           },
           {

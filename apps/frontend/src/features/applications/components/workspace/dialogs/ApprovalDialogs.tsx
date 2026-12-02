@@ -37,10 +37,10 @@ function formatStageTitle(name: string): string {
 }
 
 export function stripStageSuffix(detail: string, stageName?: string): string {
-  const text = detail === 'Belum disetujui' ? "Haven't approved yet" : detail;
+  const text = detail;
   if (!stageName) return text;
   const escaped = stageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`(?:\\s*·\\s*|\\s*-\\s*)?${escaped}$`, 'i'), '').trim();
+  return text.replace(new RegExp(`(?:\\s*,\\s*|\\s*-\\s*)?${escaped}$`, 'i'), '').trim();
 }
 
 /** What is still missing for the final approval, with a button to the place that fixes each kind. */
@@ -130,7 +130,7 @@ export function ApprovalDecisionDialog() {
       .map((c: any) => ({
         kind: c.scope === 'DOCUMENT' ? 'document' : 'deed',
         id: (c.scope === 'DOCUMENT' ? c.checklistId : c.subjectId) as string,
-        name: c.scope === 'DOCUMENT' ? String(c.scopeName).replace(/^Document\s+/, '') : String(c.scopeName).replace(/^.*·\s*/, ''),
+        name: c.scope === 'DOCUMENT' ? String(c.scopeName).replace(/^Document\s+/, '') : String(c.scopeName).replace(/^.* - /, ''),
       }))
       .filter((i: any) => i.id);
 
@@ -211,7 +211,7 @@ export function ApprovalDecisionDialog() {
       setDecision(null);
       setComments('');
       setSelectedReasons([]);
-      notify(reject ? 'Rejected. Returned for revision.' : 'Approved');
+      notify(reject ? 'Rejected' : 'Approved');
     } catch (e: any) {
       setError(e.message);
       setGaps(Array.isArray(e.missing) ? e.missing : []);
@@ -227,7 +227,7 @@ export function ApprovalDecisionDialog() {
       : String(activeRound?.scopeName || decision.step || 'item').replace(/^(Document|Section)\s+/i, '');
 
   const roundNo = activeRound?.roundNo || 1;
-  const picLabel = a.picName || a.createdByName || 'Marketing';
+  const picLabel = a.mktPicName || 'Marketing';
   const stageLabelClean = /\bstage\b/i.test(scopeLabel) ? scopeLabel : `${scopeLabel} stage`;
   const modalTitle = reject
     ? activeRound?.scope === 'STAGE'
@@ -543,7 +543,7 @@ export function SubmitStageDialog() {
     setGaps([]);
     try {
       const remarks = (comments || '').trim() || undefined;
-      await api(`/applications/${a.id}/stages/${submitStageCode}/submit`, 'POST', {remarks});
+      await api(`/applications/${a.id}/stages/${encodeURIComponent(submitStageCode)}/submit`, 'POST', {remarks});
       onChange(await api(`/applications/${a.id}`));
       setSubmitStageCode(null);
       setComments('');
@@ -581,7 +581,7 @@ export function SubmitStageDialog() {
             <ul style={{margin: '2px 0 0', paddingLeft: 18, fontSize: 13, color: '#1e293b', display: 'flex', flexDirection: 'column', gap: 5}}>
               <li>{stageTitle} is locked, no more edits while it is reviewed.</li>
               <li>{levelsSummary}</li>
-              <li>You will be notified when it is approved or returned.</li>
+              <li>You will be notified when it is approved or rejected.</li>
             </ul>
           </div>
 

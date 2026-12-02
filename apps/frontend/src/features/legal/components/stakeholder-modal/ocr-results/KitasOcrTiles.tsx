@@ -17,7 +17,7 @@ export function KitasOcrTiles() {
               onClick={() => copyToClipboard('kitasNo', kitasParsed.permitNumber!)}
             >
               {copiedKey === 'kitasNo' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'kitasNo' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'kitasNo' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>

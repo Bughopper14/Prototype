@@ -129,8 +129,8 @@ export const profileFields = [
   f('email', 'Company Email', 'email'),
   f('website', 'Website'),
   f('mainBusiness', 'Main Business'),
-  f('experienceYears', 'Experience · Years', 'number'),
-  f('experienceMonths', 'Experience · Months', 'number'),
+  f('experienceYears', 'Experience (Years)', 'number'),
+  f('experienceMonths', 'Experience (Months)', 'number'),
   f('locationStatus', 'Business Premises', 'select'),
   f('repaymentSource', 'Source of Repayment'),
   f('latestDeedNo', 'Latest Deed Number'),
@@ -193,8 +193,8 @@ export const stakeholderFields = [
   f('middleName', 'Middle Name'),
   f('lastName', 'Last Name'),
   f('dateOfBirth', 'Date of Birth', 'date'),
-  f('ageYears', 'Age · Years', 'number'),
-  f('ageMonths', 'Age · Months', 'number'),
+  f('ageYears', 'Age (Years)', 'number'),
+  f('ageMonths', 'Age (Months)', 'number'),
   {
     ...f('maritalStatus', 'Marital Status', 'select', [
       'SINGLE',

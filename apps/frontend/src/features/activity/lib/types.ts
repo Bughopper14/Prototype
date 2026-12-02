@@ -20,17 +20,19 @@ export interface SystemActivity {
   applicationId?: string;
   applicationNumber?: string | null;
   companyName: string;
-  stage?: string | null;
   section: string;
   tabIndex: number;
-  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT';
+  /** The stage the entry belongs to (none for a decision about a whole group), with its name and place in the workflow. */
+  stage?: string | null;
+  stageName?: string | null;
+  stageOrder?: number | null;
+  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT' | 'OCR_SCAN';
   title: string;
   details: string;
   changes?: ActivityChangeItem[];
   actionBy: string;
   userRole: string;
   timestamp: string;
-  read?: boolean;
 }
 
 export interface SystemNotificationItem {

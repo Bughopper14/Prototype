@@ -5,7 +5,7 @@ import {refreshMandatoryRules} from '@/shared/master-data';
 import {PageHeading} from '@/features/crm/components/PageHeading';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
-import {ChevronRight, Layers, Lock, Pencil, Plus, Power, PowerOff, Trash2, Zap, History} from 'lucide-react';
+import {ChevronRight, Layers, Lock, Pencil, Plus, Power, Trash2, Zap, History} from 'lucide-react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import {useSearchParams} from 'react-router';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
@@ -246,14 +246,6 @@ function WorkflowList({
       confirmLabel: 'Set active',
       icon: 'power',
     })) && run(() => workflowApi.activate(w.id), `${w.name} is now active`);
-  const deactivate = async (w: WorkflowHeader) =>
-    (await confirmAsk({
-      title: 'Switch workflow off',
-      message: `New applications cannot be created until another workflow is set active. Running applications are not affected.`,
-      confirmLabel: 'Switch off',
-      tone: 'danger',
-      icon: 'off',
-    })) && run(() => workflowApi.deactivate(w.id), `${w.name} switched off`);
 
   const remove = async (w: WorkflowHeader) =>
     (await confirmAsk({
@@ -345,16 +337,11 @@ function WorkflowList({
                     <Trash2 size={15} /> Delete
                   </button>
                 )}
-                {canEdit &&
-                  (!w.isActive ? (
-                    <button className="wf-btn small accent" onClick={() => activate(w)}>
-                      <Power size={15} /> Set active
-                    </button>
-                  ) : (
-                    <button className="wf-btn small" onClick={() => deactivate(w)}>
-                      <PowerOff size={15} /> Switch off
-                    </button>
-                  ))}
+                {canEdit && !w.isActive && (
+                  <button className="wf-btn small accent" onClick={() => activate(w)}>
+                    <Power size={15} /> Set active
+                  </button>
+                )}
               </footer>
             </article>
           );

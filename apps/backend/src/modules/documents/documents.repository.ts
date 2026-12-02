@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
+import {normalizeDocumentFileTypes} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
-import {DEED_SECTION, screenOfForm} from '@liugong/shared';
+import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
@@ -94,7 +95,7 @@ export class DocumentsRepository {
        LEFT JOIN ${CRM.applicationDocumentOverrides} o
               ON o.application_id=? AND o.stage_code=sd.stage_code AND o.document_code=sd.document_code AND o.document_type_id IS NULL AND o.custom_name IS NULL AND o.is_active=1
        WHERE sd.workflow_freeze_id=?
-         AND (sd.is_default=1 OR o.id IS NULL OR o.action<>'REMOVE')
+         AND ((sd.is_default=1 AND NOT (o.id IS NOT NULL AND o.action='REMOVE')) OR (sd.is_default=0 AND o.action='ADD'))
          AND NOT EXISTS (
            SELECT 1 FROM ${CRM.applicationDocumentChecklists} ex
            WHERE ex.application_id=? AND ex.stage_code=sd.stage_code AND ex.document_type_id=sd.document_type_id
@@ -220,6 +221,8 @@ export class DocumentsRepository {
       departmentCode?: string | null;
       isMandatory?: boolean | null;
       reason?: string | null;
+      /** Added by the system (a scan or a deed file that has no checklist row yet): the department is the stage's own, which may be empty. */
+      systemAdded?: boolean;
       by: UserId;
     },
   ) {
@@ -248,9 +251,9 @@ export class DocumentsRepository {
       }
     } else if (wsdCode) {
       ensure(!sd.is_default, 'This document is already on the checklist', 409);
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
     } else if (o.documentCode) {
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
       const [rows] = await conn.execute<any[]>(`SELECT id FROM ${CRM.masterDocumentTypes} WHERE code=?`, [o.documentCode as string]);
       ensure(rows[0], 'Document type not found', 404);
       typeId = rows[0].id;
@@ -261,7 +264,7 @@ export class DocumentsRepository {
       ensure(!dup.length, 'This document is already on the checklist of the stage', 409);
     } else {
       ensure(String(o.customName || '').trim(), 'Give the document a name', 422);
-      ensure(o.departmentCode, 'Choose the department responsible for the document', 422);
+      ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
       // the same name twice in one stage is the same document: refused like the master and workflow documents are
       const [same] = await conn.execute<any[]>(
         `SELECT id FROM ${CRM.applicationDocumentOverrides}
@@ -386,7 +389,8 @@ export class DocumentsRepository {
         stageCode: targetStage.code,
         action: 'ADD',
         ...(sd ? {workflowDocumentCode: code} : {documentCode: code}),
-        departmentCode: targetStage.department_code || 'LEGAL',
+        departmentCode: targetStage.department_code || null,
+        systemAdded: true,
         isMandatory: false,
         reason: 'Attached from Legal deed',
         by,
@@ -402,10 +406,11 @@ export class DocumentsRepository {
   async read(applicationId: string, conn: Conn = this.db.pool) {
     const [rows] = await conn.execute<any[]>(
       `SELECT c.*,COALESCE(t.code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS code,COALESCE(t.name,o.custom_name) AS name,
+              t.accepted_file_types AS master_accepted_file_types,
               COALESCE(s.code,c.stage_code) AS stage_code,COALESCE(s.name,c.stage_code) AS stage_name,${MANDATORY} AS is_mandatory
        FROM ${CRM.applicationDocumentChecklists} c
        LEFT JOIN ${CRM.frozenWorkflowStages} s ON (s.workflow_freeze_id=c.workflow_freeze_id OR s.workflow_freeze_id=(SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=c.application_id)) AND s.code=c.stage_code
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
+       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id OR (c.document_type_id IS NULL AND t.code=c.document_code)
        LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
        LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON (sd.workflow_freeze_id=c.workflow_freeze_id OR sd.workflow_freeze_id=(SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=c.application_id)) AND sd.stage_code=c.stage_code AND sd.document_code=c.document_code
        WHERE c.application_id=? ORDER BY COALESCE(t.sort_order,100000),c.created_at`,
@@ -426,6 +431,9 @@ export class DocumentsRepository {
         applicationId: d.application_id,
         documentCode: d.code,
         documentName: d.name,
+        acceptedFileTypes: d.master_accepted_file_types
+          ? normalizeDocumentFileTypes(d.master_accepted_file_types)
+          : null,
         /** Workflow stage the document belongs to (crm_application_document_checklists.stage_code). */
         stageCode: d.stage_code,
         stageName: d.stage_name,
@@ -535,8 +543,15 @@ export class DocumentsRepository {
       }
 
       for (const old of existingRows) {
+        // submitted before, also when the rejection of its stage opened it again: it is in a submitted FAP snapshot, or it is a
+        // signed FAP whose review was closed (workflows without an approval for the deeds or the FAP leave no other trace)
+        const [[past]] = await conn.execute<any[]>(
+          `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenFapDocumentFiles} WHERE source_file_id=?)
+               OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
+          [old.id, old.id],
+        );
         // never submitted: a plain replace, thrown away like a deleted file
-        if (replace.toBin && !replace.submitted?.has(old.id) && !['IN_APPROVAL', 'APPROVED', 'REJECTED'].includes(old.approval_status)) {
+        if (replace.toBin && !Number(past.submitted) && !replace.submitted?.has(old.id) && !['IN_APPROVAL', 'APPROVED', 'REJECTED'].includes(old.approval_status)) {
           const binPath = await replace.toBin(old.storage_path);
           await conn.execute(`UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,storage_path=?,updated_by=? WHERE id=?`, [binPath, by, old.id]);
           removed.push(old.id);
@@ -643,15 +658,15 @@ export class DocumentsRepository {
       );
   }
 
-  async setApproval(conn: Conn, checklistId: string, status: 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: UserId, remarks: string | null = null) {
+  async setApproval(conn: Conn, checklistId: string, status: 'IN_APPROVAL' | 'REJECTED' | 'APPROVED', by: UserId, remarks: string | null = null, reopened = false) {
     const decided = status !== 'IN_APPROVAL';
     await conn.execute(
       `UPDATE ${CRM.applicationDocumentChecklists}
        SET approval_status=?,approval_remarks=?,decided_by=?,decided_at=${decided ? 'CURRENT_TIMESTAMP(3)' : 'NULL'},updated_by=? WHERE id=?`,
       [status, decided ? remarks : null, decided ? by : null, by, checklistId],
     );
-    // Per-file approval tracking: files that were already APPROVED keep their APPROVED status and original approved_at date.
-    // Only newly uploaded / unapproved files in the bundle are updated.
+    // Per-file approval tracking: files that were already APPROVED keep their APPROVED status and original approved_at date
+    // (including when a higher-level stage/group rejection reopens the checklist scope: the file's own past approval stays until a new round starts on FAP).
     if (status === 'APPROVED') {
       await conn.execute(
         `UPDATE ${CRM.applicationDocumentFiles}
@@ -666,10 +681,10 @@ export class DocumentsRepository {
       await conn.execute(
         `UPDATE ${CRM.applicationDocumentFiles}
          SET approval_status='IN_APPROVAL',updated_by=?
-         WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 AND approval_status <> 'APPROVED'`,
-        [by, checklistId],
+         WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 AND (approval_status <> 'APPROVED' OR EXISTS(SELECT 1 FROM ${CRM.masterDocumentTypes} t JOIN ${CRM.applicationDocumentChecklists} c ON c.document_type_id=t.id WHERE c.id=? AND t.code='FAP'))`,
+        [by, checklistId, checklistId],
       );
-    } else if (status === 'REJECTED') {
+    } else if (status === 'REJECTED' && !reopened) {
       await conn.execute(
         `UPDATE ${CRM.applicationDocumentFiles}
          SET approval_status='REJECTED',updated_by=?
@@ -679,11 +694,44 @@ export class DocumentsRepository {
     }
   }
 
+  /** Marks active files of documents mapped to a Legal deed as APPROVED once that deed finishes its approval. */
+  async approveDeedFiles(conn: Conn, applicationId: string, workflowFreezeId: string, deedId: string, by: UserId) {
+    await conn.execute(
+      `UPDATE ${CRM.applicationDocumentFiles} f
+       JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+       JOIN ${CRM.masterMappingDocuments} m ON m.document_code=c.document_code AND m.target_type='SECTION' AND m.target_code='${DEED_SECTION}' AND m.inherit_approval=1
+       SET f.approval_status='APPROVED', f.approved_at=CURRENT_TIMESTAMP(3), f.approved_by=?, f.updated_by=?
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 AND f.approval_status <> 'APPROVED'
+         AND NOT EXISTS (
+           SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a
+           WHERE a.workflow_freeze_id=? AND a.scope_type='DOCUMENT' AND a.stage_code=c.stage_code AND a.document_code=c.document_code
+         )
+         AND (f.stakeholder_id IS NULL OR f.stakeholder_id IN (SELECT id FROM ${CRM.fapLegalStakeholders} WHERE deed_id=?))`,
+      [by, by, applicationId, workflowFreezeId, deedId],
+    );
+  }
+
+  /** Marks active files of documents mapped to a stage's form (e.g. NIB, NPWP) as APPROVED once that stage finishes its approval. */
+  async approveFormFiles(conn: Conn, applicationId: string, workflowFreezeId: string, formCode: string, by: UserId) {
+    await conn.execute(
+      `UPDATE ${CRM.applicationDocumentFiles} f
+       JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+       JOIN ${CRM.masterMappingDocuments} m ON m.document_code=c.document_code AND m.target_type='FORM' AND m.target_code=? AND m.inherit_approval=1
+       SET f.approval_status='APPROVED', f.approved_at=CURRENT_TIMESTAMP(3), f.approved_by=?, f.updated_by=?
+       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 AND f.approval_status <> 'APPROVED'
+         AND NOT EXISTS (
+           SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a
+           WHERE a.workflow_freeze_id=? AND a.scope_type='DOCUMENT' AND a.stage_code=c.stage_code AND a.document_code=c.document_code
+         )`,
+      [formCode, by, by, applicationId, workflowFreezeId],
+    );
+  }
+
   /** Is a round of the Document Comparison approval (the one about the signed FAP file) still waiting for a decision? */
   async comparisonRunning(applicationId: string, conn: Conn = this.db.pool) {
     const [rows] = await conn.execute<any[]>(
       `SELECT 1 FROM ${CRM.applicationApprovalSteps}
-       WHERE application_id=? AND scope_type='SECTION' AND section_code='DOCUMENT-COMPARISON' AND status IN ('PENDING','WAITING') LIMIT 1`,
+       WHERE application_id=? AND scope_type='SECTION' AND section_code='${COMPARISON_SECTION}' AND status IN ('PENDING','WAITING') LIMIT 1`,
       [applicationId],
     );
     return rows.length > 0;
@@ -696,9 +744,9 @@ export class DocumentsRepository {
        JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id AND c.document_code='FAP'
        WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1
          AND f.uploaded_at > (SELECT MIN(s.started_at) FROM ${CRM.applicationApprovalSteps} s
-              WHERE s.application_id=? AND s.scope_type='SECTION' AND s.section_code='DOCUMENT-COMPARISON'
+              WHERE s.application_id=? AND s.scope_type='SECTION' AND s.section_code='${COMPARISON_SECTION}'
                 AND s.round_no=(SELECT MAX(x.round_no) FROM ${CRM.applicationApprovalSteps} x
-                     WHERE x.application_id=? AND x.scope_type='SECTION' AND x.section_code='DOCUMENT-COMPARISON'))
+                     WHERE x.application_id=? AND x.scope_type='SECTION' AND x.section_code='${COMPARISON_SECTION}'))
        LIMIT 1`,
       [applicationId, applicationId, applicationId],
     );
@@ -738,10 +786,10 @@ export class DocumentsRepository {
       `SELECT c.id,s.round_no,s.status,s.decision,s.started_at,
               (SELECT MAX(f.uploaded_at) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS uploaded_at
        FROM ${CRM.applicationDocumentChecklists} c
-       LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code='DOCUMENT-COMPARISON'
+       LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code='${COMPARISON_SECTION}'
        WHERE c.document_code=? AND c.approval_status='APPROVED'
          AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='DOCUMENT' AND a.document_code=c.document_code)
-         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code='DOCUMENT-COMPARISON')`,
+         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code='${COMPARISON_SECTION}')`,
       [FAP_DOCUMENT_CODE],
     );
     const byRow = new Map<string, any[]>();

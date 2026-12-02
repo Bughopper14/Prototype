@@ -22,7 +22,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('nik', ktpParsed.nik!)}
             >
               {copiedKey === 'nik' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'nik' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'nik' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -39,7 +39,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('nama', ktpParsed.nama!)}
             >
               {copiedKey === 'nama' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'nama' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'nama' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -112,7 +112,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('streetAddress', streetAddress)}
             >
               {copiedKey === 'streetAddress' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'streetAddress' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'streetAddress' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -129,7 +129,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('alamat', fullDomicile)}
             >
               {copiedKey === 'alamat' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'alamat' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'alamat' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -146,7 +146,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('prov', ktpParsed.province!)}
             >
               {copiedKey === 'prov' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'prov' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'prov' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -163,7 +163,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('city', (ktpParsed.cityRegency || ktpParsed.city)!)}
             >
               {copiedKey === 'city' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'city' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'city' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -180,7 +180,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('kec', (ktpParsed.kecamatan || ktpParsed.district)!)}
             >
               {copiedKey === 'kec' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'kec' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'kec' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -197,7 +197,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('kel', (ktpParsed.kelDesa || ktpParsed.village)!)}
             >
               {copiedKey === 'kel' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'kel' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'kel' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -214,7 +214,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('rtrw', (ktpParsed.rtRw || `${ktpParsed.rt}/${ktpParsed.rw}`)!)}
             >
               {copiedKey === 'rtrw' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'rtrw' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'rtrw' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -240,7 +240,7 @@ export function KtpOcrTiles() {
               onClick={() => copyToClipboard('kodepos', (ktpParsed.kodePos || ktpParsed.postalCode)!)}
             >
               {copiedKey === 'kodepos' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'kodepos' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'kodepos' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>

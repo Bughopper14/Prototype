@@ -1,67 +1,6 @@
-/** Labels, colours and stage filtering used by the activity feed. */
+/** Labels, colours and times of the audit trail, and the search of the notifications. */
 import type {SystemActivity} from '@/features/activity/lib/types';
-import {SCREEN} from '@/shared/master-data';
-import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon, ScanLine} from 'lucide-react';
-
-export interface ActivityStageOption {
-  code: string;
-  name: string;
-  formCode?: string | null;
-}
-
-const FAP_STAGE_SECTIONS = new Set([
-  'Customer & PIC',
-  'Stakeholders',
-  'Legal',
-  'FAP',
-  'FAP Form',
-  'Documents',
-  'Workflow',
-]);
-
-/** Resolves which stage an activity belongs to, handling both explicit `stage` and legacy null-stage logs. */
-export function resolveActivityStageCode(item: SystemActivity, stages: ActivityStageOption[]): string | null {
-  if (!stages.length) return item.stage || null;
-
-  if (item.stage) {
-    const matched = stages.find(s => s.code.toLowerCase() === item.stage!.toLowerCase());
-    return matched ? matched.code : item.stage;
-  }
-
-  const titleLower = (item.title || '').trim().toLowerCase();
-  const byTitle = stages.find(
-    s =>
-      titleLower.startsWith(`${s.name.toLowerCase()} `) ||
-      titleLower.startsWith(`${s.code.toLowerCase()} `) ||
-      titleLower.includes(s.code.toLowerCase()),
-  );
-  if (byTitle) return byTitle.code;
-
-  if (item.tabIndex === 8 || item.section === 'Pre Analysis form') {
-    const pre = stages.find(
-      s =>
-        String(s.formCode || '').toUpperCase().includes('PRE') ||
-        /pre.?analysis/i.test(s.code) ||
-        /pre.?analysis/i.test(s.name),
-    );
-    if (pre) return pre.code;
-  }
-
-  if (
-    item.tabIndex === 0 ||
-    item.tabIndex === 1 ||
-    item.tabIndex === 4 ||
-    item.tabIndex === 5 ||
-    item.tabIndex === 6 ||
-    FAP_STAGE_SECTIONS.has(item.section)
-  ) {
-    const fap =
-      stages.find(s => String(s.formCode || '').toUpperCase() === SCREEN.FAP || /fap/i.test(s.code)) || stages[0];
-    return fap ? fap.code : null;
-  }
-
-  return null;
-}
+import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon, ScanLine, XCircle} from 'lucide-react';
 
 export interface ActionBadge {
   bg: string;
@@ -74,8 +13,15 @@ export const getActionBadge = (type: string): ActionBadge => {
   switch (type) {
     case 'CREATE':
       return {bg: '#e0f2fe', text: '#0369a1', icon: Sparkles, label: 'Created'};
+    case 'REJECT':
+    case 'DEED_REJECT':
+      return {bg: '#fee2e2', text: '#b91c1c', icon: XCircle, label: 'Rejected'};
+    case 'DEED_REMARKS':
+      return {bg: '#f1f5f9', text: '#475569', icon: Pencil, label: 'Remarks'};
+    case 'DEED_APPROVE':
     case 'APPROVE':
       return {bg: '#dcfce7', text: '#15803d', icon: ShieldCheck, label: 'Approved'};
+    case 'DEED_SUBMIT':
     case 'SUBMIT':
       return {bg: '#e0e7ff', text: '#4338ca', icon: ArrowUpRight, label: 'Submitted'};
     case 'OCR_SCAN':
@@ -87,21 +33,17 @@ export const getActionBadge = (type: string): ActionBadge => {
   }
 };
 
-export const formatTime = (isoString: string) => {
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return 'Recently';
-    return d.toLocaleString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return 'Recently';
-  }
+const asDate = (isoString: string) => {
+  const d = new Date(isoString);
+  return Number.isNaN(d.getTime()) ? null : d;
 };
+
+export const formatTime = (isoString: string) =>
+  asDate(isoString)?.toLocaleString('en-GB', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) || 'Recently';
+
+/** The day heading of the audit trail, and the time within that day. */
+export const formatDay = (isoString: string) => asDate(isoString)?.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) || 'Recently';
+export const formatClock = (isoString: string) => asDate(isoString)?.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) || '';
 
 /** Notifications that match the search text (title, message or company). */
 export function filterNotifications<

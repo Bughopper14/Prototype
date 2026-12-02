@@ -15,10 +15,8 @@ import {SaveLegalConfirmDialog} from '@/features/applications/components/workspa
 import {ApprovalDecisionDialog, SubmitStageDialog} from '@/features/applications/components/workspace/dialogs/ApprovalDialogs';
 import {ChevronStepper} from '@/features/applications/components/workspace/header/ChevronStepper';
 import {DetailHeading} from '@/features/applications/components/workspace/header/DetailHeading';
-import {DetailSummary} from '@/features/applications/components/workspace/header/DetailSummary';
 import {DetailTabs} from '@/features/applications/components/workspace/header/DetailTabs';
 import {CustomerTab} from '@/features/applications/components/workspace/tabs/CustomerTab';
-import {FinancialStatementsTab} from '@/features/applications/components/workspace/tabs/FinancialStatementsTab';
 import {LegalTab} from '@/features/applications/components/workspace/tabs/LegalTab';
 import {PreAnalysisTab} from '@/features/applications/components/workspace/tabs/PreAnalysisTab';
 import {StakeholdersTab} from '@/features/applications/components/workspace/tabs/StakeholdersTab';
@@ -82,10 +80,10 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         </button>
         <DetailHeading />
         <ChevronStepper />
-        <DetailSummary />
         <DetailTabs />
         {error && <div className="error">{error}</div>}
-        {stageIsBlocked && tab !== 9 ? (
+        {/* a locked stage still shows what can only be read: the document checklist, activity, approvals and the submit page (no actions there) */}
+        {stageIsBlocked && ![7, 9, 10, 11].includes(tab) ? (
           <StageLockedPanel
             activeStageTab={lockedStage.activeStageTab!}
             stageTabs={lockedStage.stageTabs!}
@@ -106,7 +104,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                           {
                             0: 'Company profile, FAP physical form, and application details',
                             1: 'View ownership and stakeholder information. Edit these fields in Legal.',
-                            4: 'Three years of financial performance. All figures in IDR.',
                             5: a?.fapStageApproved
                               ? 'Who owns and manages the company, based on its deeds. Approved by Legal — read-only.'
                               : "The company's deeds and who owns and manages it.",
@@ -133,7 +130,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                           </button>
                         );
                       })()}
-                    {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? canEdit : canFinance) && (
+                    {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
                       <span className="subtle-chip">
                         <ShieldCheck size={14} />
                         Read only
@@ -144,7 +141,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                 <div className="form-body">
                   <CustomerTab />
                   <StakeholdersTab />
-                  <FinancialStatementsTab />
                   <LegalTab />
                 </div>
                 <FormBottomActions />
@@ -187,11 +183,10 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
               <div style={{display: 'flex', flexDirection: 'column', gap: 16}}>
                 <ActivityPage
                   activities={applicationActivities}
-                  stages={a?.workflow?.stages}
+                  stages={a.workflow?.stages || []}
                   onOpen={handleOpenSectionFromActivity}
-                  title="Recent System Activity"
-                  subtitle={`Live record of application changes, form submissions, and section updates for ${liveCompanyName || 'this application'}.`}
-                  emptyMessage="No activity history for this application yet"
+                  title="Activity"
+                  emptyMessage="No activity for this application yet."
                 />
               </div>
             )}

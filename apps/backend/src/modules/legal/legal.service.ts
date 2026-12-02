@@ -1,16 +1,16 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import {
+  assertDeedSubmittable,
   canEditLegal,
   DEED_SECTION,
-  deedTransition,
+  deedData,
   mergeLegal,
   saveSingleDeed,
 } from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {ensure} from '../../core/domain';
 import {recordActivity} from '../activity/activity-log';
-import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {LegalRepository} from './legal.repository';
@@ -18,7 +18,7 @@ import {userId} from '../../core/db/user-id';
 
 const by = (actor: Actor) => userId(actor);
 
-/** Legal tab: deeds with their stakeholders, and the deed approval (submit → approve, or reject). */
+/** Legal tab: deeds with their stakeholders, and the plain submit of a deed (approvals come from the workflow). */
 @Injectable()
 export class LegalService {
   constructor(
@@ -32,17 +32,17 @@ export class LegalService {
    * order) and stores them. An approved deed is locked: it only changes after its stage or group is rejected.
    */
   private async store(id: string, previous: any, incoming: any, actor: Actor, closed: boolean) {
-    ensure(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'Format data legal tidak valid.', 422);
+    ensure(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'The legal data is not valid.', 422);
     if (incoming.deeds !== undefined) {
-      ensure(Array.isArray(incoming.deeds), 'Daftar akta harus berupa array.', 422);
+      ensure(Array.isArray(incoming.deeds), 'The list of deeds must be an array.', 422);
       for (const d of incoming.deeds) {
-        ensure(d && typeof d === 'object' && !Array.isArray(d), 'Setiap item akta harus berupa objek.', 422);
+        ensure(d && typeof d === 'object' && !Array.isArray(d), 'Every deed must be an object.', 422);
         if (!d.id) d.id = crypto.randomUUID();
       }
     }
     // a new deed is added until the FAP stage is approved
     const known = new Set(((previous.deeds || []) as any[]).map(d => d.id));
-    ensure(!closed || !(incoming.deeds || []).some((d: any) => !known.has(d.id)), 'Stage FAP sudah approved, akta baru tidak dapat ditambahkan.', 409);
+    ensure(!closed || !(incoming.deeds || []).some((d: any) => !known.has(d.id)), 'The FAP stage is approved, so no new deed can be added.', 409);
     // a submitted or approved deed stays as it is (it is not written again)
     const frozen: any[] = ((previous.deeds || []) as any[]).filter(d => d.frozen);
     const text = (key: string, v: any) => {
@@ -51,19 +51,23 @@ export class LegalService {
     };
     for (const old of frozen) {
       const next = incoming.deeds?.find((d: any) => d.id === old.id);
-      ensure(incoming.deeds === undefined || next, 'Akta yang sudah diajukan atau disetujui tidak dapat dihapus.', 409);
+      ensure(incoming.deeds === undefined || next, 'A submitted or approved deed cannot be deleted.', 409);
       const changed = next && ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'].some(k => text(k, next[k]) !== text(k, old[k]));
-      ensure(!changed, 'Akta yang sudah diajukan atau disetujui tidak dapat diubah.', 409);
+      ensure(!changed, 'A submitted or approved deed cannot be changed.', 409);
     }
     const merged = mergeLegal(previous, incoming);
-    await this.db.transaction(conn => this.legal.save(conn, id, merged, by(actor), new Set(frozen.map(d => d.id))));
+    await this.db.transaction(async conn => {
+      // inside the transaction: the deeds are locked, the save of an older view is refused and a deed submitted meanwhile counts as frozen too
+      const locked = await this.legal.lockAndCheck(conn, id, incoming.revision, by(actor));
+      await this.legal.save(conn, id, merged, by(actor), new Set([...frozen.map(d => d.id), ...locked]));
+    });
     if ((incoming.deeds || []).some((d: any) => !known.has(d.id))) await this.applications.restartStageApproval(id, actor);
   }
 
   /** Whole legal tab (deeds and the stakeholders of the selected deed). */
   async saveDraft(id: string, body: any, actor: Actor) {
     const existing = await this.applications.detailOr404(id, actor);
-    ensure(canEditLegal(actor, {}), 'Akun ini tidak dapat mengubah akta.', 403);
+    ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
     const legal = structuredClone(body.legal || (body.deeds ? body : Array.isArray(body) ? {deeds: body} : {deeds: []}));
     if (body.stakeholders && Array.isArray(legal.deeds)) {
       const selected = legal.selectedDeedId || legal.deeds[0]?.id;
@@ -72,73 +76,53 @@ export class LegalService {
     }
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    return this.applications.detailOr404(id, actor);
+    return this.applications.recordFormChanges(id, existing, 'legal', actor);
   }
 
   /** One deed from the approval dialog. */
   async saveDeed(id: string, deedId: string, deed: any, actor: Actor) {
     const a = await this.applications.detailOr404(id, actor);
     const legal = a.legal || {deeds: []};
-    ensure(canEditLegal(actor, {}), 'Akun ini tidak dapat mengubah akta.', 403);
+    ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
     await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    await recordActivity(
-      {
-        applicationId: id,
-        stageCode: a.workflowStage?.code,
-        section: 'Legal',
-        tabIndex: 5,
-        actionType: 'UPDATE',
-        title: `Akta ${deed?.deedNumber || ''} saved for review`,
-        previousStatus: a.status,
-        newStatus: a.status,
-      },
-      actor,
-    );
-    return this.applications.detailOr404(id, actor);
+    return this.applications.recordFormChanges(id, a, 'legal', actor, `Deed ${deed?.deedNumber || ''} saved for review`);
   }
 
-  /** SUBMIT / APPROVE / REJECT / REMARKS on one deed. Stored on the deed row (approval_status ...). */
-  async deedApproval(id: string, deedId: string, body: {action: string; revision: number; comments: string}, actor: Actor) {
+  /**
+   * Submits one deed in a workflow without an approval for the deed section: it is locked and reads "Submitted", nobody decides
+   * on it. With that approval in the workflow only the approval of the section (sections/:code/rows/:id/submit-approval) is used.
+   */
+  async submitDeed(id: string, deedId: string, body: {revision: number}, actor: Actor) {
     const a = await this.applications.detailOr404(id, actor);
     const deed = (a.legal?.deeds || []).find((d: any) => d.id === deedId);
-    ensure(deed, 'Simpan akta terlebih dahulu sebelum mengajukan.', 404);
-    // One deed, one approval: when the workflow configures a deed-section approval, only that approval decides.
+    ensure(deed, 'Save the deed before submitting it.', 404);
     ensure(
       !((a.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION),
-      'Akta ini disetujui lewat approval section akta pada workflow, bukan lewat review ini.',
+      'This deed is approved through the deed section approval of the workflow.',
       409,
     );
-    if (body.action === 'SUBMIT') ensure(canEditLegal(actor, a), 'Pengajuan akta tidak tersedia pada tahap ini.', 403);
-    const updated = deedTransition(deed, body.action, actor, {revision: body.revision, comments: body.comments});
-    await this.db.transaction(conn => this.legal.saveApproval(conn, id, updated, by(actor)));
-    const status = updated.approval?.status;
+    ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
+    assertDeedSubmittable(deed, actor, body.revision);
+    await this.db.transaction(conn =>
+      this.legal.setApproval(conn, id, deedId, 'APPROVED', {snapshot: JSON.stringify(deedData(deed)), decidedAt: new Date(), by: by(actor)}),
+    );
     await recordActivity(
       {
         applicationId: id,
         stageCode: a.workflowStage?.code,
         section: 'Legal',
         tabIndex: 5,
-        actionType: `DEED_${body.action}`,
-        title: `Akta ${deed.deedNumber} — ${body.action}`,
-        details: body.comments || '',
+        actionType: 'DEED_SUBMIT',
+        title: `Deed ${deed.deedNumber} submitted`,
+        details: 'No approval step for the deeds in this workflow.',
         previousStatus: a.status,
         newStatus: a.status,
         // Read back as the deed's approval history.
-        changes: {deedId, deedNumber: deed.deedNumber, action: body.action, status, comments: body.comments || ''},
+        changes: {deedId, deedNumber: deed.deedNumber, action: 'SUBMIT', status: 'APPROVED', comments: ''},
       },
       actor,
     );
-    const where = [a.companyName, `Akta ${deed.deedNumber}`].filter(Boolean).join(' · ');
-    // The deed was decided: the user who submitted it acts next.
-    if (body.action !== 'SUBMIT' && deed.approval?.submittedById)
-      await notifyUsers([Number(deed.approval.submittedById)], actor, {
-        applicationId: id,
-        deedId,
-        type: 'DEED_APPROVAL',
-        title: status === 'APPROVED' ? 'Akta disetujui' : 'Akta dikembalikan untuk revisi',
-        message: `${where} ${status === 'APPROVED' ? 'disetujui' : 'dikembalikan'} oleh ${actor.name}.${body.comments ? ' ' + body.comments : ''}`,
-      });
     return this.applications.detailOr404(id, actor);
   }
 }

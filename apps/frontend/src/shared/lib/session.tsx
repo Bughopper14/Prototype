@@ -36,7 +36,7 @@ export function RequireSession({children}: {children: ReactNode}) {
           if (!live) return;
           if (!me) {
             const next = location.pathname + location.search;
-            window.location.replace(`/login?reason=${encodeURIComponent('Sesi tidak ditemukan atau akun Anda belum memiliki akses ke aplikasi ini. Jika Anda baru saja login, hubungi IT Admin untuk meminta role.')}&next=${encodeURIComponent(next)}`);
+            window.location.replace(`/login?reason=${encodeURIComponent('No session was found, or your account has no access to this application yet. If you have just signed in, ask the IT admin for a role.')}&next=${encodeURIComponent(next)}`);
             return;
           }
           setUser(me);
@@ -49,7 +49,7 @@ export function RequireSession({children}: {children: ReactNode}) {
             setTimeout(checkSession, 1500);
           } else {
             const next = location.pathname + location.search;
-            window.location.replace(`/login?reason=${encodeURIComponent('Koneksi ke backend terputus atau backend sedang restart. Silakan login kembali.')}&next=${encodeURIComponent(next)}`);
+            window.location.replace(`/login?reason=${encodeURIComponent('The connection to the server was lost or the server is restarting. Please sign in again.')}&next=${encodeURIComponent(next)}`);
           }
         });
     };

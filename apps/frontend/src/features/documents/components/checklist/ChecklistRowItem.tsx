@@ -1,8 +1,9 @@
 /** One row of the checklist table matching the clean stage-tabbed mockup. */
+import {documentApproval, openedAgain, stageTitle} from '@/features/applications/components/workspace/approval-shared';
 import {ApprovalStepper} from '@/features/documents/components/checklist/ApprovalStepper';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
-import {Check, ChevronRight, Clock, Eye, History, Lock, Paperclip, Upload, X} from 'lucide-react';
+import {Check, ChevronRight, Clock, Eye, Lock, Paperclip, Upload, X} from 'lucide-react';
 
 function formatShortUpdated(iso?: string | null): string {
   if (!iso) return '';
@@ -28,14 +29,16 @@ export function ChecklistRowItem({
 
   const files = row.files || [];
   const hasFile = files.length > 0;
-  const historyCount = (row.historicalFiles || []).length;
   const currentFile = files.find((f: any) => f.isCurrent) || files[files.length - 1] || null;
 
-  const approval = row.check?.approval;
+  const approval = documentApproval(row.check?.approval);
   const steps: any[] = approval?.steps || [];
   const totalSteps = steps.length;
   const approvedSteps = steps.filter((s: any) => s.status === 'APPROVED').length;
+  // approved before, then opened by the rejection of its stage or group: it only has to be submitted again
+  const isOpened = openedAgain([...steps, ...(approval?.waitingSteps || [])]);
   const isRejected =
+    !isOpened &&
     !approval?.reopened &&
     (row.check?.approvalStatus === 'REJECTED' ||
       approval?.state === 'REJECTED' ||
@@ -43,14 +46,15 @@ export function ChecklistRowItem({
   // its own approval is done, but it counts as approved only after this other one
   const waitingFor: string | undefined = approval?.waitingFor;
   const isApproved =
+    !isOpened &&
     !isRejected &&
     !waitingFor &&
     !approval?.reopened &&
     (row.check?.approvalStatus === 'APPROVED' ||
       approval?.state === 'APPROVED' ||
       (totalSteps > 0 && approvedSteps === totalSteps));
-  const isInReview = !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
-  const isWaiting = !!waitingFor && !isRejected;
+  const isInReview = !isOpened && !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
+  const isWaiting = !!waitingFor && !isRejected && !isOpened;
   // submitted, in a workflow without an approval for it
   const isSubmitted = !!row.check?.submitted;
   const canSubmit = hasFile && !!onRequestApproval && !!approval?.canRequest && !isInReview;
@@ -61,9 +65,18 @@ export function ChecklistRowItem({
 
   const ext = currentFile?.fileName ? String(currentFile.fileName).split('.').pop()?.toUpperCase() || 'FILE' : '';
 
+  const showOpened = hasFile && isOpened;
+  const resubmit = waitingFor
+    ? `Submit ${waitingFor} again`
+    : approval?.inheritedFrom
+      ? approval.inheritedFrom.type === 'FORM'
+        ? `Submit the ${stageTitle(approval.inheritedFrom.label)} again`
+        : `Submit ${approval.inheritedFrom.label} again`
+      : 'Submit for approval again';
+
   const dotClass = isApproved
     ? 'doc-chk-dot--approved'
-    : isRejected
+    : showOpened || isRejected
       ? 'doc-chk-dot--rejected'
       : isInReview || isWaiting
         ? 'doc-chk-dot--review'
@@ -73,12 +86,12 @@ export function ChecklistRowItem({
 
   const statusTitle = !hasFile
     ? 'Waiting for file'
-    : isApproved
-      ? 'Approved'
-      : isInReview
-        ? 'In approval'
-        : isRejected
-          ? 'Needs changes'
+    : isOpened || isRejected
+      ? 'Rejected'
+      : isApproved
+        ? 'Approved'
+        : isInReview
+          ? 'In approval'
           : isWaiting
             ? `Waiting for ${waitingFor}`
             : approval?.inheritedFrom && approval.again
@@ -89,12 +102,12 @@ export function ChecklistRowItem({
 
   const statusColor = !hasFile
     ? '#64748b'
-    : isApproved
-      ? '#16a34a'
-      : isInReview || isWaiting
-        ? '#d97706'
-        : isRejected
-          ? '#dc2626'
+    : isOpened || isRejected
+      ? '#dc2626'
+      : isApproved
+        ? '#16a34a'
+        : isInReview || isWaiting
+          ? '#d97706'
           : '#2563eb';
 
   const statusSub = !hasFile
@@ -103,7 +116,9 @@ export function ChecklistRowItem({
       : formOnly
         ? `Upload via ${uploadVia || 'form'}`
         : 'Upload a file to start'
-    : waitingFor
+    : isOpened
+      ? resubmit
+      : waitingFor
       ? isRejected
         ? `Via ${waitingFor}`
         : 'Document approval done'
@@ -143,7 +158,7 @@ export function ChecklistRowItem({
           <span className={`doc-chk-dot ${dotClass}`}>
             {isApproved && <Check size={10} strokeWidth={3} />}
             {(isInReview || isWaiting) && <Clock size={10} />}
-            {isRejected && <X size={10} strokeWidth={3} />}
+            {(isRejected || showOpened) && <X size={10} strokeWidth={3} />}
           </span>
           <div>
             <div className="doc-chk-name">{row.name}</div>
@@ -187,24 +202,12 @@ export function ChecklistRowItem({
                           : `${unapprovedCount} file(s) not approved yet`
                       }
                     >
-                      {approvedFileCount > 0 ? `${unapprovedCount} new · Not approved` : 'Not approved'}
+                      {approvedFileCount > 0 ? `${unapprovedCount} new, not approved` : 'Not approved'}
                     </span>
                   )}
                 </>
               ) : (
                 <span className="doc-chk-file-meta">No file uploaded yet</span>
-              )}
-              {historyCount > 0 && (
-                <button
-                  type="button"
-                  className="doc-chk-files-pill"
-                  style={{background: 'transparent', border: '1px dashed #cbd5e1', color: '#64748b'}}
-                  title="Earlier files of this document"
-                  onClick={() => onInspect(row, {history: true})}
-                >
-                  <History size={11} />
-                  <span>History ({historyCount})</span>
-                </button>
               )}
             </div>
           </div>

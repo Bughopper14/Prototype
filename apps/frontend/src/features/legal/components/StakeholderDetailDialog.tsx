@@ -1,4 +1,5 @@
 import {Modal} from '@/shared/ui/Modal';
+import {api} from '@/shared/lib/api';
 import {useMasterData} from '@/shared/master-data';
 import {extractStreetAddress, label, storedDocumentUrl} from '@liugong/shared';
 import {
@@ -70,14 +71,16 @@ export function StakeholderDetailDialog({
 
   useEffect(() => {
     if (docUrl || !item.id) return;
-    fetch(`/api/v1/stakeholders/documents/${idFolder}/${item.id}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(json => {
-        if (json?.data?.fileUrl) {
-          setDocUrl(json.data.fileUrl);
-        }
+    let live = true;
+    // api() sends an expired session to the login page; "not found" only means there is no scan to show
+    api(`/stakeholders/documents/${idFolder}/${item.id}`)
+      .then(res => {
+        if (live && res?.data?.fileUrl) setDocUrl(res.data.fileUrl);
       })
       .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [item.id, idFolder, docUrl]);
 
   return (
@@ -254,7 +257,7 @@ export function StakeholderDetailDialog({
                   {item.citizenship === 'FOREIGN' || item.nationalityType === 'WNA'
                     ? 'WNA (Foreign)'
                     : 'WNI (Indonesian)'}
-                  {item.country && item.country !== 'Indonesia' ? ` · ${item.country}` : ''}
+                  {item.country && item.country !== 'Indonesia' ? `, ${item.country}` : ''}
                 </span>
               </div>
             </div>

@@ -1,4 +1,5 @@
 /** Opening the thing an approval is about: the row of the document view and the tab of its stage. */
+import {COMPARISON_SECTION, normalizeDocumentFileTypes} from '@liugong/shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
@@ -19,6 +20,7 @@ export function buildInspectRow(doc: any, scope?: Scope | null, fallbackName?: s
     title: name,
     description: '',
     defaultSection: doc?.stageName || doc?.stageCode || scope?.stageCode || '',
+    acceptedFileTypes: normalizeDocumentFileTypes(doc?.acceptedFileTypes),
     stage: doc?.stageCode || scope?.stageCode || '',
     stageName: doc?.stageName || doc?.stageCode || scope?.stageCode || '',
     department: doc?.assignedRole || '',
@@ -48,7 +50,7 @@ export function useOpenView() {
     if (!stage) return null;
     const isDoc = isDocumentScope(scope);
     // the Document Comparison approval is decided on its own tab; the other documents are in the checklist
-    const isComparison = scope.scope === 'SECTION' && scope.sectionCode === 'DOCUMENT-COMPARISON';
+    const isComparison = scope.scope === 'SECTION' && scope.sectionCode === COMPARISON_SECTION;
     const tab = isComparison ? 6 : isDoc ? 9 : scope.scope === 'SECTION' ? 5 : undefined;
     const label = isComparison ? 'View the comparison' : isDoc ? 'View the document' : scope.scope === 'SECTION' ? 'View the deed' : scope.scope === 'GROUP' ? 'View the stages' : `View ${stage.name}`;
     return {

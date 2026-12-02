@@ -239,7 +239,9 @@ def _extract(kind: str, boxes: Boxes, path: Optional[Path]) -> Tuple[str, Dict[s
     if kind == "nib":
         return "nib", extract_nib(boxes)[0]
     if kind == "npwp":
-        return "npwp", _dump(extract_npwp(boxes)[0])
+        data = _dump(extract_npwp(boxes)[0])
+        data.pop("raw_npwp", None)  # the digits of npwp_number again
+        return "npwp", data
     if kind == "passport":
         return "passport", _dump(extract_passport(boxes)[0])
     if kind == "kitas":

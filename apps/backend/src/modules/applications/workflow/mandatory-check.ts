@@ -1,4 +1,4 @@
-import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm} from '@liugong/shared';
+import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -111,7 +111,7 @@ const PROPOSAL: Section = {
 const SECTIONS: Record<string, Section> = {
   // The signed FAP file uploaded in Document Comparison (it is the FAP document of the checklist). Whether it must also be approved is checked
   // with the mandatory documents, when the stage is decided.
-  'DOCUMENT-COMPARISON': {
+  [COMPARISON_SECTION]: {
     target: 'DOCUMENTS',
     has: key => key === 'signedFapDocument',
     read: d => [{item: null, value: (d.documentChecks || []).find((x: any) => x.documentCode === 'FAP')?.files ?? []}],
@@ -240,7 +240,7 @@ export function evaluateMandatoryRules(detail: any, rules: FieldRule[], stageNam
     gaps.push({
       target: section.target,
       label: r.fieldLabel,
-      detail: [r.section, items.length ? items.join(', ') : null, stageName(r.stageCode)].filter(Boolean).join(' · '),
+      detail: [r.section, items.length ? items.join(', ') : null, stageName(r.stageCode)].filter(Boolean).join(', '),
     });
   }
   return {gaps, counts};

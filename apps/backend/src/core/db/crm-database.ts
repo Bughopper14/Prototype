@@ -19,6 +19,11 @@ export class CrmDatabase {
    * of a deadlock (two users saving at the same moment), it is rolled back and run again from the start, so `fn`
    * must only work on the database through `conn`.
    */
+  /** Runs `fn` on the connection of a transaction that is already open (the caller commits), or in a transaction of its own when there is none. */
+  within<T>(conn: PoolConnection | undefined, fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
+    return conn ? fn(conn) : this.transaction(fn);
+  }
+
   async transaction<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       const conn = await this.pool.getConnection();

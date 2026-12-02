@@ -57,18 +57,10 @@ export function DeedApprovalDialog({
         return shown ? ([f.label, shown] as const) : null;
       })
       .filter(Boolean) as (readonly [string, string])[];
-  // One deed, one approval: when the workflow configures a deed-section approval, that section approval decides via ApprovalSlot.
+  // Who approves a deed is only the approval of the deed section in the workflow; without it the deed is just submitted here.
   const masterApproves = ((application.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION);
-  // Direct deed review permissions when no section-level workflow approval is configured.
   const canSubmit =
-      (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) && ['NOT_STARTED', 'REJECTED'].includes(status),
-    canApprove =
-      (checkIsAdmin(user) ||
-        hasAuthority(user, 'CRM_DEED-REVIEW_LEGAL_APPROVE') ||
-        hasAuthority(user, 'CRM_LEGAL_EDIT') ||
-        hasAuthority(user, 'CRM_DEED-REVIEW_BP_APPROVE') ||
-        hasAuthority(user, 'CRM_DEED-REVIEW_BS_APPROVE')) &&
-      status === 'IN_APPROVAL';
+    (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) && ['NOT_STARTED', 'REJECTED'].includes(status);
   // The approval of this deed in the workflow is decided right here: the steps of its round that this person may decide (the same ones the Legal tab offered a "Review & decide" button for)
   const round = ((application.approval?.current || []) as any[]).find(c => c.scope === 'SECTION' && c.sectionCode === DEED_SECTION && c.subjectId === deedId);
   const actable: any[] = masterApproves ? (round?.steps || []).filter((s: any) => s.canAct) : [];
@@ -95,15 +87,13 @@ export function DeedApprovalDialog({
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [busy, onClose]);
-  async function action(action: string) {
+  async function submit() {
     setBusy(true);
     setError('');
     try {
       const a = await api(`/applications/${application.id}/deeds/${deedId}/approval`, 'POST', {
-        action,
+        action: 'SUBMIT',
         revision: deed?.approval?.revision || 1,
-        ...(action === 'SUBMIT' ? {documentId} : {}),
-        comments,
       });
       onUpdated(a);
       onClose();
@@ -113,12 +103,12 @@ export function DeedApprovalDialog({
       setBusy(false);
     }
   }
+  // One decision per click, on one step (as on the Approvals tab): a rejection ends the round, so a second step could not be decided anyway.
   async function decide(decision: 'APPROVED' | 'REJECTED') {
     setBusy(true);
     setError('');
     try {
-      for (const step of actable)
-        await api(`/applications/${application.id}/approvals/${step.id}/decision`, 'POST', {decision, remarks: comments.trim() || undefined});
+      await api(`/applications/${application.id}/approvals/${actable[0].id}/decision`, 'POST', {decision, remarks: comments.trim() || undefined});
       onUpdated(await api(`/applications/${application.id}`));
       onClose();
     } catch (e: any) {
@@ -184,8 +174,7 @@ export function DeedApprovalDialog({
             </div>
           )}
           <DeedApprovalComments
-            canApprove={canApprove || canDecide}
-            withRemarks={!masterApproves}
+            canDecide={canDecide}
             error={error}
             comments={comments}
             setComments={setComments}
@@ -195,17 +184,15 @@ export function DeedApprovalDialog({
         <DeedApprovalActions
           status={status}
           canSubmit={canSubmit}
-          canApprove={canApprove}
           canDecide={canDecide}
+          stepName={actable.length > 1 ? actable[0].name : undefined}
           onDecide={decide}
-          legacyApproval={!masterApproves}
+          submitHere={!masterApproves}
           busy={busy}
           comments={comments}
-          documentId={documentId}
-          url={url}
           onClose={onClose}
           onEdit={onEdit}
-          action={action}
+          onSubmit={submit}
         />
       </aside>
     </div>,

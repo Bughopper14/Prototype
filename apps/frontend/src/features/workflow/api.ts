@@ -49,6 +49,8 @@ export type WorkflowHeader = {
   freezeVersion: number | null;
   frozenAt: string | null;
   applications?: number;
+  /** An application ran on it at some time: it cannot be deleted. */
+  used?: boolean;
   /** Groups in running order with their stages (list only). Same order = run together. */
   flow?: {name: string; order: number; stages: {name: string; order: number}[]}[];
 };
@@ -58,7 +60,8 @@ export type Catalog = {
   /** isApproval = the place may have an approval (the flag in the masters: the registry). */
   forms: {code: string; name: string; isApproval: boolean}[];
   sections: {formCode: string; code: string; name: string; isApproval: boolean; isRepeating: boolean}[];
-  documents: {code: string; name: string; isApproval: boolean}[];
+  /** `from`: the form or form section the document is part of; with inheritApproval it follows that approval unless it gets its own. */
+  documents: {code: string; name: string; acceptedFileTypes?: string[]; from?: {targetType: 'FORM' | 'SECTION'; targetCode: string; inheritApproval: boolean} | null}[];
   departments: {code: string; name: string}[];
   approvals: MasterApproval[];
 };
@@ -71,13 +74,14 @@ export const workflowApi = {
   list: (): Promise<WorkflowHeader[]> => api('/workflows'),
   catalog: (): Promise<Catalog> => api('/workflows/catalog'),
   get: (id: string): Promise<{workflow: WorkflowHeader; definition: Definition}> => api(`/workflows/${id}`),
-  create: (body: {name: string; description?: string}): Promise<{workflow: WorkflowHeader; definition: Definition}> => api('/workflows', 'POST', body),
-  rename: (id: string, body: {name?: string; description?: string | null}) => api(`/workflows/${id}`, 'PUT', body),
-  saveDefinition: (id: string, definition: Definition) => api(`/workflows/${id}/definition`, 'PUT', definition),
+  /** A new workflow, saved with its definition as version 1. */
+  create: (body: {name: string; description?: string | null; definition?: Definition}): Promise<{workflow: WorkflowHeader; definition: Definition}> => api('/workflows', 'POST', body),
+  duplicate: (id: string): Promise<{workflow: WorkflowHeader; definition: Definition}> => api(`/workflows/${id}/duplicate`, 'POST', {}),
+  /** Saves name, description and the whole definition as one new version. */
+  save: (id: string, body: Definition & {name: string; description: string | null}): Promise<{workflow: WorkflowHeader; definition: Definition}> => api(`/workflows/${id}/definition`, 'PUT', body),
   validate: (id: string): Promise<{ok: boolean; issues: Issue[]}> => api(`/workflows/${id}/validate`, 'POST', {}),
   activate: (id: string) => api(`/workflows/${id}/activate`, 'POST', {}),
-  deactivate: (id: string) => api(`/workflows/${id}/deactivate`, 'POST', {}),
-  /** Deletes the workflow; its frozen copies stay. */
+  /** Deletes a workflow no application ever used; its frozen copies stay. */
   remove: (id: string): Promise<{removed: string}> => api(`/workflows/${id}`, 'DELETE'),
   /** The frozen copies of a workflow, newest first. */
   history: (id: string): Promise<WorkflowHistoryRow[]> => api(`/workflows/${id}/history`),

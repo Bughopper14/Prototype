@@ -1,5 +1,6 @@
 /** The side panel of one stage, in tabs: its details (name, order, department, form), the required fields, the documents and the approval. */
 export type StageTab = 'details' | 'fields' | 'documents' | 'approval';
+import {normalizeDocumentFileTypes} from '@liugong/shared';
 import {Plus, Search, Trash2, X} from 'lucide-react';
 import {departmentLabel} from '@/shared/lib/departments';
 import {useMemo, useState, Fragment} from 'react';
@@ -152,7 +153,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                 ))}
               {/* the documents of this stage that may have an approval: all in one place */}
               {docs
-                .filter(d => !!catalog.documents.find(x => x.code === d.documentCode)?.isApproval)
+                .filter(d => !!catalog.documents.find(x => x.code === d.documentCode))
                 .map(d => (
                   <ApprovalList
                     key={d.documentCode}
@@ -265,11 +266,20 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
           {tab === 'documents' && (
             <>
               <div className="wf-doc-list">
-                {docs.map(d => (
+                {docs.map(d => {
+                  const docMeta = catalog.documents.find(x => x.code === d.documentCode);
+                  return (
                   <div className="wf-doc-block" key={d.documentCode}>
                   <div className="wf-doc">
                     <div className="wf-doc-name">
                       <b>{docName(d.documentCode)}</b>
+                      <span className="wfm-doc-file-badges" style={{marginTop: 4}}>
+                        {normalizeDocumentFileTypes(docMeta?.acceptedFileTypes).map(fmt => (
+                          <span key={fmt} className="wfm-doc-file-badge">
+                            {fmt}
+                          </span>
+                        ))}
+                      </span>
                     </div>
                     <label className="wf-switch">
                       <input type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
@@ -287,7 +297,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                   </div>
                   {(() => {
                     const target = {scope: 'DOCUMENT' as const, stageKey: stage.key, documentCode: d.documentCode};
-                    const flagged = !!catalog.documents.find(x => x.code === d.documentCode)?.isApproval;
+                    const flagged = !!catalog.documents.find(x => x.code === d.documentCode);
                     return (
                       <>
                         {flagged && <ApprovalList def={def} setDef={setDef} catalog={catalog} locked={locked} target={target} />}
@@ -295,7 +305,8 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     );
                   })()}
                   </div>
-                ))}
+                  );
+                })}
                 {!docs.length && <div className="wf-note">No document in this stage yet.</div>}
               </div>
               {!locked && (free.length > 0 || taken.length > 0) && (
@@ -320,6 +331,13 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <label key={d.code} className={`wf-field ${picks.includes(d.code) ? 'on' : ''}`}>
                         <input type="checkbox" checked={picks.includes(d.code)} onChange={e => setPicks(e.target.checked ? [...picks, d.code] : picks.filter(c => c !== d.code))} />
                         <span>{d.name}</span>
+                        <span className="wfm-doc-file-badges">
+                          {normalizeDocumentFileTypes(d.acceptedFileTypes).map(fmt => (
+                            <span key={fmt} className="wfm-doc-file-badge">
+                              {fmt}
+                            </span>
+                          ))}
+                        </span>
                       </label>
                     ))}
                   </div>

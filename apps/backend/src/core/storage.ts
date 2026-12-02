@@ -19,19 +19,79 @@ function storageRoot() {
   return candidates[0];
 }
 
-const SAFE_DOC_EXTS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp']);
+const SAFE_DOC_EXTS = new Set([
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.heic',
+  '.heif',
+  '.avif',
+  '.gif',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.csv',
+  '.ppt',
+  '.pptx',
+  '.txt',
+  '.rtf',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.xml',
+  '.json',
+]);
 const MIME_TO_EXT: Record<string, string> = {
   'application/pdf': '.pdf',
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
   'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/avif': '.avif',
+  'image/gif': '.gif',
+  'image/bmp': '.bmp',
+  'image/x-ms-bmp': '.bmp',
+  'image/tiff': '.tiff',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.ms-excel': '.xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'text/csv': '.csv',
+  'application/csv': '.csv',
+  'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'text/plain': '.txt',
+  'application/rtf': '.rtf',
+  'text/rtf': '.rtf',
+  'application/vnd.oasis.opendocument.text': '.odt',
+  'application/vnd.oasis.opendocument.spreadsheet': '.ods',
+  'application/vnd.oasis.opendocument.presentation': '.odp',
+  'application/zip': '.zip',
+  'application/x-zip-compressed': '.zip',
+  'application/vnd.rar': '.rar',
+  'application/x-rar-compressed': '.rar',
+  'application/x-7z-compressed': '.7z',
+  'application/xml': '.xml',
+  'text/xml': '.xml',
+  'application/json': '.json',
 };
 
-/** The safe extension of an upload: from its MIME type, else from its name when that is an allowed one, else .pdf. */
+/** The safe extension of an upload: preserves valid file extension when present (so .csv is not renamed to .xls on Windows), otherwise resolves from MIME type, else .pdf. */
 export function documentExtension(originalName: string, mimeType?: string): string {
   const rawExt = path.extname(originalName || '').toLowerCase();
-  return (mimeType && MIME_TO_EXT[mimeType.toLowerCase()]) || (SAFE_DOC_EXTS.has(rawExt) ? rawExt : '.pdf');
+  if (SAFE_DOC_EXTS.has(rawExt)) return rawExt;
+  return (mimeType && MIME_TO_EXT[mimeType.toLowerCase()]) || '.pdf';
 }
 
 /** The part every file name of a document shares: jenisDoc_appNumber (or jenisDoc_appNumber_<stakeholderSeq> for stakeholder docs); the version number and extension are added when it is stored. */
@@ -169,9 +229,11 @@ export class StorageService {
   async moveToBin(key: string): Promise<string> {
     const src = this.within(key);
     if (!src) throw new Error('Invalid storage key');
-    const parts = String(key).split(/[\\/]+/).filter(Boolean);
+    // the same cleaned key as within(): an old key may still start with "documents/"
+    const parts = path.relative(this.rootDir, src).split(path.sep).filter(Boolean);
     if (parts.length >= 2 && parts[1] === 'bin') return parts.join('/');
-    const folder = parts[0] || 'unassigned';
+    // a key without a folder (only a file name) goes to the unassigned bin, not to a folder named after the file
+    const folder = parts.length >= 2 ? parts[0] : 'unassigned';
     const fileName = parts[parts.length - 1] || path.basename(src);
     const binDir = path.join(this.rootDir, folder, 'bin');
     await fs.mkdir(binDir, {recursive: true});
@@ -241,13 +303,6 @@ export class StorageService {
     // Windows also reads "bin.", "bin " and "bin::$INDEX_ALLOCATION" as the folder bin
     const hidden = path.relative(this.rootDir, file).split(path.sep).some(part => part.includes(':') || part.replace(/[. ]+$/, '').toLowerCase() === 'bin');
     if (hidden) return null;
-    if (existsSync(file)) return file;
-
-    // Fallback: flat files stored directly in rootDir
-    const fileName = path.basename(file);
-    const flatFile = path.join(this.rootDir, fileName);
-    if (existsSync(flatFile)) return flatFile;
-
     return file;
   }
 }

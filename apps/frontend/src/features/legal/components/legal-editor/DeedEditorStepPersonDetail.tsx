@@ -17,9 +17,18 @@ import {
   IdOcrScanError,
 } from '@/features/ocr/lib/id-documents/extract';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
-import {useMandatoryRules} from '@/shared/master-data';
+import {useMandatoryRules, useMasterData} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
-import {FORM_SECTION, stakeholderFields} from '@liugong/shared';
+import {
+  acceptedFileTypesForIdentityDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  documentFileBadgeInfo,
+  FORM_SECTION,
+  formatDocumentFileTypes,
+  isImageDocumentFile,
+  stakeholderFields,
+} from '@liugong/shared';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -210,6 +219,15 @@ export function DeedEditorStepPersonDetail({
 }) {
   const {application, editorLocked, formError, setFormError, notify} = useLegalEditorContext();
   const mandatoryRules = useMandatoryRules();
+  const master = useMasterData();
+
+  const allowedTypesFor = (docType: StakeholderDocType) =>
+    acceptedFileTypesForIdentityDocument(
+      master.documents,
+      docType.toLowerCase(),
+      true,
+      application?.documentChecks,
+    ).allowedTypes;
 
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
   const scanRunIdsRef = useRef<Partial<Record<StakeholderDocType, number>>>({});
@@ -360,14 +378,32 @@ export function DeedEditorStepPersonDetail({
     if (!f || editorLocked) return;
 
     const spec = DOC_SPECS[docType];
+    const allowedTypes = allowedTypesFor(docType);
+    const detected = detectDocumentFileType(f.name, f.type);
+    if (!detected || !allowedTypes.includes(detected)) {
+      const msg = `Only ${formatDocumentFileTypes(allowedTypes)} files are allowed for ${spec.label}.`;
+      setScanErrors(prev => ({
+        ...prev,
+        [docType]: {
+          title: 'Unsupported file type',
+          message: msg,
+        },
+      }));
+      notify?.(msg);
+      return;
+    }
+
     const runId = (scanRunIdsRef.current[docType] || 0) + 1;
     scanRunIdsRef.current[docType] = runId;
 
-    const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+    const isPdf = isPdfAsset('', f.name, f.type);
+    const isImage = !isPdf && isImageDocumentFile(f.name, f.type);
     let previewUrl = '';
-    try {
-      previewUrl = URL.createObjectURL(f);
-    } catch {}
+    if (isImage) {
+      try {
+        previewUrl = URL.createObjectURL(f);
+      } catch {}
+    }
 
     setScanErrors(prev => {
       const next = {...prev};
@@ -496,6 +532,8 @@ export function DeedEditorStepPersonDetail({
     : '';
   const activeLightboxMime = activeLightboxSpec ? String(curVal[activeLightboxSpec.mimeKey] || '') : '';
   const activeLightboxIsPdf = isPdfAsset(activeLightboxUrl, activeLightboxFileName, activeLightboxMime);
+  const activeLightboxIsImage = !activeLightboxIsPdf && isImageDocumentFile(activeLightboxFileName, activeLightboxMime);
+  const activeLightboxBadge = documentFileBadgeInfo(activeLightboxFileName, activeLightboxMime);
 
   return (
     <div className="deed-editor-step deed-person-detail-step">
@@ -575,6 +613,11 @@ export function DeedEditorStepPersonDetail({
               const fileName = curVal[spec.fileNameKey];
               const fileMime = curVal[spec.mimeKey];
               const docIsPdf = isPdfAsset(fileUrl, fileName, fileMime);
+              const docIsImage = !docIsPdf && isImageDocumentFile(fileName, fileMime);
+              const docBadge = documentFileBadgeInfo(fileName, fileMime);
+              const docAllowed = allowedTypesFor(docType);
+              const docAcceptAttr = documentAcceptAttr(docAllowed);
+              const docAcceptLabel = formatDocumentFileTypes(docAllowed);
 
               return (
                 <div key={docType} className="deed-doc-ocr-slot">
@@ -583,7 +626,7 @@ export function DeedEditorStepPersonDetail({
                       fileInputRefs.current[docType] = el;
                     }}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={docAcceptAttr}
                     onChange={e => handleDocFileSelected(docType, e)}
                     style={{display: 'none'}}
                   />
@@ -601,7 +644,7 @@ export function DeedEditorStepPersonDetail({
                         <div>
                           <strong className="deed-ktp-scanning-title">
                             <Loader2 size={13} className="spin" />
-                            {scanning.name} · {spec.scanningLabel}
+                            {scanning.name}, {spec.scanningLabel}
                           </strong>
                           <small>{spec.scanningHint}</small>
                         </div>
@@ -651,10 +694,12 @@ export function DeedEditorStepPersonDetail({
                         title={`Click to inspect full-size ${spec.label}`}
                       >
                         <div className="deed-ktp-thumb">
-                          {!docIsPdf ? (
+                          {docIsPdf ? (
+                            <span className="r1-file-badge pdf deed-doc-badge">PDF</span>
+                          ) : docIsImage ? (
                             <img src={fileUrl} alt={fileName || `${spec.label} preview`} />
                           ) : (
-                            <span className="r1-file-badge pdf deed-doc-badge">PDF</span>
+                            <span className="r1-file-badge doc deed-doc-badge">{docBadge.label}</span>
                           )}
                         </div>
                         <div>
@@ -680,7 +725,7 @@ export function DeedEditorStepPersonDetail({
                         <span className="r1-file-badge img deed-doc-badge">{spec.badge}</span>
                         <div>
                           <strong>{spec.emptyTitle}</strong>
-                          <small>{spec.emptyHint}</small>
+                          <small>{spec.emptyHint} Accepted: {docAcceptLabel}.</small>
                         </div>
                       </div>
                       {!editorLocked && (
@@ -746,11 +791,11 @@ export function DeedEditorStepPersonDetail({
                 <div className="deed-lightbox-meta">
                   <strong>{activeLightboxFileName}</strong>
                   <small>
-                    {activeLightboxSpec.label} · {displayName}
+                    {activeLightboxSpec.label}, {displayName}
                   </small>
                 </div>
                 <div className="deed-lightbox-controls">
-                  {!activeLightboxIsPdf && (
+                  {activeLightboxIsImage && (
                     <>
                       <button
                         type="button"
@@ -806,7 +851,7 @@ export function DeedEditorStepPersonDetail({
                     title={`${activeLightboxSpec.label} Full Preview`}
                     className="deed-lightbox-iframe"
                   />
-                ) : (
+                ) : activeLightboxIsImage ? (
                   <div className="deed-lightbox-img-wrap">
                     <img
                       src={activeLightboxUrl}
@@ -815,6 +860,15 @@ export function DeedEditorStepPersonDetail({
                         transform: `scale(${zoom}) rotate(${rotation}deg)`,
                       }}
                     />
+                  </div>
+                ) : (
+                  <div style={{textAlign: 'center', color: '#e2e8f0', padding: 32}}>
+                    <strong style={{display: 'block', marginBottom: 8}}>
+                      {activeLightboxFileName} ({activeLightboxBadge.label})
+                    </strong>
+                    <span style={{fontSize: 13, color: '#94a3b8'}}>
+                      Preview is not available for {activeLightboxBadge.label} files. Use Download above.
+                    </span>
                   </div>
                 )}
               </div>

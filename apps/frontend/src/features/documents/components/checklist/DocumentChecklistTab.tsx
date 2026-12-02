@@ -10,7 +10,7 @@ import {
 import {isStageApproved} from '@/features/documents/lib/checklist/lock';
 import {hasAuthority} from '@/shared/lib/auth';
 import {Download, Loader2, Settings2} from 'lucide-react';
-import {useEffect, useMemo, useState} from 'react';
+import {useMemo, useState} from 'react';
 
 export interface DocumentChecklistTabProps {
   application: any;
@@ -26,11 +26,14 @@ export interface DocumentChecklistTabProps {
 const STAGE_STATUS_META: Record<string, {label: string; color: string}> = {
   APPROVED: {label: 'Approved', color: '#16a34a'},
   WAITING_APPROVAL: {label: 'In approval', color: '#d97706'},
-  NEEDS_CHANGES: {label: 'Needs changes', color: '#dc2626'},
+  NEEDS_CHANGES: {label: 'Rejected', color: '#dc2626'},
   IN_PROGRESS: {label: 'In progress', color: '#2563eb'},
   SUBMITTED: {label: 'Submitted', color: '#0d9488'},
   NOT_STARTED: {label: 'Not started', color: '#64748b'},
 };
+
+/** The bar fills grey to red, is amber from a quarter on, and green once every counted document is done. */
+const progressTone = (pct: number) => (pct >= 100 ? 'full' : pct >= 25 ? 'half' : 'low');
 
 export function DocumentChecklistTab({
   application,
@@ -63,10 +66,6 @@ export function DocumentChecklistTab({
     hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') &&
     !isStageApproved(application, activeStageCode);
 
-  useEffect(() => {
-    c.setQuickFilter('ALL');
-  }, [activeStageCode]);
-
   const stageProgressList: any[] = application?.stageProgress || [];
 
   const stageTabs = useMemo(
@@ -89,45 +88,13 @@ export function DocumentChecklistTab({
   const stageSummary = useMemo(() => {
     const required = stageRows.filter(r => r.isMandatory).length;
     const isMissing = (r: any) => !r.isAvailable || r.files.length === 0;
-    // the status of the document says the same as its row (see the backend's checklist-status)
-    const isApproved = (r: any) => !isMissing(r) && r.check?.status === 'APPROVED';
-    // handed in where there is no approval; every other submitted document waits for one
-    const isSubmitted = (r: any) => !isMissing(r) && r.check?.status === 'SUBMITTED' && !!r.check?.submitted;
-    const isInReview = (r: any) => !isMissing(r) && r.check?.status === 'SUBMITTED' && !r.check?.submitted;
-    const isReadyToSubmit = (r: any) => !isMissing(r) && !isApproved(r) && !isInReview(r) && !isSubmitted(r);
-
-    const approved = stageRows.filter(isApproved).length;
-    const inReview = stageRows.filter(isInReview).length;
-    const submitted = stageRows.filter(isSubmitted).length;
-    const readyToSubmit = stageRows.filter(isReadyToSubmit).length;
-    const missing = stageRows.filter(isMissing).length;
-    const progressPct = stageRows.length > 0 ? Math.round((approved / stageRows.length) * 100) : 0;
-
-    return {
-      total: stageRows.length,
-      required,
-      approved,
-      inReview,
-      submitted,
-      readyToSubmit,
-      missing,
-      progressPct,
-      isApproved,
-      isInReview,
-      isSubmitted,
-      isReadyToSubmit,
-      isMissing,
-    };
+    // done = approved, or handed in where there is no approval (the status says the same as the row, see the backend's checklist-status)
+    const done = stageRows.filter(r => !isMissing(r) && (r.check?.status === 'APPROVED' || (r.check?.status === 'SUBMITTED' && !!r.check?.submitted))).length;
+    // an optional document without a file does not hold the bar back; once it has a file it counts like the others
+    const counted = stageRows.filter(r => r.isMandatory || !isMissing(r)).length;
+    const progressPct = counted > 0 ? Math.round((done / counted) * 100) : 0;
+    return {total: stageRows.length, required, progressPct, isMissing};
   }, [stageRows]);
-
-  const displayedStageRows = useMemo(() => {
-    if (c.quickFilter === 'APPROVED') return stageRows.filter(stageSummary.isApproved);
-    if (c.quickFilter === 'IN_REVIEW') return stageRows.filter(stageSummary.isInReview);
-    if (c.quickFilter === 'SUBMITTED') return stageRows.filter(stageSummary.isSubmitted);
-    if (c.quickFilter === 'ACTION_REQUIRED') return stageRows.filter(stageSummary.isReadyToSubmit);
-    if (c.quickFilter === 'MISSING') return stageRows.filter(stageSummary.isMissing);
-    return stageRows;
-  }, [stageRows, c.quickFilter, stageSummary]);
 
   const stageHeading = activeStageTab?.name
     ? /\bstage\b/i.test(activeStageTab.name)
@@ -145,10 +112,6 @@ export function DocumentChecklistTab({
   })();
   const stageStatusMeta = STAGE_STATUS_META[stageStatus];
 
-  const toggleQuickFilter = (key: typeof c.quickFilter) => {
-    c.setQuickFilter(c.quickFilter === key ? 'ALL' : key);
-  };
-
   return (
     <div className="doc-checklist-container">
       {/* Hidden file input for uploads */}
@@ -157,7 +120,7 @@ export function DocumentChecklistTab({
         multiple
         ref={c.fileInputRef}
         style={{display: 'none'}}
-        accept=".pdf,.png,.jpg,.jpeg"
+        accept={c.acceptAttr}
         onChange={c.handleFileSelected}
       />
 
@@ -168,122 +131,63 @@ export function DocumentChecklistTab({
             stageTabs={stageTabs}
             stageProgressList={stageProgressList}
             stageRows={stageRows}
-            onOpenStage={code => {
-              onSelectStage?.(code);
-              c.setQuickFilter('ALL');
-            }}
+            onOpenStage={code => onSelectStage?.(code)}
           />
         ) : (
           <>
-            {/* Green/blue stage accent bar */}
-            <div className="doc-stage-accent-line">
-              <div
-                className="doc-stage-accent-fill"
-                style={{
-                  width: `${Math.max(activeStageTab && activeStageTab.total > 0 ? Math.round((activeStageTab.uploaded / activeStageTab.total) * 100) : 0, 100)}%`,
-                  background: activeStageTab?.status === 'APPROVED' || (activeStageTab && activeStageTab.uploaded > 0) ? '#0d9488' : '#0d9488',
-                }}
-              />
-            </div>
-
             {/* Stage Summary Header */}
             <div className="doc-stage-summary-header">
-          <div>
-            <div className="doc-stage-title-row">
-              <h2 className="doc-stage-title">{stageHeading}</h2>
-              <span className="doc-stage-status-inline" style={{color: stageStatusMeta.color}}>
-                <span className="doc-stage-status-dot" style={{background: stageStatusMeta.color}} />
-                {stageStatusMeta.label}
-              </span>
+              <div>
+                <div className="doc-stage-title-row">
+                  <h2 className="doc-stage-title">{stageHeading}</h2>
+                  <span className="doc-stage-status-inline" style={{color: stageStatusMeta.color}}>
+                    <span className="doc-stage-status-dot" style={{background: stageStatusMeta.color}} />
+                    {stageStatusMeta.label}
+                  </span>
+                </div>
+                <p className="doc-stage-subtitle">
+                  {stageSummary.total} document{stageSummary.total !== 1 ? 's' : ''}, {stageSummary.required} required
+                </p>
+              </div>
+
+              <div className="doc-head-actions">
+                {canCustomize && (
+                  <button
+                    type="button"
+                    className="button doc-customize-btn"
+                    onClick={() => setCustomizing(true)}
+                  >
+                    <Settings2 size={15} /> Customize checklist
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button doc-download-all-btn"
+                  disabled={c.zipping || c.fileCount === 0}
+                  title={
+                    c.fileCount === 0
+                      ? 'No files uploaded yet'
+                      : `Download ${c.fileCount} files in a single ZIP`
+                  }
+                  onClick={c.handleDownloadAll}
+                >
+                  {c.zipping ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+                  <span>{c.zipping ? 'Preparing ZIP...' : 'Download all'}</span>
+                </button>
+              </div>
             </div>
-            <p className="doc-stage-subtitle">
-              {stageSummary.total} document{stageSummary.total !== 1 ? 's' : ''}, {stageSummary.required} required
-            </p>
-          </div>
 
-          <div className="doc-head-actions">
-            {canCustomize && (
-              <button
-                type="button"
-                className="button doc-customize-btn"
-                onClick={() => setCustomizing(true)}
-              >
-                <Settings2 size={15} /> Customize checklist
-              </button>
-            )}
-            <button
-              type="button"
-              className="button doc-download-all-btn"
-              disabled={c.zipping || c.fileCount === 0}
-              title={
-                c.fileCount === 0
-                  ? 'No files uploaded yet'
-                  : `Download ${c.fileCount} files in a single ZIP`
-              }
-              onClick={c.handleDownloadAll}
-            >
-              {c.zipping ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
-              <span>{c.zipping ? 'Preparing ZIP...' : 'Download all'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Stage Progress Bar & Legend */}
+        {/* Stage Progress Bar */}
         <div className="doc-stage-progress-section">
           <div className="doc-stage-progress-track">
-            <div className="doc-stage-progress-fill" style={{width: `${stageSummary.progressPct}%`}} />
-          </div>
-          <div className="doc-stage-legend-row">
-            <button
-              type="button"
-              className={`doc-stage-legend-item ${c.quickFilter === 'APPROVED' ? 'is-active' : ''}`}
-              onClick={() => toggleQuickFilter('APPROVED')}
-            >
-              <span className="doc-legend-dot" style={{background: '#16a34a'}} />
-              <strong>{stageSummary.approved}</strong> Approved
-            </button>
-            <button
-              type="button"
-              className={`doc-stage-legend-item ${c.quickFilter === 'IN_REVIEW' ? 'is-active' : ''}`}
-              onClick={() => toggleQuickFilter('IN_REVIEW')}
-            >
-              <span className="doc-legend-dot" style={{background: '#d97706'}} />
-              <strong>{stageSummary.inReview}</strong> In approval
-            </button>
-            <button
-              type="button"
-              className={`doc-stage-legend-item ${c.quickFilter === 'SUBMITTED' ? 'is-active' : ''}`}
-              onClick={() => toggleQuickFilter('SUBMITTED')}
-            >
-              <span className="doc-legend-dot" style={{background: '#0d9488'}} />
-              <strong>{stageSummary.submitted}</strong> Submitted
-            </button>
-            <button
-              type="button"
-              className={`doc-stage-legend-item ${c.quickFilter === 'ACTION_REQUIRED' ? 'is-active' : ''}`}
-              onClick={() => toggleQuickFilter('ACTION_REQUIRED')}
-            >
-              <span className="doc-legend-dot" style={{background: '#2563eb'}} />
-              <strong>{stageSummary.readyToSubmit}</strong> Ready to submit
-            </button>
-            <button
-              type="button"
-              className={`doc-stage-legend-item ${c.quickFilter === 'MISSING' ? 'is-active' : ''}`}
-              onClick={() => toggleQuickFilter('MISSING')}
-            >
-              <span className="doc-legend-dot" style={{background: '#94a3b8'}} />
-              <strong>{stageSummary.missing}</strong> Missing file
-            </button>
+            <div className={`doc-stage-progress-fill ${progressTone(stageSummary.progressPct)}`} style={{width: `${stageSummary.progressPct}%`}} />
           </div>
         </div>
 
         {/* Documents Table for the Active Stage ONLY */}
         <ChecklistTable
-          rows={displayedStageRows}
+          rows={stageRows}
           application={application}
-          grouped={false}
-          collapsedStages={c.collapsedStages}
-          onToggleStage={c.toggleStage}
           uploadingCode={c.uploadingCode}
           deletingFileId={c.deletingFileId}
           onUpload={c.handleTriggerUpload}

@@ -140,25 +140,28 @@ export function ChecklistCustomizeDialog({
     (picked.length > 0 || !!typed);
   const toggle = (key: string) => setPicked(p => (p.includes(key) ? p.filter(x => x !== key) : [...p, key]));
   const add = async () => {
-    const bodies: object[] = [
-      ...picked.map(key => {
-        if (src === 'POOL') {
-          const pool = openPool.find(x => `${x.stageCode}|${x.code}` === key)!;
-          return {action: 'ADD', stageCode: pool.stageCode, workflowDocumentCode: pool.code, departmentCode: department};
-        }
-        return {action: 'ADD', stageCode: defaultStage, documentCode: key, departmentCode: department};
+    // what each request came from, so that only what failed stays ticked
+    const requests: {key: string | null; body: object}[] = [
+      ...picked.flatMap<{key: string | null; body: object}>(key => {
+        if (src !== 'POOL') return [{key, body: {action: 'ADD', stageCode: defaultStage, documentCode: key, departmentCode: department}}];
+        const pool = openPool.find(x => `${x.stageCode}|${x.code}` === key);
+        return pool ? [{key, body: {action: 'ADD', stageCode: pool.stageCode, workflowDocumentCode: pool.code, departmentCode: department}}] : [];
       }),
-      ...(typed ? [{action: 'ADD', stageCode: defaultStage, customName: typed, departmentCode: department, isMandatory: customMandatory}] : []),
+      ...(typed ? [{key: null, body: {action: 'ADD', stageCode: defaultStage, customName: typed, departmentCode: department, isMandatory: customMandatory}}] : []),
     ];
     setBusy(true);
     let added = 0;
     const failed: string[] = [];
-    for (const body of bodies) {
+    const retry: string[] = [];
+    let typedFailed = false;
+    for (const {key, body} of requests) {
       try {
         await post(body);
         added++;
       } catch (e: any) {
         failed.push(e.message || 'Failed');
+        if (key === null) typedFailed = true;
+        else retry.push(key);
       }
     }
     try {
@@ -168,9 +171,8 @@ export function ChecklistCustomizeDialog({
       setBusy(false);
     }
     notify(failed.length ? `${added} added, ${failed.length} failed: ${failed[0]}` : added === 1 ? 'Document added' : `${added} documents added`);
-    // what could not be added stays ticked so it can be tried again; the rest is cleared
-    if (!failed.length) {
-      setPicked([]);
+    setPicked(retry);
+    if (!typedFailed) {
       setOtherOn(false);
       setCustomName('');
       setCustomMandatory(false);
@@ -193,14 +195,14 @@ export function ChecklistCustomizeDialog({
                     <b>{o.name}</b>
                     <small>
                       {stageName(o.stageCode)}
-                      {o.reason ? ` · ${o.reason}` : ''}
+                      {o.reason ? `, ${o.reason}` : ''}
                     </small>
                   </span>
                   <button
                     type="button"
                     className="button small"
                     disabled={busy || isStageApproved(application, o.stageCode)}
-                    title={isStageApproved(application, o.stageCode) ? 'Stage approved · locked' : 'Back to the workflow\'s checklist'}
+                    title={isStageApproved(application, o.stageCode) ? 'Stage approved and locked' : 'Back to the workflow\'s checklist'}
                     onClick={() => run(() => api(`/applications/${application.id}/document-overrides/${o.id}`, 'DELETE'), 'Customization cancelled')}
                   >
                     <Undo2 size={13} /> Undo
@@ -234,7 +236,7 @@ export function ChecklistCustomizeDialog({
                     </option>
                     {removable.map((d: any) => (
                       <option key={d.id} value={d.id}>
-                        {d.documentName} ({stageName(d.stageCode)}){d.isMandatory ? ' · mandatory' : ''}
+                        {d.documentName} ({stageName(d.stageCode)}){d.isMandatory ? ', mandatory' : ''}
                       </option>
                     ))}
                   </select>

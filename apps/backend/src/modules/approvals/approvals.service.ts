@@ -1,9 +1,10 @@
 import type {PoolConnection} from 'mysql2/promise';
 import {Injectable} from '@nestjs/common';
+import {COMPARISON_SECTION, DEED_SECTION} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
-import {newNotification, notifyHolders} from '../activity/notifications';
+import {notifyHolders, notifyUsers} from '../activity/notifications';
 import type {Actor} from '../auth/session';
 import {ApprovalsRepository, type AppStep, type Decision, type ScopeRef, type StepStatus, type TemplateStep} from './approvals.repository';
 import {UsersNamesLookup} from './users-names.lookup';
@@ -15,7 +16,7 @@ export type ApprovalState = 'IN_PROGRESS' | 'IN_APPROVAL' | 'REJECTED' | 'APPROV
 export const STATE_NAME: Record<ApprovalState, string> = {
   IN_PROGRESS: 'In progress',
   IN_APPROVAL: 'In approval',
-  REJECTED: 'Rejected, needs changes',
+  REJECTED: 'Rejected',
   APPROVED: 'Approved',
 };
 
@@ -32,9 +33,12 @@ export type Hooks = {
 };
 
 const isAdmin = (actor: Actor) => !!actor.isAdmin || actor.role === 'ADMIN';
-/** May this person act on the step: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. Administrators always. */
-const canActOn = (actor: Actor, s: {isPicMarketing: boolean; approverUserId: number | null; authorityName: string}) =>
-  isAdmin(actor) || (s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName));
+type Asked = {isPicMarketing: boolean; approverUserId: number | null; authorityName: string};
+/** Is this person one the step asks: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. */
+const isAsked = (actor: Actor, s: Asked) =>
+  s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName);
+/** May this person act on the step: the people it asks; administrators always. */
+const canActOn = (actor: Actor, s: Asked) => isAdmin(actor) || isAsked(actor, s);
 const by = (actor: Actor) => userId(actor);
 
 const scopeOf = (s: AppStep): ScopeRef => ({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId});
@@ -68,6 +72,8 @@ export function stateOf(input: {
   stageCodes: string[];
   submittedStageCodes: Set<string>;
   documents: {checklistId: string; stageCode: string; documentCode: string | null; fileCount: number}[];
+  /** The rows of the repeating sections that have an approval (the deeds). */
+  rows: {sectionCode: string; subjectId: string}[];
 }): ApprovalState {
   const latest = latestRounds(input.steps);
   const all = [...latest.values()].flat();
@@ -77,7 +83,13 @@ export function stateOf(input: {
   for (const t of input.templates) {
     if (t.scope === 'GROUP') required.add(scopeKey({scope: 'GROUP', groupCode: t.groupCode}));
     else if (t.scope === 'STAGE') required.add(scopeKey({scope: 'STAGE', stageCode: t.stageCode}));
-    else {
+    else if (t.scope === 'SECTION') {
+      // a repeating section has one approval per row; a whole section one, once its document (the signed FAP) is there
+      const rows = input.rows.filter(r => r.sectionCode === t.sectionCode);
+      for (const r of rows) required.add(scopeKey({scope: 'SECTION', stageCode: t.stageCode, sectionCode: t.sectionCode, subjectId: r.subjectId}));
+      if (t.sectionCode === COMPARISON_SECTION && input.documents.some(d => d.documentCode === 'FAP' && d.fileCount > 0))
+        required.add(scopeKey({scope: 'SECTION', stageCode: t.stageCode, sectionCode: t.sectionCode, subjectId: null}));
+    } else {
       const doc = input.documents.find(d => d.stageCode === t.stageCode && d.documentCode === t.documentCode);
       if (doc && doc.fileCount > 0) required.add(scopeKey({scope: 'DOCUMENT', checklistId: doc.checklistId}));
     }
@@ -92,6 +104,7 @@ export function stateOf(input: {
 
 /** Is the scope approved in its newest round? A scope without approval steps has nothing to approve, so it counts as approved. */
 export function scopeApproved(templates: TemplateStep[], steps: AppStep[], scope: ScopeRef): boolean {
+  // GROUP and STAGE only: the deeds, sections and documents under them are checked on their own
   const has = templates.some(t =>
     scope.type === 'GROUP' ? t.scope === 'GROUP' && t.groupCode === scope.groupCode : t.scope === 'STAGE' && t.stageCode === scope.stageCode,
   );
@@ -204,7 +217,7 @@ export class ApprovalsService {
       ensure(found, 'Approval step not found', 404);
       step = found;
       ensure(step.status === 'PENDING', 'This step is not waiting for a decision.', 409);
-      ensure(canActOn(actor, step), 'Akun ini tidak memiliki wewenang untuk aksi ini.', 403);
+      ensure(canActOn(actor, step), 'This account is not allowed to do this action.', 403);
       ensure(Number.isInteger(actor.portalUserId), 'The decision needs a signed-in user.', 401);
       if (input.decision === 'APPROVED') await hooks.beforeApproved?.(conn, step);
       else await hooks.beforeRejected?.(conn, step);
@@ -271,14 +284,14 @@ export class ApprovalsService {
   async notifyPending(steps: AppStep[], actor: Actor, text: {applicationId: string; company: string}) {
     for (const s of steps)
       if (s.isPicMarketing) {
-        if (s.approverUserId && s.approverUserId !== Number(actor.portalUserId))
-          await newNotification([s.approverUserId], {applicationId: text.applicationId, type: 'WORKFLOW_ACTION', title: `Waiting for your approval: ${s.name}`, message: `${text.company ? text.company + ' · ' : ''}${s.name} needs your approval as PIC Marketing.`}).catch(() => {});
+        if (s.approverUserId)
+          await notifyUsers([s.approverUserId], {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any, {applicationId: text.applicationId, type: 'WORKFLOW_ACTION', title: `Waiting for your approval: ${s.name}`, message: `${text.company ? text.company + ': ' : ''}${s.name} needs your approval as PIC Marketing.`}).catch(() => {});
       } else
       await notifyHolders([s.authorityName], {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any, {
         applicationId: text.applicationId,
         type: 'WORKFLOW_ACTION',
         title: `Waiting for your approval: ${s.name}`,
-        message: `${text.company ? text.company + ' · ' : ''}${s.name} needs your approval (${s.authorityName}).`,
+        message: `${text.company ? text.company + ': ' : ''}${s.name} needs your approval (${s.authorityName}).`,
       });
   }
 
@@ -286,7 +299,7 @@ export class ApprovalsService {
 
   /** The state of an application, from its rounds. `conn` is optional so a hook can read inside its transaction. */
   async stateFor(applicationId: string, workflowFreezeId: string, conn: Conn = this.db.pool): Promise<ApprovalState> {
-    const [templates, steps, [stages], [progress], [docs]] = await Promise.all([
+    const [templates, steps, [stages], [progress], [docs], [deeds]] = await Promise.all([
       this.repo.templatesOf(workflowFreezeId, conn),
       this.repo.stepsOf(applicationId, conn),
       conn.query<any[]>(`SELECT code FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id=?`, [workflowFreezeId]),
@@ -297,6 +310,7 @@ export class ApprovalsService {
          FROM ${CRM.applicationDocumentChecklists} c WHERE c.application_id=? AND c.document_code IS NOT NULL`,
         [applicationId],
       ),
+      conn.query<any[]>(`SELECT id FROM ${CRM.fapLegalDeeds} WHERE application_id=? AND deleted_at IS NULL`, [applicationId]),
     ]);
     return stateOf({
       templates,
@@ -304,6 +318,7 @@ export class ApprovalsService {
       stageCodes: stages.map((r: any) => r.code),
       submittedStageCodes: new Set(progress.map((r: any) => r.stage_code)),
       documents: docs.map((r: any) => ({checklistId: r.id, stageCode: r.stage_code, documentCode: r.document_code, fileCount: Number(r.n)})),
+      rows: deeds.map((r: any) => ({sectionCode: DEED_SECTION, subjectId: r.id})),
     });
   }
 
@@ -314,7 +329,7 @@ export class ApprovalsService {
     const ids = apps.map(a => a.id);
     const codes = [...new Set(apps.map(a => a.workflow_freeze_id))];
     const marks = (n: number) => Array(n).fill('?').join(',');
-    const [steps, [stages], [progress], [docs]] = await Promise.all([
+    const [steps, [stages], [progress], [docs], [deeds]] = await Promise.all([
       this.repo.stepsOfMany(ids),
       this.db.pool.query<any[]>(`SELECT code,workflow_freeze_id FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${marks(codes.length)})`, codes),
       this.db.pool.query<any[]>(`SELECT application_id,stage_code FROM ${CRM.applicationStageProgress} WHERE submitted_at IS NOT NULL AND application_id IN (${marks(ids.length)})`, ids),
@@ -324,18 +339,31 @@ export class ApprovalsService {
          FROM ${CRM.applicationDocumentChecklists} c WHERE c.document_code IS NOT NULL AND c.application_id IN (${marks(ids.length)})`,
         ids,
       ),
+      this.db.pool.query<any[]>(`SELECT id,application_id FROM ${CRM.fapLegalDeeds} WHERE deleted_at IS NULL AND application_id IN (${marks(ids.length)})`, ids),
     ]);
     const templates = new Map<string, TemplateStep[]>();
     for (const code of codes) templates.set(code, await this.repo.templatesOf(code));
+    // grouped once: a filter over every row for every application is quadratic
+    const group = <T, K>(list: T[], key: (x: T) => K) => {
+      const map = new Map<K, T[]>();
+      for (const x of list) map.set(key(x), [...(map.get(key(x)) ?? []), x]);
+      return map;
+    };
+    const stepsOf = group(steps, s => s.applicationId);
+    const stagesOf = group(stages as any[], r => r.workflow_freeze_id as string);
+    const progressOf = group(progress as any[], r => r.application_id as string);
+    const docsOf = group(docs as any[], r => r.application_id as string);
+    const deedsOf = group(deeds as any[], r => r.application_id as string);
     for (const a of apps)
       out.set(
         a.id,
         stateOf({
           templates: templates.get(a.workflow_freeze_id) || [],
-          steps: steps.filter(s => s.applicationId === a.id),
-          stageCodes: stages.filter((r: any) => r.workflow_freeze_id === a.workflow_freeze_id).map((r: any) => r.code),
-          submittedStageCodes: new Set(progress.filter((r: any) => r.application_id === a.id).map((r: any) => r.stage_code)),
-          documents: docs.filter((r: any) => r.application_id === a.id).map((r: any) => ({checklistId: r.id, stageCode: r.stage_code, documentCode: r.document_code, fileCount: Number(r.n)})),
+          steps: stepsOf.get(a.id) ?? [],
+          stageCodes: (stagesOf.get(a.workflow_freeze_id) ?? []).map((r: any) => r.code),
+          submittedStageCodes: new Set((progressOf.get(a.id) ?? []).map((r: any) => r.stage_code)),
+          documents: (docsOf.get(a.id) ?? []).map((r: any) => ({checklistId: r.id, stageCode: r.stage_code, documentCode: r.document_code, fileCount: Number(r.n)})),
+          rows: (deedsOf.get(a.id) ?? []).map((r: any) => ({sectionCode: DEED_SECTION, subjectId: r.id})),
         }),
       );
     return out;
@@ -348,12 +376,27 @@ export class ApprovalsService {
     const decisions: Decision[] = steps
       .filter(s => s.decision && s.decidedByUserId !== null && s.decidedAt)
       .map(s => ({id: s.id, stepId: s.id, userId: s.decidedByUserId as number, decision: s.decision as 'APPROVED' | 'REJECTED', remarks: s.decisionRemarks, decidedAt: s.decidedAt as Date, via: (s.decidedVia ?? 'WEB') as 'WEB' | 'LARK'}));
-    const names = await this.users.names(decisions.map(d => d.userId));
+    const names = await this.users.names([...decisions.map(d => d.userId), ...steps.flatMap(s => (s.createdBy === null ? [] : [s.createdBy]))]);
     const state = await this.stateFor(applicationId, workflowFreezeId);
     const byStep = new Map<string, Decision[]>();
     for (const d of decisions) byStep.set(d.stepId, [...(byStep.get(d.stepId) || []), d]);
     const latest = latestRounds(steps);
     const latestIds = new Set([...latest.values()].flat().map(s => s.id));
+    const isReopened = (s: AppStep) => s.status === 'REJECTED' && s.decision === 'APPROVED';
+    const labelFor = (s: AppStep) =>
+      labelOf ? labelOf({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId}) : '';
+    // The rejection that opened a step again: the last rejection of its stage or group between its approval and the moment it was opened.
+    const causeOf = (s: AppStep) => {
+      const at = (t: Date | null) => (t ? new Date(t).getTime() : 0);
+      const covers = (r: AppStep) =>
+        (r.scope === 'GROUP' && !!s.stageCode && !!groupStagesOf?.(r.groupCode ?? '').includes(s.stageCode)) ||
+        (r.scope === 'STAGE' && s.scope !== 'STAGE' && r.stageCode === s.stageCode);
+      const cause = steps
+        .filter(r => r.decision === 'REJECTED' && covers(r) && at(r.decidedAt) >= at(s.decidedAt) && at(r.decidedAt) <= at(s.updatedAt))
+        .sort((a, b) => at(b.decidedAt) - at(a.decidedAt))[0];
+      if (!cause) return null;
+      return {scope: cause.scope, name: labelFor(cause), by: names.get(cause.decidedByUserId as number) ?? `User ${cause.decidedByUserId}`, remarks: cause.decisionRemarks, decidedAt: cause.decidedAt};
+    };
     const stepView = (s: AppStep, locked: boolean) => {
       const ds = byStep.get(s.id) || [];
       return {
@@ -362,24 +405,27 @@ export class ApprovalsService {
         name: s.name,
         status: s.status,
         /** A step the group's rejection opened again: it is REJECTED, but nobody rejected it (its decision is still the APPROVED it got before). */
-        reopened: s.status === 'REJECTED' && s.decision === 'APPROVED',
+        reopened: isReopened(s),
+        reopenedBy: isReopened(s) ? causeOf(s) : null,
         authorityName: s.authorityName,
         sortOrder: s.sortOrder,
         startedAt: s.startedAt,
         completedAt: s.completedAt,
         canAct: !locked && !!actor && s.status === 'PENDING' && canActOn(actor, s) && !ds.some(d => d.userId === actor.portalUserId),
+        /** Only the administrator's right: the step does not ask this person. */
+        asAdmin: !!actor && !isAsked(actor, s),
         decisions: ds.map(d => ({by: names.get(d.userId) ?? `User ${d.userId}`, decision: d.decision, remarks: d.remarks, decidedAt: d.decidedAt, via: d.via})),
       };
     };
     const scopeView = (list: AppStep[], isCurrent = false) => {
-      // a part that is already approved in full is not "waiting for what is below" any more
-      const lower = isCurrent && !list.every(x => x.status === 'APPROVED') ? lowerOpen(steps, list[0], groupStagesOf?.(list[0].groupCode ?? '') ?? []) : 0;
+      // only a part somebody still has to decide waits for what is below: not one that is approved, returned or opened again
+      const lower = isCurrent && list.some(x => OPEN.includes(x.status)) ? lowerOpen(steps, list[0], groupStagesOf?.(list[0].groupCode ?? '') ?? []) : 0;
       return {
       /** How many things below (deeds and documents under a stage, stages under a group) still have to be approved before this one is shown to its approvers. */
       lockedBy: lower,
       locked: lower > 0,
       scope: list[0].scope,
-      scopeName: labelOf ? labelOf({type: list[0].scope, groupCode: list[0].groupCode, stageCode: list[0].stageCode, documentCode: list[0].documentCode, checklistId: list[0].checklistId, sectionCode: list[0].sectionCode, subjectId: list[0].subjectId}) : '',
+      scopeName: labelFor(list[0]),
       checklistId: list[0].checklistId,
       sectionCode: list[0].sectionCode,
       subjectId: list[0].subjectId,
@@ -387,6 +433,8 @@ export class ApprovalsService {
       groupCode: list[0].groupCode,
       documentCode: list[0].documentCode,
       roundNo: list[0].roundNo,
+      /** Who asked for this round. */
+      startedBy: (list[0].createdBy === null ? null : names.get(list[0].createdBy)) ?? null,
       steps: list.map(s => stepView(s, lower > 0)),
       };
     };
@@ -400,6 +448,8 @@ export class ApprovalsService {
       history: [...old.values()].map(l => scopeView(l)),
       /** True when the signed-in person has something to approve or reject on this application. */
       actionable: current.some(c => c.steps.some(s => s.canAct)),
+      /** True when a step waits for this person themself (not only because an administrator may decide it). */
+      myTurn: current.some(c => c.steps.some(s => s.canAct && !s.asAdmin)),
       /** True for the administrator and for whoever holds the authority of a step of this application (any round): they get the Approvals tab. The screen never compares authority names itself. */
       involved: !!actor && (isAdmin(actor) || steps.some(s => canActOn(actor, s))),
     };
@@ -408,7 +458,11 @@ export class ApprovalsService {
   /** What waits for this person: PENDING steps of the authorities they hold (administrators: every pending step). */
   async inbox(actor: Actor) {
     if (isAdmin(actor)) {
-      const [rows] = await this.db.pool.query<any[]>(`SELECT application_id,id,name,authority_name FROM ${CRM.applicationApprovalSteps} WHERE status='PENDING' ORDER BY started_at`);
+      const [rows] = await this.db.pool.query<any[]>(
+        `SELECT s.application_id,s.id,s.name,s.authority_name FROM ${CRM.applicationApprovalSteps} s
+         JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
+         WHERE s.status='PENDING' ORDER BY s.started_at`,
+      );
       return rows.map(r => ({applicationId: r.application_id, stepId: r.id, name: r.name, authorityName: r.authority_name}));
     }
     return this.repo.pendingFor(actor.authorities || [], Number.isInteger(actor.portalUserId) ? Number(actor.portalUserId) : null);

@@ -73,7 +73,7 @@ export function ApplicationsDialog({
                       <Link to={applicationHref(a.id)} onClick={onClose}>
                         {a.companyName || 'Application'}
                       </Link>
-                      {a.applicationNumber && <span> · {a.applicationNumber}</span>}
+                      {a.applicationNumber && <span>, {a.applicationNumber}</span>}
                     </div>
                     <time>{new Date(a.createdAt).toLocaleDateString('en-GB', {dateStyle: 'medium'})}</time>
                   </li>

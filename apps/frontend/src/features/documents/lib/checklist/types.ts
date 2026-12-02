@@ -31,5 +31,3 @@ export type ChecklistRow = MasterDocDef &
     files: any[];
     historicalFiles?: any[];
   };
-
-export type StatusFilter = 'ALL' | 'AVAILABLE' | 'PENDING';

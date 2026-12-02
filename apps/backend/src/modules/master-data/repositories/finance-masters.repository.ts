@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import {Injectable} from '@nestjs/common';
 import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
@@ -75,7 +76,7 @@ export class FinanceMastersRepository {
     };
   }
 
-  save(catalog: MasterCatalog, by: UserId) {
-    return this.masterTables.save(tables, catalog, by);
+  save(catalog: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    return this.masterTables.save(tables, catalog, by, conn);
   }
 }

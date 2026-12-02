@@ -63,7 +63,8 @@ export function canHaveApproval(def: Definition, catalog: Catalog, t: ApprovalTa
     return !form || !!catalog.forms.find(f => f.code === form)?.isApproval;
   }
   if (t.scope === 'SECTION') return !!catalog.sections.find(s => s.code === t.sectionCode)?.isApproval;
-  return !!catalog.documents.find(d => d.code === t.documentCode)?.isApproval;
+  // a document is dynamic master data and has no flag: any document of the master list can have an approval
+  return !!catalog.documents.find(d => d.code === t.documentCode);
 }
 
 /** The steps of an approval: 1, 2, each with the authorities that must approve it. Shown only when asked for. */

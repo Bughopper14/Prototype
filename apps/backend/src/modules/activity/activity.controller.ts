@@ -23,7 +23,7 @@ export class ActivityController {
   @Patch('notifications/:id/read')
   async markNotificationRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
-    ensure(await markNotificationRead(req.params.id, req.actor.portalUserId), 'Notifikasi tidak ditemukan.', 404);
+    ensure(await markNotificationRead(req.params.id, req.actor.portalUserId), 'Notification not found.', 404);
     return {ok: true};
   }
 }

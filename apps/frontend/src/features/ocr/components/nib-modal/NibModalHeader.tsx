@@ -34,7 +34,7 @@ export function NibModalHeader() {
         </div>
         <div>
           <h3 style={{margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a'}}>
-            Upload & Scan NIB Document · Auto-Fill OCR
+            Upload & Scan NIB Document - Auto-Fill OCR
           </h3>
           <p style={{margin: '2px 0 0 0', fontSize: '0.82rem', color: '#64748b'}}>
             Automatically extract NIB number, company name, domicile address, administrative regions,

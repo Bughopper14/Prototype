@@ -83,3 +83,23 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  dataRows: Array<Array<string | number | boolean | null | undefined>>,
+) {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...dataRows.map(cells => cells.map(escapeCsvCell).join(',')),
+  ];
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {type: 'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

@@ -17,7 +17,7 @@ export function PassportOcrTiles() {
               onClick={() => copyToClipboard('passNo', passportParsed.passportNumber!)}
             >
               {copiedKey === 'passNo' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'passNo' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'passNo' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>
@@ -30,7 +30,7 @@ export function PassportOcrTiles() {
         </div>
         <b className="ktp-field-val">
           {passportParsed.countryCode
-            ? `${passportParsed.countryCode} · ${passportParsed.countryName || passportParsed.nationality || ''}`
+            ? `${passportParsed.countryCode} - ${passportParsed.countryName || passportParsed.nationality || ''}`
             : passportParsed.nationality || '—'}
         </b>
       </div>
@@ -51,8 +51,9 @@ export function PassportOcrTiles() {
           <span className="ktp-field-key">NAMA DEPAN / SURNAME</span>
         </div>
         <span className="ktp-field-val">
-          {passportParsed.givenNames ? `Given: ${passportParsed.givenNames}` : ''}{' '}
-          {passportParsed.surname ? `· Surname: ${passportParsed.surname}` : ''}
+          {passportParsed.givenNames ? `Given: ${passportParsed.givenNames}` : ''}
+          {passportParsed.givenNames && passportParsed.surname ? ', ' : ''}
+          {passportParsed.surname ? `Surname: ${passportParsed.surname}` : ''}
         </span>
       </div>
 

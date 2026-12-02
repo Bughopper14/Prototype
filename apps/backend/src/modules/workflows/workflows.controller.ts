@@ -4,7 +4,7 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {ensure} from '../../core/domain';
-import {recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {requireAuthority, type Actor} from '../auth/session';
@@ -60,6 +60,7 @@ export class WorkflowsController {
       .object({
         name: z.string().trim().min(1).max(150),
         description: z.string().trim().max(500).nullish(),
+        definition: z.record(z.unknown()).optional(),
       })
       .parse(req.body || {});
     res.status(201);
@@ -72,11 +73,11 @@ export class WorkflowsController {
     return this.workflows.get(uuidParam(req.params.id));
   }
 
-  @Put('workflows/:id')
-  rename(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  @Post('workflows/:id/duplicate')
+  duplicate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
-    const body = z.object({name: z.string().trim().min(1).max(150).optional(), description: z.string().trim().max(500).nullish()}).parse(req.body || {});
-    return this.workflows.rename(uuidParam(req.params.id), body, userId(req.actor));
+    res.status(201);
+    return this.workflows.duplicate(uuidParam(req.params.id), userId(req.actor));
   }
 
   @Put('workflows/:id/definition')
@@ -99,14 +100,7 @@ export class WorkflowsController {
     return this.workflows.activate(uuidParam(req.params.id), userId(req.actor));
   }
 
-  @Post('workflows/:id/deactivate')
-  deactivate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireEdit(req.actor);
-    res.status(200);
-    return this.workflows.deactivate(uuidParam(req.params.id), userId(req.actor));
-  }
-
-  /** Deletes the master workflow; its freezes stay. */
+  /** Deletes a workflow no application ever used; its freezes stay. */
   @Delete('workflows/:id')
   remove(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireEdit(req.actor);
@@ -187,7 +181,7 @@ export class WorkflowsController {
     );
     ensure(
       !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-      `Checklist pada tahap ${stage.name} tidak dapat diubah karena sudah selesai disetujui.`,
+      `The checklist of stage ${stage.name} cannot be changed because it is already approved.`,
       409,
     );
     await this.db.transaction(async conn => {
@@ -210,11 +204,10 @@ export class WorkflowsController {
       {
         applicationId: app.id,
         stageCode: stage.code,
-        section: 'Documents',
-        tabIndex: 6,
+        ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
         title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
-        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(' · '),
+        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
       },
       req.actor,
     );
@@ -229,7 +222,7 @@ export class WorkflowsController {
     ensure(app, 'Application not found', 404);
     const overrideId = uuidParam(req.params.overrideId);
     const [[ov]] = await this.db.pool.query<any[]>(
-      `SELECT stage_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
       [overrideId, app.id],
     );
     if (ov?.stage_code) {
@@ -239,12 +232,23 @@ export class WorkflowsController {
       );
       ensure(
         !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-        'Checklist pada tahap yang sudah selesai disetujui tidak dapat diubah lagi.',
+        'The checklist of an approved stage cannot be changed any more.',
         409,
       );
     }
     await this.db.transaction(conn =>
       this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, userId(req.actor)),
+    );
+    await recordActivity(
+      {
+        applicationId: app.id,
+        stageCode: ov?.stage_code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: 'Checklist customization cancelled',
+        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.custom_name || ov?.document_code || ''}`,
+      },
+      req.actor,
     );
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }

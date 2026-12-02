@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import {toCode} from '../../../core/domain/code';
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
@@ -49,8 +50,8 @@ export class MasterTableRepository {
    * Inserts new codes and updates changed ones. Rows are never deleted: the design hides masters with is_active, and
    * the Master Data screen refuses saves that drop an existing code. New rows go to the end of the list (sort_order).
    */
-  async save(defs: MasterTable[], catalog: MasterCatalog, by: UserId) {
-    await this.db.transaction(async c => {
+  async save(defs: MasterTable[], catalog: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    await this.db.within(conn, async c => {
       for (const def of defs) {
         if (def.readOnly) continue;
         const extras = def.extras || [];

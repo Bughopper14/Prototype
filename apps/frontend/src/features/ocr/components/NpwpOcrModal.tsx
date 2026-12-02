@@ -16,6 +16,15 @@ import {
   Loader2,
 } from 'lucide-react';
 import {api} from '@/shared/lib/api';
+import {useMasterData} from '@/shared/master-data';
+import {
+  acceptedFileTypesForIdentityDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  formatDocumentFileTypes,
+  isImageDocumentFile,
+  isPdfFile,
+} from '@liugong/shared';
 import {extractIdDocumentFromImage} from '@/features/ocr/lib/id-documents/extract';
 import {parseNpwpText} from '@/features/ocr/lib/id-documents/parse-npwp';
 
@@ -44,6 +53,10 @@ export function NpwpOcrModal({
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
+  const master = useMasterData();
+  const {allowedTypes: npwpAllowedTypes} = acceptedFileTypesForIdentityDocument(master.documents, 'npwp', false);
+  const npwpAcceptAttr = documentAcceptAttr(npwpAllowedTypes);
+  const npwpAcceptLabel = formatDocumentFileTypes(npwpAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -51,7 +64,7 @@ export function NpwpOcrModal({
   // The scan in the server's temp folder: filed under the application (documents + checklist) when the data is applied.
   const [tempKey, setTempKey] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
-  const [fileType, setFileType] = useState<'pdf' | 'image' | null>(null);
+  const [fileType, setFileType] = useState<'pdf' | 'image' | 'doc' | null>(null);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [ocrLoading, setOcrLoading] = useState(false);
@@ -87,14 +100,26 @@ export function NpwpOcrModal({
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
+  const validateNpwpFile = (f: File): boolean => {
+    const detected = detectDocumentFileType(f.name, f.type);
+    if (!detected || !npwpAllowedTypes.includes(detected)) {
+      const msg = `Only ${npwpAcceptLabel} files are supported for NPWP.`;
+      setErrorMessage(msg);
+      notify?.(msg);
+      return false;
+    }
+    return true;
+  };
+
   const processFile = async (f: File) => {
-    if (!f) return;
+    if (!f || !validateNpwpFile(f)) return;
     setFileName(f.name);
     setOcrLoading(true);
     setOcrSuccess(false);
     setErrorMessage(null);
-    const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-    setFileType(isPdf ? 'pdf' : 'image');
+    const isPdf = isPdfFile(f.name, f.type);
+    const isImg = !isPdf && isImageDocumentFile(f.name, f.type);
+    setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
 
     try {
       const objectUrl = URL.createObjectURL(f);
@@ -110,7 +135,7 @@ export function NpwpOcrModal({
     let extractedTanggal = '';
 
     try {
-      // 1. Primary: send file to OCR backend scanner
+      // 1. Primary: send file to OCR backend scanner (enforces NPWP accepted_file_types on server too)
       const uploadPayload = new FormData();
       uploadPayload.append('file', f);
       uploadPayload.append('doc_type', 'npwp');
@@ -119,10 +144,16 @@ export function NpwpOcrModal({
 
       const res = await api('/ocr/scan', 'POST', uploadPayload);
       setTempKey(res?.temp_key || null);
+      if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
+        setOcrLoading(false);
+        setErrorMessage(null);
+        notify?.(res.message || `Dokumen ${f.name} diterima tanpa OCR. Silakan lengkapi data NPWP secara manual.`);
+        return;
+      }
       if (res && res.data) {
         const d = res.data;
-        extractedNpwp = d.npwp_number || d.raw_npwp || d.npwp || '';
-        extractedNama = d.nama || d.nama_wajib_pajak || d.company_name || '';
+        extractedNpwp = d.npwp_number || '';
+        extractedNama = d.nama || '';
         extractedAlamat = d.alamat || '';
         extractedKpp = d.kpp || '';
         extractedTanggal = d.tanggal_terdaftar || '';
@@ -130,13 +161,18 @@ export function NpwpOcrModal({
       }
     } catch (backendErr: any) {
       console.warn('Backend NPWP OCR scan error:', backendErr);
-      if (isPdf) {
-        setErrorMessage(backendErr?.message || 'Gagal memproses file PDF via OCR');
+      const isValidationRejection = backendErr?.status >= 400 && backendErr?.status < 500;
+      if (isValidationRejection || isPdf) {
+        setOcrLoading(false);
+        const msg = backendErr?.message || 'Gagal memproses file PDF via OCR';
+        setErrorMessage(msg);
+        notify?.(msg);
+        return;
       }
     }
 
     // 2. Client-side fallback for images if backend returned no NPWP
-    if (!extractedNpwp && !isPdf) {
+    if (!extractedNpwp && isImg) {
       try {
         const r = new FileReader();
         r.onload = async () => {
@@ -159,7 +195,7 @@ export function NpwpOcrModal({
               setOcrSuccess(true);
               if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
             } else {
-              setErrorMessage('Nomor NPWP tidak terdeteksi dari gambar. Anda dapat mengisinya manual di samping.');
+              setErrorMessage('The NPWP number could not be read from the image. You can enter it manually beside it.');
             }
           } catch (cErr: any) {
             setOcrLoading(false);
@@ -186,11 +222,12 @@ export function NpwpOcrModal({
       setOcrSuccess(true);
       if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
     } else if (!errorMessage) {
-      setErrorMessage('Nomor NPWP tidak terdeteksi. Silakan periksa file atau isi manual pada form.');
+      setErrorMessage('The NPWP number could not be read. Check the file or enter it manually on the form.');
     }
   };
 
   const triggerProcessFile = (f: File) => {
+    if (!validateNpwpFile(f)) return;
     if (isApproved) {
       setPendingFile(f);
       setConfirmOpen(true);
@@ -228,7 +265,7 @@ export function NpwpOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => console.warn('Filing the NPWP scan failed:', e));
+        .catch(e => notify?.(e.message || 'The NPWP scan was not added to the document checklist.'));
     }
 
     onClose();
@@ -307,7 +344,7 @@ export function NpwpOcrModal({
             </div>
             <div>
               <h3 style={{margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a'}}>
-                Upload &amp; Scan Dokumen NPWP · Auto-Fill OCR
+                Upload &amp; Scan Dokumen NPWP - Auto-Fill OCR
               </h3>
               <p style={{margin: '2px 0 0 0', fontSize: '0.82rem', color: '#64748b'}}>
                 Ekstrak nomor NPWP perusahaan otomatis dari file PDF atau foto dokumen NPWP/SKT, serta simpan ke Document Checklist.
@@ -368,7 +405,7 @@ export function NpwpOcrModal({
               </>
             ) : (
               <span style={{color: '#64748b'}}>
-                Silakan upload file dokumen kartu NPWP atau Surat Keterangan Terdaftar (PDF, JPG, PNG).
+                Silakan upload file dokumen kartu NPWP atau Surat Keterangan Terdaftar ({npwpAcceptLabel}).
               </span>
             )}
           </div>
@@ -523,6 +560,15 @@ export function NpwpOcrModal({
                         background: '#ffffff',
                       }}
                     />
+                  ) : fileType === 'doc' ? (
+                    <div style={{textAlign: 'center', color: '#e2e8f0', padding: 24}}>
+                      <strong style={{display: 'block', fontSize: 14, marginBottom: 6}}>
+                        {fileName || 'Dokumen NPWP'}
+                      </strong>
+                      <span style={{fontSize: 12, color: '#94a3b8'}}>
+                        Preview tidak tersedia untuk format ini. Silakan lengkapi data di panel kanan lalu simpan.
+                      </span>
+                    </div>
                   ) : (
                     <img
                       src={fileUrl}
@@ -587,7 +633,7 @@ export function NpwpOcrModal({
                   Pilih atau Drag &amp; Drop Dokumen NPWP
                 </h4>
                 <p style={{margin: '0 0 16px 0', fontSize: '0.82rem', color: '#64748b', maxWidth: 360}}>
-                  Mendukung file scan kartu NPWP, e-NPWP, atau SKT dalam format PDF, PNG, JPG, JPEG.
+                  Mendukung file scan kartu NPWP, e-NPWP, atau SKT dalam format {npwpAcceptLabel}.
                 </p>
                 <button type="button" className="button primary small" style={{pointerEvents: 'none'}}>
                   Browse File
@@ -598,10 +644,11 @@ export function NpwpOcrModal({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.webp"
+              accept={npwpAcceptAttr}
               style={{display: 'none'}}
               onChange={e => {
                 if (e.target.files?.[0]) triggerProcessFile(e.target.files[0]);
+                e.target.value = '';
               }}
             />
           </div>
@@ -687,7 +734,7 @@ export function NpwpOcrModal({
                       }}
                     >
                       {copiedKey === 'npwp' ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedKey === 'npwp' ? 'Tersalin' : 'Salin'}
+                      {copiedKey === 'npwp' ? 'Copied' : 'Copy'}
                     </button>
                   )}
                 </div>

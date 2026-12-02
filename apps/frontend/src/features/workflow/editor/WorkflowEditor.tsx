@@ -12,7 +12,6 @@ import {
   ListChecks,
   Plus,
   Power,
-  PowerOff,
   Save,
   ShieldCheck,
   Trash2,
@@ -78,8 +77,10 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     if (!def) return false;
     setSaving(true);
     try {
-      const r: any = await workflowApi.saveDefinition(id, def);
+      // the name is saved with the definition (one new version); an empty or unchanged name keeps the stored one
+      const r: any = await workflowApi.save(id, {...def, name: name.trim() || workflow?.name || '', description: workflow?.description ?? null});
       setWorkflow(r.workflow);
+      setName(r.workflow.name);
       setDefState(r.definition);
       setDirty(false);
       void refreshMandatoryRules();
@@ -91,17 +92,12 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     } finally {
       setSaving(false);
     }
-  }, [def, id, notify]);
+  }, [def, id, name, notify, workflow]);
 
   async function saveName() {
-    if (!workflow || !canEdit || name.trim() === workflow.name || !name.trim()) return setName(workflow?.name ?? '');
-    try {
-      await workflowApi.rename(id, {name: name.trim()});
-      setWorkflow({...workflow, name: name.trim()});
-    } catch (e: any) {
-      notify(e.message);
-      setName(workflow.name);
-    }
+    if (!workflow || !canEdit || !name.trim()) return setName(workflow?.name ?? '');
+    // a new name is saved with the next "Save changes" (it becomes part of the new version)
+    if (name.trim() !== workflow.name) setDirty(true);
   }
 
   const [confirmAsk, confirmDialog] = useConfirm();
@@ -121,21 +117,6 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
       await load();
     } catch (e: any) {
       notify(e.message || 'Could not activate');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deactivate() {
-    if (!workflow) return;
-    if (!(await confirmAsk({title: 'Switch workflow off', message: 'New applications cannot be created until another workflow is set active. Running applications are not affected.', confirmLabel: 'Switch off', tone: 'danger', icon: 'off'}))) return;
-    setBusy(true);
-    try {
-      await workflowApi.deactivate(id);
-      notify('Workflow switched off');
-      await load();
-    } catch (e: any) {
-      notify(e.message);
     } finally {
       setBusy(false);
     }
@@ -205,11 +186,6 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
         <button className="wf-btn" onClick={openHistory}>
           <History size={18} /> History
         </button>
-        {canEdit && workflow.isActive && (
-          <button className="wf-btn" disabled={busy} onClick={deactivate}>
-            <PowerOff size={18} /> Switch off
-          </button>
-        )}
         {canEdit && !workflow.isActive && (
           <button className="wf-btn" disabled={busy || saving} onClick={activate}>
             <Power size={18} /> Set active

@@ -103,7 +103,7 @@ export function useApplicationWorkspace({
     [saveConfirm, setSaveConfirm] = useState(false),
     [sideBySide, setSideBySide] = useState(true);
 
-  useStageSync({a, tab, setTab, setActiveStage, setActiveStageCode, initialTab});
+  useStageSync({a, setTab, setActiveStage, setActiveStageCode, initialTab});
 
   const selectWorkflowStage = (stageCode: string) => {
     setActiveStageCode(stageCode);
@@ -246,7 +246,10 @@ export function useApplicationWorkspace({
   const {missingByStage, progressByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew, tab === 11);
 
   const [localActivities, setLocalActivities] = useState<SystemActivity[]>([]);
-  const {applicationActivities, handleOpenSectionFromActivity} = useApplicationActivity({
+  const {
+    applicationActivities,
+    handleOpenSectionFromActivity,
+  } = useApplicationActivity({
     activeStage,
     setActiveStage,
     setTab,

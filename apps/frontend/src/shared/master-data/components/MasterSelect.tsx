@@ -24,8 +24,9 @@ export function MasterSelect({
   const data = useMasterData(),
     entries = masterEntries(data, fieldKey, record) || [],
     group = masterGroups.find(g => g.key === masterKey(fieldKey))!,
-    // A stored value may be the master value or (from OCR) a name; either selects the master item.
-    existing = data[group.key]?.find(x => matchesMasterItem(x, value)),
+    // A stored value may be the master value or (from OCR) a name; prefer active matches when resolving names.
+    list = data[group.key] || [],
+    existing = list.find(x => x.active && matchesMasterItem(x, value)) ?? list.find(x => matchesMasterItem(x, value)),
     selectedValue = existing?.value || value;
   // Every master field stores the master value (codes; ids for province / city / district / village).
   const select = (id: string) => onChange(id);
@@ -38,11 +39,12 @@ export function MasterSelect({
       onFocus={onFocus}
       onChange={e => select(e.target.value)}
     >
-      <option value=""></option>
+      {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
+      <option value="" disabled={required} hidden={required}></option>
       {selectedValue && !choices.some(x => x.value === selectedValue) && (
         <option value={selectedValue}>
           {existing?.name || value}
-          {existing && !existing.active ? ' · Inactive' : ''}
+          {existing && !existing.active ? ' (Inactive)' : ''}
         </option>
       )}
       {choices.map(x => (

@@ -1168,9 +1168,42 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
     except Exception:
         pass
 
-    return data, []
+    return _to_output(data), []
 
 
+# What a KTP scan returns: one key per datum, named after the crm_fap_legal_stakeholders column it fills (a *_id column
+# without the _id), with the working names above that hold it, the preferred one first.
+KTP_OUTPUT = {
+    "id_number": ("nik", "idNumber"),
+    "full_name": ("nama", "name"),
+    "first_name": ("firstName",),
+    "middle_name": ("middleName",),
+    "last_name": ("lastName",),
+    "place_of_birth": ("tempat_lahir",),
+    "date_of_birth": ("tanggal_lahir", "dateOfBirth"),
+    "gender": ("gender",),
+    "blood_type": ("golongan_darah",),
+    "address": ("alamat", "address"),
+    "rt": ("rt",),
+    "rw": ("rw",),
+    "village": ("kel_desa", "village"),
+    "district": ("kecamatan", "district"),
+    "city": ("kabupaten_kota", "cityRegency", "city"),
+    "province": ("provinsi", "province"),
+    "postal_code": ("kode_pos", "postalCode"),
+    "religion": ("agama",),
+    "marital_status": ("status_perkawinan", "maritalStatus"),
+    "occupation": ("pekerjaan", "occupation"),
+    "citizenship": ("kewarganegaraan", "citizenship"),
+    "valid_until": ("berlaku_hingga",),
+}
+
+
+def _to_output(data: dict) -> dict:
+    out = {key: next((data[n] for n in names if data.get(n)), "") for key, names in KTP_OUTPUT.items()}
+    if "PEREMPUAN" in str(data.get("jenis_kelamin") or "").upper():
+        out["gender"] = "FEMALE"
+    return out
 
 
 extract_ktp = extract_ktp_nib_style

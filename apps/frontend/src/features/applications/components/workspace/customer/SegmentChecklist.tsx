@@ -57,7 +57,10 @@ function OptionList({
                   }}
                   style={{width: 16, height: 16, margin: 0, accentColor: '#2563eb', flexShrink: 0, cursor: 'inherit'}}
                 />
-                <span>{opt.name}</span>
+                <span>
+                  {opt.name}
+                  {!opt.active && ' (Inactive)'}
+                </span>
               </label>
             );
           })}

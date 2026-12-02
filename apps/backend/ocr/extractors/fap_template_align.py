@@ -595,7 +595,6 @@ def extract_fap_aligned(
         "applicationDate": app_date,
         "branchCode": branch_code,
         "companyName": company_name,
-        "customerCategory": customer_status,
         "customerStatus": customer_status,
         "companyType": company_type,
         "nib": nib,
@@ -637,7 +636,6 @@ def extract_fap_aligned(
         "applicationSource": application_source,
         "currency": currency,
         "stakeholders": stakeholders,
-        "shareholders": stakeholders,
         "raw_text": "",
     }
     return data, len(pages)

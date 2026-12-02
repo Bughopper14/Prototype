@@ -63,14 +63,20 @@ export class ApplicationsController {
     // Section 05 (financing purposes) lives with the company profile
     if (!b.profile && !b.pic && b.financingPurposeDetail !== undefined) needs.push(['CRM_CUSTOMER-PIC_EDIT']);
     for (const any of needs.length ? needs : [['CRM_APPLICATION_VIEW']]) requireAuthority(req.actor, ...any);
-    await this.applications.detailOr404(id, req.actor);
-    if (!needs.length) return this.applications.detailOr404(id, req.actor); // nothing to write
+    const before = await this.applications.detailOr404(id, req.actor);
+    if (!needs.length) return before; // nothing to write
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
-    if (checked) await this.applications.saveCustomerAndContact(id, b, req.actor, b.expectedUpdatedAt);
-    // FAP sections 05–09: only the sections present in the body are written.
-    await this.applications.saveFapSections(id, b, req.actor, checked ? undefined : b.expectedUpdatedAt);
-    return this.applications.detailOr404(id, req.actor);
+    try {
+      if (checked) await this.applications.saveCustomerAndContact(id, b, req.actor, b.expectedUpdatedAt);
+      // FAP sections 05–09: only the sections present in the body are written.
+      await this.applications.saveFapSections(id, b, req.actor, checked ? undefined : b.expectedUpdatedAt);
+    } catch (e) {
+      // a part written before the refusal is recorded too
+      await this.applications.recordFormChanges(id, before, 'form', req.actor);
+      throw e;
+    }
+    return this.applications.recordFormChanges(id, before, 'form', req.actor);
   }
 
   /** Activity tab of one application. */
@@ -186,13 +192,6 @@ export class ApplicationsController {
       })
       .parse(req.body || {});
     return this.applications.decide(req.params.id, z.string().uuid().parse(req.params.stepId), req.actor, {...body, via: 'WEB'});
-  }
-
-  /** What waits for the signed-in person: pending approval steps of the authorities they hold. */
-  @Get('approvals/inbox')
-  inbox(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.applications.inbox(req.actor);
   }
 
   /** Aggregated Inbox across all applications (Document checklist, Submit, Approvals) using existing tables. */

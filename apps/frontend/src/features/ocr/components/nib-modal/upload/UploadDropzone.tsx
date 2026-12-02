@@ -3,7 +3,7 @@ import {Upload} from 'lucide-react';
 import {useNibOcrModalContext} from '@/features/ocr/components/nib-modal/NibOcrModalContext';
 
 export function UploadDropzone() {
-  const {fileInputRef, isDragging, setIsDragging, handleDrop} = useNibOcrModalContext();
+  const {fileInputRef, isDragging, setIsDragging, handleDrop, nibAcceptLabel} = useNibOcrModalContext();
   return (
     <div
       onDragOver={e => {
@@ -61,7 +61,7 @@ export function UploadDropzone() {
           {isDragging ? 'Drop NIB Document Here' : 'Click or Drag NIB File Here'}
         </b>
         <span style={{fontSize: '0.84rem', color: '#64748b'}}>
-          Supported formats: PDF, PNG, JPG, JPEG, or WEBP
+          Supported formats: {nibAcceptLabel}
         </span>
       </div>
       <button

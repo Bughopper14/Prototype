@@ -15,7 +15,7 @@ function resolveIdentity({files, allStakeholders, row}: ResolverContext, label: 
   } else if (holders.length > 0) {
     row.isAvailable = true;
     row.sourceType = 'SYSTEM_LINKED';
-    row.sourceLabel = 'Legal · Stakeholders';
+    row.sourceLabel = 'Legal - Stakeholders';
     const names = holders.map(s => s.name || s.idNumber).filter(Boolean);
     row.sourceDetails = `${label} of ${holders.length} stakeholder(s): ${names.slice(0, 3).join(', ')}${names.length > 3 ? '...' : ''}`;
     row.canDelete = false;

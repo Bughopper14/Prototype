@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import crypto from 'node:crypto';
 import type {MasterCatalog, MasterItem} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
@@ -47,8 +48,8 @@ export class EquipmentMastersRepository {
     return result;
   }
 
-  async save(catalog: MasterCatalog, by: UserId) {
-    await this.db.transaction(async c => {
+  async save(catalog: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    await this.db.within(conn, async c => {
       for (const [i, level] of levels.entries()) {
         const parentLevel = i > 0 ? levels[i - 1] : null;
         for (const item of catalog[level.key] || []) {
@@ -67,10 +68,10 @@ export class EquipmentMastersRepository {
 
           let parentId: string | null = null;
           if (parentLevel) {
-            if (!parentCode) throw Object.assign(new Error(`Pilih induk untuk ${item.name}.`), {status: 422});
+            if (!parentCode) throw Object.assign(new Error(`Choose a parent for ${item.name}.`), {status: 422});
             const [parents] = await c.execute<any[]>(`SELECT id FROM ${parentLevel.table} WHERE code=?`, [parentCode]);
             if (!parents.length || !catalog[parentLevel.key].some(x => x.value === parentCode))
-              throw Object.assign(new Error(`Induk ${item.name} tidak tersedia.`), {status: 422});
+              throw Object.assign(new Error(`The parent of ${item.name} is not available.`), {status: 422});
             parentId = parents[0].id;
           }
 

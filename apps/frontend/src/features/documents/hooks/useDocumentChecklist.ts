@@ -1,17 +1,20 @@
-/** State and actions of the Document Checklist: filters, upload, delete and preview. */
+/** State and actions of the Document Checklist: quick filter, upload, delete and download. */
 import {useCrm} from '@/features/crm/components/CrmProvider';
-import {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  formatDocumentFileTypes,
+} from '@liugong/shared';
+import {useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
-import {markInView, restoreInView} from '@/features/documents/lib/keep-in-view';
 import {downloadChecklistZip} from '@/features/documents/lib/download-zip';
 import {buildChecklistRows} from '@/features/documents/lib/checklist/build-rows';
 import {documentDefinitions} from '@/features/documents/lib/checklist/definitions';
 import {useMasterData} from '@/shared/master-data';
 import {hasAuthority} from '@/shared/lib/auth';
 import {collectStakeholders} from '@/features/documents/lib/checklist/collect-stakeholders';
-import {filterRows} from '@/features/documents/lib/checklist/filter-rows';
-import {summarizeRows} from '@/features/documents/lib/checklist/summarize';
-import type {ChecklistRow, StatusFilter} from '@/features/documents/lib/checklist/types';
+import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 
 export function useDocumentChecklist({
   application: a,
@@ -27,18 +30,12 @@ export function useDocumentChecklist({
   notify: (msg: string) => void;
 }) {
   const {confirm} = useCrm();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedDept, setSelectedDept] = useState<string>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('ALL');
-  const [selectedStage, setSelectedStage] = useState<string>('ALL');
-  const [quickFilter, setQuickFilter] = useState<'ALL' | 'ACTION_REQUIRED' | 'IN_REVIEW' | 'SUBMITTED' | 'APPROVED' | 'MISSING'>('ALL');
   const [zipping, setZipping] = useState(false);
-  const [grouped, setGrouped] = useState(true);
-  const [collapsedStages, setCollapsedStages] = useState<Set<string>>(new Set());
   const [uploadingCode, setUploadingCode] = useState<string | null>(null);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string} | null>(null);
+  const [acceptAttr, setAcceptAttr] = useState(() => documentAcceptAttr());
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
   const canRequestApproval = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
@@ -48,8 +45,10 @@ export function useDocumentChecklist({
     try {
       onChange(await api(`/applications/${a.id}/documents/${row.chkId}/submit-approval`, 'POST', {}));
       notify(`${row.name} sent for approval`);
+      return true;
     } catch (e: any) {
       notify(e.message || 'Could not ask for approval');
+      return false;
     } finally {
       setApprovalBusy(null);
     }
@@ -62,59 +61,7 @@ export function useDocumentChecklist({
     () => buildChecklistRows(definitions, a, draft, allStakeholders),
     [definitions, a, draft, allStakeholders],
   );
-  const stats = summarizeRows(checklistRows);
-  // the departments the documents of this application have: the only ones the filter offers
-  const departments = useMemo(() => [...new Set(checklistRows.map(r => r.department).filter(Boolean))].sort(), [checklistRows]);
-
-  const isDocMissing = (r: ChecklistRow) => !r.isAvailable || r.files.length === 0;
-
-  const isDocActionRequired = (r: ChecklistRow) => {
-    // Only documents with an uploaded file can require an action; unuploaded docs belong to Missing Files
-    if (isDocMissing(r)) return false;
-    const app = r.check?.approval;
-    if (!app) return false;
-    return (
-      app.state === 'NOT_STARTED' ||
-      app.state === 'REJECTED' ||
-      !!app.reopened ||
-      !!app.canAct
-    );
-  };
-
-  // In review = an approval round is running, or another approval still has to follow (WAITING); a document without approval is never in review
-  const isDocInReview = (r: ChecklistRow) => !isDocMissing(r) && ['IN_APPROVAL', 'WAITING'].includes(r.check?.approval?.state);
-
-  const isDocApproved = (r: ChecklistRow) => {
-    if (isDocMissing(r)) return false;
-    return r.check?.approvalStatus === 'APPROVED' || r.check?.approval?.state === 'APPROVED';
-  };
-
-  const pillCounts = useMemo(() => {
-    return {
-      all: checklistRows.length,
-      actionRequired: checklistRows.filter(isDocActionRequired).length,
-      inReview: checklistRows.filter(isDocInReview).length,
-      approved: checklistRows.filter(isDocApproved).length,
-      missing: checklistRows.filter(isDocMissing).length,
-    };
-  }, [checklistRows]);
-
-  const filteredRows = useMemo(() => {
-    let list = checklistRows;
-
-    if (quickFilter === 'ACTION_REQUIRED') {
-      list = list.filter(isDocActionRequired);
-    } else if (quickFilter === 'IN_REVIEW') {
-      list = list.filter(isDocInReview);
-    } else if (quickFilter === 'APPROVED') {
-      list = list.filter(isDocApproved);
-    } else if (quickFilter === 'MISSING') {
-      list = list.filter(isDocMissing);
-    }
-
-    return filterRows(list, searchTerm, selectedDept, selectedStatus, selectedStage);
-  }, [checklistRows, quickFilter, searchTerm, selectedDept, selectedStatus, selectedStage]);
-  /** Stages of the documents, in checklist order, for the stage filter. */
+  /** Stages of the documents, in checklist order. */
   const stages = useMemo(() => {
     const seen = new Map<string, string>();
     for (const r of checklistRows) if (r.stage && !seen.has(r.stage)) seen.set(r.stage, r.stageName || r.stage);
@@ -122,27 +69,6 @@ export function useDocumentChecklist({
   }, [checklistRows]);
   /** Uploaded files of the whole checklist (what the ZIP holds), whatever the filters show. */
   const fileCount = useMemo(() => checklistRows.reduce((n, r) => n + r.files.length, 0), [checklistRows]);
-
-  /** The toolbar stays where it is on screen when the table below grows or shrinks (view switch, group open/close). */
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const toolbarTop = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    restoreInView(toolbarRef.current, toolbarTop.current);
-    toolbarTop.current = null;
-  }, [grouped, collapsedStages]);
-  const changeView = (value: boolean) => {
-    toolbarTop.current = markInView(toolbarRef.current);
-    setGrouped(value);
-  };
-
-  const toggleStage = (code: string) => {
-    toolbarTop.current = markInView(toolbarRef.current);
-    setCollapsedStages(prev => {
-      const next = new Set(prev);
-      if (!next.delete(code)) next.add(code);
-      return next;
-    });
-  };
 
   const handleDownloadAll = async () => {
     setZipping(true);
@@ -158,8 +84,13 @@ export function useDocumentChecklist({
 
   // Handler Upload File
   const handleTriggerUpload = (code: string, chkId?: string) => {
+    const row = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === code);
+    const allowed = acceptedFileTypesForDocument(master.documents, code, row?.acceptedFileTypes);
+    const nextAccept = documentAcceptAttr(allowed);
+    setAcceptAttr(nextAccept);
     setTargetUpload({code, chkId});
     if (fileInputRef.current) {
+      fileInputRef.current.accept = nextAccept;
       fileInputRef.current.value = '';
       fileInputRef.current.click();
     }
@@ -173,13 +104,19 @@ export function useDocumentChecklist({
     const files = docCode === 'FAP' ? picked.slice(0, 1) : picked;
     if (!files.length) return;
 
+    const targetRow = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
+    const allowed = acceptedFileTypesForDocument(master.documents, docCode, targetRow?.acceptedFileTypes);
     setUploadingCode(chkId || docCode);
     try {
-      const row = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
-      const checklistId = chkId || row?.chkId || docCode;
+      const checklistId = chkId || targetRow?.chkId || docCode;
       let done = 0;
       const failed: string[] = [];
       for (const file of files) {
+        const detected = detectDocumentFileType(file.name, file.type);
+        if (!detected || !allowed.includes(detected)) {
+          failed.push(`${file.name}: Only ${formatDocumentFileTypes(allowed)} allowed`);
+          continue;
+        }
         try {
           const formData = new FormData();
           formData.append('file', file);
@@ -226,36 +163,18 @@ export function useDocumentChecklist({
   };
 
   return {
-    quickFilter,
-    setQuickFilter,
-    pillCounts,
     canRequestApproval,
     approvalBusy,
     requestApproval,
-    searchTerm,
-    setSearchTerm,
-    selectedDept,
-    setSelectedDept,
-    departments,
-    selectedStatus,
-    setSelectedStatus,
     stages,
-    selectedStage,
-    setSelectedStage,
-    grouped,
-    changeView,
-    toolbarRef,
-    collapsedStages,
-    toggleStage,
     fileCount,
     zipping,
     handleDownloadAll,
     uploadingCode,
     deletingFileId,
     fileInputRef,
-    stats,
+    acceptAttr,
     checklistRows,
-    filteredRows,
     handleTriggerUpload,
     handleFileSelected,
     handleDeleteManualFile,

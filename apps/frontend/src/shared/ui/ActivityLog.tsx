@@ -20,10 +20,10 @@ export function ActivityLog({rows, empty = 'Nothing was recorded yet.'}: {rows: 
           <div className="al-body">
             <p>{r.summary}</p>
             <small>
-              {r.workflow ? <b>{r.workflow} · </b> : null}
+              {r.workflow ? <b>{r.workflow}, </b> : null}
               {new Date(r.at).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'})}
-              {r.by ? ` · by ${r.by}` : ''}
-              {r.version != null ? ` · version ${r.version}` : ''}
+              {r.by ? `, by ${r.by}` : ''}
+              {r.version != null ? `, version ${r.version}` : ''}
             </small>
           </div>
         </li>

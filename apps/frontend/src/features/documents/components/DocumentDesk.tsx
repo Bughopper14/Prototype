@@ -111,10 +111,10 @@ export function DocumentDesk({
               {visible.map(d => (
                 <tr
                   key={d.checklist_id}
-                  onClick={() => open(d.application_number || d.application_id, 6)}
+                  onClick={() => open(d.application_number || d.application_id, 9)}
                   tabIndex={0}
                   onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') open(d.application_number || d.application_id, 6);
+                    if (e.key === 'Enter' || e.key === ' ') open(d.application_number || d.application_id, 9);
                   }}
                 >
                   <td>

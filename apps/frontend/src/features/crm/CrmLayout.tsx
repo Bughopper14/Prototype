@@ -3,7 +3,7 @@ import {Outlet} from 'react-router';
 import {CrmClientRoot} from './components/CrmClientRoot';
 
 export default function CrmLayout() {
-  usePageTitle('LiuGong Finance · Origination Workspace');
+  usePageTitle('LiuGong Finance - Origination Workspace');
   const user = useSession();
   return (
     <CrmClientRoot user={user}>

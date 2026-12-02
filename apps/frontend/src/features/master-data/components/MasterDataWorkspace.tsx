@@ -12,7 +12,6 @@ import {
   categorySlug,
   DEFAULT_MASTER_CATEGORY_ID,
   EQUIPMENT_LEVELS,
-  equipmentLevelSlug,
   findCategoryById,
   resolveCategoryParam,
   type MasterCategoryDef,
@@ -21,7 +20,7 @@ import type {MasterOverviewMetaPayload} from '../masterFormat';
 import {MasterDataCategoryHeader} from './MasterDataCategoryHeader';
 import {MasterDataSidebar} from './MasterDataSidebar';
 import {CatalogGroupView} from './catalog/CatalogGroupView';
-import {EquipmentHierarchyView} from './catalog/EquipmentHierarchyView';
+import {EquipmentConfiguration} from './equipment/EquipmentConfiguration';
 import {LocationConfiguration} from './location/LocationConfiguration';
 
 export function MasterDataWorkspace() {
@@ -32,7 +31,7 @@ export function MasterDataWorkspace() {
   const {category: categoryParam, level: levelParam} = useParams();
   const navigate = useNavigate();
 
-  const {categoryId, equipmentLevel} = resolveCategoryParam(categoryParam, levelParam);
+  const {categoryId} = resolveCategoryParam(categoryParam, levelParam);
   const [addTrigger, setAddTrigger] = useState(0);
   const [overviewMeta, setOverviewMeta] = useState<MasterOverviewMetaPayload | null>(null);
 
@@ -61,31 +60,18 @@ export function MasterDataWorkspace() {
     (defaultCategory && canSee(defaultCategory) ? defaultCategory : ALL_MASTER_CATEGORIES.find(canSee));
 
   function openCategory(id: string) {
-    if (EQUIPMENT_LEVELS.some(lvl => lvl.key === id)) {
-      navigate(masterDataHref('unit-asset', equipmentLevelSlug(id)));
-    } else if (id === 'equipment') {
+    if (EQUIPMENT_LEVELS.some(lvl => lvl.key === id) || id === 'equipment') {
       navigate(masterDataHref('unit-asset'));
     } else {
       navigate(masterDataHref(categorySlug(id)));
     }
   }
 
-  function selectEquipmentLevel(levelKey: string) {
-    navigate(masterDataHref('unit-asset', equipmentLevelSlug(levelKey)));
-  }
-
   if (!activeCategory) return null;
 
-  const activeEquipmentLevel = EQUIPMENT_LEVELS.find(lvl => lvl.key === equipmentLevel) || EQUIPMENT_LEVELS[0];
   const isApprovalView = activeCategory.special === 'master-approval';
-  const canHeaderAdd = isApprovalView
-    ? canEditApprovals
-    : canManage && (!activeCategory.special || activeCategory.special === 'equipment');
-  const addButtonLabel = isApprovalView
-    ? 'New approval'
-    : activeCategory.special === 'equipment'
-      ? `Add ${activeEquipmentLevel.singular}`
-      : `Add ${activeCategory.singular}`;
+  const canHeaderAdd = isApprovalView ? canEditApprovals : canManage && !activeCategory.special;
+  const addButtonLabel = isApprovalView ? 'New approval' : `Add ${activeCategory.singular}`;
 
   return (
     <div className="master-split-layout">
@@ -117,12 +103,9 @@ export function MasterDataWorkspace() {
             />
           </div>
         ) : activeCategory.special === 'equipment' ? (
-          <EquipmentHierarchyView
-            levelKey={equipmentLevel}
-            onSelectLevel={selectEquipmentLevel}
-            data={data}
-            addTrigger={addTrigger}
-          />
+          <div className="master-detail-body">
+            <EquipmentConfiguration embedded />
+          </div>
         ) : (
           <CatalogGroupView
             key={activeCategory.groupKey}

@@ -1,3 +1,4 @@
+import type {PoolConnection} from 'mysql2/promise';
 import {Injectable} from '@nestjs/common';
 import type {MasterCatalog} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
@@ -16,7 +17,7 @@ export class PreanalysisMastersRepository {
     return this.masterTables.read(tables, catalog);
   }
 
-  save(catalog: MasterCatalog, by: UserId) {
-    return this.masterTables.save(tables, catalog, by);
+  save(catalog: MasterCatalog, by: UserId, conn?: PoolConnection) {
+    return this.masterTables.save(tables, catalog, by, conn);
   }
 }

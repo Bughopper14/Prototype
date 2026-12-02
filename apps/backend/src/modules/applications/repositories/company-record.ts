@@ -11,7 +11,7 @@ export function clean(value: any, type: 'text' | 'date' | 'int' = 'text') {
   if (value === undefined || value === null) return type === 'int' ? 0 : null;
   // An object or array is never a field value; String() would store it as "[object Object]" or "a,b".
   if (typeof value === 'object' && !(value instanceof Date))
-    throw Object.assign(new Error('Nilai isian harus berupa teks atau angka.'), {status: 422});
+    throw Object.assign(new Error('The value must be text or a number.'), {status: 422});
   if (type === 'int') {
     const n = Number(value);
     return Number.isFinite(n) ? Math.trunc(n) : 0;
@@ -28,7 +28,7 @@ export function clean(value: any, type: 'text' | 'date' | 'int' = 'text') {
     const d = text.slice(0, 10);
     const parsed = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + 'T00:00:00Z') : null;
     if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== d)
-      throw Object.assign(new Error('Format tanggal tidak valid (gunakan YYYY-MM-DD).'), {status: 422});
+      throw Object.assign(new Error('The date is not valid (use YYYY-MM-DD).'), {status: 422});
     return d;
   }
   return text;

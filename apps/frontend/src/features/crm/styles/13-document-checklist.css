@@ -4,7 +4,7 @@
  * with a big icon tile): this one stacks label, number and caption.
  */
 
-/* The page position is kept by the toolbar logic (keep-in-view.ts); the browser must not shift it on its own. */
+/* The browser must not shift the page position on its own when rows change height. */
 .doc-checklist-container {
   overflow-anchor: none;
   /* Full width like the other tabs (Activity, Documents): the older rule capped it at 1300px and centered it. */
@@ -888,17 +888,6 @@
   overflow: hidden;
 }
 
-.doc-stage-accent-line {
-  width: 100%;
-  height: 2.5px;
-  background: #e2e8f0;
-}
-
-.doc-stage-accent-fill {
-  height: 100%;
-  background: #0d9488;
-}
-
 .doc-stage-summary-header {
   display: flex;
   align-items: flex-start;
@@ -979,44 +968,19 @@
 .doc-stage-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: #16a34a;
   transition: width 0.25s ease;
 }
 
-.doc-stage-legend-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
+.doc-stage-progress-fill.low {
+  background: #dc2626;
 }
 
-.doc-stage-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  color: #475569;
-  cursor: pointer;
+.doc-stage-progress-fill.half {
+  background: #f59e0b;
 }
 
-.doc-stage-legend-item:hover {
-  background: #f1f5f9;
-}
-
-.doc-stage-legend-item.is-active {
-  background: #eff6ff;
-  color: #0f2d56;
-}
-
-.doc-legend-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  display: inline-block;
+.doc-stage-progress-fill.full {
+  background: #16a34a;
 }
 
 .doc-locked-state {
@@ -1169,3 +1133,4 @@
 .fap-submit-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; margin-top: 14px; }
 .fap-submit-bar > div:nth-child(2) { margin-right: auto; }
 .fap-submit-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ap-rejected.fap-submit-reason { flex-basis: 100%; margin-top: -6px; }

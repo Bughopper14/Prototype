@@ -1,6 +1,7 @@
 /** Pop-up with the upload history of the selected stage. */
 import {Modal} from '@/shared/ui/Modal';
 import {api} from '@/shared/lib/api';
+import {documentFileBadgeInfo} from '@liugong/shared';
 import {Download, ExternalLink, Eye, FileText, Trash2} from 'lucide-react';
 
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
@@ -50,8 +51,8 @@ export function UploadHistoryModal() {
               <div style={{display: 'flex', flexDirection: 'column', gap: '10px'}}>
                 {activeFiles.map((f: any) => {
                   const isPreviewed = activeFile?.id === f.id;
-                  const isPdf =
-                    f.mimeType === 'application/pdf' || f.fileName?.toLowerCase().endsWith('.pdf');
+                  const badge = documentFileBadgeInfo(f.fileName, f.mimeType);
+                  // badge resolves PDF / IMG / custom document extension
                   const sizeNum = Number(f.fileSize || 0);
                   const sizeStr =
                     sizeNum > 1024 * 1024
@@ -83,11 +84,11 @@ export function UploadHistoryModal() {
                     >
                       <div style={{display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1}}>
                         <div
-                          className={`evidence-file-icon-box ${isPdf ? 'pdf' : 'img'}`}
+                          className={`evidence-file-icon-box ${badge.kind}`}
                           style={{flexShrink: 0}}
                         >
                           <FileText size={18} />
-                          <span className="evidence-file-format-tag">{isPdf ? 'PDF' : 'IMG'}</span>
+                          <span className="evidence-file-format-tag">{badge.label}</span>
                         </div>
                         <div style={{minWidth: 0, flex: 1}}>
                           <div
@@ -149,7 +150,8 @@ export function UploadHistoryModal() {
                           <Download size={13} />
                         </button>
                         {/* only a current file that was never handed in can be deleted */}
-                        {canUpload && f.isActive !== false && !f.locked && f.approvalStatus !== 'APPROVED' && (
+                        {canUpload && f.isActive !== false && !f.locked && f.approvalStatus !== 'APPROVED' && (
+
                           <button
                             type="button"
                             className="button small"

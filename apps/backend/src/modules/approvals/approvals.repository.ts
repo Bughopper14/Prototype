@@ -71,6 +71,10 @@ export type AppStep = {
   decidedAt: Date | null;
   decidedVia: 'WEB' | 'LARK' | null;
   decisionRemarks: string | null;
+  /** The user who asked for the round this step belongs to. */
+  createdBy: number | null;
+  /** Last change of the row. On a step that was opened again this is the moment it was opened. */
+  updatedAt: Date | null;
 };
 
 /** The decision of a step as the approval screen shows it. */
@@ -81,7 +85,7 @@ const template = (r: any): TemplateStep => ({
   id: `${r.id}:${r.level_no}:${r.authority_name}`,
   workflowFreezeId: r.workflow_freeze_id,
   code: `${r.code}-${r.level_no}-${String(r.authority_name).replace(/[^A-Za-z0-9]+/g, '-')}`.slice(0, 120),
-  name: `${r.approval_name} · level ${r.level_no}`,
+  name: `${r.approval_name}, level ${r.level_no}`,
   scope: r.scope_type,
   groupCode: r.group_code,
   stageCode: r.stage_code,
@@ -119,6 +123,8 @@ const step = (r: any): AppStep => ({
   decidedAt: r.decided_at ?? null,
   decidedVia: r.decided_via ?? null,
   decisionRemarks: r.decision_remarks ?? null,
+  updatedAt: r.updated_at ?? null,
+  createdBy: r.created_by === null || r.created_by === undefined ? null : Number(r.created_by),
 });
 
 /** The scope of a row as a SQL condition: only the columns that name this kind of place are compared (NULL-safe). */
@@ -131,6 +137,9 @@ const scopeWhere = (s: ScopeRef): {sql: string; args: (string | null)[]} => {
 };
 
 /** Approval steps of a workflow (the template) and the rounds of an application, each step with the decision that closed it. CRM tables only. */
+/** A step about a row (a deed) that was deleted no longer counts: its round must not hold the stage or the application back. */
+const ALIVE_SUBJECT = `NOT EXISTS (SELECT 1 FROM ${CRM.fapLegalDeeds} d WHERE d.id=s.subject_id AND d.deleted_at IS NOT NULL)`;
+
 @Injectable()
 export class ApprovalsRepository {
   constructor(private readonly db: CrmDatabase) {}
@@ -172,7 +181,7 @@ export class ApprovalsRepository {
 
   async stepsOf(applicationId: string, conn: Conn = this.db.pool): Promise<AppStep[]> {
     const [rows] = await conn.execute<any[]>(
-      `SELECT * FROM ${CRM.applicationApprovalSteps} WHERE application_id=? ORDER BY round_no,sort_order,code`,
+      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id=? AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
       [applicationId],
     );
     return rows.map(step);
@@ -181,7 +190,7 @@ export class ApprovalsRepository {
   async stepsOfMany(applicationIds: string[], conn: Conn = this.db.pool): Promise<AppStep[]> {
     if (!applicationIds.length) return [];
     const [rows] = await conn.query<any[]>(
-      `SELECT * FROM ${CRM.applicationApprovalSteps} WHERE application_id IN (${applicationIds.map(() => '?').join(',')}) ORDER BY round_no,sort_order,code`,
+      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id IN (${applicationIds.map(() => '?').join(',')}) AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
       applicationIds,
     );
     return rows.map(step);
@@ -265,8 +274,9 @@ export class ApprovalsRepository {
   async pendingFor(authorityNames: string[], userId: number | null = null, conn: Conn = this.db.pool): Promise<{applicationId: string; stepId: string; name: string; authorityName: string}[]> {
     const marks = authorityNames.map(() => '?').join(',');
     const [rows] = await conn.query<any[]>(
-      `SELECT application_id,id,name,authority_name FROM ${CRM.applicationApprovalSteps}
-       WHERE status='PENDING' AND ((is_pic_marketing=0${authorityNames.length ? ` AND authority_name IN (${marks})` : ' AND 1=0'}) OR (is_pic_marketing=1 AND approver_user_id <=> ?)) ORDER BY started_at`,
+      `SELECT s.application_id,s.id,s.name,s.authority_name FROM ${CRM.applicationApprovalSteps} s
+       JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
+       WHERE s.status='PENDING' AND ((s.is_pic_marketing=0${authorityNames.length ? ` AND s.authority_name IN (${marks})` : ' AND 1=0'}) OR (s.is_pic_marketing=1 AND s.approver_user_id <=> ?)) ORDER BY s.started_at`,
       [...authorityNames, userId],
     );
     return rows.map(r => ({applicationId: r.application_id, stepId: r.id, name: r.name, authorityName: r.authority_name}));

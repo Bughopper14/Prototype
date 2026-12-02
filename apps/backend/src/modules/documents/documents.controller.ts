@@ -1,31 +1,24 @@
 import {Controller, Delete, Get, Post, Res} from '@nestjs/common';
 import {strToU8, zipSync} from 'fflate';
+import {CRM} from '../../core/db/crm-tables';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {Problem, ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
-import {StorageService, documentExtension} from '../../core/storage';
-import {recordActivity} from '../activity/activity-log';
+import {StorageService} from '../../core/storage';
+import {itemOfDocument, recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority, signFileToken, verifyFileToken} from '../auth/session';
 import {FapComparisonService} from '../fap/fap-comparison.service';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {submittedFiles} from '../applications/workflow/file-approval';
-import {screenOfForm} from '@liugong/shared';
+import {
+  isImageDocumentFile,
+  isPdfFile,
+  screenOfForm,
+} from '@liugong/shared';
+import {validateUploadedDocumentFile} from './document-file-validation';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
 import {userId} from '../../core/db/user-id';
-
-const IMAGE_SIGNATURES = {
-  png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-};
-
-function assertValidUpload(file: {buffer: Buffer; mimetype: string}) {
-  const head = file.buffer.subarray(0, 8);
-  const valid =
-    (file.mimetype === 'application/pdf' && head.subarray(0, 5).toString() === '%PDF-') ||
-    (file.mimetype === 'image/png' && head.equals(IMAGE_SIGNATURES.png)) ||
-    (file.mimetype === 'image/jpeg' && head[0] === 255 && head[1] === 216 && head[2] === 255);
-  ensure(valid, 'Upload a valid PDF, PNG or JPEG file');
-}
 
 @Controller(API_PREFIX)
 export class DocumentsController {
@@ -47,16 +40,22 @@ export class DocumentsController {
   /** An upload from the Document Checklist (or the Inbox): a document that has to come in through its own screen is refused. */
   @Post('applications/:id/documents/upload')
   upload(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    return this.receive(req, res, false);
+    return this.receive(req, res, 'CHECKLIST');
   }
 
   /** The signed FAP uploaded on the Document Comparison tab, the only way it comes in. */
   @Post('applications/:id/fap-document/upload')
   uploadFap(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    return this.receive(req, res, true);
+    return this.receive(req, res, 'COMPARISON');
   }
 
-  private async receive(req: ApiRequest, res: ApiResponse, onComparison: boolean) {
+  /** A deed file uploaded in Legal (the deed editor or its approval dialog), the only way it comes in. */
+  @Post('applications/:id/deed-document/upload')
+  uploadDeed(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    return this.receive(req, res, 'LEGAL');
+  }
+
+  private async receive(req: ApiRequest, res: ApiResponse, screen: 'CHECKLIST' | 'COMPARISON' | 'LEGAL') {
     requireAuthority(
       req.actor,
       'CRM_DOCUMENT_UPLOAD',
@@ -69,41 +68,47 @@ export class DocumentsController {
     const id = req.params.id;
     const file = req.file;
     ensure(file, 'Choose a file');
-    assertValidUpload(file);
     const current = await this.applications.detailOr404(id, req.actor);
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
+    const validated = await validateUploadedDocumentFile(this.db.pool, {
+      file,
+      applicationId: id,
+      documentTypeId: row?.document_type_id || null,
+      candidateCodes: code ? [code] : [],
+    });
     // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
     const rowLocked = row
       ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)
       : (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === code && d.addLocked);
-    ensure(!rowLocked, 'Dokumen ini sudah terkunci, tidak dapat ditambah atau diganti.', 409);
+    ensure(!rowLocked, 'This document is locked. Nothing can be added or replaced.', 409);
     if (!row && code === 'DEED') {
       const canAddDeed = !current.fapStageApproved || ((current.legal?.deeds || []) as any[]).some((d: any) => !d.frozen);
-      ensure(canAddDeed, 'Stage FAP sudah approved, berkas akta baru tidak dapat diunggah.', 409);
+      ensure(canAddDeed, 'The FAP stage is approved, so no new deed file can be uploaded.', 409);
     }
     if (row && row.approval_status === 'IN_APPROVAL') {
-      throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
+      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.');
     }
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
     // the FAP has one signed file: it is not replaced while an approval about it runs, nor after the FAP stage is approved
     if (checklistCode === FAP_DOCUMENT_CODE && (current.documentChecks as any[]).some(d => d.documentCode === FAP_DOCUMENT_CODE && d.replaceLocked)) {
-      throw new Problem(409, 'Dokumen FAP sedang dalam persetujuan atau stage FAP sudah approved, tidak dapat diganti.');
+      throw new Problem(409, 'The FAP document is in approval or the FAP stage is approved, so it cannot be replaced.');
     }
     // the Document Comparison approval is about the signed FAP file: it cannot change while that approval runs
     if (checklistCode === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))) {
-      throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat mengunggah berkas baru.');
+      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.');
     }
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
     const mappings = await this.documents.mappings();
-    if (onComparison) ensure(checklistCode === FAP_DOCUMENT_CODE, 'Di sini hanya dokumen FAP yang dapat diunggah.', 422);
+    if (screen === 'COMPARISON') ensure(checklistCode === FAP_DOCUMENT_CODE, 'Only the FAP document can be uploaded here.', 422);
+    else if (screen === 'LEGAL') ensure(checklistCode === 'DEED', 'Only deed documents can be uploaded here.', 422);
     else if (mappings.get(checklistCode)?.blockManualUpload || mappings.get(subType)?.blockManualUpload) {
       throw new Problem(
         422,
         checklistCode === FAP_DOCUMENT_CODE
-          ? 'Dokumen FAP hanya dapat diunggah melalui Document Comparison.'
-          : 'Dokumen ini tidak dapat diunggah manual di Document Checklist. Unggah melalui form terkait (Customer / Legal / Stakeholders).',
+          ? 'The FAP document can only be uploaded through Document Comparison.'
+          : 'This document cannot be uploaded manually in the Document Checklist. Upload it through its form (Customer / Legal / Stakeholders).',
       );
     }
 
@@ -121,7 +126,7 @@ export class DocumentsController {
     let appNumber = current.applicationNumber || current.application_number;
     if (!appNumber) {
       const [appRows] = await this.db.pool.execute<any[]>(
-        'SELECT application_number FROM crm_applications WHERE id = ? LIMIT 1',
+        `SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`,
         [id],
       );
       appNumber = appRows[0]?.application_number || id;
@@ -134,12 +139,15 @@ export class DocumentsController {
     }
 
     // ONE copy, under the folder of the application, named <JENIS>_<application number>_<NNN>; the name the user uploaded is kept in the database only, never shown.
-    const stored = await this.storage.saveDocument(appNumber, jenisDoc, documentExtension(file.originalname, file.mimetype), file.buffer);
+    const storedExt = validated.extension;
+    const storedMime = validated.mimeType;
+    const stored = await this.storage.saveDocument(appNumber, jenisDoc, storedExt, file.buffer);
     const fileName = stored.fileName;
     const storagePath = stored.key;
     const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || jenisDoc === FAP_DOCUMENT_CODE;
     let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]};
+    try {
     saved = await this.db.transaction(async conn => {
       const targetRow =
         row || (code === 'DEED' ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
@@ -148,20 +156,24 @@ export class DocumentsController {
         conn,
         id,
         targetKey,
-        {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: file.mimetype},
+        {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
         by,
         isSingleDoc ? {mode: 'SINGLE_DOC', toBin: key => this.storage.moveToBin(key), submitted: submittedFiles(current.documentChecks || [])} : undefined,
       );
     });
+    } catch (e) {
+      // the file was written before the save: without its row it goes to the bin, so no file is left that no document points at
+      await this.storage.moveToBin(storagePath).catch(() => undefined);
+      throw e;
+    }
     await recordActivity(
       {
         applicationId: id,
-        stageCode: current.workflowStage?.code,
-        section: 'Documents',
-        tabIndex: 6,
+        stageCode: (current.documentChecks as any[]).find(d => d.id === saved.checklistId)?.stageCode || current.workflowStage?.code,
+        ...itemOfDocument(saved.documentCode),
         actionType: 'UPDATE',
         title: `Document uploaded: ${fileName}`,
-        details: `${saved.documentCode} · ${file.mimetype} · ${file.size} bytes`,
+        details: `${saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
         previousStatus: current.status,
         newStatus: current.status,
       },
@@ -170,7 +182,7 @@ export class DocumentsController {
 
     // a file added under a stage that waits for its approval (only what is connected to a section can be) starts that approval again
     if (
-      onComparison ||
+      screen === 'COMPARISON' ||
       (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === saved.documentCode && d.mappedSection) ||
       mappings.get(saved.documentCode)?.targetType === 'SECTION'
     )
@@ -217,16 +229,19 @@ export class DocumentsController {
     const removed = await this.documents.readFile(fileId);
     ensure(removed, 'File not found', 404);
     // a file can be taken back by anyone as long as it was not submitted: a submitted or approved one is locked for everyone
-    if ((current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked))) {
-      throw new Problem(409, 'Berkas sudah diajukan atau disetujui, tidak dapat dihapus.');
+    if (
+      (current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked)) ||
+      submittedFiles(current.documentChecks || []).has(fileId)
+    ) {
+      throw new Problem(409, 'The file is submitted or approved, so it cannot be deleted.');
     }
     if (removed.checklistId) {
       const row = await this.documents.checklistRow(this.db.pool, id, removed.checklistId);
       if (row && (row.approval_status === 'IN_APPROVAL' || (row.code === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))))) {
-        throw new Problem(409, 'Dokumen sedang dalam proses persetujuan, tidak dapat menghapus berkas.');
+        throw new Problem(409, 'The document is in approval, so its file cannot be deleted.');
       }
       if (removed.approvalStatus === 'APPROVED') {
-        throw new Problem(409, 'Berkas yang telah disetujui tidak dapat dihapus.');
+        throw new Problem(409, 'An approved file cannot be deleted.');
       }
     }
     // the file moves while the delete is being saved: when the save fails it goes back, so its row never points at nothing
@@ -244,12 +259,12 @@ export class DocumentsController {
       throw e;
     }
     await this.comparisons.forget(fileId);
+    const owner = (current.documentChecks as any[]).find(d => d.files.some((f: any) => f.id === fileId));
     await recordActivity(
       {
         applicationId: id,
-        stageCode: current.workflowStage?.code,
-        section: 'Documents',
-        tabIndex: 6,
+        stageCode: owner?.stageCode || current.workflowStage?.code,
+        ...itemOfDocument(owner?.documentCode),
         actionType: 'UPDATE',
         title: `Document file deleted: ${removed?.fileName ?? fileId}`,
         previousStatus: current.status,
@@ -271,7 +286,7 @@ export class DocumentsController {
     const id = req.params.id;
     const application = await this.applications.detailOr404(id, req.actor);
     const entries = await this.documents.filesForZip(id);
-    ensure(entries.length, 'Belum ada berkas di Document Checklist untuk diunduh.', 404);
+    ensure(entries.length, 'There are no files in the Document Checklist to download yet.', 404);
 
     const safe = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || '_';
     const used = new Set<string>();
@@ -285,7 +300,7 @@ export class DocumentsController {
         unreadable.push(`${e.code} ${e.fileName}`);
         continue;
       }
-      const folder = safe(e.stageName || 'Lainnya');
+      const folder = safe(e.stageName || 'Other');
       // Uploaded names usually start with the document code already; do not repeat it.
       const base = safe(e.fileName);
       const prefix = base.toUpperCase().startsWith(`${e.code.toUpperCase()}_`) ? '' : `${safe(e.code)}_`;
@@ -294,17 +309,17 @@ export class DocumentsController {
       used.add(name.toLowerCase());
       files[name] = new Uint8Array(data);
     }
-    ensure(Object.keys(files).length, 'Berkas tidak dapat dibaca dari penyimpanan.', 500);
+    ensure(Object.keys(files).length, 'The files could not be read from storage.', 500);
     if (unreadable.length)
-      files['CATATAN.txt'] = strToU8(
-        `Berkas berikut tidak dapat dibaca dari penyimpanan dan tidak ikut diunduh:\n${unreadable.join('\n')}\n`,
+      files['NOTES.txt'] = strToU8(
+        `These files could not be read from storage and are not in the download:\n${unreadable.join('\n')}\n`,
       );
 
     const zip = Buffer.from(zipSync(files, {level: 0}));
     const label = safe(String(application.customer?.companyName || application.companyName || id)).replace(/\s+/g, '_');
     res
       .setHeader('Content-Type', 'application/zip')
-      .setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`Dokumen_${label}.zip`)}`);
+      .setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`Documents_${label}.zip`)}`);
     return res.send(zip);
   }
 
@@ -336,12 +351,15 @@ export class DocumentsController {
     ensure(token.fileId === req.params.id && token.userId === req.actor.id, 'Invalid document link', 403);
     const file = await this.documents.readFile(req.params.id);
     ensure(file, 'File not found', 404);
+    const allowInline = isPdfFile(file.fileName, file.mimeType) || isImageDocumentFile(file.fileName, file.mimeType);
+    const disposition = req.query.download === '1' || !allowInline ? 'attachment' : 'inline';
     res.removeHeader('Content-Security-Policy');
     res
+      .setHeader('X-Content-Type-Options', 'nosniff')
       .setHeader('Content-Type', file.mimeType)
       .setHeader(
         'Content-Disposition',
-        `${req.query.download === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+        `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
       );
     return res.send(await this.storage.read(file.storagePath));
   }

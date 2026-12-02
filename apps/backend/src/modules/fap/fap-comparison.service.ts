@@ -9,7 +9,7 @@ import {computeFapFields, systemValues, type RuleLookup} from './fap-diff';
 import {FapFreezeRepository} from './fap-freeze.repository';
 import {FapOcrRepository, FINAL_COMPARISON} from './fap-ocr.repository';
 import {userId} from '../../core/db/user-id';
-import {recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 
 /**
  * Compares the signed FAP document (OCR) with the application data.
@@ -104,7 +104,7 @@ export class FapComparisonService {
     if (result?.status === 'wrong_document') {
       throw new Problem(
         422,
-        result.error || 'Dokumen yang diunggah bukan formulir FAP (Financing Application Form). Silakan unggah dokumen FAP yang benar.',
+        result.error || 'The uploaded document is not a FAP (Financing Application Form). Upload the correct FAP document.',
       );
     }
     return result?.data || {};
@@ -116,9 +116,9 @@ export class FapComparisonService {
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
     // a comparison that was handed in, and the one of an earlier file, are read only
-    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, hasil perbandingan tidak dapat diubah.', 409);
+    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the comparison cannot be changed.', 409);
     // an earlier file is not scanned again: it would be compared with the data of today
-    else throw new Problem(409, 'File lama tidak dapat di-scan ulang; hasil perbandingannya hanya dapat dibaca.');
+    else throw new Problem(409, 'An earlier file cannot be scanned again; its comparison is read only.');
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
@@ -151,8 +151,7 @@ export class FapComparisonService {
           await recordActivity(
             {
               applicationId: id,
-              section: 'Documents',
-              tabIndex: 6,
+              ...ACTIVITY_ITEM.comparison,
               actionType: 'OCR_SCAN',
               title: `${rescan ? 'Re-scan OCR' : 'OCR scan'} of the signed FAP: ${file.fileName}`,
               details: `${fields.length} fields read, ${differing} differ from the system data`,
@@ -197,14 +196,35 @@ export class FapComparisonService {
   /** The review is closed or edited on the current file only: an earlier file is history. */
   private async currentFileOrRefuse(id: string) {
     const {file} = await this.documents.currentFapFile(id);
-    if (!file) throw new Problem(404, 'Belum ada dokumen FAP yang diunggah.');
+    if (!file) throw new Problem(404, 'No FAP document has been uploaded yet.');
     return file;
   }
 
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
-    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'Dokumen FAP sudah diajukan atau disetujui, catatan verifikasi tidak dapat diubah.', 409);
-    return this.ocr.saveRemarks(id, file.id, remarks, userId(actor));
+    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the verification remarks cannot be changed.', 409);
+    const plain = (html?: string | null) =>
+      String(html || '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const before = plain((await this.ocr.read(id, file.id))?.remarks);
+    await this.ocr.saveRemarks(id, file.id, remarks, userId(actor));
+    // remarks of a file whose scan is not ready are not stored: the trail records what is there now
+    const after = plain((await this.ocr.read(id, file.id))?.remarks);
+    if (before === after) return;
+    await recordActivity(
+      {
+        applicationId: id,
+        ...ACTIVITY_ITEM.comparison,
+        actionType: 'UPDATE',
+        title: `Verification remarks saved for ${file.fileName}`,
+        details: after,
+        changes: [{section: ACTIVITY_ITEM.comparison.section, subSection: 'Signed FAP', field: 'remarks', label: 'Verification remarks', oldValue: before, newValue: after}],
+      },
+      actor,
+    );
   }
 
   /** A FAP file was removed: its stored comparison goes with it. */

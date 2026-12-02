@@ -321,6 +321,11 @@
   color: #7c3aed;
 }
 
+.evidence-file-icon-box.doc {
+  background: #f1f5f9;
+  color: #334155;
+}
+
 .evidence-file-format-tag {
   font-size: 7.5px;
   font-weight: 700;

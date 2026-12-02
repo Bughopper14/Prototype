@@ -1,5 +1,6 @@
 /** Legal tab: deeds, stakeholders, KTP OCR and deed approval. */
 import {deedNames} from '@/features/legal/components/DeedViews';
+import {safeHtml} from '@/shared/lib/sanitize-html';
 import {StakeholderDetailDialog} from '@/features/legal/components/StakeholderDetailDialog';
 import {StakeholderModalDialog} from '@/features/legal/components/StakeholderModalDialog';
 import {stakeholderEditorValues} from '@/features/legal/lib/stakeholder-values';
@@ -182,7 +183,7 @@ export function LegalEditor(props: LegalEditorProps) {
             const isLatest = deed.id === latestAmendmentDeed?.id && deed.type === 'amendment';
             const deedTitle = isLatest ? 'Latest Amendment Deed' : deedNames[deed.type];
             return (
-              <Modal title={`Remarks Details · ${deedTitle}`} onClose={() => setViewRemarkDeed(null)}>
+              <Modal title={`Remarks Details: ${deedTitle}`} onClose={() => setViewRemarkDeed(null)}>
                 <div className="modal-body legal-category-popup">
                   <div className="legal-popup-meta">
                     <span className="legal-type-badge">{deedTitle}</span>
@@ -258,7 +259,7 @@ export function LegalEditor(props: LegalEditorProps) {
                         minHeight: '80px',
                       }}
                       dangerouslySetInnerHTML={{
-                        __html: deed.remarks || 'No remarks notes for this deed yet.',
+                        __html: safeHtml(deed.remarks) || 'No remarks notes for this deed yet.',
                       }}
                     />
                   </div>

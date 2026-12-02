@@ -1,7 +1,17 @@
 import {PreAnalysisForm} from '@/features/crm/components/lazy';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
+import {useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  documentFileBadgeInfo,
+  formatDocumentFileTypes,
+  isImageDocumentFile,
+  isPdfFile,
+} from '@liugong/shared';
 import {
   ArrowRight,
   Download,
@@ -88,6 +98,15 @@ export function PreAnalysisDocumentsView({
     docs.find(d => (d.documentCode || '').includes('PRE_ANALYSIS') || (d.documentCode || '').includes('PREANALYSIS')) ||
     null;
 
+  const master = useMasterData();
+  const allowedFileTypes = acceptedFileTypesForDocument(
+    master.documents,
+    preDoc?.documentCode || 'PREANALYSIS',
+    preDoc?.acceptedFileTypes,
+  );
+  const acceptAttr = documentAcceptAttr(allowedFileTypes);
+  const acceptLabel = formatDocumentFileTypes(allowedFileTypes);
+
   const files: any[] = preDoc?.files || [];
   const currentFile = files.find(f => f.isCurrent) || files[files.length - 1] || null;
 
@@ -106,11 +125,11 @@ export function PreAnalysisDocumentsView({
   const canSubmit = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && isUploaded && (approvalStatus === 'NOT_STARTED' || isRejected);
 
   const statusLabel = isApproved
-    ? 'Verified'
+    ? 'Approved'
     : isInApproval
-      ? 'Waiting for approval'
+      ? 'In approval'
       : isRejected
-        ? 'Needs changes'
+        ? 'Rejected'
         : isUploaded
           ? 'Uploaded'
           : 'Not uploaded';
@@ -181,9 +200,9 @@ export function PreAnalysisDocumentsView({
       setError('Pre-analysis document checklist item was not found on this application.');
       return;
     }
-    const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
-    if (!allowedTypes.includes(file.type)) {
-      setError('Upload a valid PDF, PNG or JPEG file.');
+    const detected = detectDocumentFileType(file.name, file.type);
+    if (!detected || !allowedFileTypes.includes(detected)) {
+      setError(`Upload a valid ${acceptLabel} file.`);
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
@@ -243,16 +262,16 @@ export function PreAnalysisDocumentsView({
     }
   }
 
-  const isPdf =
-    currentFile?.mimeType === 'application/pdf' ||
-    String(currentFile?.fileName || '').toLowerCase().endsWith('.pdf');
+  const isPdf = isPdfFile(currentFile?.fileName, currentFile?.mimeType);
+  const isImage = !isPdf && isImageDocumentFile(currentFile?.fileName, currentFile?.mimeType);
+  const currentBadge = documentFileBadgeInfo(currentFile?.fileName, currentFile?.mimeType);
 
   return (
     <div className="prea-docs-wrap">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+        accept={acceptAttr}
         style={{display: 'none'}}
         onChange={e => {
           const f = e.target.files?.[0];
@@ -276,19 +295,19 @@ export function PreAnalysisDocumentsView({
           <div>
             <div className="prea-docs-title-row">
               <h3 className="prea-docs-title">
-                Pre-analysis document · {preDoc?.documentName || 'Lembar Dokumen Pra-Analisis Kredit'}
+                Pre-analysis document: {preDoc?.documentName || 'Lembar Dokumen Pra-Analisis Kredit'}
               </h3>
               <span className={`prea-docs-status-pill ${statusClass}`}>{statusLabel}</span>
             </div>
             <p className="prea-docs-subtitle">
               {currentFile ? (
                 <>
-                  {currentFile.fileName} · {formatBytes(currentFile.fileSize)}
-                  {currentFile.createdAt ? ` · uploaded ${formatUploadedDate(currentFile.createdAt)}` : ''}
+                  {currentFile.fileName}, {formatBytes(currentFile.fileSize)}
+                  {currentFile.createdAt ? `, uploaded ${formatUploadedDate(currentFile.createdAt)}` : ''}
                   {currentFile.uploadedBy ? ` by ${currentFile.uploadedBy}` : ''}
                 </>
               ) : (
-                'Credit worthiness worksheet, business evaluation and scoring by Credit Analyst · verified by Credit Analyst'
+                'Credit worthiness worksheet, business evaluation and scoring by Credit Analyst, verified by Credit Analyst'
               )}
             </p>
           </div>
@@ -340,14 +359,14 @@ export function PreAnalysisDocumentsView({
 
       {isRejected && preDoc?.approvalRemarks && (
         <div className="prea-docs-remarks">
-          <strong>Needs changes:</strong> {stripHtml(preDoc.approvalRemarks)}
+          <strong>Rejected:</strong> {stripHtml(preDoc.approvalRemarks)}
         </div>
       )}
 
       {/* Uploaded state -> 50/50 Comparison: Left = System Pre-Analysis Form, Right = Uploaded Document */}
       {currentFile ? (
         <div className="prea-docs-comparison-grid">
-          {/* Left Pane (50%): System Pre-Analysis Form */}
+          {/* Left Pane (50%): the saved Pre-Analysis Form as its document */}
           <div className="prea-docs-preview-card">
             <div className="prea-docs-preview-toolbar">
               <span className="prea-docs-preview-filename">
@@ -357,20 +376,17 @@ export function PreAnalysisDocumentsView({
                 {a?.preAnalysisNumber || a?.applicationNumber || ''}
               </span>
             </div>
-            <div className="prea-docs-form-scroll">
-              <PreAnalysisForm
-                key={`prea-doc-compare-${a.id}`}
-                applicationId={a.id}
-                application={a}
-                isNew={false}
-                busy={false}
-                onChange={() => {}}
-                onApplicationChange={onChange}
-                customer={a.customer}
-                pic={a.pic}
-                profile={a}
-              />
-            </div>
+            <PreAnalysisForm
+              key={`prea-doc-compare-${a.id}`}
+              previewOnly
+              applicationId={a.id}
+              application={a}
+              isNew={false}
+              busy={false}
+              customer={a.customer}
+              pic={a.pic}
+              profile={a}
+            />
           </div>
 
           {/* Right Pane (50%): Uploaded Pre-Analysis Document */}
@@ -378,7 +394,7 @@ export function PreAnalysisDocumentsView({
           <div className="prea-docs-preview-toolbar">
             <span className="prea-docs-preview-filename">{currentFile.fileName}</span>
             <div className="prea-docs-preview-controls">
-              {!isPdf && (
+              {isImage && (
                 <>
                   <button
                     type="button"
@@ -420,6 +436,28 @@ export function PreAnalysisDocumentsView({
           <div className="prea-docs-preview-canvas">
             {loadingPreview ? (
               <div style={{color: '#64748b', fontSize: 13}}>Loading preview...</div>
+            ) : !isPdf && !isImage ? (
+              <div className="prea-docs-preview-error">
+                <div className="prea-docs-error-circle">
+                  <FileText size={20} />
+                </div>
+                <div className="prea-docs-error-title">
+                  Preview is not available for {currentBadge.label} files
+                </div>
+                <div className="prea-docs-error-desc">
+                  This document is saved safely. Download it to view or edit locally.
+                </div>
+                <div className="prea-docs-error-actions">
+                  <button
+                    type="button"
+                    className="prea-docs-btn prea-docs-btn--primary"
+                    onClick={() => currentFile?.id && handleDownloadFile(currentFile.id)}
+                  >
+                    <Download size={14} />
+                    <span>Download file</span>
+                  </button>
+                </div>
+              </div>
             ) : previewUrl && !previewError ? (
               isPdf ? (
                 <iframe
@@ -469,7 +507,7 @@ export function PreAnalysisDocumentsView({
                 </div>
                 {previewError && (
                   <div className="prea-docs-error-meta">
-                    {previewError.code} · {previewError.time}
+                    {previewError.code}, {previewError.time}
                   </div>
                 )}
               </div>
@@ -502,7 +540,7 @@ export function PreAnalysisDocumentsView({
                 <Download size={18} />
               </div>
               <div className="prea-docs-drop-title">Drop the Pre-analysis document here, or browse</div>
-              <div className="prea-docs-drop-hint">PDF, PNG or JPEG · up to 20 MB</div>
+              <div className="prea-docs-drop-hint">{acceptLabel}, up to 20 MB</div>
               {canUpload && (
                 <button
                   type="button"
@@ -546,8 +584,8 @@ export function PreAnalysisDocumentsView({
                   </div>
                   <div className="prea-docs-file-sub">
                     {formatBytes(f.fileSize)}
-                    {f.createdAt ? ` · ${formatUploadedDate(f.createdAt)}` : ''}
-                    {f.uploadedBy ? ` · ${f.uploadedBy}` : ''}
+                    {f.createdAt ? `, ${formatUploadedDate(f.createdAt)}` : ''}
+                    {f.uploadedBy ? `, ${f.uploadedBy}` : ''}
                   </div>
                 </div>
                 <div style={{display: 'flex', gap: 6}}>

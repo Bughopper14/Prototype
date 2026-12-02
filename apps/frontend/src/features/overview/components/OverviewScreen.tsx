@@ -160,7 +160,7 @@ export function OverviewScreen({
               <div>
                 <b>
                   {has(DEED_EDIT_AUTHORITY) && hasRejectedDeed(r)
-                      ? 'Revise the returned deed'
+                      ? 'Revise the rejected deed'
                       : isReturned(r)
                         ? 'Fix what was rejected'
                         : r.pending_for_me

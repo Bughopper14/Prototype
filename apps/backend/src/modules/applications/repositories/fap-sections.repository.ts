@@ -8,6 +8,7 @@ import {installment} from '../../../core/domain';
 import {clean} from './company-record';
 import {MasterIdLookup, type CodeMaster} from './master-ids';
 import {type UserId} from '../../../core/db/user-id';
+import {cleanRichText} from '../../../core/sanitize-html';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string) => Object.assign(new Error(message), {status: 422});
@@ -303,7 +304,7 @@ export class FapSectionsRepository {
           },
           (timing as any[])[0]?.timing_type === 'ADVANCE',
         );
-        if (input.proposal.termsNotes !== undefined) values.proposal_notes = clean(input.proposal.termsNotes);
+        if (input.proposal.termsNotes !== undefined) values.proposal_notes = cleanRichText(clean(input.proposal.termsNotes));
         await this.saveRows(conn, UNITS, {application_id: applicationId, proposal_id: proposalId}, input.proposal.units || [], by);
       }
       const fp = input.financingProposal;
@@ -312,7 +313,7 @@ export class FapSectionsRepository {
           values.financing_value_display = clean(fp.facilityProposed.financingValue);
         if (fp.realizationPlan)
           for (const [k, c] of REALIZATION) values[c] = Math.max(0, Math.trunc(Number(fp.realizationPlan[k]) || 0));
-        if (fp.notes !== undefined) values.proposal_notes = clean(fp.notes);
+        if (fp.notes !== undefined) values.proposal_notes = cleanRichText(clean(fp.notes));
         if (fp.documentRequirements) await this.saveDocRequirements(conn, applicationId, fp.documentRequirements, by);
       }
       const cols = Object.keys(values);

@@ -1,6 +1,9 @@
 import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCanvas';
 import {ApprovalChain} from '@/features/applications/components/workspace/ApprovalChain';
+import {ReopenedDetails} from '@/features/applications/components/workspace/ReopenedNotice';
+import {documentApproval, fileSteps, keptApproved, openedAgain, rejectedPart, reopenCauses, stageTitle} from '@/features/applications/components/workspace/approval-shared';
 import {SubmitApprovalConfirmModal} from '@/features/documents/components/checklist/SubmitApprovalConfirmModal';
+import {downloadChecklistZip} from '@/features/documents/lib/download-zip';
 import {formatBytes} from '@/features/documents/lib/checklist/format-bytes';
 import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
@@ -21,7 +24,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {documentFileBadgeInfo, isImageDocumentFile, isPdfFile} from '@liugong/shared';
 import './DocumentInspectModal.css';
 
 function formatShortDate(iso?: string | null): string {
@@ -56,7 +60,8 @@ export function DocumentInspectModal({
   onUpload?: (code: string, chkId?: string) => void;
   onDelete?: (fileId: string, code: string) => void;
   deletingFileId?: string | null;
-  onRequestApproval?: (row: ChecklistRow) => Promise<void> | void;
+  /** Resolves to false when the request failed: the dialog then stays open. */
+  onRequestApproval?: (row: ChecklistRow) => Promise<boolean | void> | void;
   onDownloadAll?: () => void;
   approvalBusy?: string | null;
 }) {
@@ -76,6 +81,8 @@ export function DocumentInspectModal({
   const [collapsedDeeds, setCollapsedDeeds] = useState<Set<string>>(() => new Set());
   const [rotation, setRotation] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
 
   useEffect(() => {
     if (allFiles.length && (!selectedFileId || !allFiles.some(f => f.id === selectedFileId))) {
@@ -94,43 +101,58 @@ export function DocumentInspectModal({
     setZoom(100);
   }, [activeFile?.id]);
 
-  const loadPreview = useCallback(async (fileId: string) => {
-    setLoadingPreview(true);
-    setPreviewError(false);
-    try {
-      const res = await api(`/files/${fileId}/url`);
-      if (!res?.url) {
-        setPreviewUrl('');
-        setPreviewError(true);
-        return;
-      }
-      const probe = await fetch(res.url, {credentials: 'same-origin'});
-      if (!probe.ok) {
-        setPreviewUrl('');
-        setPreviewError(true);
-        return;
-      }
-      const blob = await probe.blob();
-      const objUrl = URL.createObjectURL(blob);
-      setPreviewUrl(prev => {
-        if (prev.startsWith('blob:')) URL.revokeObjectURL(prev);
-        return objUrl;
-      });
-    } catch {
-      setPreviewUrl('');
-      setPreviewError(true);
-    } finally {
-      setLoadingPreview(false);
-    }
+  // the file whose preview is wanted (a slower answer for an earlier choice is dropped) and the address held in memory
+  const wanted = useRef<string | null>(null);
+  const held = useRef('');
+  const showPreview = useCallback((url: string) => {
+    if (held.current) URL.revokeObjectURL(held.current);
+    held.current = url;
+    setPreviewUrl(url);
   }, []);
 
+  const loadPreview = useCallback(
+    async (fileId: string) => {
+      setLoadingPreview(true);
+      setPreviewError(false);
+      const stillWanted = () => wanted.current === fileId;
+      const failed = () => {
+        if (!stillWanted()) return;
+        showPreview('');
+        setPreviewError(true);
+      };
+      try {
+        const res = await api(`/files/${fileId}/url`);
+        if (!res?.url) return failed();
+        const probe = await fetch(res.url, {credentials: 'same-origin'});
+        if (!probe.ok) return failed();
+        const blob = await probe.blob();
+        if (stillWanted()) showPreview(URL.createObjectURL(blob));
+      } catch {
+        failed();
+      } finally {
+        if (stillWanted()) setLoadingPreview(false);
+      }
+    },
+    [showPreview],
+  );
+
   useEffect(() => {
+    wanted.current = activeFile?.id ?? null;
     if (!activeFile?.id) {
-      setPreviewUrl('');
+      showPreview('');
       return;
     }
     loadPreview(activeFile.id);
-  }, [activeFile?.id, loadPreview]);
+  }, [activeFile?.id, loadPreview, showPreview]);
+
+  useEffect(
+    () => () => {
+      wanted.current = null;
+      if (held.current) URL.revokeObjectURL(held.current);
+      held.current = '';
+    },
+    [],
+  );
 
   async function handleDownloadFile(fileId: string) {
     try {
@@ -146,16 +168,20 @@ export function DocumentInspectModal({
     }
   }
 
-  const approval = row.check?.approval;
+  // as recorded: it says why something was opened again; `approval` is how the document reads
+  const recorded = row.check?.approval;
+  const kept = keptApproved(recorded);
+  const approval = documentApproval(recorded);
   const steps: any[] = approval?.steps || [];
   const totalSteps = steps.length;
   const approvedSteps = steps.filter((s: any) => s.status === 'APPROVED').length;
-  const isRejected = !approval?.reopened && (approval?.state === 'REJECTED' || steps.some((s: any) => s.status === 'REJECTED' && !s.reopened));
+  const isOpened = openedAgain([...steps, ...(approval?.waitingSteps || [])]);
+  const isRejected = !isOpened && !approval?.reopened && (approval?.state === 'REJECTED' || steps.some((s: any) => s.status === 'REJECTED' && !s.reopened));
   // its own approval is done, but it counts as approved only after this other one
   const waitingFor: string | undefined = approval?.waitingFor;
-  const isApproved = !isRejected && !waitingFor && !approval?.reopened && (approval?.state === 'APPROVED' || (totalSteps > 0 && approvedSteps === totalSteps));
-  const isInReview = !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
-  const isWaiting = !!waitingFor && !isRejected;
+  const isApproved = !isOpened && !isRejected && !waitingFor && !approval?.reopened && (approval?.state === 'APPROVED' || (totalSteps > 0 && approvedSteps === totalSteps));
+  const isInReview = !isOpened && !isApproved && !isRejected && approval?.state === 'IN_APPROVAL';
+  const isWaiting = !!waitingFor && !isRejected && !isOpened;
   const formOnly = !!row.check?.blockManualUpload;
   const canSubmit = !!onRequestApproval && !!approval?.canRequest && !isInReview;
   const canReplace = !!onUpload && !isInReview && !formOnly && !row.check?.replaceLocked && !row.check?.addLocked;
@@ -163,33 +189,36 @@ export function DocumentInspectModal({
   const canAdd = !!onUpload && !isInReview && !formOnly && !row.check?.addLocked && !(row.code === 'FAP' && row.check?.replaceLocked);
   const isSubmitting = approvalBusy === row.chkId;
 
-  const statusText = isApproved
-    ? 'Approved'
-    : isInReview
-      ? 'In approval'
-      : isRejected
-        ? 'Needs changes'
+  const statusText = isOpened || isRejected
+    ? 'Rejected'
+    : isApproved
+      ? 'Approved'
+      : isInReview
+        ? 'In approval'
         : isWaiting
           ? `Waiting for ${waitingFor}`
           : row.check?.submitted
             ? 'Submitted'
             : 'Ready to submit';
-  const statusPillClass = isApproved
-    ? 'is-approved'
-    : isInReview || isWaiting
-      ? 'is-in-review'
-      : isRejected
-        ? 'is-rejected'
+  const statusPillClass = isOpened || isRejected
+    ? 'is-rejected'
+    : isApproved
+      ? 'is-approved'
+      : isInReview || isWaiting
+        ? 'is-in-review'
         : '';
 
-  // the approval levels as they stand for the chosen file (an earlier file keeps its own decisions, a new one has none yet)
-  const paneSteps: any[] = activeFile?.approvalSteps || steps;
+  // the approval levels as they stand for the chosen file (an earlier or reopened file keeps its historical Approved decisions; a new one has none yet)
+  const paneSteps: any[] = fileSteps(recorded, activeFile?.approvalSteps || steps);
+  // why the document type was opened again by a higher-level rejection, for the header pill dropdown only
+  const openedSteps: any[] = [...(recorded?.steps || []), ...(recorded?.waitingSteps || []), ...((activeFile?.isActive !== false && activeFile?.approvalSteps) || [])];
+  const hasReopenCause = (kept || isOpened) && reopenCauses(openedSteps).length > 0;
   // the same chain as on the Approvals tab; a file nobody was asked about reads as not submitted
   const chainOf = (list: any[]) => list.map((s, i) => ({...s, id: s.id || s.code || String(i), sortOrder: s.sortOrder ?? s.order ?? i + 1, decisions: s.decisions || []}));
   const chain = chainOf(paneSteps);
   const notAsked = chain.every(s => !s.status || s.status === 'NOT_STARTED');
   // approved on its own, held until another approval (the Document Comparison): that one's levels and notes are shown too
-  const waitingChain = chainOf((activeFile && files.some((f: any) => f.id === activeFile.id) && approval?.waitingSteps) || []);
+  const waitingChain = chainOf(fileSteps(recorded, (activeFile && files.some((f: any) => f.id === activeFile.id) && approval?.waitingSteps) || []));
 
   const deedGroups = stakeholderDeedGroups(files, row.code, application);
   const realDeedCount = deedGroups.filter(g => !g.isFallback).length;
@@ -203,34 +232,41 @@ export function DocumentInspectModal({
 
   const companyName = application?.customer?.companyName || application?.companyName || '';
   const appNumber = application?.applicationNumber || application?.application_number || '';
-  const isPdf =
-    activeFile?.mimeType === 'application/pdf' ||
-    String(activeFile?.fileName || '').toLowerCase().endsWith('.pdf');
+  const isPdf = isPdfFile(activeFile?.fileName, activeFile?.mimeType);
+  const isImage = !isPdf && isImageDocumentFile(activeFile?.fileName, activeFile?.mimeType);
+  const activeBadge = documentFileBadgeInfo(activeFile?.fileName, activeFile?.mimeType);
 
   const renderFile = (f: any, owner?: StakeholderFileEntry) => {
-    const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+    const fBadge = documentFileBadgeInfo(f.fileName, f.mimeType);
+    const fBadgeClass = fBadge.kind === 'pdf' ? '' : fBadge.kind === 'img' ? 'is-img' : 'is-doc';
     const active = activeFile?.id === f.id;
     const fStatus = String(f.approvalStatus || 'NOT_STARTED').toUpperCase();
-    // the file's own levels count too: a document approved through its parent keeps no status on the file itself
-    const fApproved = fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED';
-    const fRejected = fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED';
-    const fRunning = fStatus === 'IN_APPROVAL' || !!f.approvalSteps?.some((s: any) => s.status === 'PENDING');
+    // A file whose own approval round was completely approved (even if the parent/scope was later reopened) keeps its historical Approved label;
+    // only the document-type modal header carries the rejection notice.
+    const rawOwnSteps: any[] = f.approvalSteps || [];
+    const fileWasApproved = rawOwnSteps.length > 0 && rawOwnSteps.every((s: any) => s.reopened || s.status === 'APPROVED');
+    const fRunning = fStatus === 'IN_APPROVAL' || !!rawOwnSteps.some((s: any) => s.status === 'PENDING');
+    const fApproved =
+      !fRunning &&
+      (fileWasApproved ||
+        ((!rawOwnSteps.length || rawOwnSteps.every((s: any) => !s.status || s.status === 'NOT_STARTED')) &&
+          (fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED')));
+    const fRejected = !fRunning && !fApproved && (fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED' || rawOwnSteps.some((s: any) => s.status === 'REJECTED' && !s.reopened));
+    const fSubmitted = fApproved || fRejected || fRunning || !!rawOwnSteps.some((s: any) => s.status && s.status !== 'NOT_STARTED');
     const badgeMeta =
-      waitingFor && fApproved
-        ? isRejected
-          ? {label: 'Needs changes', bg: '#fee2e2', color: '#b91c1c'}
-          : {label: `Waiting for ${waitingFor}`, bg: '#fef3c7', color: '#b45309'}
+      waitingFor && fApproved && !isOpened && !isRejected
+        ? {label: `Waiting for ${waitingFor}`, bg: '#fef3c7', color: '#b45309'}
         : fApproved
-        ? {label: f.approvedAt ? `Approved · ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
-        : fRejected
-          ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
-          : fRunning
-            ? {label: 'In approval', bg: '#fef3c7', color: '#b45309'}
-            : approval?.again || files.some((x: any) => x.approvalStatus === 'APPROVED')
-              ? {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'}
-              : row.check?.submitted
-                ? {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'}
-                : {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'};
+          ? {label: f.approvedAt ? `Approved on ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
+          : fRejected
+            ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
+            : fRunning
+              ? {label: 'In approval', bg: '#fef3c7', color: '#b45309'}
+              : approval?.again || files.some((x: any) => x.approvalStatus === 'APPROVED')
+                ? {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'}
+                : row.check?.submitted
+                  ? {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'}
+                  : {label: 'Ready to submit', bg: '#dbeafe', color: '#1d4ed8'};
     return (
       <button
         key={f.id}
@@ -238,8 +274,8 @@ export function DocumentInspectModal({
         className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
         onClick={() => setSelectedFileId(f.id)}
       >
-        <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-          {fPdf ? 'PDF' : 'IMG'}
+        <span className={`doc-inspect-file-badge ${fBadgeClass}`}>
+          {fBadge.label}
         </span>
         <div style={{minWidth: 0, flex: 1}}>
           {owner ? (
@@ -253,7 +289,7 @@ export function DocumentInspectModal({
                 )}
               </div>
               <div className="doc-inspect-file-size" title={f.fileName}>
-                {f.fileName} · {formatBytes(f.fileSize)}
+                {f.fileName}, {formatBytes(f.fileSize)}
               </div>
             </>
           ) : (
@@ -278,7 +314,7 @@ export function DocumentInspectModal({
             </span>
           </div>
         </div>
-        {onDelete && !isInReview && fStatus !== 'APPROVED' && !f.locked && (
+        {onDelete && !isInReview && !fSubmitted && fStatus !== 'APPROVED' && !f.locked && (
           <span
             role="button"
             tabIndex={0}
@@ -320,31 +356,90 @@ export function DocumentInspectModal({
       <div className="doc-inspect-modal" role="dialog" aria-modal="true" aria-label={row.name}>
         {/* Header */}
         <div className="doc-inspect-head">
-          <div>
-            <div className="doc-inspect-title-row">
-              <h2 className="doc-inspect-title">{row.name}</h2>
-              <span className={`doc-inspect-pill ${statusPillClass}`}>
-                • {statusText}
-                {approval?.inheritedFrom ? ` (via ${approval.inheritedFrom.label})` : waitingFor && isRejected ? ` (via ${waitingFor})` : ''}
-              </span>
+          <div className="doc-inspect-head-top">
+            <div style={{minWidth: 0}}>
+              <div className="doc-inspect-title-row">
+                <h2 className="doc-inspect-title">{row.name}</h2>
+                {isOpened && hasReopenCause ? (() => {
+                  const c = reopenCauses(openedSteps)[0];
+                  return (
+                    <button
+                      type="button"
+                      className={`doc-inspect-pill ${statusPillClass}`}
+                      aria-expanded={reasonOpen}
+                      onClick={() => setReasonOpen(v => !v)}
+                      style={{border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'inherit'}}
+                    >
+                      <span>
+                        • {statusText} (by {c.by}, {rejectedPart(c)})
+                      </span>
+                      <ChevronDown size={13} style={{transform: reasonOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease'}} />
+                    </button>
+                  );
+                })() : (
+                  <span className={`doc-inspect-pill ${statusPillClass}`}>
+                    • {statusText}
+                    {approval?.inheritedFrom ? ` (via ${approval.inheritedFrom.label})` : waitingFor && (isRejected || isOpened) ? ` (via ${waitingFor})` : ''}
+                  </span>
+                )}
+                {kept && hasReopenCause && (() => {
+                  const c = reopenCauses(openedSteps)[0];
+                  return (
+                    <button
+                      type="button"
+                      className="doc-inspect-pill is-rejected"
+                      aria-expanded={reasonOpen}
+                      onClick={() => setReasonOpen(v => !v)}
+                      style={{border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'inherit'}}
+                    >
+                      <span>• {stageTitle(recorded.inheritedFrom.label)} rejected (by {c.by})</span>
+                      <ChevronDown size={13} style={{transform: reasonOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease'}} />
+                    </button>
+                  );
+                })()}
+              </div>
+              <p className="doc-inspect-sub">
+                {companyName}
+                {appNumber ? `, ${appNumber}` : ''}
+                {activeFile?.createdAt ? `, uploaded ${formatShortDate(activeFile.createdAt)}` : ''}
+              </p>
             </div>
-            <p className="doc-inspect-sub">
-              {companyName}
-              {appNumber ? ` · ${appNumber}` : ''}
-              {activeFile?.createdAt ? ` · uploaded ${formatShortDate(activeFile.createdAt)}` : ''}
-            </p>
-          </div>
-          <div className="doc-inspect-head-actions">
-            {onDownloadAll && files.length > 0 && (
-              <button type="button" className="doc-inspect-btn" onClick={onDownloadAll}>
-                <Download size={14} />
-                <span>Download all</span>
+            <div className="doc-inspect-head-actions">
+              {files.length > 0 && (onDownloadAll || application?.id) && (
+                <button
+                  type="button"
+                  className="doc-inspect-btn"
+                  disabled={downloadingAll}
+                  onClick={async () => {
+                    if (onDownloadAll) {
+                      onDownloadAll();
+                      return;
+                    }
+                    if (!application?.id) return;
+                    setDownloadingAll(true);
+                    try {
+                      await downloadChecklistZip(application.id);
+                    } finally {
+                      setDownloadingAll(false);
+                    }
+                  }}
+                >
+                  <Download size={14} />
+                  <span>{downloadingAll ? 'Preparing ZIP...' : 'Download all'}</span>
+                </button>
+              )}
+              <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+                <X size={18} />
               </button>
-            )}
-            <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
-              <X size={18} />
-            </button>
+            </div>
           </div>
+          {hasReopenCause && reasonOpen && (
+            <ReopenedDetails
+              steps={openedSteps}
+              stage={kept ? recorded.inheritedFrom.label : undefined}
+              actionLabel={!kept ? waitingFor || recorded?.inheritedFrom?.label || row.name : undefined}
+            />
+          )}
         </div>
 
         {/* 3-Pane Body */}
@@ -355,7 +450,7 @@ export function DocumentInspectModal({
               FILES ({files.length})
               {deedGroups.length > 0 && (
                 <span className="doc-inspect-deeds-badge">
-                  · {realDeedCount} {realDeedCount === 1 ? 'deed' : 'deeds'}
+                  , {realDeedCount} {realDeedCount === 1 ? 'deed' : 'deeds'}
                 </span>
               )}
             </div>
@@ -427,12 +522,14 @@ export function DocumentInspectModal({
                   <span>HISTORICAL ({historicalFiles.length})</span>
                 </button>
                 {showHistory && historicalFiles.map((f: any) => {
-                  const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+                  const fBadge = documentFileBadgeInfo(f.fileName, f.mimeType);
+                  const fBadgeClass = fBadge.kind === 'pdf' ? '' : fBadge.kind === 'img' ? 'is-img' : 'is-doc';
                   const active = activeFile?.id === f.id;
                   const fStatus = String(f.approvalStatus || '').toUpperCase();
+                  const ownSteps: any[] = fileSteps(recorded, f.approvalSteps || []);
                   const histBadge =
-                    fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED'
-                      ? {label: f.approvedAt ? `Approved · ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
+                    fStatus === 'APPROVED' || f.approvalOutcome === 'APPROVED' || (ownSteps.length > 0 && ownSteps.every((s: any) => s.status === 'APPROVED'))
+                      ? {label: f.approvedAt ? `Approved on ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
                       : fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED'
                         ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
                         : {label: 'Not approved', bg: '#ffedd5', color: '#c2410c'};
@@ -444,8 +541,8 @@ export function DocumentInspectModal({
                       style={{opacity: active ? 1 : 0.78, border: `1px dashed ${active ? '#93c5fd' : '#cbd5e1'}`, filter: active ? 'none' : 'grayscale(0.6)'}}
                       onClick={() => setSelectedFileId(f.id)}
                     >
-                      <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-                        {fPdf ? 'PDF' : 'IMG'}
+                      <span className={`doc-inspect-file-badge ${fBadgeClass}`}>
+                        {fBadge.label}
                       </span>
                       <div style={{minWidth: 0, flex: 1}}>
                         <div className="doc-inspect-file-name">{f.fileName}</div>
@@ -531,29 +628,32 @@ export function DocumentInspectModal({
             <div className="doc-inspect-preview-canvas">
               {loadingPreview ? (
                 <div style={{color: '#64748b', fontSize: 13}}>Loading preview...</div>
-              ) : previewUrl && !previewError ? (
-                isPdf ? (
-                  <PdfPageCanvas
-                    url={previewUrl}
-                    pageNum={1}
-                    jumpSeq={0}
-                    zoom={zoom}
-                    rotation={rotation}
-                    onNumPages={() => {}}
-                    onError={() => setPreviewError(true)}
-                  />
-                ) : (
-                  <img
-                    src={previewUrl}
-                    alt={activeFile?.fileName || 'Document preview'}
-                    className="doc-inspect-preview-img"
-                    style={{width: `${zoom}%`, transform: rotation ? `rotate(${rotation}deg)` : undefined}}
-                  />
-                )
+              ) : isPdf && previewUrl && !previewError ? (
+                <PdfPageCanvas
+                  url={previewUrl}
+                  pageNum={1}
+                  jumpSeq={0}
+                  zoom={zoom}
+                  rotation={rotation}
+                  onNumPages={() => {}}
+                  onError={() => setPreviewError(true)}
+                />
+              ) : isImage && previewUrl && !previewError ? (
+                <img
+                  src={previewUrl}
+                  alt={activeFile?.fileName || 'Document preview'}
+                  className="doc-inspect-preview-img"
+                  style={{width: `${zoom}%`, transform: rotation ? `rotate(${rotation}deg)` : undefined}}
+                  onError={() => setPreviewError(true)}
+                />
               ) : (
                 <div style={{textAlign: 'center', color: '#64748b', fontSize: 13}}>
                   <FileText size={28} style={{margin: '0 auto 8px', color: '#94a3b8'}} />
-                  <div>Unable to preview this file.</div>
+                  <div>
+                    {activeFile && !isPdf && !isImage
+                      ? `Preview is not available for ${activeBadge.label} files.`
+                      : 'Unable to preview this file.'}
+                  </div>
                   {activeFile && (
                     <button
                       type="button"
@@ -579,17 +679,17 @@ export function DocumentInspectModal({
                   <div className="doc-inspect-meta-title">{activeFile.fileName}</div>
                   {activeOwner && (
                     <div className="doc-inspect-meta-sub" style={{color: '#1e293b', fontWeight: 600}}>
-                      {activeOwner.deedTitle} · {activeOwner.stakeholderName}
+                      {activeOwner.deedTitle} - {activeOwner.stakeholderName}
                       {activeOwner.docKind !== 'Other' ? ` (${activeOwner.docKind})` : ''}
                     </div>
                   )}
                   <div className="doc-inspect-meta-sub">
-                    {isPdf ? 'PDF document' : 'Image'} · {formatBytes(activeFile.fileSize)}
+                    {isPdf ? 'PDF document' : isImage ? 'Image' : `${activeBadge.label} file`}, {formatBytes(activeFile.fileSize)}
                   </div>
                   {(activeFile.uploadedBy || activeFile.createdAt) && (
                     <div className="doc-inspect-meta-sub">
                       Uploaded{activeFile.uploadedBy ? ` by ${activeFile.uploadedBy}` : ''}
-                      {activeFile.createdAt ? ` · ${formatShortDate(activeFile.createdAt)}` : ''}
+                      {activeFile.createdAt ? `, ${formatShortDate(activeFile.createdAt)}` : ''}
                     </div>
                   )}
                   <button
@@ -607,7 +707,7 @@ export function DocumentInspectModal({
                   APPROVAL CHAIN (THIS FILE)
                 </div>
                 {chain.length > 0 ? (
-                  <ApprovalChain steps={chain} notSubmitted={notAsked} />
+                  <ApprovalChain compact steps={chain} notSubmitted={notAsked} notice={activeFile?.isActive === false ? 'past' : 'none'} />
                 ) : (
                   <div className="doc-inspect-meta-sub">No approval needed for this document.</div>
                 )}
@@ -616,13 +716,13 @@ export function DocumentInspectModal({
                     <div className="doc-inspect-section-label" style={{margin: '18px 0 10px'}}>
                       {String(waitingFor || '').toUpperCase()}
                     </div>
-                    <ApprovalChain steps={waitingChain} />
+                    <ApprovalChain compact steps={waitingChain} notice="none" />
                   </>
                 )}
               </div>
             </div>
 
-            {/* Footer: Replace + Submit for approval (or Approved · locked) */}
+            {/* Footer: Replace + Submit for approval (or Approved and locked) */}
             <div className="doc-inspect-right-footer">
               {canSubmit ? (
                 <>
@@ -647,11 +747,11 @@ export function DocumentInspectModal({
                     <span>{isSubmitting ? 'Submitting...' : 'Submit for approval'}</span>
                   </button>
                 </>
-              ) : isApproved ? (
+              ) : isApproved && !kept ? (
                 <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 8}}>
                   <span className="doc-inspect-locked-note">
                     <CheckSquare size={14} />
-                    <span>Approved · locked</span>
+                    <span>Approved and locked</span>
                   </span>
                   {canReplace && onUpload && (
                     <button
@@ -707,9 +807,9 @@ export function DocumentInspectModal({
           busy={isSubmitting}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
-            await onRequestApproval?.(row);
+            const done = await onRequestApproval?.(row);
             setConfirming(false);
-            onClose();
+            if (done !== false) onClose();
           }}
         />
       )}

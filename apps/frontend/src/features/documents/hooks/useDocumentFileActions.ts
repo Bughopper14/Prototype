@@ -1,6 +1,8 @@
 /** Preview, upload and delete stage files; save FAP remarks; approve, dismiss or re-run the FAP comparison. */
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
+import {currentMasterData} from '@/shared/master-data';
+import {acceptedFileTypesForDocument, detectDocumentFileType, formatDocumentFileTypes} from '@liugong/shared';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
@@ -53,6 +55,18 @@ export function useDocumentFileActions({
   }
 
   async function handleFileUpload(item: any, file: File) {
+    const allowed = acceptedFileTypesForDocument(
+      currentMasterData().documents,
+      item.code,
+      item?.chk?.acceptedFileTypes || item?.acceptedFileTypes,
+    );
+    const detected = detectDocumentFileType(file.name, file.type);
+    if (!detected || !allowed.includes(detected)) {
+      const msg = `Only ${formatDocumentFileTypes(allowed)} files are allowed for ${item.title || item.code}.`;
+      setError(msg);
+      notify(msg);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -72,33 +86,6 @@ export function useDocumentFileActions({
           notify(
             `Evidence ${item.title} uploaded successfully. Physical document OCR analysis is running in background...`,
           );
-          let attempts = 0;
-          const pollTimer = setInterval(async () => {
-            attempts++;
-            try {
-              const compRes = await api(`/applications/${a.id}/fap-comparison`);
-              const c = compRes?.comparison;
-              if (c && c.status !== 'processing') {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-                setFapComparison(c);
-                setRightViewMode('ocr');
-                if (c.hasDifferences) {
-                  notify(`FAP Document OCR: ${c.diffs?.length || 0} data differences detected.`);
-                } else {
-                  notify('FAP Document OCR Verification: Data matches 100%, no differences detected.');
-                }
-              } else if (attempts >= 45) {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-              }
-            } catch {
-              if (attempts >= 45) {
-                clearInterval(pollTimer);
-                setIsFapOcrScanning(false);
-              }
-            }
-          }, 2000);
         } else {
           setFapComparison(res.fapComparison);
           setIsFapOcrScanning(false);
@@ -182,9 +169,11 @@ export function useDocumentFileActions({
       await api(`/applications/${a.id}/fap-comparison/remarks`, 'POST', {remarks: fapRemarks});
       setRemarksSaveStatus('saved');
       notify('FAP verification remarks saved successfully.');
+      return true;
     } catch (err: any) {
       setRemarksSaveStatus('unsaved');
       setError('Failed to save verification remarks: ' + (err.message || ''));
+      return false;
     }
   }
 

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {ageFromDateOfBirth, deedData, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
+import {ageFromDateOfBirth, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {clean} from '../applications/repositories/company-record';
@@ -10,6 +10,7 @@ import {parseAmount} from '../applications/repositories/fap-sections.repository'
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../core/db/user-names';
 import {type UserId} from '../../core/db/user-id';
+import {cleanRichText} from '../../core/sanitize-html';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string, status = 422) => Object.assign(new Error(message), {status});
@@ -170,7 +171,43 @@ export class LegalRepository {
       deeds,
       hiddenDeedIds: hidden.map(r => r.id),
       selectedDeedId: rows.find(r => r.is_selected)?.id || deeds[0]?.id,
+      // the time of the last change of any deed or stakeholder: a save made from an older view of the Legal tab is refused (see assertFresh)
+      revision: (await this.lastChange(this.db.pool, applicationId)).at,
     };
+  }
+
+  /** When the deeds or stakeholders of an application last changed (ms; 0 when there are none) and who did it. */
+  private async lastChange(conn: Conn, applicationId: string): Promise<{at: number; by: number | null}> {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT t,u FROM (
+         SELECT updated_at AS t,updated_by AS u FROM ${CRM.fapLegalDeeds} WHERE application_id=?
+         UNION ALL
+         SELECT updated_at,updated_by FROM ${CRM.fapLegalStakeholders} WHERE application_id=?
+       ) x ORDER BY t DESC LIMIT 1`,
+      [applicationId, applicationId],
+    );
+    return rows[0]?.t ? {at: new Date(rows[0].t).getTime(), by: rows[0].u === null ? null : Number(rows[0].u)} : {at: 0, by: null};
+  }
+
+  /**
+   * Inside the save transaction: locks the deeds of the application and returns the ones that are in approval or approved right now (they are
+   * read here, not before, so a deed that was submitted meanwhile is not written over). Refuses (409) a save that was made from an older view
+   * when somebody else changed the Legal data since; the user's own earlier saves never conflict.
+   */
+  async lockAndCheck(conn: Conn, applicationId: string, expectedRevision: unknown, by: UserId): Promise<Set<string>> {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT id,approval_status FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
+      [applicationId],
+    );
+    const expected = Number(expectedRevision);
+    if (expectedRevision !== undefined && expectedRevision !== null && Number.isFinite(expected) && expected > 0) {
+      const last = await this.lastChange(conn, applicationId);
+      if (last.at > expected && last.by !== by) {
+        const who = last.by === null ? null : (await userNames([last.by]))(last.by);
+        throw bad(`The Legal data was changed by ${who || 'another user'} after you opened it. Your changes were not saved. Reload the page to see the latest data, then try again.`, 409);
+      }
+    }
+    return new Set(rows.filter(r => r.approval_status === 'IN_APPROVAL' || r.approval_status === 'APPROVED').map(r => r.id as string));
   }
 
   /**
@@ -193,6 +230,8 @@ export class LegalRepository {
         submittedBy: row.approval_status === 'IN_APPROVAL' ? who(row.updated_by || row.created_by) : null,
         decidedBy: who(row.decided_by),
         decidedAt: row.decided_at,
+        // submitted in a workflow without an approval for the deeds: locked, but nobody decided on it
+        submittedOnly: row.approval_status === 'APPROVED' && row.decided_by == null,
       },
       ...(approvedSnapshot ? {approvedSnapshot, approvedAt: row.decided_at} : {}),
     };
@@ -278,14 +317,27 @@ export class LegalRepository {
     return crypto.randomUUID();
   }
 
+  /**
+   * Id of a deed that this application does not have yet: the id the form gave it when that is a UUID no row uses, otherwise a
+   * fresh one. A request can never write onto the deed of another application.
+   */
+  private async newDeedId(conn: Conn, requested: unknown) {
+    if (typeof requested === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested)) {
+      const [taken] = await conn.execute<any[]>(`SELECT id FROM ${CRM.fapLegalDeeds} WHERE id=?`, [requested]);
+      if (!taken.length) return requested;
+    }
+    return crypto.randomUUID();
+  }
+
   private async upsert(conn: Conn, table: string, id: string, values: Record<string, any>, by: UserId) {
     const [old] = await conn.execute<any[]>(`SELECT id FROM ${table} WHERE id=? FOR UPDATE`, [id]);
     const cols = Object.keys(values);
     if (old.length)
-      await conn.execute(`UPDATE ${table} SET ${cols.map(c => `${c}=?`).join(',')},updated_by=? WHERE id=?`, [
+      await conn.execute(`UPDATE ${table} SET ${cols.map(c => `${c}=?`).join(',')},updated_by=? WHERE id=? AND application_id=?`, [
         ...Object.values(values),
         by,
         id,
+        values.application_id,
       ]);
     else
       await conn.execute(
@@ -314,10 +366,12 @@ export class LegalRepository {
     const known = new Set(stored.map(r => r.id));
     const today = new Date().toISOString().slice(0, 10);
     const kept: string[] = [];
+    let selected: string | undefined = legal?.selectedDeedId;
     for (const [i, d] of deeds.entries()) {
-      const id = typeof d.id === 'string' && /^[0-9a-f-]{36}$/i.test(d.id) ? d.id : crypto.randomUUID();
-      if (kept.includes(id)) throw bad('ID akta tidak boleh duplikat.');
+      const id = known.has(d.id) ? (d.id as string) : await this.newDeedId(conn, d.id);
+      if (kept.includes(id)) throw bad('Deed IDs must be unique.');
       kept.push(id);
+      if (selected && selected === d.id) selected = id;
       d.id = id;
       if (frozen.has(id)) continue; // submitted or approved: the stored deed and its stakeholders are left alone
       const type = d.type === 'establishment' || (!d.type && i === 0) ? 'ESTABLISHMENT' : 'AMENDMENT';
@@ -341,10 +395,10 @@ export class LegalRepository {
           valid_until: validUntil,
           ministerial_decree_number: clean(d.ministerialDecreeNumber),
           ministerial_decree_date: clean(d.ministerialDecreeDate, 'date'),
-          remarks: clean(d.remarks),
+          remarks: cleanRichText(clean(d.remarks)),
           representative_note: clean(d.parties?.representative),
           company_shareholder_note: clean(d.parties?.companyShareholder),
-          is_selected: id === legal.selectedDeedId ? 1 : 0,
+          is_selected: id === selected ? 1 : 0,
           deleted_at: null,
         },
         by,
@@ -370,7 +424,7 @@ export class LegalRepository {
         const oldIds = new Set(old.map(r => r.id));
         const keep: string[] = [];
         for (const s of d.stakeholders) {
-          if (!s || typeof s !== 'object' || Array.isArray(s)) throw bad('Setiap stakeholder harus berupa objek.');
+          if (!s || typeof s !== 'object' || Array.isArray(s)) throw bad('Every stakeholder must be an object.');
           const sid = oldIds.has(s.id) ? s.id : await this.newStakeholderId(conn, s.id);
           keep.push(sid);
           await this.upsert(
@@ -403,10 +457,16 @@ export class LegalRepository {
          WHERE deleted_at IS NULL AND id IN (${marks})`,
         [by, ...removed],
       );
+      // a deleted deed is not asked for approval any more: a round still waiting for it is cancelled (a rejected one is ignored by the readers)
+      await conn.execute(
+        `UPDATE ${CRM.applicationApprovalSteps} SET status='CANCELLED',completed_at=CURRENT_TIMESTAMP(3),updated_by=?
+         WHERE application_id=? AND scope_type='SECTION' AND status IN ('PENDING','WAITING') AND subject_id IN (${marks})`,
+        [by, applicationId, ...removed],
+      );
     }
     // the frozen deeds are not written above: which deed is selected is not part of what is locked
-    if (frozen.size && legal?.selectedDeedId)
-      await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [legal.selectedDeedId, applicationId]);
+    if (frozen.size && selected)
+      await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [selected, applicationId]);
     await this.syncLatestDeed(conn, applicationId, by);
   }
 
@@ -441,18 +501,18 @@ export class LegalRepository {
       );
   }
 
-  /** Stores the approval produced by deedTransition on the deed row. */
-  async saveApproval(conn: Conn, applicationId: string, deed: any, by: UserId) {
-    const approval = deed.approval || {};
-    const approved = approval.status === 'APPROVED',
-      rejected = approval.status === 'REJECTED';
-    await this.setApproval(conn, applicationId, deed.id, approval.status, {
-      remarks: approval.remarks ?? null,
-      snapshot: approved ? JSON.stringify(deed.approvedSnapshot ?? deedData(deed)) : null,
-      decidedBy: approved || rejected ? by : null,
-      decidedAt: approved ? new Date(approval.decidedAt || Date.now()) : rejected ? new Date() : null,
-      by,
-    });
+  /**
+   * Opens again the deeds that were only submitted (a workflow without an approval for the deeds: APPROVED with nobody as
+   * decider) when the stage of the FAP form is rejected. Deeds approved by an approval, and those in `keep`, stay as they are.
+   */
+  async reopenSubmitted(conn: Conn, applicationId: string, keep: string[], remarks: string | null, by: UserId) {
+    await conn.execute(
+      `UPDATE ${CRM.fapLegalDeeds}
+       SET approval_status='REJECTED',approval_remarks=?,decided_by=?,decided_at=CURRENT_TIMESTAMP(3),updated_by=?
+       WHERE application_id=? AND deleted_at IS NULL AND approval_status='APPROVED' AND decided_by IS NULL
+       ${keep.length ? `AND id NOT IN (${keep.map(() => '?').join(',')})` : ''}`,
+      [remarks, by, by, applicationId, ...keep],
+    );
   }
 
   /**

@@ -11,7 +11,7 @@ import {z} from 'zod';
  *
  * A workflow has no statuses or actions. Its approval layer is a list of approval assignments: each one points at ONE master approval
  * (Master approval: its levels and the authority of each) for a group, a stage, a section of a stage, or one document of a stage. The
- * place must be flagged is_approval in the masters. The levels live in the master, not in the workflow.
+ * place must be a form or section flagged is_approval in the masters (a document needs no flag). The levels live in the master, not in the workflow.
  */
 
 import {toCode} from '../../core/domain/code';

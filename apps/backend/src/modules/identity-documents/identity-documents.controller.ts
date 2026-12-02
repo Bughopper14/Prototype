@@ -4,17 +4,25 @@ import path from 'node:path';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
-import {ensure} from '../../core/domain';
-import {StorageService, documentExtension} from '../../core/storage';
+import {ensure, Problem} from '../../core/domain';
+import {
+  detectDocumentFileType,
+  documentFileTypeMime,
+  identityDocumentChecklistCodes,
+  isOcrReadableDocumentType,
+} from '@liugong/shared';
+import {StorageService} from '../../core/storage';
+import {validateUploadedDocumentFile} from '../documents/document-file-validation';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
-import {requireAuthority} from '../auth/session';
+import {requireAuthority, type Actor} from '../auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
-import {userId} from '../../core/db/user-id';
-import {recordActivity} from '../activity/activity-log';
+import {userId, type UserId} from '../../core/db/user-id';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {assertDocumentFile} from '../../core/http/upload-check';
+import {ocrChanges} from '../activity/ocr-fields';
 import {submittedFiles} from '../applications/workflow/file-approval';
-import {type UserId} from '../../core/db/user-id';
 
 /** Reading an identity document with OCR is part of filling in a company, its PIC, its deeds or its stakeholders. */
 const OCR_AUTHORITIES = [
@@ -30,13 +38,7 @@ const OCR_AUTHORITIES = [
  * NPWP and E-KITAS the second one; the NPWP of the company is its own document, and also takes a stakeholder NPWP when the checklist has no second one.
  */
 const checklistCodes = (docType: string, ofStakeholder: boolean): string[] =>
-  (({
-    nib: ['NIB'],
-    ktp: ['KTP-PASSPORT'],
-    passport: ['KTP-PASSPORT'],
-    npwp: ofStakeholder ? ['NPWP-EKITAS', 'NPWP'] : ['NPWP'],
-    kitas: ['NPWP-EKITAS'],
-  }) as Record<string, string[]>)[docType] ?? [];
+  identityDocumentChecklistCodes(docType, ofStakeholder);
 
 /** Stakeholder identity documents (KTP, NPWP, passport, KITAS): OCR scan, save and lookup. */
 @Controller(API_PREFIX)
@@ -87,10 +89,8 @@ export class IdentityDocumentsController {
           return;
         }
         const targetCode = codes[0];
-        if (!targetCode) {
-          console.warn(`No checklist document code mapped for a ${docType} scan; ${stored.key} is not recorded.`);
-          return;
-        }
+        // the scan would be filed nowhere: the error goes to the catch below, which takes the copy back out
+        if (!targetCode) throw Object.assign(new Error(`this scan type (${docType}) has no checklist document`), {status: 422});
         const [[app]] = await conn.execute<any[]>(
           `SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
           [applicationId],
@@ -106,7 +106,7 @@ export class IdentityDocumentsController {
         if (!stage?.code) return;
 
         const reason = `Auto-added from ${docType.toUpperCase()} OCR scan`;
-        const departmentCode = stage.department_code || 'MKT';
+        const departmentCode: string | null = stage.department_code || null;
         const [[sd]] = await conn.execute<any[]>(
           `SELECT is_default FROM ${CRM.frozenWorkflowStageDocuments} WHERE workflow_freeze_id=? AND stage_code=? AND document_code=? LIMIT 1`,
           [app.workflow_freeze_id, stage.code, targetCode],
@@ -131,6 +131,7 @@ export class IdentityDocumentsController {
             action: 'ADD',
             workflowDocumentCode: targetCode,
             departmentCode,
+            systemAdded: true,
             isMandatory: false,
             reason,
             by,
@@ -148,6 +149,7 @@ export class IdentityDocumentsController {
             documentCode: master ? targetCode : null,
             customName: master ? null : targetCode,
             departmentCode,
+            systemAdded: true,
             isMandatory: false,
             reason,
             by,
@@ -162,8 +164,11 @@ export class IdentityDocumentsController {
         }
         await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by, replaceRule);
       });
-    } catch (err) {
+    } catch (err: any) {
       console.warn('The scan could not be added to the document checklist:', err);
+      // the copy made for the checklist is not kept without its row; the scan stays in temp, so it can be filed again
+      await this.storage.moveToBin(stored.key).catch(() => undefined);
+      throw new Problem(Number(err?.status) || 422, `The scan was not added to the document checklist: ${err?.message || 'unknown error'}`);
     }
   }
 
@@ -182,21 +187,22 @@ export class IdentityDocumentsController {
       const open = stakeholderId
         ? ((detail.legal?.deeds || []) as any[]).some(d => !d.frozen && (d.stakeholders || []).some((s: any) => s.id === stakeholderId))
         : !!doc && !doc.addLocked;
-      ensure(open, 'FAP Form sudah terkunci, dokumen ini tidak dapat ditambah atau diganti.', 409);
+      ensure(open, 'The FAP form is locked, so this document cannot be added or replaced.', 409);
     }
     const replaces = stakeholderId ? !!IDENTITY_FILE_PREFIX[docType] : docType === 'nib' || docType === 'npwp';
     if (!replaces) return;
     const old = ((doc?.files || []) as any[]).filter(f =>
       stakeholderId ? f.stakeholderId === stakeholderId && String(f.fileName).startsWith(IDENTITY_FILE_PREFIX[docType]) : !f.stakeholderId,
     );
-    ensure(!old.some(f => f.locked), 'Dokumen sudah diajukan atau disetujui, tidak dapat diganti.', 409);
+    ensure(!old.some(f => f.locked), 'The document is submitted or approved, so it cannot be replaced.', 409);
   }
 
   /**
    * Files a scan that is being used (the form it belongs to was saved or applied): the file is copied from the temp folder to the documents of its
    * application and added to the checklist. The scan stays in temp. Doing it again for the same scan gives the same result and does not copy twice.
    */
-  private async keepScan(tempKey: string, docType: string, by: UserId, stakeholderId: string | null = null) {
+  private async keepScan(tempKey: string, docType: string, actor: Actor, stakeholderId: string | null = null) {
+    const by = userId(actor);
     const abs = this.storage.tempAbsolute(tempKey);
     const exists = abs ? await fs.stat(abs).then(i => i.isFile(), () => false) : false;
     ensure(abs && exists, 'The scanned file was not found. Scan it again.', 404);
@@ -215,7 +221,7 @@ export class IdentityDocumentsController {
     }
     const name = path.basename(abs!);
     const folder = path.basename(path.dirname(abs!));
-    const [apps] = await this.db.pool.execute<any[]>('SELECT id FROM crm_applications WHERE application_number = ? AND deleted_at IS NULL LIMIT 1', [folder]);
+    const [apps] = await this.db.pool.execute<any[]>(`SELECT id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`, [folder]);
     ensure(apps[0], 'Application not found', 404);
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
@@ -223,6 +229,14 @@ export class IdentityDocumentsController {
     const normDocType = docType.toLowerCase();
     await this.assertNotLocked(apps[0].id, normDocType, stakeholderId);
     let jenisDoc = named![1];
+    const detectedKeepType = detectDocumentFileType(info.originalName || name);
+    const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
+    const isStakeholderKeep = !!stakeholderId || jenisDoc === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(normDocType);
+    const validatedKeep = await validateUploadedDocumentFile(this.db.pool, {
+      file: {buffer: body, originalname: info.originalName || name, mimetype: keepMime},
+      applicationId: apps[0].id,
+      candidateCodes: checklistCodes(normDocType, isStakeholderKeep),
+    });
     let stakeholderSeq: number | null = null;
     if (stakeholderId) {
       stakeholderSeq = await this.identities.stakeholderSequenceOf(stakeholderId);
@@ -237,23 +251,39 @@ export class IdentityDocumentsController {
     const stored = await this.storage.saveDocument(
       folder,
       jenisDoc,
-      named![3],
+      validatedKeep.extension || named![3],
       body,
       stakeholderSeq ? undefined : Number(named![2]),
       stakeholderSeq,
     );
-    const mime: Record<string, string> = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'};
     await this.addToChecklist(
       apps[0].id,
       normDocType,
       stored,
-      {originalname: info.originalName, mimetype: mime[named![3].toLowerCase()] || 'application/octet-stream', size: body.length},
+      {originalname: info.originalName, mimetype: validatedKeep.mimeType, size: body.length},
       by,
       stakeholderId,
     );
     await this.applications.syncChecklistStatus(apps[0].id);
     const out = {fileName: stored.fileName, documentPath: `documents/${stored.key}`, fileUrl: `/documents/${stored.key}`};
     await fs.writeFile(sidecar, JSON.stringify({...info, ...out}));
+    const [[row]] = await this.db.pool.query<any[]>(
+      `SELECT c.stage_code,c.document_code FROM ${CRM.applicationDocumentFiles} f JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+       WHERE f.application_id=? AND f.storage_path=? LIMIT 1`,
+      [apps[0].id, stored.key],
+      // the scan is already filed: without this row the entry only lacks its stage
+    ).catch((): any => [[undefined]]);
+    await recordActivity(
+      {
+        applicationId: apps[0].id,
+        stageCode: row?.stage_code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: `Document uploaded: ${stored.fileName}`,
+        details: `${row?.document_code || jenisDoc}, filed from a scan${info.originalName ? ` of ${info.originalName}` : ''}`,
+      },
+      actor,
+    );
     return out;
   }
 
@@ -263,10 +293,12 @@ export class IdentityDocumentsController {
     requireAuthority(req.actor, ...OCR_AUTHORITIES);
     const tempKey = String(req.body?.temp_key || '').trim();
     ensure(tempKey, 'temp_key is required', 400);
+    // a type that no checklist document is mapped to would copy the file and file it nowhere: refused before anything is copied
+    ensure(checklistCodes(String(req.body?.doc_type || '').toLowerCase(), false).length > 0, 'This scan type cannot be filed under the application.', 422);
     const kept = await this.keepScan(
       tempKey,
       String(req.body?.doc_type || ''),
-      userId(req.actor),
+      req.actor,
     );
     return {file_name: kept.fileName, document_path: kept.documentPath, fileUrl: kept.fileUrl};
   }
@@ -277,7 +309,7 @@ export class IdentityDocumentsController {
     const file = req.file;
     if (!file) {
       res.status(400);
-      return {error: 'File tidak ditemukan'};
+      return {error: 'File not found'};
     }
     const docType = String(req.body.doc_type || 'auto').toLowerCase();
     const subType = String(req.body.sub_type || req.body.context || req.body.subType || '').trim().toUpperCase();
@@ -306,36 +338,102 @@ export class IdentityDocumentsController {
     let savedApplication = false;
     if (appId && appId !== 'APP' && appId !== 'unknown') {
       const [appRows] = await this.db.pool.execute<any[]>(
-        'SELECT application_number FROM crm_applications WHERE id = ? LIMIT 1',
+        `SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`,
         [appId],
       );
       savedApplication = !!appRows[0];
       appNumber = appRows[0]?.application_number || appId;
     }
 
+    const isStakeholderScan =
+      !!stakeholderId || subType === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(docType);
+    const scanCodes = checklistCodes(docType, isStakeholderScan);
+    let validated = null;
+    if (scanCodes.length) {
+      validated = await validateUploadedDocumentFile(this.db.pool, {
+        file,
+        applicationId: savedApplication ? appId : null,
+        candidateCodes: scanCodes,
+      });
+    } else {
+      // Unmapped / auto OCR scan falls back to general safe document inspection.
+      assertDocumentFile(file);
+    }
+
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.
-    const ext = documentExtension(file.originalname, file.mimetype);
-    let result;
+    const ext = validated?.extension || path.extname(file.originalname || '').toLowerCase() || '.pdf';
+    let result: any;
     let tempKey: string | null = null;
-    try {
-      if (savedApplication) {
-        const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
-        tempKey = temp.key;
-        // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
-        await fs.writeFile(`${temp.absolutePath}.kept`, JSON.stringify({originalName: String(file.originalname || '').slice(0, 255)})).catch(() => undefined);
+    const canRunOcr = !validated || isOcrReadableDocumentType(validated.detectedType);
+
+    if (savedApplication) {
+      const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
+      tempKey = temp.key;
+      // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
+      await fs.writeFile(`${temp.absolutePath}.kept`, JSON.stringify({originalName: String(file.originalname || '').slice(0, 255)})).catch(() => undefined);
+      if (!canRunOcr) {
+        await recordActivity(
+          {
+            applicationId: appId,
+            ...(stakeholderId ? ACTIVITY_ITEM.stakeholders : ACTIVITY_ITEM.form),
+            actionType: 'UPDATE',
+            title: `Uploaded ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
+            details: `${validated!.detectedType} stored without OCR${tempKey ? `, ${tempKey}` : ''}`,
+          },
+          req.actor,
+        );
+        return {
+          status: 'ocr_skipped',
+          ocrSkipped: true,
+          doc_type: docType,
+          data: {},
+          fileName: null,
+          file_name: null,
+          filePath: null,
+          document_path: null,
+          fileUrl: null,
+          temp_key: tempKey,
+          message: `File type ${validated!.detectedType} is accepted; OCR text extraction skipped so please review or enter fields manually.`,
+        };
+      }
+      try {
         result = await this.worker.run(temp.absolutePath, docType);
-      } else {
+      } catch (err: any) {
+        if (err instanceof OcrBusyError) {
+          res.status(503);
+          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
+        }
+        res.status(500);
+        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
+        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
+      }
+    } else if (!canRunOcr) {
+      return {
+        status: 'ocr_skipped',
+        ocrSkipped: true,
+        doc_type: docType,
+        data: {},
+        fileName: null,
+        file_name: null,
+        filePath: null,
+        document_path: null,
+        fileUrl: null,
+        temp_key: null,
+        message: `File type ${validated!.detectedType} is accepted; OCR text extraction skipped so please review or enter fields manually.`,
+      };
+    } else {
+      try {
         result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType);
+      } catch (err: any) {
+        if (err instanceof OcrBusyError) {
+          res.status(503);
+          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
+        }
+        res.status(500);
+        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
+        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
       }
-    } catch (err: any) {
-      if (err instanceof OcrBusyError) {
-        res.status(503);
-        return {error: 'Pemindaian sedang penuh, coba lagi sebentar lagi.', code: 'OCR_BUSY'};
-      }
-      res.status(500);
-      // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
-      return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
     }
     if (result.type_mismatch) {
       // Wrong tab (e.g. a KITAS on the passport tab): it is not filed under the application and the data stays out of the tables
@@ -351,17 +449,14 @@ export class IdentityDocumentsController {
     // the audit trail: what the scan read, for a saved application (a scan made before the first save has nowhere to go)
     if (savedApplication) {
       const read = result.data && typeof result.data === 'object' ? result.data : result;
-      const skip = new Set(['status', 'type_mismatch', 'temp_key', 'fileName', 'file_name', 'filePath', 'document_path', 'fileUrl', 'raw_text', 'rawText', 'confidence']);
-      const changes = Object.entries(read as Record<string, unknown>)
-        .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && v !== '' && typeof v !== 'object')
-        .map(([k, v]) => ({section: 'OCR', field: k, label: k, newValue: String(v)}));
+      const changes = ocrChanges(read as Record<string, unknown>);
       await recordActivity(
         {
           applicationId: appId,
-          section: stakeholderId ? 'Stakeholders' : 'Customer & PIC',
+          ...(stakeholderId ? ACTIVITY_ITEM.stakeholders : ACTIVITY_ITEM.form),
           actionType: 'OCR_SCAN',
           title: `OCR scan of ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
-          details: `${changes.length} fields read${tempKey ? ` · ${tempKey}` : ''}`,
+          details: `${changes.length} fields read${tempKey ? `, ${tempKey}` : ''}`,
           changes,
         },
         req.actor,
@@ -379,7 +474,7 @@ export class IdentityDocumentsController {
     const {stakeholder_id, doc_type, data} = req.body || {};
     if (!stakeholder_id) {
       res.status(400);
-      return {error: 'stakeholder_id wajib diisi'};
+      return {error: 'stakeholder_id is required'};
     }
     const type = String(doc_type || 'ktp').toLowerCase();
     if (!IDENTITY_TYPES.includes(type)) {
@@ -389,7 +484,7 @@ export class IdentityDocumentsController {
     const appNumber = await this.identities.applicationNumberOf(String(stakeholder_id));
     if (!appNumber) {
       res.status(409);
-      return {error: 'Simpan stakeholder terlebih dahulu.'};
+      return {error: 'Save the stakeholder first.'};
     }
     const tempKey = String(data?.temp_key || '');
     if (!tempKey) return {status: 'unchanged', stakeholder_id, doc_type: type, file_name: null, document_path: null};
@@ -398,7 +493,7 @@ export class IdentityDocumentsController {
     const kept = await this.keepScan(
       tempKey,
       type,
-      userId(req.actor),
+      req.actor,
       String(stakeholder_id),
     );
     return {status: 'saved', stakeholder_id, doc_type: type, file_name: kept.fileName, document_path: kept.documentPath};

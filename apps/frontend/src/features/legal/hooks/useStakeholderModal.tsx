@@ -16,7 +16,16 @@ import {
   type ParsedPassportData,
 } from '@/features/ocr/lib/id-documents/types';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
-import {extractStreetAddress, formatKtpFullAddress, type Field} from '@liugong/shared';
+import {useMasterData} from '@/shared/master-data';
+import {
+  acceptedFileTypesForIdentityDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  extractStreetAddress,
+  formatDocumentFileTypes,
+  formatKtpFullAddress,
+  type Field,
+} from '@liugong/shared';
 import {useEffect, useMemo, useState} from 'react';
 
 export type StakeholderModalDialogProps = {
@@ -69,7 +78,7 @@ export function useStakeholderModal({
   const maxAvailableShare = Math.max(0, Math.round((100 - roundedOther) * 100) / 100);
   const shareCustomErrors: Record<string, string> = isShareExceeded
     ? {
-        sharePercentage: `Total persentase saham pada akta ini akan menjadi ${roundedTotal.toFixed(2)}% (melebihi batas maksimal 100%). Pemegang saham lain: ${roundedOther.toFixed(2)}%. Maksimal yang dapat diinput: ${maxAvailableShare.toFixed(2)}%.`,
+        sharePercentage: `The total share percentage of this deed would be ${roundedTotal.toFixed(2)}% (above the 100% limit). Other shareholders: ${roundedOther.toFixed(2)}%. The most you can enter: ${maxAvailableShare.toFixed(2)}%.`,
       }
     : {};
 
@@ -114,6 +123,7 @@ export function useStakeholderModal({
     return 'KTP';
   });
 
+  const master = useMasterData();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -261,11 +271,25 @@ export function useStakeholderModal({
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
+  const allowedForDoc = (target: StakeholderDocType) =>
+    acceptedFileTypesForIdentityDocument(master.documents, target.toLowerCase(), true).allowedTypes;
+  const currentAllowedTypes = allowedForDoc(docType);
+  const currentAcceptAttr = documentAcceptAttr(currentAllowedTypes);
+  const currentAcceptLabel = formatDocumentFileTypes(currentAllowedTypes);
+
   const handleUploadDoc = async (e: React.ChangeEvent<HTMLInputElement>, targetType: StakeholderDocType) => {
     const input = e.target;
     const f = input.files?.[0];
     if (!f) return;
     input.value = ''; // picking the same file again must trigger onChange again
+    const allowedTypes = allowedForDoc(targetType);
+    const detected = detectDocumentFileType(f.name, f.type);
+    if (!detected || !allowedTypes.includes(detected)) {
+      setUploadError(
+        `Only ${formatDocumentFileTypes(allowedTypes)} files are allowed for ${docTitles[targetType]}.`,
+      );
+      return;
+    }
     setUploadError('');
     const r = new FileReader();
     r.onload = async () => {
@@ -290,7 +314,9 @@ export function useStakeholderModal({
         // The scanned file is filed under the application (documents + checklist) by the server when the stakeholder is saved.
       } catch (err: any) {
         console.warn('OCR error:', err);
-        if (err?.code === 'WRONG_DOCUMENT_TYPE') setUploadError(err.message);
+        if (err?.code === 'WRONG_DOCUMENT_TYPE' || err?.code === 'OCR_FAILED') {
+          setUploadError(err.message);
+        }
       } finally {
         setOcrLoading(false);
       }
@@ -361,5 +387,7 @@ export function useStakeholderModal({
     applyDocOcrToForm,
     handleRemoveDoc,
     docTitles,
+    currentAcceptAttr,
+    currentAcceptLabel,
   };
 }

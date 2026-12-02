@@ -16,7 +16,7 @@ export function NpwpOcrTiles() {
               onClick={() => copyToClipboard('npwp', npwpParsed.npwpNumber!)}
             >
               {copiedKey === 'npwp' ? <Check size={11} /> : <Copy size={11} />}
-              {copiedKey === 'npwp' ? 'Tersalin' : 'Salin'}
+              {copiedKey === 'npwp' ? 'Copied' : 'Copy'}
             </button>
           )}
         </div>

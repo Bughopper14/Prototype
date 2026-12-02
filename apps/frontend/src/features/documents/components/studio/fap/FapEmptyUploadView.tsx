@@ -2,9 +2,15 @@
 import {useRef, useState} from 'react';
 import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
+import {useMasterData} from '@/shared/master-data';
+import {acceptedFileTypesForDocument, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
 
 export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
   const {a, busy, canUpload: mayUpload, activeItem, handleFileUpload} = useDocumentsStudioContext();
+  const master = useMasterData();
+  const allowedTypes = acceptedFileTypesForDocument(master.documents, 'FAP');
+  const acceptAttr = documentAcceptAttr(allowedTypes);
+  const acceptLabel = formatDocumentFileTypes(allowedTypes);
   // nothing is added to the signed FAP once the FAP form is locked
   const canUpload = mayUpload && !activeItem?.chk?.addLocked;
   const [dragging, setDragging] = useState(false);
@@ -58,7 +64,7 @@ export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => v
           <div className="fap-r2-drop-title">
             {busy ? 'Uploading and reading form with OCR…' : 'Drop the signed FAP form here, or browse'}
           </div>
-          <div className="fap-r2-drop-hint">PDF, PNG or JPEG (up to 20 MB)</div>
+          <div className="fap-r2-drop-hint">{acceptLabel} (up to 20 MB)</div>
           {canUpload && (
             <button
               type="button"
@@ -75,7 +81,7 @@ export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => v
           <input
             ref={inputRef}
             type="file"
-            accept="application/pdf,image/png,image/jpeg"
+            accept={acceptAttr}
             style={{display: 'none'}}
             disabled={busy || !canUpload}
             onChange={e => {

@@ -5,6 +5,7 @@ export * from './approval-labels';
 export * from './authorities';
 export * from './codes';
 export * from './deed-workflow';
+export * from './document-file-types';
 export * from './experience';
 export * from './fap-template';
 export * from './fields';

@@ -1,9 +1,7 @@
 import {
   ACTIVITY_EVENT,
   fetchActivities,
-  getReadActivityIds,
   getReadNotificationIds,
-  saveReadActivityIds,
   saveReadNotificationIds,
 } from '@/features/activity/lib/activity-store';
 import {type SystemActivity, type SystemNotificationItem} from '@/features/activity/lib/types';
@@ -11,7 +9,7 @@ import {type CreatedApplicationInfo} from '@/features/applications/NewApplicatio
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_PAGES, pageHref} from '@/shared/lib/routes';
-import {setMasterData} from '@/shared/master-data';
+import {refreshMasterData, setMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/features/workflow/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate} from 'react-router';
@@ -51,10 +49,6 @@ type CrmContextValue = {
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   activities: SystemActivity[];
-  readActivityIds: Set<string>;
-  unreadActivities: number;
-  markActivityRead: (id: string) => void;
-  markAllActivitiesRead: () => void;
 };
 
 const CrmContext = createContext<CrmContextValue | null>(null);
@@ -73,7 +67,6 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [customers, setCustomers] = useState<any[]>([]);
   const [serverNotifications, setServerNotifications] = useState<any[]>([]);
   const [activities, setActivities] = useState<SystemActivity[]>([]);
-  const [readActivityIds, setReadActivityIds] = useState(() => getReadActivityIds());
   const [readNotificationIds, setReadNotificationIds] = useState(() => getReadNotificationIds());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -146,6 +139,20 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     reload();
   }, [reload]);
 
+  // Refresh master catalog quietly on window focus/tab return so DB or other-tab is_active edits reflect right away.
+  useEffect(() => {
+    const syncCatalog = () => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshMasterData().catch(() => {});
+    };
+    window.addEventListener('focus', syncCatalog);
+    document.addEventListener('visibilitychange', syncCatalog);
+    return () => {
+      window.removeEventListener('focus', syncCatalog);
+      document.removeEventListener('visibilitychange', syncCatalog);
+    };
+  }, []);
+
   // Load the OCR models in the background once, so the first scan is fast
   useEffect(() => {
     api('/ocr/warmup', 'POST', {}).catch(() => {});
@@ -167,11 +174,10 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     };
   }, [user]);
 
-  // Activity and notification read-state is shared through browser events (see system-activity.ts).
+  // New activity and the read-state of notifications are announced through browser events (see activity-store.ts).
   useEffect(() => {
     const sync = () => {
       if (hasAuthority(user, 'CRM_ACTIVITY_VIEW')) fetchActivities().then(setActivities).catch(() => {});
-      setReadActivityIds(getReadActivityIds());
       setReadNotificationIds(getReadNotificationIds());
     };
     window.addEventListener(ACTIVITY_EVENT, sync);
@@ -220,18 +226,6 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     for (const n of serverNotifications.filter(item => !item.readAt)) {
       await api(`/notifications/${n.id}/read`, 'PATCH', {}).catch(() => {});
     }
-  };
-
-  const markActivityRead = (id: string) => {
-    const next = new Set(readActivityIds).add(id);
-    setReadActivityIds(next);
-    saveReadActivityIds(next);
-  };
-
-  const markAllActivitiesRead = () => {
-    const all = new Set(activities.map(a => a.id));
-    setReadActivityIds(all);
-    saveReadActivityIds(all);
   };
 
   const startNewApplication = useCallback(
@@ -303,10 +297,6 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     markNotificationRead,
     markAllNotificationsRead,
     activities,
-    readActivityIds,
-    unreadActivities: activities.filter(a => !a.read && !readActivityIds.has(a.id)).length,
-    markActivityRead,
-    markAllActivitiesRead,
   };
 
   return (

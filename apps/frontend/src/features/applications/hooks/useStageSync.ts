@@ -1,37 +1,26 @@
 /** Keeps the active stage and tab in step with the application (and with the tab asked for by the parent). */
 import {useEffect} from 'react';
-import {
-  initialScreen,
-  isPreAnalysisApplication,
-  stageForTab,
-} from '@/features/applications/lib/workspace/stage';
-import {firstStageCode} from '@/shared/master-data';
+import {screenOf, stageForTab} from '@/features/applications/lib/workspace/stage';
 
 export function useStageSync({
   a,
-  tab,
   setTab,
   setActiveStage,
   setActiveStageCode,
   initialTab,
 }: {
   a: any;
-  tab: number;
   setTab: (v: number) => void;
   setActiveStage: (v: string) => void;
   setActiveStageCode?: (v: string) => void;
   initialTab?: number;
 }) {
   useEffect(() => {
-    if (initialTab !== undefined) return;
-    setActiveStage(initialScreen(a));
-    setActiveStageCode?.(a?.stage || firstStageCode() || '');
-    if (isPreAnalysisApplication(a) && tab === 0) setTab(8);
-  }, [a.id, a.stage, initialTab]);
-
-  useEffect(() => {
     if (initialTab !== undefined) {
-      const target = stageForTab(a, initialTab);
+      // opened on Approvals: show the stage that waits for this person (the card of a waiting group shows on every stage)
+      const waiting = initialTab === 10 ? (a.approval?.current || []).find((c: any) => c.stageCode && c.steps.some((s: any) => s.canAct && !s.asAdmin)) : null;
+      const stage = waiting && (a.workflow?.stages || []).find((s: any) => s.code === waiting.stageCode);
+      const target = stage ? {screen: screenOf(stage), code: stage.code as string} : stageForTab(a, initialTab);
       setTab(initialTab);
       setActiveStage(target.screen);
       setActiveStageCode?.(target.code);

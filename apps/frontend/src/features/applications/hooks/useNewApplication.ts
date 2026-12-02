@@ -185,7 +185,7 @@ export function useNewApplication({
       }
 
       notify(
-        `Aplikasi ${application.id}${assignedPreNo ? ` · Pre-Analysis ${assignedPreNo}` : ''} berhasil dibuat. Anda dapat melanjutkan pengisian Stakeholders, Proposal, dan Pre-Analysis.`,
+        `Application ${application.id}${assignedPreNo ? `, Pre-Analysis ${assignedPreNo}` : ''} was created. You can continue with Stakeholders, Proposal and Pre-Analysis.`,
       );
       // The server logs the creation in the activity feed.
       let fullApp: any;

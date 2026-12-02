@@ -70,12 +70,12 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
 
   let sublineText = numberText;
   if (section === 'active') {
-    if (x.id === activeAmendmentDeed?.id) sublineText = `${numberText} · Current`;
-    else if (x.id === primaryEstablishmentDeed?.id) sublineText = `${numberText} · Primary`;
+    if (x.id === activeAmendmentDeed?.id) sublineText = `${numberText}, Current`;
+    else if (x.id === primaryEstablishmentDeed?.id) sublineText = `${numberText}, Primary`;
   } else if (section === 'history') {
-    sublineText = replacedByNumber ? `${numberText} · Replaced by No. ${replacedByNumber}` : `${numberText} · Historical`;
+    sublineText = replacedByNumber ? `${numberText}, Replaced by No. ${replacedByNumber}` : `${numberText}, Historical`;
   } else if (x.source === 'Sistem') {
-    sublineText = `${numberText} · System data`;
+    sublineText = `${numberText}, System data`;
   }
 
   const rawIds = getDeedCategoryIds(x);
@@ -178,7 +178,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
               }}
               title={rowLocked ? 'View stakeholders & ownership' : 'Manage stakeholders & ownership'}
             >
-              {stakeholdersList.length} stakeholder(s) · {shareLabel}
+              {stakeholdersList.length} stakeholder(s), {shareLabel}
             </button>
           )}
         </div>

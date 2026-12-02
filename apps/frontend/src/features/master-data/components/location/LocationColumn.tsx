@@ -84,7 +84,7 @@ export function LocationColumn({
                   <span className="region-col-row-name">{x.name}</span>
                   <span className="region-col-row-sub">
                     {subtitle}
-                    {key === 'province' && x.region ? ` · ${x.region}` : ''}
+                    {key === 'province' && x.region ? `, ${x.region}` : ''}
                   </span>
                 </div>
                 <div className="region-col-row-right">

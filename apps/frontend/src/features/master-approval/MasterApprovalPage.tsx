@@ -1,6 +1,6 @@
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
-import {levelsOf} from '@/features/workflow/editor/ApprovalList';
+import {levelsOf} from '@/features/workflow/model';
 import {Modal} from '@/shared/ui/Modal';
 import {
   AlertTriangle,
@@ -26,6 +26,9 @@ import {
   type AuthorityChoice,
   type MasterApproval,
 } from './api';
+import {MasterExportActions} from '@/features/master-data/components/MasterExportActions';
+import {useMasterTableSelection} from '@/features/master-data/hooks/useMasterTableSelection';
+import {downloadCsv} from '@/features/master-data/masterFormat';
 import {ApplicationsDialog} from '@/shared/ui/ApplicationsDialog';
 import {VersionTimeline} from '@/shared/ui/VersionTimeline';
 
@@ -354,7 +357,7 @@ function HistoryDialog({code, onClose}: {code: string; onClose: () => void}) {
                       <ul className="vt-usedlist">
                         {v.workflows.map(w => (
                           <li key={w.freezeId}>
-                            <b>{w.name}</b> <span className="vt-muted">· version {w.freezeVersion}</span>
+                            <b>{w.name}</b><span className="vt-muted">, version {w.freezeVersion}</span>
                             <ul>
                               {w.places.map((p, i) => (
                                 <li key={i}>{p}</li>
@@ -476,15 +479,50 @@ export function MasterApprovals({
   }, [reload, notify]);
 
   const query = q.trim().toLowerCase();
-  const shown = rows.filter(
-    a =>
-      !query ||
-      `${a.code} ${a.name} ${a.description || ''} ${a.levels
-        .map(l => (l.isPicMarketing ? 'PIC Marketing' : l.authorityName))
-        .join(' ')}`
-        .toLowerCase()
-        .includes(query),
+  const shown = useMemo(
+    () =>
+      rows.filter(
+        a =>
+          !query ||
+          `${a.code} ${a.name} ${a.description || ''} ${a.levels
+            .map(l => (l.isPicMarketing ? 'PIC Marketing' : l.authorityName))
+            .join(' ')}`
+            .toLowerCase()
+            .includes(query),
+      ),
+    [rows, query],
   );
+
+  const allKeys = useMemo(() => rows.map(r => r.code), [rows]);
+  const visibleKeys = useMemo(() => shown.map(r => r.code), [shown]);
+  const {
+    selectedKeys,
+    selectedCount,
+    allVisibleSelected,
+    someVisibleSelected,
+    toggleRow,
+    toggleAllVisible,
+    clearSelection,
+  } = useMasterTableSelection(allKeys, visibleKeys);
+
+  const selectedRows = useMemo(() => rows.filter(r => selectedKeys.has(r.code)), [rows, selectedKeys]);
+
+  function exportApprovals(list: typeof rows, filename: string) {
+    if (!list.length) return;
+    const headers = ['Name', 'Code', 'Description', 'Order of Approvers', 'Used In', 'Running'];
+    const dataRows = list.map(a => {
+      const flowText = levelsOf(a)
+        .map((layer, idx) => `${idx + 1}. ${layer.authorities.join(' & ')}`)
+        .join(' -> ');
+      const usedInText = a.workflows.length
+        ? `${a.workflows.length} workflow${a.workflows.length === 1 ? '' : 's'} (${a.workflows.map(w => w.name).join('; ')})`
+        : 'Not used';
+      const runningCount = a.applications ?? 0;
+      const runningText = runningCount > 0 ? `${runningCount} app${runningCount === 1 ? '' : 's'}` : '0';
+      return [a.name, a.code, a.description || '', flowText || 'No approvers', usedInText, runningText];
+    });
+    downloadCsv(filename, headers, dataRows);
+  }
 
   function openEdit(a: MasterApproval) {
     setDraft({
@@ -519,6 +557,13 @@ export function MasterApprovals({
               ? `${shown.length} of ${rows.length} approvals`
               : `${rows.length} ${rows.length === 1 ? 'approval' : 'approvals'}`}
           </span>
+          <MasterExportActions
+            selectedCount={selectedCount}
+            totalVisibleCount={shown.length}
+            onClearSelection={clearSelection}
+            onExportSelected={() => exportApprovals(selectedRows, 'master-approvals-selected.csv')}
+            onExportAll={() => exportApprovals(shown, 'master-approvals.csv')}
+          />
           {!hideHeaderActions && canEdit && (
             <button type="button" className="master-add-primary-btn" onClick={() => setDraft(blank())}>
               <Plus size={15} />
@@ -533,6 +578,19 @@ export function MasterApprovals({
           <table className="master-modern-table ma-modern-table">
             <thead>
               <tr>
+                <th className="master-col-check">
+                  <input
+                    type="checkbox"
+                    className="master-table-checkbox"
+                    checked={allVisibleSelected}
+                    ref={el => {
+                      if (el) el.indeterminate = someVisibleSelected;
+                    }}
+                    disabled={shown.length === 0}
+                    onChange={toggleAllVisible}
+                    aria-label="Select all visible approvals"
+                  />
+                </th>
                 <th>APPROVAL</th>
                 <th>ORDER OF APPROVERS</th>
                 <th>USED IN</th>
@@ -543,8 +601,18 @@ export function MasterApprovals({
             <tbody>
               {shown.map(a => {
                 const wfOpen = wfMenu === a.code;
+                const isSelected = selectedKeys.has(a.code);
                 return (
-                  <tr key={a.code}>
+                  <tr key={a.code} className={isSelected ? 'is-selected' : undefined}>
+                    <td className="master-col-check">
+                      <input
+                        type="checkbox"
+                        className="master-table-checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleRow(a.code)}
+                        aria-label={`Select ${a.name}`}
+                      />
+                    </td>
                     <td className="ma-cell-approval">
                       <div className="ma-table-title" title={a.code}>
                         {a.name}
@@ -634,7 +702,7 @@ export function MasterApprovals({
 
               {!shown.length && (
                 <tr>
-                  <td colSpan={5} className="master-table-empty">
+                  <td colSpan={6} className="master-table-empty">
                     No approval found.
                   </td>
                 </tr>

@@ -62,10 +62,16 @@ export function useLegalEditor({
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
   const remarkCategories = (master.remarkCategoryId || [])
-    .filter((x: any) => x.active !== false)
-    .map((x: any) => ({id: x.value, name: x.name, remarks: '', deedScope: x.deedScope || 'ALL'}));
-  const establishmentDeedCat = remarkCategories.find(x => x.deedScope === 'ESTABLISHMENT');
-  const amendmentRemarkCategories = remarkCategories.filter(x => x.deedScope !== 'ESTABLISHMENT');
+    .map((x: any) => ({
+      id: x.value,
+      name: x.name,
+      remarks: '',
+      deedScope: x.deedScope || 'ALL',
+      active: x.active !== false,
+    }));
+  const activeRemarkCategories = remarkCategories.filter(x => x.active);
+  const establishmentDeedCat = activeRemarkCategories.find(x => x.deedScope === 'ESTABLISHMENT');
+  const amendmentRemarkCategories = activeRemarkCategories.filter(x => x.deedScope !== 'ESTABLISHMENT');
   const getDeedCategoryIds = (d: any): string[] => {
     if (Array.isArray(d?.remarkCategoryIds) && d.remarkCategoryIds.length > 0) return d.remarkCategoryIds;
     if (d?.remarkCategoryId) return [d.remarkCategoryId];
@@ -128,7 +134,11 @@ export function useLegalEditor({
       .then(res => {
         if (res?.legal) onChange(res.legal);
       })
-      .catch(e => console.warn('Auto-save of the deed from the FAP form failed:', e));
+      .catch(e => {
+        // tried again the next time (the key is taken back), and the user is told
+        for (const d of pending) storedAuto.current.delete(`${application.id}:${String(d.deedNumber).trim().toLowerCase()}`);
+        notify?.(e?.message || 'The deed from the FAP form could not be saved. It will be tried again.');
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application?.id, application?.customer?.establishmentActNo, application?.customer?.establishmentDate, application?.latestDeedNo, application?.latestDeedDate, deeds.length]);
   const listLocked = locked(deeds.find(d => d.id === stakeholderList));
@@ -171,7 +181,7 @@ export function useLegalEditor({
           stakeholders: savedRows,
         });
         if (res && res.legal) {
-          if (await saveStakeholderScans(rows)) {
+          if (await saveStakeholderScans(rows, notify)) {
             res = await api(`/applications/${application.id}`);
             onDocumentsChanged?.(res);
           }
@@ -328,7 +338,7 @@ export function useLegalEditor({
       try {
         let res = await api(`/applications/${application.id}/page-legal`, 'PUT', {legal: nextLegal});
         if (res && res.legal) {
-          if (await saveStakeholderScans(preparedPeople)) {
+          if (await saveStakeholderScans(preparedPeople, notify)) {
             res = await api(`/applications/${application.id}`);
             onDocumentsChanged?.(res);
           }
@@ -395,12 +405,20 @@ export function useLegalEditor({
         selectedDeedId: nextId,
       };
     const nextRows = nextId ? rowsFor(remaining[0]) : [];
+    const before = {value, rows: stakeholders, wasSelected: deleting.id === selectedId};
     if (deleting.id === selectedId) onStakeholdersChange(legal, nextRows);
     else onChange(legal);
     if (application?.id && !application.isNew) {
-      api(`/applications/${application.id}/page-legal`, 'PUT', {legal, stakeholders: nextRows}).catch(e =>
-        console.warn('Auto-delete legal deed error:', e),
-      );
+      api(`/applications/${application.id}/page-legal`, 'PUT', {legal, stakeholders: nextRows})
+        .then(res => {
+          if (res?.legal) onChange(res.legal);
+        })
+        .catch(e => {
+          // the server refused the delete: the deed comes back on screen, and the user is told why
+          if (before.wasSelected) onStakeholdersChange(before.value, before.rows);
+          else onChange(before.value);
+          notify?.(e?.message || 'The deed could not be deleted.');
+        });
     }
     setDeleting(null);
   };

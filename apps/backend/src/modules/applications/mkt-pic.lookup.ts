@@ -42,4 +42,56 @@ export class MktPicLookup {
       ]),
     );
   }
+
+  /** Every active user with their department (PIC Marketing pickers). */
+  async directory() {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT u.id, u.username, u.full_name, d.department_name, d.department_code
+       FROM ${USER_TABLES.users} u
+       LEFT JOIN ${USER_TABLES.departments} d ON d.dept_id = u.dept_id
+       WHERE u.is_active = 1
+       ORDER BY u.full_name, u.username`,
+    );
+    return rows.map((u: any) => ({
+      id: Number(u.id),
+      username: u.username,
+      fullName: u.full_name || null,
+      departmentName: u.department_name || null,
+      departmentCode: u.department_code || null,
+    }));
+  }
+
+  /** Every active user with department and role, and the active departments. */
+  async usersAndDepartments() {
+    const [users] = await this.db.pool.query<any[]>(
+      `SELECT u.id, u.username, u.full_name, u.dept_id, d.department_name, d.department_code,
+              (SELECT r.role_name FROM ${USER_TABLES.user_app_roles} ur JOIN ${USER_TABLES.roles} r ON r.id = ur.role_id WHERE ur.user_id = u.id LIMIT 1) AS role_name
+       FROM ${USER_TABLES.users} u
+       LEFT JOIN ${USER_TABLES.departments} d ON d.dept_id = u.dept_id
+       WHERE u.is_active = 1
+       ORDER BY COALESCE(NULLIF(u.full_name, ''), u.username)`,
+    );
+    const [departments] = await this.db.pool.query<any[]>(
+      `SELECT dept_id, department_code, department_name
+       FROM ${USER_TABLES.departments}
+       WHERE is_active = 1
+       ORDER BY dept_id`,
+    );
+    return {
+      users: users.map((u: any) => ({
+        id: Number(u.id),
+        username: u.username,
+        fullName: u.full_name || null,
+        deptId: u.dept_id ? Number(u.dept_id) : null,
+        departmentName: u.department_name || null,
+        departmentCode: u.department_code || null,
+        roleName: u.role_name || null,
+      })),
+      departments: departments.map((d: any) => ({
+        id: Number(d.dept_id),
+        code: d.department_code,
+        name: d.department_name,
+      })),
+    };
+  }
 }
