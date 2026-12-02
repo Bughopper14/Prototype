@@ -6,7 +6,7 @@ import {blank, projectFields} from '@liugong/shared';
 import {useEffect, useState} from 'react';
 import {useNavigate, useParams, useSearchParams} from 'react-router';
 import {ApplicationWorkspace} from './components/ApplicationWorkspace';
-import {SCREEN, screenOfStageCode} from '@/shared/master-data';
+import {refreshMasterData, SCREEN, screenOfStageCode} from '@/shared/master-data';
 
 const PRE_ANALYSIS_TAB = 8;
 const DOCUMENTS_TAB = 6;
@@ -25,6 +25,7 @@ function ApplicationDetail() {
   useEffect(() => {
     let live = true;
     setApplication(null);
+    void refreshMasterData().catch(() => {});
     api(`/applications/${id}`)
       .then(record => {
         if (!live) return;

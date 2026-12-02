@@ -7,7 +7,7 @@ import {ViewerToolbar} from '@/features/ocr/components/nib-modal/upload/ViewerTo
 import {useNibOcrModalContext} from '@/features/ocr/components/nib-modal/NibOcrModalContext';
 
 export function NibUploadZone() {
-  const {fileInputRef, fileUrl, handleFileUpload} = useNibOcrModalContext();
+  const {fileInputRef, fileUrl, handleFileUpload, nibAcceptAttr, fileError} = useNibOcrModalContext();
   return (
     <div
       style={{
@@ -19,6 +19,11 @@ export function NibUploadZone() {
         minWidth: 0,
       }}
     >
+      {fileError && (
+        <div className="error" role="alert" style={{margin: 0}}>
+          {fileError}
+        </div>
+      )}
       {fileUrl ? (
         <div
           style={{
@@ -49,7 +54,7 @@ export function NibUploadZone() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,application/pdf"
+        accept={nibAcceptAttr}
         onChange={handleFileUpload}
         style={{display: 'none'}}
       />

@@ -10,10 +10,15 @@ export function FinancingPurposeColumn() {
   const {purposeList, togglePurpose} = usePurposeSelection();
   const master = useMasterData();
   // crm_master_financing_purpose_options, grouped under their facility purpose (crm_master_facility_purposes)
-  const options = (master.financingPurposeOption || []).filter(o => o.active && o.visible !== false);
+  const visibleOptions = (master.financingPurposeOption || []).filter(o => o.visible !== false);
   const groups = (master.facilityPurpose || [])
-    .map(purpose => ({purpose, options: options.filter(o => o.parentValue === purpose.value)}))
-    .filter(g => g.options.length);
+    .map(purpose => ({
+      purpose,
+      options: visibleOptions.filter(
+        o => o.parentValue === purpose.value && ((purpose.active && o.active) || purposeList.includes(o.value)),
+      ),
+    }))
+    .filter(g => g.options.length > 0 && (g.purpose.active || g.options.some(o => purposeList.includes(o.value))));
   return (
     <div
       style={{
@@ -82,7 +87,10 @@ export function FinancingPurposeColumn() {
                     onChange={() => togglePurpose(item.value)}
                     style={{cursor: canEdit ? 'pointer' : 'default', accentColor: '#2563eb'}}
                   />
-                  <span style={{lineHeight: 1.35}}>{item.name}</span>
+                  <span style={{lineHeight: 1.35}}>
+                    {item.name}
+                    {(!item.active || !purpose.active) && ' (Inactive)'}
+                  </span>
                 </label>
               );
             })}

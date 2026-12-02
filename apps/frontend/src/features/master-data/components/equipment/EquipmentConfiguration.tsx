@@ -1,0 +1,104 @@
+/** Unit & Asset 5-column Miller editor: Unit Category > Brand > Type > Model > Asset Name. */
+import {currentMasterData, MasterItemDialog, useMasterData} from '@/shared/master-data';
+import type {MasterItem} from '@liugong/shared';
+import {Briefcase, ChevronRight, Search} from 'lucide-react';
+import {useState} from 'react';
+import {useEquipmentLevels, type EquipmentLevelKey} from '../../hooks/useEquipmentLevels';
+import {EquipmentColumn} from './EquipmentColumn';
+
+export function EquipmentConfiguration({embedded = false}: {embedded?: boolean} = {}) {
+  const data = useMasterData();
+  const [editing, setEditing] = useState<{key: string; item?: MasterItem; parent?: string} | null>(null);
+  const [search, setSearch] = useState('');
+
+  const {
+    levels,
+    childCounts,
+    select,
+    clearSelection,
+    selectResolvedPath,
+  } = useEquipmentLevels(data, {search});
+
+  const breadcrumbs = levels
+    .map(lvl => ({key: lvl.key, item: lvl.selected}))
+    .filter((x): x is {key: EquipmentLevelKey; item: MasterItem} => !!x.item);
+
+  return (
+    <div className="location-config">
+      {!embedded && (
+        <div className="location-config-toolbar">
+          <div>
+            <span className="location-eyebrow">
+              <Briefcase size={14} />
+              PROJECT &amp; ASSET
+            </span>
+            <h3>Unit &amp; Asset</h3>
+            <p>Unit Category → Brand → Type → Model → Asset Name. Used in the financing proposal of the FAP form.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="region-controls-bar">
+        <div className="region-controls-left">
+          <div className="master-search-box region-search-box">
+            <Search size={15} />
+            <input
+              type="search"
+              aria-label="Search in all levels"
+              placeholder="Search in all levels"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="region-trail-breadcrumb" role="navigation" aria-label="Selected unit and asset path">
+            {breadcrumbs.map((b, i) => (
+              <span key={b.key} className="region-trail-seg">
+                {i > 0 && <ChevronRight size={13} className="region-trail-sep" aria-hidden="true" />}
+                <button
+                  type="button"
+                  className={`region-trail-btn ${i === breadcrumbs.length - 1 ? 'current' : ''}`}
+                  onClick={() => select(b.key, b.item.value)}
+                >
+                  {b.item.name}
+                </button>
+              </span>
+            ))}
+            {breadcrumbs.length > 0 && (
+              <button type="button" className="region-trail-clear" onClick={clearSelection}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="region-columns-grid">
+        {levels.map(level => (
+          <EquipmentColumn
+            key={level.key}
+            level={level}
+            childCountMap={level.key === 'assetName' ? undefined : childCounts[level.key]}
+            hasSearch={!!search.trim()}
+            onSelect={value => select(level.key, value, {toggle: true})}
+            onAdd={() => setEditing({key: level.key, parent: level.parent?.value})}
+            onEdit={item => setEditing({key: level.key, item, parent: item.parentValue || level.parent?.value})}
+          />
+        ))}
+      </div>
+
+      {editing && (
+        <MasterItemDialog
+          key={`${editing.key}:${editing.item?.value || 'new'}:${editing.parent || ''}`}
+          groupKey={editing.key}
+          item={editing.item}
+          parentValue={editing.parent}
+          onClose={() => setEditing(null)}
+          onSaved={item => {
+            selectResolvedPath(currentMasterData(), editing.key, item);
+          }}
+        />
+      )}
+    </div>
+  );
+}

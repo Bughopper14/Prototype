@@ -86,6 +86,7 @@ export function InvestmentPlanField() {
                     }}
                   >
                     {item.name || item.value}
+                    {!item.active && ' (Inactive)'}
                   </span>
                 </label>
 

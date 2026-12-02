@@ -1,6 +1,14 @@
 /** The deed document card: compact file card with Open link + picker/upload when editable. */
 import {Upload} from 'lucide-react';
 import {api} from '@/shared/lib/api';
+import {useMasterData} from '@/shared/master-data';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  documentFileBadgeInfo,
+  formatDocumentFileTypes,
+} from '@liugong/shared';
 
 function fmtSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return '';
@@ -33,8 +41,10 @@ export function DeedApprovalDocument({
   checklist: any;
   onUpdated: (a: any) => void;
 }) {
+  const master = useMasterData();
+  const deedAllowedTypes = acceptedFileTypesForDocument(master.documents, 'DEED');
   const fileObj = documentId ? files.find((f: any) => f.id === documentId) : null;
-  const isPdf = (fileObj?.mimeType || '').includes('pdf') || String(fileObj?.fileName || '').toLowerCase().endsWith('.pdf');
+  const badge = documentFileBadgeInfo(fileObj?.fileName, fileObj?.mimeType);
   const sizeText = fmtSize(fileObj?.fileSize);
 
   if (!canSubmit && !documentId) return null;
@@ -67,11 +77,17 @@ export function DeedApprovalDocument({
             {busy ? 'Uploading...' : 'Upload'}
             <input
               type="file"
-              accept="application/pdf,image/png,image/jpeg"
+              accept={documentAcceptAttr(deedAllowedTypes)}
               disabled={busy}
               onChange={async e => {
                 const f = e.target.files?.[0];
                 if (!f) return;
+                const detected = detectDocumentFileType(f.name, f.type);
+                if (!detected || !deedAllowedTypes.includes(detected)) {
+                  setError(`Upload a valid ${formatDocumentFileTypes(deedAllowedTypes)} file.`);
+                  e.target.value = '';
+                  return;
+                }
                 setBusy(true);
                 setError('');
                 try {
@@ -96,8 +112,8 @@ export function DeedApprovalDocument({
       {documentId && (
         <div className="deed-drawer-doc-card">
           <div className="deed-drawer-doc-left">
-            <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
-              {isPdf ? 'PDF' : 'IMG'}
+            <span className={`r1-file-badge ${badge.kind}`}>
+              {badge.label}
             </span>
             <div className="deed-drawer-doc-info">
               <strong className="deed-drawer-doc-name">{fileObj?.fileName || 'Deed document'}</strong>

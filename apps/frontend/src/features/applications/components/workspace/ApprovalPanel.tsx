@@ -5,14 +5,23 @@
  */
 import {COMPARISON_SECTION} from '@liugong/shared';
 import {useMemo, useState} from 'react';
-import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, UserRound} from 'lucide-react';
+import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {SCREEN} from '@/shared/master-data';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
-import {rejectedPart, whoOf, type Scope, type Step} from '@/features/applications/components/workspace/approval-shared';
+import {
+  isMyTurn,
+  layersOf as stepLayersOf,
+  openedAgain,
+  rejectedPart,
+  shownStatus,
+  whoOf,
+  type Scope,
+  type Step,
+} from '@/features/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
 
 type StageProgressItem = {
@@ -98,6 +107,109 @@ function levelsOf(place?: ApprovalPlace): [number, string[]][] {
     map.set(lv.levelNo, list);
   }
   return [...map.entries()].sort((x, y) => x[0] - y[0]);
+}
+
+function fmtShortDate(v?: string | null): string {
+  if (!v) return '';
+  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
+}
+
+const stageStepState = (s: Step) => (s.reopened ? 'APPROVED' : shownStatus(s));
+
+function stepMetaText(step: Step, layer: Step[], layerIdx: number, roundLocked: boolean, isClosed: boolean): string {
+  const st = stageStepState(step);
+  const lastDec = step.decisions[step.decisions.length - 1];
+  if (st === 'APPROVED') {
+    return lastDec
+      ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      : 'Approved';
+  }
+  if (st === 'REJECTED') {
+    return lastDec
+      ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      : 'Rejected';
+  }
+  if (st === 'PENDING') {
+    if (roundLocked) return 'Waiting for documents or deeds';
+    if (isMyTurn(step)) return 'Waiting for your decision';
+    if (layer.some(isMyTurn)) return 'Waiting (parallel with you)';
+    return step.startedAt ? `Waiting since ${fmtShortDate(step.startedAt)}` : 'Waiting for decision';
+  }
+  return isClosed || layerIdx === 0 ? 'Not decided' : `Starts after level ${layerIdx}`;
+}
+
+/** Live stage approval levels: synced with the Approval tab's active round indicators and approver decisions. */
+function LiveStageLevels({layers, roundLocked, ended}: {layers: Step[][]; roundLocked: boolean; ended: boolean}) {
+  return (
+    <ol className="sub-levels">
+      {layers.map((layer, li) => {
+        const allDone = layer.every(s => stageStepState(s) === 'APPROVED');
+        const hasRej = layer.some(s => stageStepState(s) === 'REJECTED');
+        const isNow = !allDone && !hasRej && layer.some(s => stageStepState(s) === 'PENDING');
+        const isClosed = ended || layer.some(s => s.status === 'CANCELLED');
+        const lvlTone = allDone ? 'done' : hasRej ? 'rejected' : isNow ? (roundLocked ? 'locked' : 'now') : 'next';
+        const lvlLabel = allDone
+          ? 'Approved'
+          : hasRej
+            ? 'Rejected'
+            : isNow
+              ? roundLocked
+                ? 'Locked'
+                : 'In approval'
+              : isClosed
+                ? 'Not decided'
+                : 'Not started';
+
+        return (
+          <li key={li} className={`sub-level${allDone ? ' is-done' : ''}`}>
+            <span className={`sub-step-badge is-${lvlTone}`}>
+              {allDone ? (
+                <Check size={12} strokeWidth={3} />
+              ) : hasRej ? (
+                <X size={12} strokeWidth={3} />
+              ) : isNow ? (
+                roundLocked ? <Lock size={11} /> : <span className="sub-step-dot" />
+              ) : (
+                li + 1
+              )}
+            </span>
+            <div className="sub-step-body">
+              <span className="sub-level-name">Level {li + 1}</span>
+              <span className={`sub-step-state is-${lvlTone}`}>{lvlLabel}</span>
+            </div>
+            <ul className="sub-approvers sub-approvers-live">
+              {layer.map(step => {
+                const st = stageStepState(step);
+                const tone = st === 'APPROVED' ? 'done' : st === 'REJECTED' ? 'rejected' : st === 'PENDING' ? (roundLocked ? 'locked' : 'now') : 'next';
+                const meta = stepMetaText(step, layer, li, roundLocked, isClosed);
+                return (
+                  <li key={step.id} className={`sub-approver-live is-${tone}`}>
+                    <span className={`sub-approver-icon is-${tone}`}>
+                      {tone === 'done' ? (
+                        <Check size={10} strokeWidth={3} />
+                      ) : tone === 'rejected' ? (
+                        <X size={10} strokeWidth={3} />
+                      ) : tone === 'now' ? (
+                        <span className="sub-approver-dot" />
+                      ) : tone === 'locked' ? (
+                        <Lock size={10} />
+                      ) : (
+                        <UserRound size={11} />
+                      )}
+                    </span>
+                    <div className="sub-approver-copy">
+                      <span className="sub-approver-name">{whoOf(step)}</span>
+                      <span className={`sub-approver-meta is-${tone}`}>{meta}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /** Who is asked on one level: one tag each, they are asked at the same time. */
@@ -321,7 +433,24 @@ export function ApprovalPanel() {
   const workflowGroups: {code: string; name: string; order: number}[] = a.workflow?.groups || [];
   const group = workflowGroups.find(g => g.code === selectedStage?.groupCode);
   const groupStages = stages.filter(st => st.groupCode === selectedStage?.groupCode);
-  const groupRound = ((a.approval?.current || []) as Scope[]).find(c => c.scope === 'GROUP' && c.groupCode === selectedStage?.groupCode);
+  const currentScopes = (a.approval?.current || []) as Scope[];
+  const stageRound = selectedStage ? currentScopes.find(c => c.scope === 'STAGE' && c.stageCode === selectedStage.stage) : undefined;
+  const groupRound = currentScopes.find(c => c.scope === 'GROUP' && c.groupCode === selectedStage?.groupCode);
+  const stageLayers = useMemo(() => (stageRound?.steps?.length ? stepLayersOf(stageRound.steps) : []), [stageRound]);
+  const stageEnded = useMemo(
+    () => Boolean(stageRound?.steps?.some(s => stageStepState(s) === 'REJECTED' || s.status === 'CANCELLED')),
+    [stageRound],
+  );
+  const stageFlowBadge = useMemo(() => {
+    if (!stageRound?.steps?.length) return null;
+    const roundPrefix = `Round ${stageRound.roundNo || 1}`;
+    const hasRej = stageRound.steps.some(s => stageStepState(s) === 'REJECTED');
+    if (hasRej) return {label: `${roundPrefix} · Rejected`, tone: 'red'};
+    if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} · Opened again`, tone: 'red'};
+    if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} · Approved`, tone: 'green'};
+    if (stageRound.locked) return {label: `${roundPrefix} · Locked`, tone: 'amber'};
+    return {label: `${roundPrefix} · In approval`, tone: 'blue'};
+  }, [stageRound]);
 
   // A stage or group is shown as rejected while somebody rejected a step of its newest round and a stage under it still waits to be
   // submitted again. A step opened again by the rejection of its group was not rejected by anybody (`reopened`).
@@ -631,8 +760,15 @@ export function ApprovalPanel() {
 
         {/* The approval of this stage, after its submit */}
         <div className="sub-side-card">
-          <h3 className="sub-side-title">{isSubmitted || isDone ? `Approval of ${stageLabel}` : `Approval after you submit ${stageLabel}`}</h3>
-          {groupedLevels.length > 0 ? (
+          <div className="sub-side-head">
+            <h3 className="sub-side-title">
+              {stageLayers.length > 0 || isSubmitted || isDone ? `Approval of ${stageLabel}` : `Approval after you submit ${stageLabel}`}
+            </h3>
+            {stageFlowBadge && <span className={`sub-flow-pill is-${stageFlowBadge.tone}`}>{stageFlowBadge.label}</span>}
+          </div>
+          {stageLayers.length > 0 ? (
+            <LiveStageLevels layers={stageLayers} roundLocked={Boolean(stageRound?.locked)} ended={stageEnded} />
+          ) : groupedLevels.length > 0 ? (
             <ol className="sub-levels">
               {groupedLevels.map(([levelNo, roles]) => (
                 <li key={levelNo} className="sub-level">
@@ -650,7 +786,9 @@ export function ApprovalPanel() {
               This stage has no approval of its own: it counts as approved as soon as it is submitted.
             </p>
           )}
-          {groupedLevels.length > 0 && <p className="sub-side-note">If something is rejected, the stage opens again for revision.</p>}
+          {(stageLayers.length > 0 || groupedLevels.length > 0) && (
+            <p className="sub-side-note">If something is rejected, the stage opens again for revision.</p>
+          )}
         </div>
         </div>
 

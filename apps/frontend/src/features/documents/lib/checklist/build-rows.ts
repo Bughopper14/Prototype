@@ -4,6 +4,7 @@
  * not in Master Data's list (a free-name one added for this application) gets a definition from its checklist row. An
  * application that is not saved yet has no checklist, so it shows every active master document.
  */
+import {normalizeDocumentFileTypes} from '@liugong/shared';
 import type {MasterDocDef} from '@/features/documents/lib/checklist/definitions';
 import {storedFileUrl} from '@/features/documents/lib/checklist/file-url';
 import {RESOLVERS} from '@/features/documents/lib/checklist/resolvers';
@@ -45,6 +46,7 @@ export function buildChecklistRows(
         title: chk.documentName || def?.title || def?.name || chk.documentCode,
         description: def?.description || 'Added for this application',
         defaultSection: def?.defaultSection || chk.stageCode || '',
+        acceptedFileTypes: normalizeDocumentFileTypes(def?.acceptedFileTypes),
         stage: chk.stageCode || def?.stage || '',
         stageName: chk.stageName || def?.stageName || chk.stageCode || '',
         department: (chk.assignedRole || def?.department || '') as MasterDocDef['department'],

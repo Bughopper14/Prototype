@@ -24,8 +24,9 @@ export function MasterSelect({
   const data = useMasterData(),
     entries = masterEntries(data, fieldKey, record) || [],
     group = masterGroups.find(g => g.key === masterKey(fieldKey))!,
-    // A stored value may be the master value or (from OCR) a name; either selects the master item.
-    existing = data[group.key]?.find(x => matchesMasterItem(x, value)),
+    // A stored value may be the master value or (from OCR) a name; prefer active matches when resolving names.
+    list = data[group.key] || [],
+    existing = list.find(x => x.active && matchesMasterItem(x, value)) ?? list.find(x => matchesMasterItem(x, value)),
     selectedValue = existing?.value || value;
   // Every master field stores the master value (codes; ids for province / city / district / village).
   const select = (id: string) => onChange(id);

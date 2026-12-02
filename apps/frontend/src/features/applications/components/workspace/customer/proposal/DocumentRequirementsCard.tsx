@@ -49,11 +49,12 @@ export function DocumentRequirementsCard() {
           gap: '10px',
         }}
       >
-        {(master.fapDocumentRequirement || [])
-          .filter(x => x.active && x.visible !== false)
-          .map(x => ({key: x.value, label: x.name, field: x.value, cell: x.paramKey || x.value}))
-          .map(docItem => {
+        {(() => {
           const docReq = draft.financingProposal?.documentRequirements || {};
+          return (master.fapDocumentRequirement || [])
+            .filter(x => x.visible !== false && (x.active || !!docReq[x.value]))
+            .map(x => ({key: x.value, label: x.name, active: x.active, field: x.value, cell: x.paramKey || x.value}))
+            .map(docItem => {
           const isChecked = !!docReq[docItem.key];
           return (
             <label
@@ -103,11 +104,13 @@ export function DocumentRequirementsCard() {
                 }}
               >
                 {docItem.label}
+                {!docItem.active && ' (Inactive)'}
                 <RequiredStar field={docItem.key} section={FORM_SECTION.PROPOSAL} />
               </span>
             </label>
           );
-        })}
+        });
+        })()}
       </div>
     </div>
   );

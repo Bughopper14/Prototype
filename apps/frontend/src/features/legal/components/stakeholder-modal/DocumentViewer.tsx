@@ -1,5 +1,6 @@
 /** Document pane: image / PDF viewer or empty dropzone. */
-import {AlertCircle, RotateCw, Sparkles, Upload, ZoomIn, ZoomOut} from 'lucide-react';
+import {AlertCircle, FileText, RotateCw, Sparkles, Upload, ZoomIn, ZoomOut} from 'lucide-react';
+import {isImageDocumentFile, isPdfFile} from '@liugong/shared';
 
 import {useStakeholderModalContext} from '@/features/legal/components/stakeholder-modal/StakeholderModalContext';
 
@@ -15,7 +16,14 @@ export function DocumentViewer() {
     handleUploadDoc,
     docTitles,
     uploadError,
+    currentAcceptAttr,
+    currentAcceptLabel,
   } = useStakeholderModalContext();
+  const isPdf =
+    isPdfFile(currentAsset.fileName, currentAsset.mime) ||
+    /\.pdf(\?|#|$)/i.test(String(currentAsset.url || '')) ||
+    String(currentAsset.url || '').startsWith('data:application/pdf');
+  const isImage = !isPdf && isImageDocumentFile(currentAsset.fileName, currentAsset.mime);
   return (
     <>
       {uploadError && (
@@ -73,12 +81,9 @@ export function DocumentViewer() {
           </div>
 
           <div className="ktp-img-stage">
-            {currentAsset.mime?.includes('pdf') ||
-            currentAsset.fileName?.toLowerCase().endsWith('.pdf') ||
-            /\.pdf(\?|#|$)/i.test(String(currentAsset.url || '')) ||
-            String(currentAsset.url || '').startsWith('data:application/pdf') ? (
+            {isPdf ? (
               <iframe title={`${docType} PDF`} src={currentAsset.url} className="ktp-preview-iframe" />
-            ) : (
+            ) : isImage ? (
               <div className="ktp-img-viewport">
                 <img
                   src={currentAsset.url}
@@ -90,6 +95,12 @@ export function DocumentViewer() {
                   }}
                 />
               </div>
+            ) : (
+              <div style={{textAlign: 'center', color: '#475569', padding: 24}}>
+                <FileText size={28} style={{margin: '0 auto 8px', color: '#64748b'}} />
+                <div style={{fontWeight: 600, fontSize: 13}}>{currentAsset.fileName || `${docType} file`}</div>
+                <div style={{fontSize: 12, marginTop: 4}}>Preview is not available for this file format.</div>
+              </div>
             )}
           </div>
         </div>
@@ -100,10 +111,10 @@ export function DocumentViewer() {
           </div>
           <div style={{textAlign: 'center'}}>
             <b style={{fontSize: '14.5px', color: '#0f172a', display: 'block'}}>
-              Upload Scan / Photo {docTitles[docType]}
+              Upload {docTitles[docType]}
             </b>
             <span style={{fontSize: '12px', color: '#64748b', display: 'block', marginTop: '4px'}}>
-              Select image format (JPG, PNG) or PDF document
+              Accepted formats: {currentAcceptLabel}
             </span>
           </div>
           <div className="ktp-upload-tip">
@@ -115,7 +126,7 @@ export function DocumentViewer() {
           </div>
           <input
             type="file"
-            accept="image/*,application/pdf"
+            accept={currentAcceptAttr}
             style={{display: 'none'}}
             disabled={editorLocked}
             onChange={e => handleUploadDoc(e, docType)}

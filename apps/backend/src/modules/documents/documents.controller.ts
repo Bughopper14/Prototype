@@ -4,15 +4,19 @@ import {CRM} from '../../core/db/crm-tables';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {Problem, ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
-import {assertDocumentFile} from '../../core/http/upload-check';
-import {StorageService, documentExtension} from '../../core/storage';
+import {StorageService} from '../../core/storage';
 import {itemOfDocument, recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority, signFileToken, verifyFileToken} from '../auth/session';
 import {FapComparisonService} from '../fap/fap-comparison.service';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {submittedFiles} from '../applications/workflow/file-approval';
-import {screenOfForm} from '@liugong/shared';
+import {
+  isImageDocumentFile,
+  isPdfFile,
+  screenOfForm,
+} from '@liugong/shared';
+import {validateUploadedDocumentFile} from './document-file-validation';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
 import {userId} from '../../core/db/user-id';
 
@@ -64,11 +68,16 @@ export class DocumentsController {
     const id = req.params.id;
     const file = req.file;
     ensure(file, 'Choose a file');
-    assertDocumentFile(file);
     const current = await this.applications.detailOr404(id, req.actor);
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
+    const validated = await validateUploadedDocumentFile(this.db.pool, {
+      file,
+      applicationId: id,
+      documentTypeId: row?.document_type_id || null,
+      candidateCodes: code ? [code] : [],
+    });
     // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
     const rowLocked = row
       ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)
@@ -130,7 +139,9 @@ export class DocumentsController {
     }
 
     // ONE copy, under the folder of the application, named <JENIS>_<application number>_<NNN>; the name the user uploaded is kept in the database only, never shown.
-    const stored = await this.storage.saveDocument(appNumber, jenisDoc, documentExtension(file.originalname, file.mimetype), file.buffer);
+    const storedExt = validated.extension;
+    const storedMime = validated.mimeType;
+    const stored = await this.storage.saveDocument(appNumber, jenisDoc, storedExt, file.buffer);
     const fileName = stored.fileName;
     const storagePath = stored.key;
     const by = userId(req.actor);
@@ -145,7 +156,7 @@ export class DocumentsController {
         conn,
         id,
         targetKey,
-        {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: file.mimetype},
+        {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
         by,
         isSingleDoc ? {mode: 'SINGLE_DOC', toBin: key => this.storage.moveToBin(key), submitted: submittedFiles(current.documentChecks || [])} : undefined,
       );
@@ -340,12 +351,15 @@ export class DocumentsController {
     ensure(token.fileId === req.params.id && token.userId === req.actor.id, 'Invalid document link', 403);
     const file = await this.documents.readFile(req.params.id);
     ensure(file, 'File not found', 404);
+    const allowInline = isPdfFile(file.fileName, file.mimeType) || isImageDocumentFile(file.fileName, file.mimeType);
+    const disposition = req.query.download === '1' || !allowInline ? 'attachment' : 'inline';
     res.removeHeader('Content-Security-Policy');
     res
+      .setHeader('X-Content-Type-Options', 'nosniff')
       .setHeader('Content-Type', file.mimeType)
       .setHeader(
         'Content-Disposition',
-        `${req.query.download === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+        `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
       );
     return res.send(await this.storage.read(file.storagePath));
   }

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {documentFileBadgeInfo, isImageDocumentFile, isPdfFile} from '@liugong/shared';
 import './DocumentInspectModal.css';
 
 function formatShortDate(iso?: string | null): string {
@@ -231,12 +232,13 @@ export function DocumentInspectModal({
 
   const companyName = application?.customer?.companyName || application?.companyName || '';
   const appNumber = application?.applicationNumber || application?.application_number || '';
-  const isPdf =
-    activeFile?.mimeType === 'application/pdf' ||
-    String(activeFile?.fileName || '').toLowerCase().endsWith('.pdf');
+  const isPdf = isPdfFile(activeFile?.fileName, activeFile?.mimeType);
+  const isImage = !isPdf && isImageDocumentFile(activeFile?.fileName, activeFile?.mimeType);
+  const activeBadge = documentFileBadgeInfo(activeFile?.fileName, activeFile?.mimeType);
 
   const renderFile = (f: any, owner?: StakeholderFileEntry) => {
-    const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+    const fBadge = documentFileBadgeInfo(f.fileName, f.mimeType);
+    const fBadgeClass = fBadge.kind === 'pdf' ? '' : fBadge.kind === 'img' ? 'is-img' : 'is-doc';
     const active = activeFile?.id === f.id;
     const fStatus = String(f.approvalStatus || 'NOT_STARTED').toUpperCase();
     // A file whose own approval round was completely approved (even if the parent/scope was later reopened) keeps its historical Approved label;
@@ -272,8 +274,8 @@ export function DocumentInspectModal({
         className={`doc-inspect-file-item ${active ? 'is-active' : ''}`}
         onClick={() => setSelectedFileId(f.id)}
       >
-        <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-          {fPdf ? 'PDF' : 'IMG'}
+        <span className={`doc-inspect-file-badge ${fBadgeClass}`}>
+          {fBadge.label}
         </span>
         <div style={{minWidth: 0, flex: 1}}>
           {owner ? (
@@ -520,7 +522,8 @@ export function DocumentInspectModal({
                   <span>HISTORICAL ({historicalFiles.length})</span>
                 </button>
                 {showHistory && historicalFiles.map((f: any) => {
-                  const fPdf = f.mimeType === 'application/pdf' || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+                  const fBadge = documentFileBadgeInfo(f.fileName, f.mimeType);
+                  const fBadgeClass = fBadge.kind === 'pdf' ? '' : fBadge.kind === 'img' ? 'is-img' : 'is-doc';
                   const active = activeFile?.id === f.id;
                   const fStatus = String(f.approvalStatus || '').toUpperCase();
                   const ownSteps: any[] = fileSteps(recorded, f.approvalSteps || []);
@@ -539,8 +542,8 @@ export function DocumentInspectModal({
                       style={{opacity: active ? 1 : 0.78, border: `1px dashed ${active ? '#93c5fd' : '#cbd5e1'}`, filter: active ? 'none' : 'grayscale(0.6)'}}
                       onClick={() => setSelectedFileId(f.id)}
                     >
-                      <span className={`doc-inspect-file-badge ${fPdf ? '' : 'is-img'}`}>
-                        {fPdf ? 'PDF' : 'IMG'}
+                      <span className={`doc-inspect-file-badge ${fBadgeClass}`}>
+                        {fBadge.label}
                       </span>
                       <div style={{minWidth: 0, flex: 1}}>
                         <div className="doc-inspect-file-name">{f.fileName}</div>
@@ -626,29 +629,32 @@ export function DocumentInspectModal({
             <div className="doc-inspect-preview-canvas">
               {loadingPreview ? (
                 <div style={{color: '#64748b', fontSize: 13}}>Loading preview...</div>
-              ) : previewUrl && !previewError ? (
-                isPdf ? (
-                  <PdfPageCanvas
-                    url={previewUrl}
-                    pageNum={1}
-                    jumpSeq={0}
-                    zoom={zoom}
-                    rotation={rotation}
-                    onNumPages={() => {}}
-                    onError={() => setPreviewError(true)}
-                  />
-                ) : (
-                  <img
-                    src={previewUrl}
-                    alt={activeFile?.fileName || 'Document preview'}
-                    className="doc-inspect-preview-img"
-                    style={{width: `${zoom}%`, transform: rotation ? `rotate(${rotation}deg)` : undefined}}
-                  />
-                )
+              ) : isPdf && previewUrl && !previewError ? (
+                <PdfPageCanvas
+                  url={previewUrl}
+                  pageNum={1}
+                  jumpSeq={0}
+                  zoom={zoom}
+                  rotation={rotation}
+                  onNumPages={() => {}}
+                  onError={() => setPreviewError(true)}
+                />
+              ) : isImage && previewUrl && !previewError ? (
+                <img
+                  src={previewUrl}
+                  alt={activeFile?.fileName || 'Document preview'}
+                  className="doc-inspect-preview-img"
+                  style={{width: `${zoom}%`, transform: rotation ? `rotate(${rotation}deg)` : undefined}}
+                  onError={() => setPreviewError(true)}
+                />
               ) : (
                 <div style={{textAlign: 'center', color: '#64748b', fontSize: 13}}>
                   <FileText size={28} style={{margin: '0 auto 8px', color: '#94a3b8'}} />
-                  <div>Unable to preview this file.</div>
+                  <div>
+                    {activeFile && !isPdf && !isImage
+                      ? `Preview is not available for ${activeBadge.label} files.`
+                      : 'Unable to preview this file.'}
+                  </div>
                   {activeFile && (
                     <button
                       type="button"
@@ -679,7 +685,7 @@ export function DocumentInspectModal({
                     </div>
                   )}
                   <div className="doc-inspect-meta-sub">
-                    {isPdf ? 'PDF document' : 'Image'}, {formatBytes(activeFile.fileSize)}
+                    {isPdf ? 'PDF document' : isImage ? 'Image' : `${activeBadge.label} file`}, {formatBytes(activeFile.fileSize)}
                   </div>
                   {(activeFile.uploadedBy || activeFile.createdAt) && (
                     <div className="doc-inspect-meta-sub">

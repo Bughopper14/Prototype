@@ -3,6 +3,8 @@ import {useRef, useState} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
+import {useMasterData} from '@/shared/master-data';
+import {acceptedFileTypesForDocument, documentAcceptAttr} from '@liugong/shared';
 
 function formatUploadedAt(raw?: string) {
   if (!raw) return '';
@@ -31,6 +33,8 @@ export function FapFileHeaderCard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const master = useMasterData();
+  const fapAcceptAttr = documentAcceptAttr(acceptedFileTypesForDocument(master.documents, 'FAP'));
 
   const isEarlier =
     fapComparison?.isCurrent === false || activeFile?.isCurrent === false || activeFile?.isActive === false;
@@ -140,7 +144,7 @@ export function FapFileHeaderCard() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/pdf,image/png,image/jpeg"
+              accept={fapAcceptAttr}
               style={{display: 'none'}}
               disabled={busy}
               onChange={e => {

@@ -1,6 +1,13 @@
 import {AccessGate} from '@/features/crm/components/AccessGate';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
+import {useMasterData} from '@/shared/master-data';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  formatDocumentFileTypes,
+} from '@liugong/shared';
 import {
   AlertCircle,
   CheckCircle2,
@@ -96,6 +103,7 @@ export default function InboxPage() {
   const [remarksByKey, setRemarksByKey] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingChecklistRef = useRef<{appId: string; checklistId: string; documentCode: string} | null>(null);
+  const master = useMasterData();
 
   const loadInbox = useCallback(async () => {
     try {
@@ -217,10 +225,20 @@ export default function InboxPage() {
     };
   }, [data.documentChecklist]);
 
-  async function uploadDocumentFile(appId: string, checklistId: string, documentCode: string, file: File) {
-    const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
-    if (!allowedTypes.includes(file.type)) {
-      setBanner({type: 'error', message: 'Only PDF, PNG, and JPEG files are supported.'});
+  async function uploadDocumentFile(
+    appId: string,
+    checklistId: string,
+    documentCode: string,
+    file: File,
+    fallbackTypes?: string[],
+  ) {
+    const allowedTypes = acceptedFileTypesForDocument(master.documents, documentCode, fallbackTypes);
+    const detected = detectDocumentFileType(file.name, file.type);
+    if (!detected || !allowedTypes.includes(detected)) {
+      setBanner({
+        type: 'error',
+        message: `Only ${formatDocumentFileTypes(allowedTypes)} files are supported for this document.`,
+      });
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
@@ -245,9 +263,12 @@ export default function InboxPage() {
     }
   }
 
-  function triggerFilePicker(appId: string, checklistId: string, documentCode: string) {
+  function triggerFilePicker(appId: string, checklistId: string, documentCode: string, fallbackTypes?: string[]) {
     pendingChecklistRef.current = {appId, checklistId, documentCode};
     if (fileInputRef.current) {
+      fileInputRef.current.accept = documentAcceptAttr(
+        acceptedFileTypesForDocument(master.documents, documentCode, fallbackTypes),
+      );
       fileInputRef.current.value = '';
       fileInputRef.current.click();
     }
@@ -331,7 +352,7 @@ export default function InboxPage() {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+          accept={documentAcceptAttr()}
           style={{display: 'none'}}
           onChange={e => {
             const file = e.target.files?.[0];
@@ -719,7 +740,12 @@ export default function InboxPage() {
                                               </span>
                                             )}
                                           </div>
-                                          <div className="inbox-dropzone-hint">PDF, PNG, JPEG, max 20 MB</div>
+                                          <div className="inbox-dropzone-hint">
+                                            {formatDocumentFileTypes(
+                                              acceptedFileTypesForDocument(master.documents, doc.documentCode),
+                                            )}
+                                            , max 20 MB
+                                          </div>
                                         </div>
                                       )}
                                     </div>

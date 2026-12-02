@@ -1,7 +1,19 @@
 /** Slide-over side drawer to add or edit one master-data item (with full cascading parent chain & DB usage summary). */
 import {api} from '@/shared/lib/api';
-import {masterGroups, safeUUID, sortableMasterGroups, type MasterItem} from '@liugong/shared';
-import {X} from 'lucide-react';
+import {
+  DOCUMENT_FILE_TYPE_OPTIONS,
+  MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH,
+  QUICK_ADD_DOCUMENT_FILE_TYPES,
+  isCoreDocumentFileType,
+  masterGroups,
+  normalizeDocumentFileTypes,
+  parseCustomDocumentFileType,
+  safeUUID,
+  serializeDocumentFileTypes,
+  sortableMasterGroups,
+  type MasterItem,
+} from '@liugong/shared';
+import {Plus, X} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {addMasterItem, equipmentChildren, locationGroups, saveCatalog, setMasterData, useMasterData} from '../catalog/store';
@@ -192,6 +204,9 @@ export function MasterItemDialog({
           institutionType: item.institutionType || 'BANK',
           deedScope: item.deedScope || 'ALL',
           timing: item.timing || 'arrear',
+          ...(groupKey === 'documents'
+            ? {acceptedFileTypes: normalizeDocumentFileTypes(item.acceptedFileTypes)}
+            : {}),
         }
       : {
           value: '',
@@ -207,6 +222,9 @@ export function MasterItemDialog({
           title: '',
           section: '',
           description: '',
+          ...(groupKey === 'documents'
+            ? {acceptedFileTypes: normalizeDocumentFileTypes(undefined)}
+            : {}),
         },
   );
   const [submitError, setSubmitError] = useState('');
@@ -214,6 +232,14 @@ export function MasterItemDialog({
   const [attempted, setAttempted] = useState(false);
   const [usageDetails, setUsageDetails] = useState<DrawerUsageSummary | null>(null);
   const [loadingUsage, setLoadingUsage] = useState(false);
+  const [availableExtraTypes, setAvailableExtraTypes] = useState<string[]>(() =>
+    groupKey === 'documents'
+      ? normalizeDocumentFileTypes(item?.acceptedFileTypes).filter(k => !isCoreDocumentFileType(k))
+      : [],
+  );
+  const [showAddFileType, setShowAddFileType] = useState(false);
+  const [newFileTypeInput, setNewFileTypeInput] = useState('');
+  const [newFileTypeError, setNewFileTypeError] = useState('');
 
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
@@ -681,6 +707,143 @@ export function MasterItemDialog({
                     value={draft.description || ''}
                     onChange={e => setDraft({...draft, description: e.target.value})}
                   />
+                </div>
+                <div className="master-drawer-field">
+                  <label>Accepted files</label>
+                  {(() => {
+                    const current = normalizeDocumentFileTypes(draft.acceptedFileTypes);
+                    const chipKeys = Array.from(
+                      new Set([
+                        ...DOCUMENT_FILE_TYPE_OPTIONS.map(o => o.key),
+                        ...availableExtraTypes,
+                        ...current.filter(k => !isCoreDocumentFileType(k)),
+                      ]),
+                    );
+
+                    const toggleFileType = (key: string) => {
+                      const isActive = current.includes(key);
+                      if (isActive && current.length === 1) return;
+                      const next = isActive
+                        ? current.filter(k => k !== key)
+                        : normalizeDocumentFileTypes([...current, key]);
+                      setDraft(prev => ({...prev, acceptedFileTypes: next}));
+                    };
+
+                    const addFileType = (raw: string) => {
+                      const parsed = parseCustomDocumentFileType(raw);
+                      if (!parsed.ok) {
+                        setNewFileTypeError(parsed.error);
+                        return;
+                      }
+                      const key = parsed.key;
+                      if (!isCoreDocumentFileType(key) && !availableExtraTypes.includes(key)) {
+                        setAvailableExtraTypes(prev => [...prev, key]);
+                      }
+                      if (!current.includes(key)) {
+                        const candidate = normalizeDocumentFileTypes([...current, key]);
+                        if (serializeDocumentFileTypes(candidate).length > MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH) {
+                          setNewFileTypeError('Too many file types enabled for one document.');
+                          return;
+                        }
+                        setDraft(prev => ({...prev, acceptedFileTypes: candidate}));
+                      }
+                      setNewFileTypeInput('');
+                      setNewFileTypeError('');
+                    };
+
+                    return (
+                      <>
+                        <div className="master-file-types-grid" role="group" aria-label="Accepted files">
+                          {chipKeys.map(key => {
+                            const isActive = current.includes(key);
+                            const isLastSelected = isActive && current.length === 1;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                role="checkbox"
+                                aria-checked={isActive}
+                                className={`master-file-chip ${isActive ? 'is-active' : ''}`}
+                                title={
+                                  isLastSelected
+                                    ? 'At least one file type must remain enabled'
+                                    : `Toggle ${key}`
+                                }
+                                onClick={() => toggleFileType(key)}
+                              >
+                                {key}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            className={`master-file-chip is-add ${showAddFileType ? 'is-open' : ''}`}
+                            aria-expanded={showAddFileType}
+                            onClick={() => {
+                              setShowAddFileType(v => !v);
+                              setNewFileTypeError('');
+                            }}
+                          >
+                            <Plus size={13} />
+                            <span>Add file type</span>
+                          </button>
+                        </div>
+
+                        {showAddFileType && (
+                          <div className="master-file-add-panel">
+                            <div className="master-file-add-presets" aria-label="Common file types">
+                              <span className="master-file-add-label">Quick add:</span>
+                              {QUICK_ADD_DOCUMENT_FILE_TYPES.map(preset => {
+                                const alreadyAdded = current.includes(preset);
+                                return (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    className={`master-file-preset-chip ${alreadyAdded ? 'is-active' : ''}`}
+                                    onClick={() => (alreadyAdded ? toggleFileType(preset) : addFileType(preset))}
+                                    title={alreadyAdded ? `Remove ${preset}` : `Add ${preset}`}
+                                  >
+                                    {alreadyAdded ? preset : `+ ${preset}`}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="master-file-add-row">
+                              <input
+                                type="text"
+                                maxLength={16}
+                                aria-label="Custom file type extension"
+                                placeholder="Other extension (e.g. .tiff, .rtf, .xml)"
+                                value={newFileTypeInput}
+                                onChange={e => {
+                                  setNewFileTypeInput(e.target.value);
+                                  if (newFileTypeError) setNewFileTypeError('');
+                                }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    addFileType(newFileTypeInput);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="master-file-add-submit"
+                                onClick={() => addFileType(newFileTypeInput)}
+                              >
+                                Add
+                              </button>
+                            </div>
+                            {newFileTypeError && <span className="master-field-error">{newFileTypeError}</span>}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                  <span className="master-field-hint">
+                    Choose which file types are allowed when uploading this document (minimum 1).
+                  </span>
                 </div>
               </>
             )}

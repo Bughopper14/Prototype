@@ -11,7 +11,7 @@ import {stakeholderDeedGroups} from '@/features/documents/lib/checklist/stakehol
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronDown, ChevronRight, X} from 'lucide-react';
 import {useState} from 'react';
-import {label} from '@liugong/shared';
+import {documentFileBadgeInfo, label} from '@liugong/shared';
 import {branchNameOf} from '@/shared/master-data';
 
 function fmtDate(v?: string | null): string {
@@ -317,7 +317,7 @@ export function ApprovalItemDrawer({
                       : {bg: '#dbeafe', fg: '#1d4ed8'};
 
             const renderFileRow = (f: any, idx: number, ownerLabel?: string, docKind?: string) => {
-              const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+              const badge = documentFileBadgeInfo(f.fileName, f.mimeType);
               // a file of a deed opens in the view of its own checklist document
               const inspectRow = f.document ? buildInspectRow(f.document) : buildInspectRow(doc || {documentName: displayTitle, files}, scope, displayTitle);
               const fileBadge = isDoc && totalSteps > 0 ? badgeOf(f) : null;
@@ -337,8 +337,8 @@ export function ApprovalItemDrawer({
                   }}
                 >
                   <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
-                    <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>
-                      {isPdf ? 'PDF' : 'IMG'}
+                    <span className={`r1-file-badge ${badge.kind}`}>
+                      {badge.label}
                     </span>
                     <div style={{minWidth: 0}}>
                       {ownerLabel ? (

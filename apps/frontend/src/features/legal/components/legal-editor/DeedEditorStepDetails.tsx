@@ -4,9 +4,18 @@ import {useLegalEditorContext} from '@/features/legal/components/legal-editor/Le
 import {normalizeRemarksToHtml} from '@/features/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
+import {useMasterData} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION, legalDeedFields} from '@liugong/shared';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  documentFileBadgeInfo,
+  FORM_SECTION,
+  formatDocumentFileTypes,
+  legalDeedFields,
+} from '@liugong/shared';
 import {Check, Plus, Upload} from 'lucide-react';
 import {useRef, useState} from 'react';
 
@@ -26,6 +35,7 @@ export function DeedEditorStepDetails() {
     setEditing,
     amendmentRemarkCategories,
     establishmentDeedCat,
+    remarkCategories,
     getDeedCategoryIds,
     deeds,
     editorLocked,
@@ -36,6 +46,8 @@ export function DeedEditorStepDetails() {
     notify,
   } = useLegalEditorContext();
 
+  const master = useMasterData();
+  const deedAllowedTypes = acceptedFileTypesForDocument(master.documents, 'DEED');
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
 
@@ -44,11 +56,16 @@ export function DeedEditorStepDetails() {
   const hasExistingEstablishment = deeds.some(
     (x: any) => x.type === 'establishment' && x.id !== editing.id,
   );
-  const availableChips =
+  const selectedCats = getDeedCategoryIds(editing);
+  const baseChips =
     editing.type === 'amendment'
       ? amendmentRemarkCategories
       : [...(establishmentDeedCat ? [establishmentDeedCat] : []), ...amendmentRemarkCategories];
-  const selectedCats = getDeedCategoryIds(editing);
+  const baseIds = new Set(baseChips.map(c => c.id));
+  const preservedInactiveChips = (remarkCategories || []).filter(
+    c => !c.active && selectedCats.includes(c.id) && !baseIds.has(c.id),
+  );
+  const availableChips = [...baseChips, ...preservedInactiveChips];
 
   const toggleCategory = (catId: string) => {
     if (editorLocked) return;
@@ -87,6 +104,11 @@ export function DeedEditorStepDetails() {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f || !canUploadFile) return;
+    const detected = detectDocumentFileType(f.name, f.type);
+    if (!detected || !deedAllowedTypes.includes(detected)) {
+      setFormError(`Upload a valid ${formatDocumentFileTypes(deedAllowedTypes)} file.`);
+      return;
+    }
     setUploadBusy(true);
     setFormError('');
     try {
@@ -203,7 +225,10 @@ export function DeedEditorStepDetails() {
                 <span className="legal-chip-check">
                   {isSelected ? <Check size={10} strokeWidth={3} /> : <Plus size={10} />}
                 </span>
-                <span>{cat.name}</span>
+                <span>
+                  {cat.name}
+                  {!cat.active && ' (Inactive)'}
+                </span>
               </button>
             );
           })}
@@ -216,25 +241,18 @@ export function DeedEditorStepDetails() {
         <input
           ref={fileRef}
           type="file"
-          accept="application/pdf,image/png,image/jpeg,image/webp"
+          accept={documentAcceptAttr(deedAllowedTypes)}
           onChange={handleDeedFileUpload}
           style={{display: 'none'}}
         />
         {attachedFile ? (
+          (() => {
+            const attachedBadge = documentFileBadgeInfo(attachedFile.fileName, attachedFile.mimeType);
+            return (
           <div className="deed-drawer-doc-card">
             <div className="deed-drawer-doc-left">
-              <span
-                className={`r1-file-badge ${
-                  (attachedFile.mimeType || '').includes('pdf') ||
-                  String(attachedFile.fileName || '').toLowerCase().endsWith('.pdf')
-                    ? 'pdf'
-                    : 'img'
-                }`}
-              >
-                {(attachedFile.mimeType || '').includes('pdf') ||
-                String(attachedFile.fileName || '').toLowerCase().endsWith('.pdf')
-                  ? 'PDF'
-                  : 'IMG'}
+              <span className={`r1-file-badge ${attachedBadge.kind}`}>
+                {attachedBadge.label}
               </span>
               <div className="deed-drawer-doc-info">
                 <strong className="deed-drawer-doc-name">{attachedFile.fileName}</strong>
@@ -254,10 +272,12 @@ export function DeedEditorStepDetails() {
               </button>
             )}
           </div>
+            );
+          })()
         ) : (
           <div className="deed-file-upload-bar">
             <div>
-              <strong>Upload deed scan (PDF or image)</strong>
+              <strong>Upload deed file ({formatDocumentFileTypes(deedAllowedTypes)})</strong>
               <small>
                 {application?.isNew || !deedChecklist
                   ? 'Save the application first to upload deed documents.'

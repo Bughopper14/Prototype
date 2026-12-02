@@ -2,7 +2,7 @@
 import {useNibOcrModalContext} from '@/features/ocr/components/nib-modal/NibOcrModalContext';
 
 export function ViewerCanvas() {
-  const {fileUrl, fileType, zoom, rotation} = useNibOcrModalContext();
+  const {fileUrl, fileName, fileType, zoom, rotation} = useNibOcrModalContext();
   return (
     <div
       style={{
@@ -32,6 +32,26 @@ export function ViewerCanvas() {
           }}
           title="NIB PDF Preview"
         />
+      ) : fileType === 'doc' ? (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '100%',
+            height: '100%',
+            color: '#e2e8f0',
+            padding: 24,
+            textAlign: 'center',
+            gap: 8,
+          }}
+        >
+          <strong style={{fontSize: 14}}>{fileName || 'Uploaded NIB file'}</strong>
+          <span style={{fontSize: 12, color: '#94a3b8'}}>
+            Preview is not available for this file format. Complete the fields on the right to save.
+          </span>
+        </div>
       ) : (
         <div
           style={{

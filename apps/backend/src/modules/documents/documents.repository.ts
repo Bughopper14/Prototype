@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {normalizeDocumentFileTypes} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
@@ -405,10 +406,11 @@ export class DocumentsRepository {
   async read(applicationId: string, conn: Conn = this.db.pool) {
     const [rows] = await conn.execute<any[]>(
       `SELECT c.*,COALESCE(t.code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS code,COALESCE(t.name,o.custom_name) AS name,
+              t.accepted_file_types AS master_accepted_file_types,
               COALESCE(s.code,c.stage_code) AS stage_code,COALESCE(s.name,c.stage_code) AS stage_name,${MANDATORY} AS is_mandatory
        FROM ${CRM.applicationDocumentChecklists} c
        LEFT JOIN ${CRM.frozenWorkflowStages} s ON (s.workflow_freeze_id=c.workflow_freeze_id OR s.workflow_freeze_id=(SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=c.application_id)) AND s.code=c.stage_code
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
+       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id OR (c.document_type_id IS NULL AND t.code=c.document_code)
        LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
        LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON (sd.workflow_freeze_id=c.workflow_freeze_id OR sd.workflow_freeze_id=(SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=c.application_id)) AND sd.stage_code=c.stage_code AND sd.document_code=c.document_code
        WHERE c.application_id=? ORDER BY COALESCE(t.sort_order,100000),c.created_at`,
@@ -429,6 +431,9 @@ export class DocumentsRepository {
         applicationId: d.application_id,
         documentCode: d.code,
         documentName: d.name,
+        acceptedFileTypes: d.master_accepted_file_types
+          ? normalizeDocumentFileTypes(d.master_accepted_file_types)
+          : null,
         /** Workflow stage the document belongs to (crm_application_document_checklists.stage_code). */
         stageCode: d.stage_code,
         stageName: d.stage_name,

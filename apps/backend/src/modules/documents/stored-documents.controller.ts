@@ -12,16 +12,33 @@ const CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
   '.tif': 'image/tiff',
   '.tiff': 'image/tiff',
-  '.heic': 'image/heic',
-  '.heif': 'image/heif',
   '.avif': 'image/avif',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.csv': 'text/csv; charset=utf-8',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.txt': 'text/plain; charset=utf-8',
+  '.rtf': 'application/rtf',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.zip': 'application/zip',
+  '.rar': 'application/vnd.rar',
+  '.7z': 'application/x-7z-compressed',
+  '.xml': 'application/xml',
+  '.json': 'application/json',
 };
+
+const INLINE_PREVIEW_EXTS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.avif', '.gif', '.bmp']);
 
 /** GET /documents/<type>/<file>: identity documents stored on disk, for signed-in users who may view them. */
 @Controller('documents')
@@ -47,10 +64,12 @@ export class StoredDocumentsController {
       const contentType = CONTENT_TYPES[ext] || 'application/octet-stream';
       const baseName = path.basename(file);
 
+      const disposition = INLINE_PREVIEW_EXTS.has(ext) ? 'inline' : 'attachment';
       res.removeHeader('Content-Security-Policy');
       res
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Content-Type', contentType)
-        .setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(baseName)}"`)
+        .setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(baseName)}"`)
         .setHeader('Cache-Control', 'private, max-age=300')
         .send(body);
     } catch {

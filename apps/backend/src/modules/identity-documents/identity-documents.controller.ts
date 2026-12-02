@@ -5,7 +5,14 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure, Problem} from '../../core/domain';
-import {StorageService, documentExtension} from '../../core/storage';
+import {
+  detectDocumentFileType,
+  documentFileTypeMime,
+  identityDocumentChecklistCodes,
+  isOcrReadableDocumentType,
+} from '@liugong/shared';
+import {StorageService} from '../../core/storage';
+import {validateUploadedDocumentFile} from '../documents/document-file-validation';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrBusyError, OcrWorkerService} from '../ocr/ocr-worker.service';
@@ -31,13 +38,7 @@ const OCR_AUTHORITIES = [
  * NPWP and E-KITAS the second one; the NPWP of the company is its own document, and also takes a stakeholder NPWP when the checklist has no second one.
  */
 const checklistCodes = (docType: string, ofStakeholder: boolean): string[] =>
-  (({
-    nib: ['NIB'],
-    ktp: ['KTP-PASSPORT'],
-    passport: ['KTP-PASSPORT'],
-    npwp: ofStakeholder ? ['NPWP-EKITAS', 'NPWP'] : ['NPWP'],
-    kitas: ['NPWP-EKITAS'],
-  }) as Record<string, string[]>)[docType] ?? [];
+  identityDocumentChecklistCodes(docType, ofStakeholder);
 
 /** Stakeholder identity documents (KTP, NPWP, passport, KITAS): OCR scan, save and lookup. */
 @Controller(API_PREFIX)
@@ -228,6 +229,14 @@ export class IdentityDocumentsController {
     const normDocType = docType.toLowerCase();
     await this.assertNotLocked(apps[0].id, normDocType, stakeholderId);
     let jenisDoc = named![1];
+    const detectedKeepType = detectDocumentFileType(info.originalName || name);
+    const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
+    const isStakeholderKeep = !!stakeholderId || jenisDoc === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(normDocType);
+    const validatedKeep = await validateUploadedDocumentFile(this.db.pool, {
+      file: {buffer: body, originalname: info.originalName || name, mimetype: keepMime},
+      applicationId: apps[0].id,
+      candidateCodes: checklistCodes(normDocType, isStakeholderKeep),
+    });
     let stakeholderSeq: number | null = null;
     if (stakeholderId) {
       stakeholderSeq = await this.identities.stakeholderSequenceOf(stakeholderId);
@@ -242,17 +251,16 @@ export class IdentityDocumentsController {
     const stored = await this.storage.saveDocument(
       folder,
       jenisDoc,
-      named![3],
+      validatedKeep.extension || named![3],
       body,
       stakeholderSeq ? undefined : Number(named![2]),
       stakeholderSeq,
     );
-    const mime: Record<string, string> = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.heic': 'image/heic', '.heif': 'image/heif', '.avif': 'image/avif', '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
     await this.addToChecklist(
       apps[0].id,
       normDocType,
       stored,
-      {originalname: info.originalName, mimetype: mime[named![3].toLowerCase()] || 'application/octet-stream', size: body.length},
+      {originalname: info.originalName, mimetype: validatedKeep.mimeType, size: body.length},
       by,
       stakeholderId,
     );
@@ -303,7 +311,6 @@ export class IdentityDocumentsController {
       res.status(400);
       return {error: 'File not found'};
     }
-    assertDocumentFile(file);
     const docType = String(req.body.doc_type || 'auto').toLowerCase();
     const subType = String(req.body.sub_type || req.body.context || req.body.subType || '').trim().toUpperCase();
     const stakeholderId = String(req.body.stakeholder_id || '').trim();
@@ -338,29 +345,95 @@ export class IdentityDocumentsController {
       appNumber = appRows[0]?.application_number || appId;
     }
 
+    const isStakeholderScan =
+      !!stakeholderId || subType === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(docType);
+    const scanCodes = checklistCodes(docType, isStakeholderScan);
+    let validated = null;
+    if (scanCodes.length) {
+      validated = await validateUploadedDocumentFile(this.db.pool, {
+        file,
+        applicationId: savedApplication ? appId : null,
+        candidateCodes: scanCodes,
+      });
+    } else {
+      // Unmapped / auto OCR scan falls back to general safe document inspection.
+      assertDocumentFile(file);
+    }
+
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.
-    const ext = documentExtension(file.originalname, file.mimetype);
-    let result;
+    const ext = validated?.extension || path.extname(file.originalname || '').toLowerCase() || '.pdf';
+    let result: any;
     let tempKey: string | null = null;
-    try {
-      if (savedApplication) {
-        const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
-        tempKey = temp.key;
-        // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
-        await fs.writeFile(`${temp.absolutePath}.kept`, JSON.stringify({originalName: String(file.originalname || '').slice(0, 255)})).catch(() => undefined);
+    const canRunOcr = !validated || isOcrReadableDocumentType(validated.detectedType);
+
+    if (savedApplication) {
+      const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
+      tempKey = temp.key;
+      // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
+      await fs.writeFile(`${temp.absolutePath}.kept`, JSON.stringify({originalName: String(file.originalname || '').slice(0, 255)})).catch(() => undefined);
+      if (!canRunOcr) {
+        await recordActivity(
+          {
+            applicationId: appId,
+            ...(stakeholderId ? ACTIVITY_ITEM.stakeholders : ACTIVITY_ITEM.form),
+            actionType: 'UPDATE',
+            title: `Uploaded ${jenisDoc}${stakeholderId ? ' (stakeholder)' : ''}: ${String(file.originalname || '').slice(0, 120)}`,
+            details: `${validated!.detectedType} stored without OCR${tempKey ? `, ${tempKey}` : ''}`,
+          },
+          req.actor,
+        );
+        return {
+          status: 'ocr_skipped',
+          ocrSkipped: true,
+          doc_type: docType,
+          data: {},
+          fileName: null,
+          file_name: null,
+          filePath: null,
+          document_path: null,
+          fileUrl: null,
+          temp_key: tempKey,
+          message: `File type ${validated!.detectedType} is accepted; OCR text extraction skipped so please review or enter fields manually.`,
+        };
+      }
+      try {
         result = await this.worker.run(temp.absolutePath, docType);
-      } else {
+      } catch (err: any) {
+        if (err instanceof OcrBusyError) {
+          res.status(503);
+          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
+        }
+        res.status(500);
+        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
+        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
+      }
+    } else if (!canRunOcr) {
+      return {
+        status: 'ocr_skipped',
+        ocrSkipped: true,
+        doc_type: docType,
+        data: {},
+        fileName: null,
+        file_name: null,
+        filePath: null,
+        document_path: null,
+        fileUrl: null,
+        temp_key: null,
+        message: `File type ${validated!.detectedType} is accepted; OCR text extraction skipped so please review or enter fields manually.`,
+      };
+    } else {
+      try {
         result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType);
+      } catch (err: any) {
+        if (err instanceof OcrBusyError) {
+          res.status(503);
+          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
+        }
+        res.status(500);
+        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
+        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
       }
-    } catch (err: any) {
-      if (err instanceof OcrBusyError) {
-        res.status(503);
-        return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
-      }
-      res.status(500);
-      // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
-      return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
     }
     if (result.type_mismatch) {
       // Wrong tab (e.g. a KITAS on the passport tab): it is not filed under the application and the data stays out of the tables

@@ -66,8 +66,18 @@ function coveredByApproval(files: any[], approvedAt: Date | string | null) {
   };
 }
 
-/** An approval step row read straight from the database, in the shape the approver labels take. */
-const stepApprover = (r: {authority_name?: string | null; is_pic_marketing?: unknown}) => ({authorityName: r.authority_name, isPicMarketing: Boolean(Number(r.is_pic_marketing))});
+/** An approval step row read straight from the database or domain model, in the shape the approver labels take. */
+const stepApprover = (r: {
+  authority_name?: string | null;
+  authorityName?: string | null;
+  is_pic_marketing?: unknown;
+  isPicMarketing?: unknown;
+}) => ({
+  authorityName: r.authority_name ?? r.authorityName,
+  isPicMarketing: Boolean(
+    r.is_pic_marketing !== undefined && r.is_pic_marketing !== null ? Number(r.is_pic_marketing) : r.isPicMarketing,
+  ),
+});
 
 /** The steps of the newest round among these (all of one scope). */
 const newestRound = (steps: AppStep[]): AppStep[] => {
@@ -1912,7 +1922,7 @@ export class ApplicationsService {
       /** Who approves the first level of this section's approval. */
       const firstLevel = () => {
         const rows = tplLevels as any[];
-        const minLevel = Math.min(...rows.map(l => Number(l.level_no)));
+        const minLevel = rows.length ? Math.min(...rows.map(l => Number(l.level_no))) : 1;
         return approverList(rows.filter(l => Number(l.level_no) === minLevel).map(stepApprover));
       };
 

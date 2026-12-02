@@ -1,6 +1,11 @@
 import type {PoolConnection} from 'mysql2/promise';
 import crypto from 'node:crypto';
-import type {MasterCatalog, MasterItem} from '@liugong/shared';
+import {
+  normalizeDocumentFileTypes,
+  serializeDocumentFileTypes,
+  type MasterCatalog,
+  type MasterItem,
+} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
@@ -15,7 +20,7 @@ export class DocumentMastersRepository {
 
   async catalog(catalog: MasterCatalog): Promise<MasterCatalog> {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT d.code,d.name,d.title,d.default_section,d.description FROM ${CRM.masterDocumentTypes} d
+      `SELECT d.code,d.name,d.title,d.default_section,d.description,d.accepted_file_types FROM ${CRM.masterDocumentTypes} d
        ORDER BY d.sort_order,d.created_at,d.id`,
     );
     return {
@@ -29,6 +34,7 @@ export class DocumentMastersRepository {
             active: true,
             ...(row.default_section ? {section: row.default_section} : {}),
             ...(row.description ? {description: row.description} : {}),
+            acceptedFileTypes: normalizeDocumentFileTypes(row.accepted_file_types),
           }) satisfies MasterItem,
       ),
     };
@@ -41,8 +47,9 @@ export class DocumentMastersRepository {
         const title = (item.title || item.name).trim();
         const section = item.section?.trim() || null;
         const description = item.description?.trim() || null;
+        const acceptedFileTypes = serializeDocumentFileTypes(item.acceptedFileTypes);
         const [rows] = await c.execute<any[]>(
-          `SELECT name,title,default_section,description FROM ${CRM.masterDocumentTypes} WHERE code=? FOR UPDATE`,
+          `SELECT name,title,default_section,description,accepted_file_types FROM ${CRM.masterDocumentTypes} WHERE code=? FOR UPDATE`,
           [item.value],
         );
         if (rows.length) {
@@ -51,18 +58,19 @@ export class DocumentMastersRepository {
             old.name !== item.name ||
             old.title !== title ||
             (old.default_section ?? null) !== section ||
-            (old.description ?? null) !== description;
+            (old.description ?? null) !== description ||
+            serializeDocumentFileTypes(old.accepted_file_types) !== acceptedFileTypes;
           if (changed) {
             await c.execute(
-              `UPDATE ${CRM.masterDocumentTypes} SET name=?,title=?,default_section=?,description=?,updated_by=? WHERE code=?`,
-              [item.name, title, section, description, by, item.value],
+              `UPDATE ${CRM.masterDocumentTypes} SET name=?,title=?,default_section=?,description=?,accepted_file_types=?,updated_by=? WHERE code=?`,
+              [item.name, title, section, description, acceptedFileTypes, by, item.value],
             );
           }
         } else {
           await c.execute(
-            `INSERT INTO ${CRM.masterDocumentTypes} (id,code,name,title,default_section,description,sort_order,created_by)
-             SELECT ?,?,?,?,?,?,COALESCE(MAX(sort_order),0)+1,? FROM ${CRM.masterDocumentTypes}`,
-            [crypto.randomUUID(), toCode(item.value), item.name, title, section, description, by],
+            `INSERT INTO ${CRM.masterDocumentTypes} (id,code,name,title,default_section,description,accepted_file_types,sort_order,created_by)
+             SELECT ?,?,?,?,?,?,?,COALESCE(MAX(sort_order),0)+1,? FROM ${CRM.masterDocumentTypes}`,
+            [crypto.randomUUID(), toCode(item.value), item.name, title, section, description, acceptedFileTypes, by],
           );
         }
       }

@@ -9,7 +9,7 @@ import {type CreatedApplicationInfo} from '@/features/applications/NewApplicatio
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_PAGES, pageHref} from '@/shared/lib/routes';
-import {setMasterData} from '@/shared/master-data';
+import {refreshMasterData, setMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/features/workflow/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate} from 'react-router';
@@ -138,6 +138,20 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // Refresh master catalog quietly on window focus/tab return so DB or other-tab is_active edits reflect right away.
+  useEffect(() => {
+    const syncCatalog = () => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshMasterData().catch(() => {});
+    };
+    window.addEventListener('focus', syncCatalog);
+    document.addEventListener('visibilitychange', syncCatalog);
+    return () => {
+      window.removeEventListener('focus', syncCatalog);
+      document.removeEventListener('visibilitychange', syncCatalog);
+    };
+  }, []);
 
   // Load the OCR models in the background once, so the first scan is fast
   useEffect(() => {

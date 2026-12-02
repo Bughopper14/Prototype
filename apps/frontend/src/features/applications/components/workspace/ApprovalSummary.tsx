@@ -1,5 +1,5 @@
 /** Opening the thing an approval is about: the row of the document view and the tab of its stage. */
-import {COMPARISON_SECTION} from '@liugong/shared';
+import {COMPARISON_SECTION, normalizeDocumentFileTypes} from '@liugong/shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
@@ -20,6 +20,7 @@ export function buildInspectRow(doc: any, scope?: Scope | null, fallbackName?: s
     title: name,
     description: '',
     defaultSection: doc?.stageName || doc?.stageCode || scope?.stageCode || '',
+    acceptedFileTypes: normalizeDocumentFileTypes(doc?.acceptedFileTypes),
     stage: doc?.stageCode || scope?.stageCode || '',
     stageName: doc?.stageName || doc?.stageCode || scope?.stageCode || '',
     department: doc?.assignedRole || '',

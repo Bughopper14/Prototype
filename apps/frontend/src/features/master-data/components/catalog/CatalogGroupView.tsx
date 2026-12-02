@@ -2,16 +2,19 @@ import {useCrm} from '@/features/crm/components/CrmProvider';
 import {useCanManageMasterData} from '@/features/master-data/hooks/useCanManageMasterData';
 import {api} from '@/shared/lib/api';
 import {MasterItemDialog, currentMasterData, locationGroups, saveCatalog, setMasterData} from '@/shared/master-data';
-import {masterGroups, sortableMasterGroups, type MasterCatalog, type MasterItem} from '@liugong/shared';
-import {Download, GripVertical, Pencil, Search} from 'lucide-react';
+import {
+  masterGroups,
+  normalizeDocumentFileTypes,
+  sortableMasterGroups,
+  type MasterCatalog,
+  type MasterItem,
+} from '@liugong/shared';
+import {useMasterTableSelection} from '@/features/master-data/hooks/useMasterTableSelection';
+import {MasterExportActions} from '../MasterExportActions';
+import {downloadCsv, formatMasterDate, formatUsedInCount, type MasterGroupUsagePayload} from '../../masterFormat';
+import {GripVertical, Pencil, Search} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {singularLabelForGroup} from '../../catalogConfig';
-import {
-  escapeCsvCell,
-  formatMasterDate,
-  formatUsedInCount,
-  type MasterGroupUsagePayload,
-} from '../../masterFormat';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 
@@ -42,6 +45,7 @@ export function CatalogGroupView({
   const parentGroup = group.parent ? masterGroups.find(g => g.key === group.parent) : undefined;
   const singular = singularLabelForGroup(groupKey);
   const isLocation = locationGroups.has(groupKey);
+  const isDocuments = groupKey === 'documents';
   const sortable = sortableMasterGroups.has(groupKey);
   const hasActiveToggle = usage ? usage.hasActiveToggle : groupKey !== 'documents';
 
@@ -89,6 +93,23 @@ export function CatalogGroupView({
       return x.name.toLowerCase().includes(q) || x.value.toLowerCase().includes(q);
     });
   }, [allItems, hasActiveToggle, search, statusFilter]);
+
+  const allKeys = useMemo(() => allItems.map(x => x.value), [allItems]);
+  const visibleKeys = useMemo(() => rows.map(x => x.value), [rows]);
+  const {
+    selectedKeys,
+    selectedCount,
+    allVisibleSelected,
+    someVisibleSelected,
+    toggleRow,
+    toggleAllVisible,
+    clearSelection,
+  } = useMasterTableSelection(allKeys, visibleKeys);
+
+  const selectedRows = useMemo(
+    () => allItems.filter(x => selectedKeys.has(x.value)),
+    [allItems, selectedKeys],
+  );
 
   const saveGroupWithRetry = useCallback(
     async (buildNext: (catalog: MasterCatalog) => MasterCatalog) => {
@@ -153,43 +174,39 @@ export function CatalogGroupView({
     }
   }
 
-  function exportCsv() {
+  function exportCsvRows(targetRows: MasterItem[], filename: string) {
+    if (!targetRows.length) return;
     const headers = ['Name'];
     if (!isLocation) headers.push('Code');
+    if (isDocuments) headers.push('Accepted Files');
     if (parentGroup) headers.push(parentGroup.name);
     headers.push('Used In');
     if (hasActiveToggle) headers.push('Active');
     headers.push('Last Changed');
 
-    const lines = [headers.map(escapeCsvCell).join(',')];
-    for (const x of rows) {
+    const dataRows = targetRows.map(x => {
       const u = usage?.items?.[x.value];
       const cells: Array<string | number | boolean> = [x.name];
       if (!isLocation) cells.push(x.value);
+      if (isDocuments) cells.push(normalizeDocumentFileTypes(x.acceptedFileTypes).join(', '));
       if (parentGroup) {
         cells.push(data[parentGroup.key]?.find(p => p.value === x.parentValue)?.name || '');
       }
       cells.push(u ? formatUsedInCount(u.usedIn) : '');
       if (hasActiveToggle) cells.push(x.active ? 'Active' : 'Inactive');
       cells.push(u ? formatMasterDate(u.updatedAt || u.createdAt) : '');
-      lines.push(cells.map(escapeCsvCell).join(','));
-    }
+      return cells;
+    });
 
-    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {type: 'text/csv;charset=utf-8;'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${groupKey}-master-data.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadCsv(filename, headers, dataRows);
   }
 
   const colCount =
+    1 + // CHECKBOX
     1 + // NAME
     (canDrag ? 1 : 0) +
     (!isLocation ? 1 : 0) +
+    (isDocuments ? 1 : 0) +
     (parentGroup ? 1 : 0) +
     1 + // USED IN
     (hasActiveToggle ? 1 : 0) +
@@ -260,10 +277,13 @@ export function CatalogGroupView({
           )}
         </div>
 
-        <button type="button" className="master-export-btn" onClick={exportCsv} disabled={rows.length === 0}>
-          <Download size={14} />
-          <span>Export</span>
-        </button>
+        <MasterExportActions
+          selectedCount={selectedCount}
+          totalVisibleCount={rows.length}
+          onClearSelection={clearSelection}
+          onExportSelected={() => exportCsvRows(selectedRows, `${groupKey}-selected-master-data.csv`)}
+          onExportAll={() => exportCsvRows(rows, `${groupKey}-master-data.csv`)}
+        />
       </div>
 
       <div className="master-table-card">
@@ -271,9 +291,23 @@ export function CatalogGroupView({
           <table className="master-modern-table">
             <thead>
               <tr>
+                <th className="master-col-check">
+                  <input
+                    type="checkbox"
+                    className="master-table-checkbox"
+                    checked={allVisibleSelected}
+                    ref={el => {
+                      if (el) el.indeterminate = someVisibleSelected;
+                    }}
+                    disabled={rows.length === 0}
+                    onChange={toggleAllVisible}
+                    aria-label={`Select all visible ${group.name}`}
+                  />
+                </th>
                 {canDrag && <th className="master-col-drag" aria-label="Reorder" />}
                 <th>NAME</th>
                 {!isLocation && <th>CODE</th>}
+                {isDocuments && <th>ACCEPTED FILES</th>}
                 {parentGroup && <th>{parentGroup.name.toUpperCase()}</th>}
                 <th>USED IN</th>
                 {hasActiveToggle && <th>ACTIVE</th>}
@@ -289,11 +323,15 @@ export function CatalogGroupView({
                   ? data[parentGroup.key]?.find(p => p.value === x.parentValue)?.name || '—'
                   : '';
                 const inactiveRow = hasActiveToggle && !x.active;
+                const isSelected = selectedKeys.has(x.value);
+                const rowClass = [inactiveRow ? 'is-inactive' : '', isSelected ? 'is-selected' : '']
+                  .filter(Boolean)
+                  .join(' ');
 
                 return (
                   <tr
                     key={x.value}
-                    className={inactiveRow ? 'is-inactive' : undefined}
+                    className={rowClass || undefined}
                     draggable={canDrag}
                     onDragStart={e => {
                       if (!canDrag) return;
@@ -323,6 +361,19 @@ export function CatalogGroupView({
                           : undefined,
                     }}
                   >
+                    <td
+                      className="master-col-check"
+                      onClick={e => e.stopPropagation()}
+                      onMouseDown={e => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        className="master-table-checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleRow(x.value)}
+                        aria-label={`Select ${x.name}`}
+                      />
+                    </td>
                     {canDrag && (
                       <td className="master-col-drag">
                         <GripVertical
@@ -341,6 +392,17 @@ export function CatalogGroupView({
                     {!isLocation && (
                       <td>
                         <code className="master-code-pill">{x.value}</code>
+                      </td>
+                    )}
+                    {isDocuments && (
+                      <td>
+                        <div className="master-file-badges">
+                          {normalizeDocumentFileTypes(x.acceptedFileTypes).map(fmt => (
+                            <span key={fmt} className="master-file-badge">
+                              {fmt}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                     )}
                     {parentGroup && <td className="master-cell-muted">{parentLabel}</td>}

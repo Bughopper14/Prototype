@@ -88,6 +88,7 @@ export function FacilityProposedCard() {
               .map(x => (
                 <option key={x.value} value={x.value}>
                   {x.name || x.value}
+                  {!x.active ? ' (Inactive)' : ''}
                 </option>
               ))}
           </select>
@@ -108,67 +109,74 @@ export function FacilityProposedCard() {
                 background: '#fff',
               }}
             >
-              {(master.currency || []).filter(x => x.active).map(x => x.value).map(c => {
+              {(() => {
                 const currentChoice = draft.financingProposal?.facilityProposed?.currencyChoice;
-                const isSel = currentChoice === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    data-field="currencyChoice"
-                    disabled={!canProposal}
-                    onClick={() => {
-                      const nextVal = isSel ? '' : c;
-                      setDraft((prev: any) => {
-                        const fp = prev.financingProposal || {};
-                        return {
-                          ...prev,
-                          proposal: {
-                            ...(prev.proposal || {}),
-                            currency: nextVal,
-                          },
-                          financingProposal: {
-                            ...fp,
-                            facilityProposed: {
-                              ...(fp.facilityProposed || {}),
-                              currencyChoice: nextVal,
-                            },
-                            termsFinancialLease: {
-                              ...(fp.termsFinancialLease || {}),
-                              currency: nextVal,
-                            },
-                            termsSaleAndLeaseBack: {
-                              ...(fp.termsSaleAndLeaseBack || {}),
-                              currency: nextVal,
-                            },
-                            termsInstallmentFinancing: {
-                              ...(fp.termsInstallmentFinancing || {}),
-                              currency: nextVal,
-                            },
-                            termsUnassigned: {
-                              ...(fp.termsUnassigned || {}),
-                              currency: nextVal,
-                            },
-                          },
-                        };
-                      });
-                      handleTriggerFieldSync('currencyChoice', 'proposal');
-                    }}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      border: 'none',
-                      background: isSel ? '#002c5f' : '#ffffff',
-                      color: isSel ? '#ffffff' : '#64748b',
-                      transition: 'all 0.15s',
-                    }}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
+                return (master.currency || [])
+                  .filter(x => x.active || x.value === currentChoice)
+                  .map(x => {
+                    const c = x.value;
+                    const isSel = currentChoice === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        data-field="currencyChoice"
+                        title={!x.active ? `${c} (Inactive)` : undefined}
+                        disabled={!canProposal}
+                        onClick={() => {
+                          const nextVal = isSel ? '' : c;
+                          setDraft((prev: any) => {
+                            const fp = prev.financingProposal || {};
+                            return {
+                              ...prev,
+                              proposal: {
+                                ...(prev.proposal || {}),
+                                currency: nextVal,
+                              },
+                              financingProposal: {
+                                ...fp,
+                                facilityProposed: {
+                                  ...(fp.facilityProposed || {}),
+                                  currencyChoice: nextVal,
+                                },
+                                termsFinancialLease: {
+                                  ...(fp.termsFinancialLease || {}),
+                                  currency: nextVal,
+                                },
+                                termsSaleAndLeaseBack: {
+                                  ...(fp.termsSaleAndLeaseBack || {}),
+                                  currency: nextVal,
+                                },
+                                termsInstallmentFinancing: {
+                                  ...(fp.termsInstallmentFinancing || {}),
+                                  currency: nextVal,
+                                },
+                                termsUnassigned: {
+                                  ...(fp.termsUnassigned || {}),
+                                  currency: nextVal,
+                                },
+                              },
+                            };
+                          });
+                          handleTriggerFieldSync('currencyChoice', 'proposal');
+                        }}
+                        style={{
+                          padding: '6px 12px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: 'none',
+                          background: isSel ? '#002c5f' : '#ffffff',
+                          color: isSel ? '#ffffff' : '#64748b',
+                          transition: 'all 0.15s',
+                        }}
+                      >
+                        {c}
+                        {!x.active && isSel ? ' (Inactive)' : ''}
+                      </button>
+                    );
+                  });
+              })()}
             </div>
             <RequiredStar field="currencyChoice" section={FORM_SECTION.PROPOSAL} />
             <input
@@ -234,14 +242,15 @@ export function FacilityProposedCard() {
                   x => x.active || x.value === (draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource),
                 )
               : [
-                  {value: 'DIRECT', name: 'Direct'},
-                  {value: 'DEALER', name: 'Dealer'},
-                  {value: 'REFERRAL', name: 'Referral'},
-                  {value: 'INTERNAL', name: 'Internal'},
+                  {value: 'DIRECT', name: 'Direct', active: true},
+                  {value: 'DEALER', name: 'Dealer', active: true},
+                  {value: 'REFERRAL', name: 'Referral', active: true},
+                  {value: 'INTERNAL', name: 'Internal', active: true},
                 ]
             ).map(x => (
               <option key={x.value} value={x.value}>
                 {x.name || x.value}
+                {x.active === false ? ' (Inactive)' : ''}
               </option>
             ))}
           </select>

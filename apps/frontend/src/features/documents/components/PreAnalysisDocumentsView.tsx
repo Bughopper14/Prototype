@@ -1,7 +1,17 @@
 import {PreAnalysisForm} from '@/features/crm/components/lazy';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
+import {useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
+import {
+  acceptedFileTypesForDocument,
+  detectDocumentFileType,
+  documentAcceptAttr,
+  documentFileBadgeInfo,
+  formatDocumentFileTypes,
+  isImageDocumentFile,
+  isPdfFile,
+} from '@liugong/shared';
 import {
   ArrowRight,
   Download,
@@ -87,6 +97,15 @@ export function PreAnalysisDocumentsView({
     docs.find(d => ['PRE-ANALYSIS', 'PREANALYSIS', 'PRE_ANALYSIS'].includes((d.stageCode || '').toUpperCase())) ||
     docs.find(d => (d.documentCode || '').includes('PRE_ANALYSIS') || (d.documentCode || '').includes('PREANALYSIS')) ||
     null;
+
+  const master = useMasterData();
+  const allowedFileTypes = acceptedFileTypesForDocument(
+    master.documents,
+    preDoc?.documentCode || 'PREANALYSIS',
+    preDoc?.acceptedFileTypes,
+  );
+  const acceptAttr = documentAcceptAttr(allowedFileTypes);
+  const acceptLabel = formatDocumentFileTypes(allowedFileTypes);
 
   const files: any[] = preDoc?.files || [];
   const currentFile = files.find(f => f.isCurrent) || files[files.length - 1] || null;
@@ -181,9 +200,9 @@ export function PreAnalysisDocumentsView({
       setError('Pre-analysis document checklist item was not found on this application.');
       return;
     }
-    const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
-    if (!allowedTypes.includes(file.type)) {
-      setError('Upload a valid PDF, PNG or JPEG file.');
+    const detected = detectDocumentFileType(file.name, file.type);
+    if (!detected || !allowedFileTypes.includes(detected)) {
+      setError(`Upload a valid ${acceptLabel} file.`);
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
@@ -243,16 +262,16 @@ export function PreAnalysisDocumentsView({
     }
   }
 
-  const isPdf =
-    currentFile?.mimeType === 'application/pdf' ||
-    String(currentFile?.fileName || '').toLowerCase().endsWith('.pdf');
+  const isPdf = isPdfFile(currentFile?.fileName, currentFile?.mimeType);
+  const isImage = !isPdf && isImageDocumentFile(currentFile?.fileName, currentFile?.mimeType);
+  const currentBadge = documentFileBadgeInfo(currentFile?.fileName, currentFile?.mimeType);
 
   return (
     <div className="prea-docs-wrap">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+        accept={acceptAttr}
         style={{display: 'none'}}
         onChange={e => {
           const f = e.target.files?.[0];
@@ -375,7 +394,7 @@ export function PreAnalysisDocumentsView({
           <div className="prea-docs-preview-toolbar">
             <span className="prea-docs-preview-filename">{currentFile.fileName}</span>
             <div className="prea-docs-preview-controls">
-              {!isPdf && (
+              {isImage && (
                 <>
                   <button
                     type="button"
@@ -417,6 +436,28 @@ export function PreAnalysisDocumentsView({
           <div className="prea-docs-preview-canvas">
             {loadingPreview ? (
               <div style={{color: '#64748b', fontSize: 13}}>Loading preview...</div>
+            ) : !isPdf && !isImage ? (
+              <div className="prea-docs-preview-error">
+                <div className="prea-docs-error-circle">
+                  <FileText size={20} />
+                </div>
+                <div className="prea-docs-error-title">
+                  Preview is not available for {currentBadge.label} files
+                </div>
+                <div className="prea-docs-error-desc">
+                  This document is saved safely. Download it to view or edit locally.
+                </div>
+                <div className="prea-docs-error-actions">
+                  <button
+                    type="button"
+                    className="prea-docs-btn prea-docs-btn--primary"
+                    onClick={() => currentFile?.id && handleDownloadFile(currentFile.id)}
+                  >
+                    <Download size={14} />
+                    <span>Download file</span>
+                  </button>
+                </div>
+              </div>
             ) : previewUrl && !previewError ? (
               isPdf ? (
                 <iframe
@@ -499,7 +540,7 @@ export function PreAnalysisDocumentsView({
                 <Download size={18} />
               </div>
               <div className="prea-docs-drop-title">Drop the Pre-analysis document here, or browse</div>
-              <div className="prea-docs-drop-hint">PDF, PNG or JPEG, up to 20 MB</div>
+              <div className="prea-docs-drop-hint">{acceptLabel}, up to 20 MB</div>
               {canUpload && (
                 <button
                   type="button"

@@ -18,7 +18,10 @@ export function usePreAnalysisDerived({data, todayDateStr}: PreAnalysisDataState
 
   const masterCatalog = useMasterData();
 
-  const investmentPlanMasterItems = (masterCatalog.preanInvestmentPlanOptions || []).filter(x => x.active);
+  const selectedPlanSet = new Set(data.investmentPlanSelected || []);
+  const investmentPlanMasterItems = (masterCatalog.preanInvestmentPlanOptions || []).filter(
+    x => x.active || selectedPlanSet.has(x.value),
+  );
 
   const hasSelectedRecommendation = recStr.length > 0 && (isNotRecommended || isProcessWithAr || isFullDoc);
 

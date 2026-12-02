@@ -42,6 +42,31 @@ const isOther = (label: string) => /(other|others|lainnya)/i.test(label);
 export const compareLabels = (a: string, b: string) =>
   Number(isOther(a)) - Number(isOther(b)) || a.localeCompare(b, 'id', {numeric: true, sensitivity: 'base'});
 
+/** Returns true only when the item and every ancestor present in its master hierarchy are active. */
+function isHierarchyActive(
+  data: MasterCatalog,
+  key: string,
+  item: {active?: boolean; parentValue?: string} | undefined,
+): boolean {
+  if (!item?.active) return false;
+  const visited = new Set<string>();
+  let curKey = masterKey(key);
+  let curParentVal = item.parentValue;
+  while (curParentVal) {
+    const group = masterGroups.find(g => g.key === curKey);
+    if (!group?.parent) break;
+    const visitKey = `${group.parent}|${curParentVal}`;
+    if (visited.has(visitKey)) break;
+    visited.add(visitKey);
+    const parent = (data[group.parent] || []).find(x => x.value === curParentVal);
+    if (!parent) break;
+    if (!parent.active) return false;
+    curKey = group.parent;
+    curParentVal = parent.parentValue;
+  }
+  return true;
+}
+
 export function masterEntries(data: MasterCatalog, key: string, value: any) {
   const group = masterGroups.find(g => g.key === masterKey(key));
   if (!group) return null;
@@ -56,9 +81,11 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
         x => matchesMasterItem(x, cityValue) && (!province || x.parentValue === province.value),
       );
       const targetCity = city?.value || cityValue;
-      return (data.postalCode || []).filter(x => x.active && x.parentValue === targetCity);
+      return (data.postalCode || []).filter(
+        x => isHierarchyActive(data, 'postalCode', x) && x.parentValue === targetCity,
+      );
     }
-    return (data.postalCode || []).slice(0, 50);
+    return (data.postalCode || []).filter(x => isHierarchyActive(data, 'postalCode', x)).slice(0, 50);
   }
   if (group.key === 'village') {
     let parentDistrict = group.parentField
@@ -67,19 +94,25 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
     if (parentDistrict) {
       const pDid =
         (data.district || []).find(x => matchesMasterItem(x, parentDistrict))?.value || parentDistrict;
-      return (data.village || []).filter(x => x.active && x.parentValue === pDid);
+      return (data.village || []).filter(
+        x => isHierarchyActive(data, 'village', x) && x.parentValue === pDid,
+      );
     }
     const cVal = value?.city || value?.cityRegency;
     if (cVal) {
       const cObj = (data.city || []).find(x => matchesMasterItem(x, cVal));
       if (cObj) {
         const dSet = new Set(
-          (data.district || []).filter(x => x.parentValue === cObj.value).map(x => x.value),
+          (data.district || [])
+            .filter(x => isHierarchyActive(data, 'district', x) && x.parentValue === cObj.value)
+            .map(x => x.value),
         );
-        return (data.village || []).filter(x => x.active && !!x.parentValue && dSet.has(x.parentValue));
+        return (data.village || []).filter(
+          x => isHierarchyActive(data, 'village', x) && !!x.parentValue && dSet.has(x.parentValue),
+        );
       }
     }
-    return (data.village || []).slice(0, 50);
+    return (data.village || []).filter(x => isHierarchyActive(data, 'village', x)).slice(0, 50);
   }
   let parentValue = group.parentField
     ? value?.[group.parentField] || value?.[masterKey(group.parentField)]
@@ -91,18 +124,30 @@ export function masterEntries(data: MasterCatalog, key: string, value: any) {
   }
   if (group.key === 'district' || group.key === 'city') {
     if (!parentValue && group.key === 'district' && value?.province) {
-      // no city yet: the districts of the cities of the chosen province (parent ids of each level)
+      // no city yet: the districts of the active cities of the chosen province (parent ids of each level)
       const province = data.province?.find(x => matchesMasterItem(x, value.province));
-      const cities = new Set((data.city || []).filter(x => x.parentValue === province?.value).map(x => x.value));
-      if (province) return (data.district || []).filter(x => x.active && !!x.parentValue && cities.has(x.parentValue));
+      const cities = new Set(
+        (data.city || [])
+          .filter(x => isHierarchyActive(data, 'city', x) && x.parentValue === province?.value)
+          .map(x => x.value),
+      );
+      if (province)
+        return (data.district || []).filter(
+          x => isHierarchyActive(data, 'district', x) && !!x.parentValue && cities.has(x.parentValue),
+        );
     }
-    if (!parentValue) return (data[group.key] || []).slice(0, 50);
-    return (data[group.key] || []).filter(x => x.active && x.parentValue === parentValue);
+    if (!parentValue)
+      return (data[group.key] || []).filter(x => isHierarchyActive(data, group.key, x)).slice(0, 50);
+    return (data[group.key] || []).filter(
+      x => isHierarchyActive(data, group.key, x) && x.parentValue === parentValue,
+    );
   }
   if (equipmentChildren.has(group.key))
-    return (data[group.key] || []).filter(x => x.active && !!parentValue && x.parentValue === parentValue);
+    return (data[group.key] || []).filter(
+      x => isHierarchyActive(data, group.key, x) && !!parentValue && x.parentValue === parentValue,
+    );
   return (data[group.key] || []).filter(
-    x => x.active && (!parentValue || !x.parentValue || x.parentValue === parentValue),
+    x => isHierarchyActive(data, group.key, x) && (!parentValue || !x.parentValue || x.parentValue === parentValue),
   );
 }
 export function resetMasterChildren(key: string, next: any, fieldKeys: string[]) {

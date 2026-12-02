@@ -1,6 +1,8 @@
 /** Preview, upload and delete stage files; save FAP remarks; approve, dismiss or re-run the FAP comparison. */
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {api} from '@/shared/lib/api';
+import {currentMasterData} from '@/shared/master-data';
+import {acceptedFileTypesForDocument, detectDocumentFileType, formatDocumentFileTypes} from '@liugong/shared';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
@@ -53,6 +55,18 @@ export function useDocumentFileActions({
   }
 
   async function handleFileUpload(item: any, file: File) {
+    const allowed = acceptedFileTypesForDocument(
+      currentMasterData().documents,
+      item.code,
+      item?.chk?.acceptedFileTypes || item?.acceptedFileTypes,
+    );
+    const detected = detectDocumentFileType(file.name, file.type);
+    if (!detected || !allowed.includes(detected)) {
+      const msg = `Only ${formatDocumentFileTypes(allowed)} files are allowed for ${item.title || item.code}.`;
+      setError(msg);
+      notify(msg);
+      return;
+    }
     setBusy(true);
     setError('');
     try {

@@ -62,10 +62,16 @@ export function useLegalEditor({
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
   const remarkCategories = (master.remarkCategoryId || [])
-    .filter((x: any) => x.active !== false)
-    .map((x: any) => ({id: x.value, name: x.name, remarks: '', deedScope: x.deedScope || 'ALL'}));
-  const establishmentDeedCat = remarkCategories.find(x => x.deedScope === 'ESTABLISHMENT');
-  const amendmentRemarkCategories = remarkCategories.filter(x => x.deedScope !== 'ESTABLISHMENT');
+    .map((x: any) => ({
+      id: x.value,
+      name: x.name,
+      remarks: '',
+      deedScope: x.deedScope || 'ALL',
+      active: x.active !== false,
+    }));
+  const activeRemarkCategories = remarkCategories.filter(x => x.active);
+  const establishmentDeedCat = activeRemarkCategories.find(x => x.deedScope === 'ESTABLISHMENT');
+  const amendmentRemarkCategories = activeRemarkCategories.filter(x => x.deedScope !== 'ESTABLISHMENT');
   const getDeedCategoryIds = (d: any): string[] => {
     if (Array.isArray(d?.remarkCategoryIds) && d.remarkCategoryIds.length > 0) return d.remarkCategoryIds;
     if (d?.remarkCategoryId) return [d.remarkCategoryId];

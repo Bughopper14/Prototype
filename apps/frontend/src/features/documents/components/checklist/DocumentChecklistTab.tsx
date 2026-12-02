@@ -120,7 +120,7 @@ export function DocumentChecklistTab({
         multiple
         ref={c.fileInputRef}
         style={{display: 'none'}}
-        accept=".pdf,.png,.jpg,.jpeg"
+        accept={c.acceptAttr}
         onChange={c.handleFileSelected}
       />
 

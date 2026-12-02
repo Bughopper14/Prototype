@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
+import {normalizeDocumentFileTypes} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
@@ -103,7 +104,7 @@ export class WorkflowsService {
    */
   async catalog() {
     const [docs] = await this.db.pool.query<any[]>(
-      `SELECT code,name FROM ${CRM.masterDocumentTypes} ORDER BY sort_order`,
+      `SELECT code,name,accepted_file_types FROM ${CRM.masterDocumentTypes} ORDER BY sort_order`,
     );
     // the fields of every form come from the master (crm_master_form_fields); enforceable = the system can check it
     const [fields] = await this.db.pool.query<any[]>(
@@ -120,7 +121,12 @@ export class WorkflowsService {
       // `from`: the form or form section the document is part of (crm_master_mapping_documents)
       documents: docs.map(d => {
         const m = mappings.get(String(d.code).toUpperCase());
-        return {code: d.code, name: d.name, from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null};
+        return {
+          code: d.code,
+          name: d.name,
+          acceptedFileTypes: normalizeDocumentFileTypes(d.accepted_file_types),
+          from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null,
+        };
       }),
       departments: await this.departments(),
       approvals: await this.masterApprovals(),

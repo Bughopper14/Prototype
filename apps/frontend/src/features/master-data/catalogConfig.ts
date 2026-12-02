@@ -135,7 +135,7 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             singular: 'unit & asset item',
             sectionId: 'project-asset',
             sectionTitle: 'Project & Asset',
-            subtitle: 'Five-level equipment catalog: category, brand, type, model and asset name.',
+            subtitle: 'Unit Category → Brand → Type → Model → Asset Name. Used in the financing proposal of the FAP form.',
             searchKeywords: 'unit category brand type model asset equipment',
           },
           {
@@ -311,6 +311,8 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
     ],
   },
 ];
+
+export const DEFAULT_MASTER_CATEGORY_ID = 'branchCode';
 
 export const ALL_MASTER_SECTIONS: MasterSectionDef[] = MASTER_OVERVIEW_COLUMNS.flatMap(col => col.sections);
 

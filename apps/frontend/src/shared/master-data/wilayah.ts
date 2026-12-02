@@ -70,13 +70,16 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
   const rawProv = next.province;
   const rawZip = next.postalCode;
 
+  const findPreferActive = (list: MasterItem[], pred: (x: MasterItem) => boolean) =>
+    list.find(x => x.active && pred(x)) ?? list.find(pred);
+
   // 1. Try finding village
   let villageItem: MasterItem | undefined;
   if (rawVill) {
-    villageItem = vList.find(x => matchesMasterItem(x, rawVill));
+    villageItem = findPreferActive(vList, x => matchesMasterItem(x, rawVill));
   }
   if (!villageItem && rawZip) {
-    villageItem = vList.find(x => x.zipCode === String(rawZip).trim());
+    villageItem = findPreferActive(vList, x => x.zipCode === String(rawZip).trim());
   }
 
   // 2. Try finding district
@@ -85,7 +88,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     districtItem = dList.find(x => x.value === villageItem!.parentValue);
   }
   if (!districtItem && rawDist) {
-    districtItem = dList.find(x => matchesMasterItem(x, rawDist));
+    districtItem = findPreferActive(dList, x => matchesMasterItem(x, rawDist));
   }
 
   // 3. Try finding city
@@ -94,7 +97,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     cityItem = cList.find(x => x.value === districtItem!.parentValue);
   }
   if (!cityItem && rawCity) {
-    cityItem = cList.find(x => matchesMasterItem(x, rawCity));
+    cityItem = findPreferActive(cList, x => matchesMasterItem(x, rawCity));
   }
 
   // 4. Try finding province
@@ -103,7 +106,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     provItem = pList.find(x => x.value === cityItem!.parentValue);
   }
   if (!provItem && rawProv) {
-    provItem = pList.find(x => matchesMasterItem(x, rawProv));
+    provItem = findPreferActive(pList, x => matchesMasterItem(x, rawProv));
   }
 
   // Fill the levels above from the parent ids. When the city was found through the district / village that was just

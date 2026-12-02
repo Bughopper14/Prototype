@@ -1,6 +1,7 @@
 /** One field of a Terms & Conditions column: free text, or a pick from options/master-data. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
+import {useMasterData} from '@/shared/master-data';
 import type {
   TermsFieldConfig,
   TermsGroupKey,
@@ -20,6 +21,7 @@ const LABEL_STYLE = {
 
 export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFieldConfig}) {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
+  const master = useMasterData();
   const terms = draft.financingProposal?.[group] as Record<string, string> | undefined;
 
   let value = '';
@@ -55,6 +57,15 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
   }
 
   const normalizedValue = field.normalizeValue ? field.normalizeValue(value) : value;
+  const selectOptions =
+    field.key === 'paymentMethod' && (master.paymentMethod || []).length > 0
+      ? [
+          {value: '', label: '-- Pilih / Kosong --'},
+          ...(master.paymentMethod || [])
+            .filter(x => x.active || x.value === normalizedValue)
+            .map(x => ({value: x.value, label: `${x.name || x.value}${!x.active ? ' (Inactive)' : ''}`})),
+        ]
+      : field.options;
 
   const handleFieldChange = (val: string) => {
     const patch: Record<string, string> = {[field.key]: val};
@@ -97,7 +108,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
         {field.label}
         <RequiredStar field={field.dataField} section={FORM_SECTION.PROPOSAL} />
       </label>
-      {field.options ? (
+      {selectOptions ? (
         <select
           id={`fap-form-${field.dataField}`}
           data-field={field.dataField}
@@ -108,13 +119,13 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onFocus={() => handleTriggerFieldSync(field.dataField, 'proposal')}
           onChange={e => handleFieldChange(e.target.value)}
         >
-          {field.options.map(opt => (
+          {selectOptions.map(opt => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
           ))}
           {/* Fallback if stored value is not present in options */}
-          {value && !field.options.some(o => o.value === normalizedValue) && (
+          {value && !selectOptions.some(o => o.value === normalizedValue) && (
             <option value={value}>{value}</option>
           )}
         </select>

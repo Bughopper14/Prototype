@@ -6,7 +6,7 @@ import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useStakeholderModalContext} from '@/features/legal/components/stakeholder-modal/StakeholderModalContext';
 
 export function DocumentPaneToolbar() {
-  const {editorLocked, docType, currentAsset, handleUploadDoc, handleRemoveDoc, docTitles} =
+  const {editorLocked, docType, currentAsset, handleUploadDoc, handleRemoveDoc, docTitles, currentAcceptAttr} =
     useStakeholderModalContext();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingEvent, setPendingEvent] = useState<any>(null);
@@ -57,7 +57,7 @@ export function DocumentPaneToolbar() {
             <Upload size={13} /> Replace File
             <input
               type="file"
-              accept="image/*,application/pdf"
+              accept={currentAcceptAttr}
               style={{display: 'none'}}
               onChange={onFileInputChange}
             />

@@ -23,7 +23,9 @@ import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
 import {storedFileUrl} from '@/features/documents/lib/checklist/file-url';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
+import {useMasterData} from '@/shared/master-data';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
+import {acceptedFileTypesForDocument, documentAcceptAttr, documentFileBadgeInfo, formatDocumentFileTypes} from '@liugong/shared';
 
 function formatUploadedAt(raw?: string) {
   if (!raw) return '';
@@ -91,6 +93,10 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
 
   const stageTitle = activeItem.title || activeItem.name || activeItem.stage || 'Stage document';
   const stageName = activeItem.stage || curWf?.name || 'Stage';
+  const master = useMasterData();
+  const allowedTypes = acceptedFileTypesForDocument(master.documents, activeItem?.code);
+  const acceptAttr = documentAcceptAttr(allowedTypes);
+  const acceptLabel = formatDocumentFileTypes(allowedTypes);
 
   // LOCKED STATE (Step 1 SVG)
   if (isLockedStage) {
@@ -212,7 +218,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                 <input
                   ref={replaceInputRef}
                   type="file"
-                  accept="application/pdf,image/png,image/jpeg"
+                  accept={acceptAttr}
                   style={{display: 'none'}}
                   disabled={busy}
                   onChange={e => {
@@ -250,11 +256,11 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
             <div className="fap-r2-drop-title">
               {busy ? 'Uploading document…' : `Drop ${stageTitle} here, or browse`}
             </div>
-            <div className="fap-r2-drop-hint">PDF, PNG or JPEG (up to 20 MB)</div>
+            <div className="fap-r2-drop-hint">{acceptLabel} (up to 20 MB)</div>
             <input
               ref={emptyInputRef}
               type="file"
-              accept="application/pdf,image/png,image/jpeg"
+              accept={acceptAttr}
               style={{display: 'none'}}
               disabled={busy || !canUpload}
               onChange={e => {
@@ -306,7 +312,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
 
             {/* Individual uploaded files */}
             {activeFiles.map((f: any, idx: number) => {
-              const isPdf = (f.mimeType || '').includes('pdf') || String(f.fileName || '').toLowerCase().endsWith('.pdf');
+              const badge = documentFileBadgeInfo(f.fileName, f.mimeType);
               const url = storedFileUrl(f) || (f.fileName ? `/documents/${encodeURIComponent(f.fileName)}` : '');
               const meta = [
                 fmtSize(f.fileSize),
@@ -330,7 +336,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
                   }}
                 >
                   <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0}}>
-                    <span className={`r1-file-badge ${isPdf ? 'pdf' : 'img'}`}>{isPdf ? 'PDF' : 'IMG'}</span>
+                    <span className={`r1-file-badge ${badge.kind}`}>{badge.label}</span>
                     <span style={{fontSize: 13, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
                       {f.fileName || 'Uploaded file'}
                     </span>

@@ -10,7 +10,7 @@
  */
 import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
-import {masterEntries, useMasterData} from '@/shared/master-data';
+import {masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
 import {formatCompanyName, label} from '@liugong/shared';
 import {
   ArrowRight,
@@ -491,6 +491,10 @@ export function NewApplicationModal({
   const [apiError, setApiError] = useState('');
 
   const companyInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void refreshMasterData().catch(() => {});
+  }, []);
 
   const branches = useMemo(
     () => (masterEntries(master, 'branchCode', {}) || []).filter((b: any) => b.active),

@@ -24,6 +24,28 @@ export function setMasterData(data: {catalog: MasterCatalog; revision: number}) 
   revision = data.revision;
   window.dispatchEvent(new Event('master-data-updated'));
 }
+
+let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number}> | null = null;
+let lastRefreshAt = 0;
+
+/** Refreshes the in-memory master catalog from `/master-data` (deduplicated and lightly throttled). */
+export function refreshMasterData(force = false): Promise<{catalog: MasterCatalog; revision: number}> {
+  const now = Date.now();
+  if (inFlightRefresh) return inFlightRefresh;
+  if (!force && revision > 0 && now - lastRefreshAt < 2_000) {
+    return Promise.resolve({catalog, revision});
+  }
+  inFlightRefresh = api('/master-data')
+    .then(data => {
+      lastRefreshAt = Date.now();
+      if (data.revision !== revision) setMasterData(data);
+      return data;
+    })
+    .finally(() => {
+      inFlightRefresh = null;
+    });
+  return inFlightRefresh;
+}
 export function useMasterData() {
   const [data, setData] = useState(catalog);
   useEffect(() => {
