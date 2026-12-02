@@ -153,6 +153,7 @@ export function useSaveApplication({
                     },
                     customer: customerPayload,
                     customerCategory: customerCategory,
+                    ...(draft.npwpPerusahaan ? {npwpPerusahaan: draft.npwpPerusahaan} : {}),
                     ...(hasPicData ? {pic: draft.pic} : {}),
                   }
                 : {}),

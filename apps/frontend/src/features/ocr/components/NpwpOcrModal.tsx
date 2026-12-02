@@ -76,10 +76,14 @@ export function NpwpOcrModal({
   const [formData, setFormData] = useState({
     npwp: '',
     nama: '',
+    nik: '',
     alamat: '',
+    kelurahanKecamatan: '',
+    kotaProvinsi: '',
     kpp: '',
     tanggalTerdaftar: '',
   });
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
 
   // Reset state when modal opens
   useEffect(() => {
@@ -130,9 +134,13 @@ export function NpwpOcrModal({
 
     let extractedNpwp = '';
     let extractedNama = '';
+    let extractedNik = '';
     let extractedAlamat = '';
+    let extractedKelKec = '';
+    let extractedKotaProv = '';
     let extractedKpp = '';
     let extractedTanggal = '';
+    let extractedCustom: Record<string, unknown> = {};
 
     try {
       // 1. Primary: send file to OCR backend scanner (enforces NPWP accepted_file_types on server too)
@@ -154,10 +162,13 @@ export function NpwpOcrModal({
         const d = res.data;
         extractedNpwp = d.npwp_number || '';
         extractedNama = d.nama || '';
+        extractedNik = d.nik || '';
         extractedAlamat = d.alamat || '';
+        extractedKelKec = d.kelurahan_kecamatan || '';
+        extractedKotaProv = d.kota_provinsi || '';
         extractedKpp = d.kpp || '';
         extractedTanggal = d.tanggal_terdaftar || '';
-
+        extractedCustom = d.custom_fields && typeof d.custom_fields === 'object' ? d.custom_fields : {};
       }
     } catch (backendErr: any) {
       console.warn('Backend NPWP OCR scan error:', backendErr);
@@ -186,10 +197,14 @@ export function NpwpOcrModal({
             setFormData({
               npwp: npwpFinal,
               nama: parsed.nama || '',
+              nik: parsed.nik || '',
               alamat: parsed.alamat || '',
+              kelurahanKecamatan: parsed.kelurahanKecamatan || '',
+              kotaProvinsi: parsed.kotaProvinsi || '',
               kpp: parsed.kpp || '',
               tanggalTerdaftar: parsed.tanggalTerdaftar || '',
             });
+            setCustomFields({});
             setOcrLoading(false);
             if (npwpFinal) {
               setOcrSuccess(true);
@@ -212,10 +227,14 @@ export function NpwpOcrModal({
     setFormData({
       npwp: extractedNpwp,
       nama: extractedNama,
+      nik: extractedNik,
       alamat: extractedAlamat,
+      kelurahanKecamatan: extractedKelKec,
+      kotaProvinsi: extractedKotaProv,
       kpp: extractedKpp,
       tanggalTerdaftar: extractedTanggal,
     });
+    setCustomFields(extractedCustom);
     setOcrLoading(false);
 
     if (extractedNpwp) {
@@ -250,22 +269,45 @@ export function NpwpOcrModal({
   };
 
   const handleApply = async () => {
-    onApply({
+    const extractPayload = {
       npwp: formData.npwp,
+      npwpNumber: formData.npwp,
       nama: formData.nama,
+      nik: formData.nik,
       alamat: formData.alamat,
+      kelurahanKecamatan: formData.kelurahanKecamatan,
+      kotaProvinsi: formData.kotaProvinsi,
       kpp: formData.kpp,
       tanggalTerdaftar: formData.tanggalTerdaftar,
-    });
+      customFields,
+      sourceFileName: fileName || undefined,
+      tempKey: tempKey || undefined,
+    };
+    onApply(extractPayload);
 
-    // The scan is used now: the server files it under the application and adds it to the checklist (when the workflow has an NPWP document).
-    if (tempKey) {
-      api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'})
-        .then(() => (applicationId && onDocumentUploaded ? api(`/applications/${applicationId}`) : null))
+    // File the scan under the application (documents + checklist) and persist all NPWP OCR fields to crm_npwp_perusahaan.
+    if (applicationId) {
+      Promise.resolve()
+        .then(() => (tempKey ? api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}) : null))
+        .catch(e => {
+          notify?.(e.message || 'The NPWP scan was not added to the document checklist.');
+          return null;
+        })
+        .then(kept =>
+          api(`/applications/${applicationId}/npwp-perusahaan`, 'PUT', {
+            ...extractPayload,
+            documentPath: kept?.document_path || null,
+          }),
+        )
+        .then(() => (onDocumentUploaded ? api(`/applications/${applicationId}`) : null))
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => notify?.(e.message || 'The NPWP scan was not added to the document checklist.'));
+        .catch(e => notify?.(e.message || 'Data NPWP perusahaan gagal disimpan ke database.'));
+    } else if (tempKey) {
+      api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}).catch(e =>
+        notify?.(e.message || 'The NPWP scan was not added to the document checklist.'),
+      );
     }
 
     onClose();
@@ -827,7 +869,37 @@ export function NpwpOcrModal({
                 />
               </div>
 
-              {/* KPP & TANGGAL */}
+              {/* KELURAHAN / KECAMATAN & KOTA / PROVINSI */}
+              <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
+                <div>
+                  <label htmlFor="ocr-npwp-kel-kec" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
+                    Kelurahan / Kecamatan
+                  </label>
+                  <input
+                    id="ocr-npwp-kel-kec"
+                    type="text"
+                    className="field-input"
+                    placeholder="Kelurahan, Kecamatan"
+                    value={formData.kelurahanKecamatan}
+                    onChange={e => setFormData(p => ({...p, kelurahanKecamatan: e.target.value}))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ocr-npwp-kota-prov" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
+                    Kota / Provinsi
+                  </label>
+                  <input
+                    id="ocr-npwp-kota-prov"
+                    type="text"
+                    className="field-input"
+                    placeholder="Kota / Kabupaten / Provinsi"
+                    value={formData.kotaProvinsi}
+                    onChange={e => setFormData(p => ({...p, kotaProvinsi: e.target.value}))}
+                  />
+                </div>
+              </div>
+
+              {/* KPP, TANGGAL TERDAFTAR & NIK */}
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
                   <label htmlFor="ocr-npwp-kpp" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
@@ -855,6 +927,20 @@ export function NpwpOcrModal({
                     onChange={e => setFormData(p => ({...p, tanggalTerdaftar: e.target.value}))}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="ocr-npwp-nik" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
+                  NIK (Jika Tercantum pada Kartu)
+                </label>
+                <input
+                  id="ocr-npwp-nik"
+                  type="text"
+                  className="field-input"
+                  placeholder="NIK 16 digit (opsional)"
+                  value={formData.nik}
+                  onChange={e => setFormData(p => ({...p, nik: e.target.value}))}
+                />
               </div>
 
               {/* CHECKLIST SYNC INFO CARD */}
@@ -917,7 +1003,7 @@ export function NpwpOcrModal({
             }}
           >
             <Check size={16} />
-            Terapkan NPWP ke Form / Apply ({hasData ? '1 Field' : '0 Field'})
+            Terapkan NPWP ke Form / Apply ({filledCount} Field)
           </button>
         </div>
 

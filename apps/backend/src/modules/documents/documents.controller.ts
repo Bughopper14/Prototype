@@ -34,7 +34,7 @@ export class DocumentsController {
   @Get('document-desk')
   documentDesk(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT-DESK_VIEW');
-    return this.documents.desk();
+    return this.documents.desk(req.actor);
   }
 
   /** An upload from the Document Checklist (or the Inbox): a document that has to come in through its own screen is refused. */

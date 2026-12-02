@@ -97,7 +97,7 @@ def _parse_mrz(boxes: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str
             info["nama"] = name_parts[0]
 
     # Line 2 parsing
-    m2 = re.search(r'([A-Z0-9<]{9})([0-9<]?)([A-Z]{3})(\d{6})\d([MF<SK])(\d{6})', txt_last)
+    m2 = re.search(r'([A-Z0-9<]{7,9})([0-9<O]?)([A-Z]{3})(\d{6})[0-9<O]?([MF<SK])(\d{6})', txt_last)
     if m2:
         info["passport_number"] = m2.group(1).replace("<", "")
         info["nationality"] = m2.group(3)
@@ -134,7 +134,7 @@ def _find_viz_value(
 
     def is_label(t: str) -> bool:
         u = t.upper().strip()
-        if "/" in u or "NATIONALITY" in u or "KEWARGANEGARAAN" in u or "BIRTH" in u or "ISSUE" in u or "EXPIRY" in u or "AUTHORITY" in u or "PASSPORT" in u or "PASPOR" in u or "ALSO KNOWN" in u or "AS" in u:
+        if "/" in u or "NATIONALITY" in u or "KEWARGANEGARAAN" in u or "BIRTH" in u or "ISSUE" in u or "EXPIRY" in u or "AUTHORITY" in u or "PASSPORT" in u or "PASPOR" in u or "ALSO KNOWN" in u:
             return True
         if any(u == k or u.startswith(k + ":") or u.startswith(k + " ") for k in ["TYPE", "PASSPORT NO", "CODE", "SEX", "AUTHORITY", "DATE OF BIRTH", "DATE OF ISSUE", "DATE OF EXPIRY", "JENIS", "NEGARA", "KEWARGANEGARAAN"]):
             return True
@@ -144,7 +144,7 @@ def _find_viz_value(
     beside_candidates = []
 
     for b in viz_boxes:
-        if b["id"] == label_box["id"]:
+        if b is label_box or (b.get("id") is not None and b.get("id") == label_box.get("id")):
             continue
         bx1, bx2 = b["x_min"], b["x_max"]
         by1, by2 = b["y_min"], b["y_max"]

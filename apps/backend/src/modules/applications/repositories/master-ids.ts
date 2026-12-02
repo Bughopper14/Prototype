@@ -73,22 +73,47 @@ export class MasterIdLookup {
     return new Map(rows.map(r => [r.id, r.code]));
   }
 
-  async postalCodeId(cityId: string | null, code: unknown, db: Db = this.db.pool): Promise<string | null> {
+  async postalCodeId(
+    cityId: string | null,
+    code: unknown,
+    db: Db = this.db.pool,
+    villageId?: string | null,
+  ): Promise<string | null> {
     const value = String(code ?? '').trim();
     if (!value || !cityId) return null;
     const [rows] = await db.query<any[]>(
-      `SELECT id FROM ${CRM.masterPostalCodes} WHERE city_id=? AND postal_code=?`,
-      [cityId, value],
+      `SELECT z.id
+       FROM ${CRM.masterPostalCodes} z
+       JOIN ${CRM.masterVillages} v ON v.id = z.village_id
+       JOIN ${CRM.masterDistricts} d ON d.id = v.district_id
+       WHERE d.city_id=? AND z.postal_code=?
+       ORDER BY (z.village_id = ?) DESC, z.created_at, z.id
+       LIMIT 1`,
+      [cityId, value, villageId || ''],
     );
     if (!rows.length) throw Object.assign(new Error(`ZIP code ${value} is not available for this city.`), {status: 422});
     return rows[0].id;
   }
 
   /** Like postalCodeId, but a code that is not in the city (a foreign address) gives null. */
-  async tryPostalCodeId(cityId: string | null, code: unknown, db: Db = this.db.pool): Promise<string | null> {
+  async tryPostalCodeId(
+    cityId: string | null,
+    code: unknown,
+    db: Db = this.db.pool,
+    villageId?: string | null,
+  ): Promise<string | null> {
     const value = String(code ?? '').trim();
     if (!value || !cityId) return null;
-    const [rows] = await db.query<any[]>(`SELECT id FROM ${CRM.masterPostalCodes} WHERE city_id=? AND postal_code=?`, [cityId, value]);
+    const [rows] = await db.query<any[]>(
+      `SELECT z.id
+       FROM ${CRM.masterPostalCodes} z
+       JOIN ${CRM.masterVillages} v ON v.id = z.village_id
+       JOIN ${CRM.masterDistricts} d ON d.id = v.district_id
+       WHERE d.city_id=? AND z.postal_code=?
+       ORDER BY (z.village_id = ?) DESC, z.created_at, z.id
+       LIMIT 1`,
+      [cityId, value, villageId || ''],
+    );
     return rows[0]?.id ?? null;
   }
 

@@ -8,15 +8,35 @@ import {type SystemActivity, type SystemNotificationItem} from '@/features/activ
 import {type CreatedApplicationInfo} from '@/features/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {applicationHref, CRM_PAGES, pageHref} from '@/shared/lib/routes';
+import {applicationHref, CRM_BASE, CRM_PAGES, pageHref} from '@/shared/lib/routes';
 import {refreshMasterData, setMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/features/workflow/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation, useNavigate, useNavigationType} from 'react-router';
 
 const NOTIFICATION_POLL_MS = 15_000;
 const TOAST_MS = 4_500;
 const CREATED_APP_MS = 8_000;
+const ROUTE_HISTORY_KEY = 'crm.routeHistory';
+const MAX_ROUTE_HISTORY = 25;
+
+function loadRouteHistory(): string[] {
+  try {
+    const raw = window.sessionStorage.getItem(ROUTE_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRouteHistory(entries: string[]) {
+  try {
+    window.sessionStorage.setItem(ROUTE_HISTORY_KEY, JSON.stringify(entries.slice(-MAX_ROUTE_HISTORY)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export type ToastState = {message: string; tone: 'info' | 'error'};
 
@@ -32,7 +52,7 @@ type CrmContextValue = {
   dismissToast: () => void;
   toast: ToastState | null;
   confirm: (ask: ConfirmAsk) => Promise<boolean>;
-  openApplication: (id: string, tab?: number) => void;
+  openApplication: (id: string, tab?: number, stage?: string) => void;
   startNewApplication: (customerId?: string) => void;
   newAppModal: {open: boolean; customerId?: string};
   closeNewApplication: () => void;
@@ -41,6 +61,7 @@ type CrmContextValue = {
   dismissCreatedAppBanner: () => void;
   recentlyCreatedAppId: string | null;
   goTo: (pageName: string) => void;
+  goBack: (fallback?: string) => void;
   inboxCount: number;
   refreshInboxCount: () => Promise<void>;
   notifications: SystemNotificationItem[];
@@ -62,7 +83,28 @@ export function useCrm() {
 /** Loads the data every CRM page needs (applications, customers, master data, notifications) once per session. */
 export function CrmProvider({user, children}: {user: any; children: ReactNode}) {
   const navigate = useNavigate();
-  const {pathname} = useLocation();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const {pathname} = location;
+  const currentUrl = `${location.pathname}${location.search}${location.hash}`;
+  const routeHistoryRef = useRef<string[]>(loadRouteHistory());
+
+  useEffect(() => {
+    if (pathname === `${CRM_BASE}/applications/new`) return;
+    const stack = [...routeHistoryRef.current];
+    if (navigationType === 'REPLACE') {
+      if (stack.length > 0) stack[stack.length - 1] = currentUrl;
+      else stack.push(currentUrl);
+    } else if (navigationType === 'POP') {
+      if (stack.length >= 2 && stack[stack.length - 2] === currentUrl) stack.pop();
+      else if (stack[stack.length - 1] !== currentUrl) stack.push(currentUrl);
+    } else {
+      if (stack[stack.length - 1] !== currentUrl) stack.push(currentUrl);
+    }
+    const trimmed = stack.slice(-MAX_ROUTE_HISTORY);
+    routeHistoryRef.current = trimmed;
+    saveRouteHistory(trimmed);
+  }, [currentUrl, pathname, navigationType]);
   const [rows, setRows] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [serverNotifications, setServerNotifications] = useState<any[]>([]);
@@ -265,6 +307,34 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     setCreatedAppBanner(null);
   }, []);
 
+  const goBack = useCallback(
+    (fallback = CRM_PAGES[1].href) => {
+      const fromState = typeof (location.state as any)?.from === 'string' ? String((location.state as any).from) : '';
+      const newAppHref = `${CRM_BASE}/applications/new`;
+      if (fromState && fromState !== currentUrl && fromState !== newAppHref) {
+        const stack = routeHistoryRef.current;
+        if (stack.length && stack[stack.length - 1] === currentUrl) {
+          routeHistoryRef.current = stack.slice(0, -1);
+          saveRouteHistory(routeHistoryRef.current);
+        }
+        navigate(fromState);
+        return;
+      }
+      const stack = routeHistoryRef.current;
+      let idx = stack.length - 1;
+      while (idx >= 0 && (stack[idx] === currentUrl || stack[idx] === newAppHref)) idx -= 1;
+      if (idx >= 0) {
+        const target = stack[idx];
+        routeHistoryRef.current = stack.slice(0, idx + 1);
+        saveRouteHistory(routeHistoryRef.current);
+        navigate(target);
+        return;
+      }
+      navigate(fallback);
+    },
+    [currentUrl, location.state, navigate],
+  );
+
   const value: CrmContextValue = {
     user,
     rows,
@@ -277,9 +347,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     dismissToast,
     toast,
     confirm,
-    openApplication: (id, tab) => {
+    openApplication: (id, tab, stage) => {
       setCreatedAppBanner(null);
-      navigate(applicationHref(id, tab));
+      navigate(applicationHref(id, tab, stage), {state: {from: currentUrl}});
     },
     startNewApplication,
     newAppModal,
@@ -289,6 +359,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     dismissCreatedAppBanner,
     recentlyCreatedAppId,
     goTo: name => navigate(pageHref(name)),
+    goBack,
     inboxCount,
     refreshInboxCount,
     notifications,

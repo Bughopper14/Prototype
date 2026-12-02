@@ -15,6 +15,7 @@ import {ApplicationProfileRepository} from './repositories/application-profile.r
 import {ApplicationsRepository} from './repositories/applications.repository';
 import {FapSectionsRepository} from './repositories/fap-sections.repository';
 import {FinancialStatementsRepository} from './repositories/financial-statements.repository';
+import {NpwpPerusahaanRepository} from './repositories/npwp-perusahaan.repository';
 import {WorkflowConfigRepository} from './workflow/workflow-config.repository';
 
 /** Applications on crm_liugong: header, FAP profile, primary contact and workflow. */
@@ -29,12 +30,13 @@ import {WorkflowConfigRepository} from './workflow/workflow-config.repository';
     ApplicationProfileRepository,
     FapSectionsRepository,
     FinancialStatementsRepository,
+    NpwpPerusahaanRepository,
     WorkflowConfigRepository,
     LegalRepository,
     DocumentsRepository,
     FapOcrRepository,
     FapFreezeRepository,
   ],
-  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, LegalRepository, DocumentsRepository, FapOcrRepository, FapFreezeRepository, ActivityModule, ApprovalsModule],
+  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, NpwpPerusahaanRepository, LegalRepository, DocumentsRepository, FapOcrRepository, FapFreezeRepository, ActivityModule, ApprovalsModule],
 })
 export class ApplicationsModule {}

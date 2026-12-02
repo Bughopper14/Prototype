@@ -466,7 +466,7 @@ export function ApprovalPanel() {
     if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} · Opened again`, tone: 'red'};
     if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} · Approved`, tone: 'green'};
     if (stageRound.locked) return {label: `${roundPrefix} · Locked`, tone: 'amber'};
-    return {label: `${roundPrefix} · In approval`, tone: 'blue'};
+    return {label: roundPrefix, tone: 'blue'};
   }, [stageRound]);
 
   // A stage or group is shown as rejected while somebody rejected a step of its newest round and a stage under it still waits to be

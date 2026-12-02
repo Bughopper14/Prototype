@@ -74,6 +74,13 @@ export class MasterDataController {
     return this.masterData.saveGroup(groupKeyParam(req.params.groupKey), [], req.body?.revision, userId(req.actor), req.body?.item);
   }
 
+  /** Saves or edits a single ZIP code (including changing the ZIP code string and linking Sub-Districts / Villages). */
+  @Put('master-data/postal-codes')
+  savePostalCode(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    return this.masterData.savePostalCode(req.body || {}, userId(req.actor));
+  }
+
   /** Saves lists or the whole catalog (Master Data screen): edits existing items, so only the manager may. */
   @Put('master-data')
   saveCatalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {

@@ -48,6 +48,18 @@ export class ApplicationsController {
     return this.applications.detailOr404(req.params.id, req.actor);
   }
 
+  @Get('applications/:id/npwp-perusahaan')
+  getNpwpPerusahaan(@ApiReq() req: ApiRequest) {
+    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    return this.applications.getNpwpPerusahaan(req.params.id);
+  }
+
+  @Put('applications/:id/npwp-perusahaan')
+  saveNpwpPerusahaan(@ApiReq() req: ApiRequest) {
+    requireAuthority(req.actor, 'CRM_CUSTOMER-PIC_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT');
+    return this.applications.saveNpwpPerusahaan(req.params.id, req.body || {}, req.actor);
+  }
+
   @Put('applications/:id/page-1')
   async saveProfilePage(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const id = req.params.id;

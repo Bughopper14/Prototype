@@ -220,6 +220,44 @@ export class MasterDataService {
     return this.load(undefined, true);
   }
 
+  /** Creates or updates a ZIP code (allowing code edits) and syncs its linked Sub-Districts / Villages. */
+  async savePostalCode(
+    input: {
+      revision?: unknown;
+      originalPostalCode?: string;
+      originalCityId?: string;
+      cityId?: string;
+      postalCode?: string;
+      active?: boolean;
+      villageIds?: unknown;
+    },
+    by: UserId,
+  ): Promise<CatalogData> {
+    const villageIds = Array.isArray(input?.villageIds)
+      ? input.villageIds.filter((x): x is string => typeof x === 'string')
+      : [];
+    await this.withSaveLock(async conn => {
+      const previous = await this.load(conn, true);
+      ensure(input?.revision === previous.revision, STALE, 409);
+      await this.inTransaction(conn, async () => {
+        await this.location.savePostalCode(
+          conn,
+          {
+            originalPostalCode: typeof input?.originalPostalCode === 'string' ? input.originalPostalCode : undefined,
+            originalCityId: typeof input?.originalCityId === 'string' ? input.originalCityId : undefined,
+            cityId: String(input?.cityId || ''),
+            postalCode: String(input?.postalCode || ''),
+            active: input?.active !== false,
+            villageIds,
+          },
+          by,
+        );
+      });
+    });
+    this.invalidate();
+    return this.load(undefined, true);
+  }
+
   /** Removes an unused master row after checking every reference across applications, customers, workflows, and child masters. */
   async deleteItem(group: string, value: string, parentValue?: string): Promise<CatalogData> {
     await this.withSaveLock(async conn => {

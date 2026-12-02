@@ -9,12 +9,16 @@ import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/features/docum
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {
+  Check,
   CheckSquare,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Download,
   FileText,
+  Maximize2,
+  Minimize2,
   Minus,
   Plus,
   RefreshCw,
@@ -50,6 +54,10 @@ export function DocumentInspectModal({
   onRequestApproval,
   onDownloadAll,
   approvalBusy,
+  canDecide,
+  decisionBusy,
+  onApprove,
+  onReject,
 }: {
   row: ChecklistRow;
   application?: any;
@@ -64,6 +72,10 @@ export function DocumentInspectModal({
   onRequestApproval?: (row: ChecklistRow) => Promise<boolean | void> | void;
   onDownloadAll?: () => void;
   approvalBusy?: string | null;
+  canDecide?: boolean;
+  decisionBusy?: boolean;
+  onApprove?: () => void;
+  onReject?: () => void;
 }) {
   const files: any[] = row.files || [];
   const historicalFiles: any[] = row.historicalFiles || row.check?.historicalFiles || [];
@@ -78,6 +90,10 @@ export function DocumentInspectModal({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [zoom, setZoom] = useState(100);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [pageNum, setPageNum] = useState(1);
+  const [numPages, setNumPages] = useState(1);
+  const [jumpSeq, setJumpSeq] = useState(0);
   const [collapsedDeeds, setCollapsedDeeds] = useState<Set<string>>(() => new Set());
   const [rotation, setRotation] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -99,7 +115,22 @@ export function DocumentInspectModal({
   useEffect(() => {
     setRotation(0);
     setZoom(100);
+    setPageNum(1);
+    setNumPages(1);
   }, [activeFile?.id]);
+
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (document.querySelector('.dd-decision-scrim')) return;
+        e.stopPropagation();
+        setFullScreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [fullScreen]);
 
   // the file whose preview is wanted (a slower answer for an earlier choice is dropped) and the address held in memory
   const wanted = useRef<string | null>(null);
@@ -580,6 +611,18 @@ export function DocumentInspectModal({
                 </span>
               </div>
               <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
+                {activeFile && (
+                  <button
+                    type="button"
+                    className="doc-inspect-btn"
+                    style={{padding: '5px 8px'}}
+                    onClick={() => setFullScreen(true)}
+                    title="Full screen"
+                    aria-label="Enter full screen"
+                  >
+                    <Maximize2 size={13} />
+                  </button>
+                )}
                 <div className="doc-inspect-zoom-group">
                   <button
                     type="button"
@@ -590,7 +633,7 @@ export function DocumentInspectModal({
                     <Minus size={12} />
                   </button>
                   <span style={{fontSize: 12, fontWeight: 600, minWidth: 42, textAlign: 'center', color: '#0f172a'}}>
-                    {zoom}%
+                    {zoom === 100 ? 'Fit page' : `${zoom}%`}
                   </span>
                   <button
                     type="button"
@@ -632,11 +675,11 @@ export function DocumentInspectModal({
               ) : isPdf && previewUrl && !previewError ? (
                 <PdfPageCanvas
                   url={previewUrl}
-                  pageNum={1}
+                  pageNum={pageNum}
                   jumpSeq={0}
                   zoom={zoom}
                   rotation={rotation}
-                  onNumPages={() => {}}
+                  onNumPages={n => setNumPages(Math.max(1, n))}
                   onError={() => setPreviewError(true)}
                 />
               ) : isImage && previewUrl && !previewError ? (
@@ -723,9 +766,30 @@ export function DocumentInspectModal({
               </div>
             </div>
 
-            {/* Footer: Replace + Submit for approval (or Approved and locked) */}
-            <div className="doc-inspect-right-footer">
-              {canSubmit ? (
+            {/* Footer: Decision actions (when reviewing) or Replace + Submit for approval */}
+            <div className={`doc-inspect-right-footer${canDecide && onApprove && onReject ? ' is-decision-footer' : ''}`}>
+              {canDecide && onApprove && onReject ? (
+                <>
+                  <button
+                    type="button"
+                    className="doc-inspect-btn doc-inspect-btn--reject"
+                    disabled={decisionBusy}
+                    onClick={onReject}
+                  >
+                    <X size={13} strokeWidth={2.5} />
+                    <span>Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-inspect-btn doc-inspect-btn--approve"
+                    disabled={decisionBusy}
+                    onClick={onApprove}
+                  >
+                    <Check size={13} strokeWidth={2.5} />
+                    <span>Approve</span>
+                  </button>
+                </>
+              ) : canSubmit ? (
                 <>
                   {canReplace && onUpload && (
                     <button
@@ -813,6 +877,131 @@ export function DocumentInspectModal({
             if (done !== false) onClose();
           }}
         />
+      )}
+      {fullScreen && (
+        <div className="doc-inspect-fs-overlay" role="dialog" aria-modal="true" aria-label={`${row.name} full screen`}>
+          <div className="doc-inspect-fs-bar">
+            <div className="doc-inspect-fs-title-wrap">
+              <span className="doc-inspect-fs-title">{row.name}</span>
+              <span className="doc-inspect-fs-sub">
+                {[companyName, appNumber].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+
+            <div className="doc-inspect-fs-zoom">
+              {isPdf && numPages > 1 && (
+                <button
+                  type="button"
+                  className="doc-inspect-fs-icon-btn"
+                  disabled={pageNum <= 1}
+                  onClick={() => {
+                    setPageNum(p => Math.max(1, p - 1));
+                    setJumpSeq(s => s + 1);
+                  }}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="doc-inspect-fs-icon-btn"
+                onClick={() => setZoom(z => Math.max(50, z - 25))}
+                title="Zoom out"
+              >
+                <Minus size={12} />
+              </button>
+              <span style={{minWidth: 82, textAlign: 'center'}}>
+                {zoom === 100 ? 'Fit page' : `${zoom}%`}
+                {isPdf ? ` · ${pageNum} / ${numPages}` : ' · 1 / 1'}
+              </span>
+              <button
+                type="button"
+                className="doc-inspect-fs-icon-btn"
+                onClick={() => setZoom(z => Math.min(200, z + 25))}
+                title="Zoom in"
+              >
+                <Plus size={12} />
+              </button>
+              {isPdf && numPages > 1 && (
+                <button
+                  type="button"
+                  className="doc-inspect-fs-icon-btn"
+                  disabled={pageNum >= numPages}
+                  onClick={() => {
+                    setPageNum(p => Math.min(numPages, p + 1));
+                    setJumpSeq(s => s + 1);
+                  }}
+                  title="Next page"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="doc-inspect-fs-actions">
+              <button type="button" className="doc-inspect-fs-exit" onClick={() => setFullScreen(false)}>
+                <Minimize2 size={13} />
+                <span>Exit full screen</span>
+              </button>
+              {canDecide && onApprove && onReject && (
+                <>
+                  <span className="doc-inspect-fs-divider" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="doc-inspect-fs-reject"
+                    disabled={decisionBusy}
+                    onClick={onReject}
+                  >
+                    <X size={13} strokeWidth={2.5} />
+                    <span>Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-inspect-fs-approve"
+                    disabled={decisionBusy}
+                    onClick={onApprove}
+                  >
+                    <Check size={13} strokeWidth={2.5} />
+                    <span>Approve</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="doc-inspect-fs-canvas">
+            {loadingPreview ? (
+              <div style={{color: '#94a3b8', fontSize: 13, margin: 'auto'}}>Loading preview...</div>
+            ) : isPdf && previewUrl && !previewError ? (
+              <PdfPageCanvas
+                url={previewUrl}
+                pageNum={pageNum}
+                jumpSeq={jumpSeq}
+                zoom={zoom}
+                rotation={rotation}
+                fitMode="page"
+                onNumPages={n => setNumPages(Math.max(1, n))}
+                onVisiblePageChange={setPageNum}
+                onError={() => setPreviewError(true)}
+              />
+            ) : isImage && previewUrl && !previewError ? (
+              <img
+                src={previewUrl}
+                alt={activeFile?.fileName || 'Document preview'}
+                style={{width: zoom === 100 ? 'auto' : `${zoom}%`, maxHeight: zoom === 100 ? 'calc(100vh - 110px)' : undefined, margin: 'auto', transform: rotation ? `rotate(${rotation}deg)` : undefined}}
+                onError={() => setPreviewError(true)}
+              />
+            ) : (
+              <div style={{textAlign: 'center', color: '#94a3b8', fontSize: 13, margin: 'auto'}}>
+                <FileText size={32} style={{margin: '0 auto 10px'}} />
+                <div>Preview is not available for this file.</div>
+              </div>
+            )}
+          </div>
+
+          <div className="doc-inspect-fs-hint">Esc to exit full screen</div>
+        </div>
       )}
     </div>
   );

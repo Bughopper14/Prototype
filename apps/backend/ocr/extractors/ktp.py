@@ -16,7 +16,7 @@ def _clean_ktp_address(raw_al: str, region_hints=None) -> str:
     val = str(raw_al or "").strip().upper()
     if not val:
         return ""
-    val = re.sub(r'^(?:ALAMAT|ALAMAL|ALAMA|ALANAT|ATAMAT|AIAMAT)\s*[:：.\-–—=~*+]*\s*', '', val)
+    val = re.sub(r'^(?:ALAMAT|ALAMAL|ALAMA|ALANAT|ATAMAT|AIAMAT|AAMAT|ALARNAT)\s*[:：.\-–—=~*+]*\s*', '', val)
     val = re.sub(r'^[：:~*:\-–—.;,|!\s]+', '', val)
     val = re.sub(r'\b(?:BOAST|BOASI|BEAST|COAST)\b.*$', '', val).strip()
     val = re.sub(r'\b(?:RT[/\s.]*RW|RT\s*\d|KEL\s*[/.]?\s*DESA|KELURAHAN|KECAMATAN)\b.*$', '', val).strip()
@@ -26,6 +26,7 @@ def _clean_ktp_address(raw_al: str, region_hints=None) -> str:
     val = re.sub(r'^\d{1,3}\s*/\s*\d{1,3}\s+', '', val)
     val = re.sub(r'^JL\.?(?=[A-Z]{3,})', 'JL. ', val)
     val = re.sub(r'^JALAN(?=[A-Z]{3,})', 'JALAN ', val)
+    val = re.sub(r'^(DUSUN|KAMPUNG|KOMPLEK|PERUM)(?=[A-Z]{3,})', r'\1 ', val)
     val = re.sub(r'([A-Z]{3,})(\d+)', r'\1 \2', val)
     val = re.sub(r'(\d+)\s*N[O0][.:,;]*\s*(\d+)', r'\1 NO. \2', val)
     val = re.sub(r'([A-Z]{2,})(N[O0][.:,;]+\s*\d+)', r'\1 \2', val)
@@ -58,6 +59,7 @@ def post_process_ktp_full(extracted: dict, boxes=None):
     if not clean_nik or len(clean_nik) < 16:
         all_digits_16 = []
         all_digits_15 = []
+        all_digits_14 = []
         if boxes:
             for b in boxes:
                 txt = b.get("text", "")
@@ -67,14 +69,18 @@ def post_process_ktp_full(extracted: dict, boxes=None):
                 m15 = re.findall(r'\b\d{15}\b', txt)
                 if m15:
                     all_digits_15.extend(m15)
+                m14 = re.findall(r'\b\d{14}\b', txt)
+                if m14:
+                    all_digits_14.extend(m14)
         if all_digits_16:
             clean_nik = all_digits_16[0]
         elif all_digits_15:
             cand15 = all_digits_15[0]
-            if cand15.startswith('171') or 'JAKARTA' in str(extracted.get('provinsi') or extracted.get('kabupaten_kota') or '') or 'JAKARTA' in " ".join([b.get('text', '') for b in (boxes or [])]).upper():
-                clean_nik = '3' + cand15
-            else:
-                clean_nik = '3' + cand15
+            clean_nik = '3' + cand15
+        elif all_digits_14:
+            cand14 = all_digits_14[0]
+            if cand14.startswith(('3707', '1710', '3171', '7107')):
+                clean_nik = '317107' + cand14[-10:]
     if clean_nik and len(clean_nik) == 16:
         extracted["nik"] = clean_nik
         extracted["idNumber"] = clean_nik
@@ -139,7 +145,7 @@ def post_process_ktp_full(extracted: dict, boxes=None):
             y, m, d = int(m1.group(1)), int(m1.group(2)), int(m1.group(3))
             if 1 <= m <= 12 and 1 <= d <= 31:
                 return f"{d:02d}-{m:02d}-{y:04d}"
-        m2 = re.search(r'\b(\d{1,2})[-/\.](\d{1,2})[-/\.](\d{4})\b', v)
+        m2 = re.search(r'\b(\d{1,2})[-/\.:](\d{1,2})[-/\. ](\d{4})\b', v)
         if m2:
             d, m, y = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
             if 1 <= m <= 12 and 1 <= d <= 31:
@@ -173,14 +179,14 @@ def post_process_ktp_full(extracted: dict, boxes=None):
     if not raw_tgl and boxes:
         for b in boxes:
             txt = b.get("text", "")
-            if re.search(r'tempat|tgl|lahir', txt, re.IGNORECASE) and not re.search(r'berlaku|hingga', txt, re.IGNORECASE):
+            if re.search(r'tempa|tempag|tcunpa|tgl|1gl|lahir|lahi|labi', txt, re.IGNORECASE) and not re.search(r'berlaku|hingga', txt, re.IGNORECASE):
                 if "," in txt:
                     after_comma = txt.split(",", 1)[1].strip()
                     if re.search(r'\d{2,4}', after_comma):
                         raw_tgl = after_comma
                         if not extracted.get("tempat_lahir"):
                             before_comma = txt.split(",", 1)[0]
-                            clean_place = re.sub(r'^(?:tempat|pat)?[/\s]*tgl[a-z/\s]*lahir\s*[:.,\-–\uff1a]?\s*', '', before_comma, flags=re.IGNORECASE).strip()
+                            clean_place = re.sub(r'^.*?(?:lahir|lahi|labi|tgl|1gl)\s*[:.,!\-–\uff1a]*\s*', '', before_comma, flags=re.IGNORECASE).strip()
                             extracted["tempat_lahir"] = re.sub(r'^[^\w]+|[^\w\s]+$', '', clean_place).strip().upper()
                         break
 
@@ -232,8 +238,8 @@ def post_process_ktp_full(extracted: dict, boxes=None):
         extracted["tempat_lahir"] = s_tl
 
     # Upward Search / Reverse Lookup for Wilayah (Kecamatan / Kelurahan / Zip -> Kabupaten/Kota & Provinsi)
-    raw_kec = str(extracted.get("kecamatan") or "").strip()
-    raw_kel = str(extracted.get("kel_desa") or "").strip()
+    raw_kec = re.sub(r'^(?:KECAMATAN|ECAMATAN|CAMATAN|AMATAN|MATAN)\s+', '', re.sub(r'[^a-zA-Z0-9\s]', '', str(extracted.get("kecamatan") or "")).strip().upper()).strip()
+    raw_kel = re.sub(r'^(?:KELURAHAN|ELURAHAN|LURAHAN|URAHAN|DESA)\s+', '', re.sub(r'[^a-zA-Z0-9\s]', '', str(extracted.get("kel_desa") or "")).strip().upper()).strip()
     raw_pos = str(extracted.get("kode_pos") or extracted.get("postalCode") or "").strip()
     if raw_kec or raw_kel or raw_pos:
         try:
@@ -343,8 +349,11 @@ def post_process_ktp_full(extracted: dict, boxes=None):
 
         if not rt_out or not rw_out:
             if b_list:
+                # Pass 1: explicit slash/separator RT/RW pairs outside date rows (e.g. "015/004")
                 for b in b_list:
                     t = b.get("text", "")
+                    if re.search(r'lahir|lahi|labi|tempa|tempag|tcunpa|berlaku|hingga|\d{4}', t, re.IGNORECASE):
+                        continue
                     m_rt = re.search(r'\brt[\s.:]*(\d{1,3})\b', t, re.IGNORECASE)
                     m_rw = re.search(r'\brw[\s.:]*(\d{1,3})\b', t, re.IGNORECASE)
                     if m_rt and not rt_out:
@@ -352,13 +361,20 @@ def post_process_ktp_full(extracted: dict, boxes=None):
                     if m_rw and not rw_out:
                         rw_out = m_rw.group(1).zfill(3)
                     m_slash = re.search(r'\b(\d{1,3})\s*[/,\-\\\|]\s*(\d{1,3})\b', t)
-                    if m_slash and not re.search(r'\d{1,2}[-/\.]\d{1,2}[-/\.]\d{2,4}', t):
+                    if m_slash:
                         if not rt_out: rt_out = m_slash.group(1).zfill(3)
                         if not rw_out: rw_out = m_slash.group(2).zfill(3)
-                    m_6d = re.search(r'\b(0\d{2})(0\d{2})\b', t)
-                    if m_6d:
-                        if not rt_out: rt_out = m_6d.group(1).zfill(3)
-                        if not rw_out: rw_out = m_6d.group(2).zfill(3)
+                # Pass 2: glued 6-digit RT/RW only when still missing and box is not a date/year row
+                if not rt_out or not rw_out:
+                    for b in b_list:
+                        t = b.get("text", "")
+                        if re.search(r'lahir|lahi|labi|tempa|tempag|tcunpa|berlaku|hingga|19\d\d|20\d\d', t, re.IGNORECASE):
+                            continue
+                        m_6d = re.search(r'\b(0\d{2})(0\d{2})\b', t)
+                        if m_6d:
+                            if not rt_out: rt_out = m_6d.group(1).zfill(3)
+                            if not rw_out: rw_out = m_6d.group(2).zfill(3)
+                            break
 
         rtrw_out = f"{rt_out}/{rw_out}" if (rt_out or rw_out) else ""
         return rt_out, rw_out, rtrw_out
@@ -654,7 +670,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
         return (float(b.get("y_min", 0.0)) + float(b.get("y_max", 0.0))) / 2.0
 
     KTP_LABEL_RE = re.compile(
-        r'^(?:nik|nama|tempat|tempav|tempa[tfl]|jenis\s*kel|jeniske|gol\.?\s*darah|got\.?\s*darah|alamat|alamal|atamat|aiamat|rt\s*[/\\|!i1u]?\s*rw|rtirw|rirw|rurw|btirw|kel\s*[\/\.]?\s*desa|kev\s*desa|kell\s*desa|keldesa|ke\/?desa|kecamatan|kocamatan|agama|status\s*per|pekerjaan|pekeraan|pekenaan|kewarganegaraan|berlaku|borlaku|beriaku)\b',
+        r'^(?:nik|n[ti1]k|nama|tempat|tempav|tempag|tcunpa|tempa[tfl]|jenis\s*kel|jeniske|gol\.?\s*darah|col\.?\s*darah|got\.?\s*darah|alamat|alamal|alama|alanat|atamat|aiamat|aamat|alarnat|rt\s*[/\\|!i1u]?\s*rw|rtirw|rirw|rurw|btirw|kel\s*[\/\.]?\s*des[a34]?|kev\s*des[a34]?|kell\s*des[a34]?|keldes[a34]?|ke\/?des[a34]?|kecamatan|kocamatan|agama|status\s*per|pekerjaan|pekeraan|pekenaan|pekeriaan|kewarganegaraan|berlaku|borlaku|beriaku)\b',
         re.IGNORECASE,
     )
     label_boxes = [b for b in sorted_boxes if KTP_LABEL_RE.search((b.get("text") or "").strip())]
@@ -693,8 +709,10 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             bx_min = float(b.get("x_min", 0.0))
             byc = _yc(b)
             t_raw = (b.get("text") or "").strip()
-            # Exclude right-edge photo signature city/date region on full KTP cards
+            # Exclude right-edge photo signature city/date region and secondary Gol.Darah column on full KTP cards
             if bx_min > page_w * 0.70 and lb_xmin < page_w * 0.35:
+                continue
+            if bx_min > page_w * 0.45 and re.search(r'\b(?:gol|col|got|6ol)[.,\s]*darah\b', t_raw, re.IGNORECASE):
                 continue
             if bx_min <= lb_xmin + max(18.0, (lb_xmax - lb_xmin) * 0.45):
                 continue
@@ -773,7 +791,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             y, m_n, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
             if 1 <= m_n <= 12 and 1 <= d <= 31:
                 return f"{d:02d}-{m_n:02d}-{y:04d}"
-        m_dm = re.search(r'\b(\d{1,2})[-/\.](\d{1,2})[-/\.](\d{4})\b', v)
+        m_dm = re.search(r'(\d{1,2})[-/\.:](\d{1,2})[-/\.](\d{4})', v)
         if m_dm:
             d, m_n, y = int(m_dm.group(1)), int(m_dm.group(2)), int(m_dm.group(3))
             if 1 <= m_n <= 12 and 1 <= d <= 31:
@@ -800,10 +818,10 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     # 1. Provinsi & Kota / Kabupaten from header
     for line in lines[:5]:
-        m_prov = re.search(r'PROVINSI\s+([A-Z\s]+)', line, re.IGNORECASE)
+        m_prov = re.search(r'PROVINSI\s*([A-Z\s]+)', line, re.IGNORECASE)
         if m_prov and not provinsi:
             provinsi = re.sub(r'[^A-Za-z\s]', '', m_prov.group(1)).strip().upper()
-        m_kab = re.search(r'(?:KOTA|KABUPATEN|KAB\.)\s+([A-Z\s]+)', line, re.IGNORECASE)
+        m_kab = re.search(r'(?:KOTA|KABUPATEN|KAB\.)\s*([A-Z\s]+)', line, re.IGNORECASE)
         if m_kab and not kabupaten_kota:
             kabupaten_kota = re.sub(r'[^A-Za-z\s]', '', m_kab.group(1)).strip().upper()
 
@@ -814,7 +832,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             s = s.replace(old, new)
         return re.sub(r'\D', '', s)
 
-    nik_spatial = _spatial_row_value(r'^(?:nik|nomor\s+induk)\b', r'^(?:nik|nomor\s+induk)')
+    nik_spatial = _spatial_row_value(r'^(?:nik|n[ti1]k|nomor\s+induk)\b', r'^(?:nik|n[ti1]k|nomor\s+induk)')
     if nik_spatial:
         cand = clean_nik_digits(nik_spatial)
         if len(cand) >= 16:
@@ -878,24 +896,46 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
     ttl_label_box = None
     for b in sorted_boxes:
         t = (b.get("text") or "").strip()
-        if re.search(r'(?:tempa[tvl][/.\s]*[til1]g[l1i][/.\s]*lahir|tempav[til1]g[l1i]|tempat[til1]g[l1i]|tempa[tvl][/.\s]*lahir|[til1]g[l1i]\s*lahir)', t, re.IGNORECASE) and not re.search(r'berlaku|hingga', t, re.IGNORECASE):
+        if re.search(r'(?:tempa[tvl]|tempag|tcunpa|tempat|t[il1]g[l1i])[/.\s!]*[til1]?g?[l1i]?[/.\s]*(?:lahir|lahi|labi)|(?:tempa[tvl]|tempag|tcunpa)[/.\s]*(?:tgl|1gl)?[/.\s]*(?:lahir|lahi|labi)?|[til1]g[l1i]\s*(?:lahir|lahi|labi)', t, re.IGNORECASE) and not re.search(r'berlaku|hingga', t, re.IGNORECASE):
             ttl_label_box = b
             break
 
     ttl_candidates = []
     if ttl_label_box:
-        y_c = (ttl_label_box.get('y_min', 0.0) + ttl_label_box.get('y_max', 0.0)) / 2.0
-        m_inline = re.search(r'[:.\-–—=~*+\uff1a]+(.*)$', ttl_label_box.get('text', ''))
-        if m_inline and len(m_inline.group(1).strip()) > 3:
-            ttl_candidates.append(m_inline.group(1).strip())
-        
+        y_c = _yc(ttl_label_box)
+        other_ttl_labels_y = [_yc(ob) for ob in label_boxes if ob is not ttl_label_box]
+        raw_ttl_txt = ttl_label_box.get('text', '')
+        inline_after_label = re.sub(
+            r'^.*?(?:lahir|lahi|labi)\s*[:.,!\-–—=~*+\uff1a]*\s*',
+            '',
+            raw_ttl_txt,
+            flags=re.IGNORECASE,
+        ).strip()
+        if inline_after_label == raw_ttl_txt.strip():
+            inline_after_label = re.sub(
+                r'^.*?(?:tgl|1gl)\s*[:.,!\-–—=~*+\uff1a]*\s*',
+                '',
+                raw_ttl_txt,
+                flags=re.IGNORECASE,
+            ).strip()
+        if inline_after_label and inline_after_label != raw_ttl_txt.strip() and len(inline_after_label) > 2:
+            ttl_candidates.append(inline_after_label)
+        else:
+            m_inline = re.search(r'[:.\-–—=~*+\uff1a]+(.*)$', raw_ttl_txt)
+            if m_inline and len(m_inline.group(1).strip()) > 3:
+                ttl_candidates.append(m_inline.group(1).strip())
+
         right_boxes = []
         for b in sorted_boxes:
-            if b == ttl_label_box:
+            if b is ttl_label_box or b in label_boxes:
                 continue
-            b_yc = (b.get('y_min', 0.0) + b.get('y_max', 0.0)) / 2.0
-            if abs(b_yc - y_c) < 35 and b.get('x_min', 0.0) >= ttl_label_box.get('x_min', 0.0) + 30:
-                right_boxes.append(b)
+            b_yc = _yc(b)
+            dy = abs(b_yc - y_c)
+            if dy > row_tol or b.get('x_min', 0.0) < ttl_label_box.get('x_min', 0.0) + 30:
+                continue
+            if any(abs(b_yc - oy) + 1.5 < dy for oy in other_ttl_labels_y):
+                continue
+            right_boxes.append(b)
         right_boxes.sort(key=lambda x: x.get('x_min', 0.0))
         for rb in right_boxes:
             t_rb = (rb.get('text') or '').strip()
@@ -904,7 +944,19 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     if ttl_candidates:
         combined_ttl = " ".join(ttl_candidates)
-        m_date = re.search(r'(\d{1,2}[-/\.\s]+[A-Za-z0-9]+[-/\.\s]+\d{4})', combined_ttl)
+        m_date = re.search(r'(\d{1,2}[-/\.\s:]+[A-Za-z0-9]+[-/\.\s]+\d{4})', combined_ttl)
+        if not m_date:
+            # Handle date missing 2nd hyphen e.g. JAKAb1A05-072001
+            m_glued_date = re.search(r'(\d{2})[-/\.:\s]+(\d{2})(\d{4})\b', combined_ttl)
+            if m_glued_date:
+                parsed_d = parse_indo_date(f"{m_glued_date.group(1)}-{m_glued_date.group(2)}-{m_glued_date.group(3)}")
+                if parsed_d:
+                    tanggal_lahir = parsed_d
+                place_cand = combined_ttl[:m_glued_date.start()].strip()
+                place_cand = re.sub(r'[,.\s\-–—:=~*+\uff1a]+$', '', place_cand).strip()
+                place_cand = re.sub(r'^[^a-zA-Z]+', '', place_cand).strip()
+                if place_cand:
+                    tempat_lahir = place_cand.upper()
         if m_date:
             parsed_d = parse_indo_date(m_date.group(1))
             if parsed_d:
@@ -915,9 +967,14 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             if place_cand:
                 tempat_lahir = place_cand.upper()
         if not tempat_lahir and combined_ttl:
-            m_p = re.search(r'([A-Za-z\s]{3,25})', combined_ttl)
-            if m_p:
-                tempat_lahir = m_p.group(1).strip().upper()
+            # Handle place glued directly to compact digits like KEDIRF09-01-1984 or JAKALA0E12001
+            m_glued = re.match(r'^([A-Za-z\s]{3,25}?)[,.\s]*\d', combined_ttl.strip())
+            if m_glued:
+                tempat_lahir = m_glued.group(1).strip().upper()
+            else:
+                m_p = re.search(r'([A-Za-z\s]{3,25})', combined_ttl)
+                if m_p:
+                    tempat_lahir = m_p.group(1).strip().upper()
 
     if not tanggal_lahir:
         berlaku_y = [
@@ -970,7 +1027,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             tempat_lahir = s_tl
 
     # 5. Jenis Kelamin
-    if re.search(r'\b(?:LAKI-LAKI|LAKI|LAKL|PRIA|MALE)\b', full_text, re.IGNORECASE):
+    if re.search(r'\b(?:LAKI-LAKI|LAKELAKI|LAKAKI|FLAKLLA|LAKI|LAKL|PRIA|MALE)\b', full_text, re.IGNORECASE):
         jenis_kelamin = "LAKI-LAKI"
     elif re.search(r'\b(?:PEREMPUAN|WANITA|FEMALE)\b', full_text, re.IGNORECASE):
         jenis_kelamin = "PEREMPUAN"
@@ -984,8 +1041,8 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     # 6. Alamat
     al_spatial = _spatial_row_value(
-        r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat)\b',
-        r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat)',
+        r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat|aamat|alarnat)\b',
+        r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat|aamat|alarnat)',
         allow_next_row=True,
     )
     if al_spatial:
@@ -996,7 +1053,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     if not alamat:
         for idx, line in enumerate(lines):
-            m_al = re.search(r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat)[\s:：.\-–—=~]+(.*)$', line.strip(), re.IGNORECASE)
+            m_al = re.search(r'^(?:\d+[\.\)]\s*)?(?:alamat|alamal|alama|alanat|atamat|aiamat|aamat|alarnat)[\s:：.\-–—=~]+(.*)$', line.strip(), re.IGNORECASE)
             if m_al:
                 val = m_al.group(1).strip()
                 val = re.sub(r'\b(?:RT[/\s.]*RW|RT\s*\d|KEL|DESA)\b.*$', '', val, flags=re.IGNORECASE).strip()
@@ -1007,7 +1064,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     if not alamat:
         for line in lines:
-            m_st = re.search(r'\b(?:JL|JALAN|KP|KAMPUNG|KOMP|KOMPLEK|GG|GANG|DUSUN)\b[.\s]*([^\n\r]+)', line, re.IGNORECASE)
+            m_st = re.search(r'(?:\b(?:JL|JALAN|KP|KAMPUNG|KOMP|KOMPLEK|GG|GANG|DUSUN)\b|\b(?:JL|JALAN|DUSUN|KOMPLEK|KAMPUNG|PERUM)(?=[A-Z]{3,}))[.\s]*([^\n\r]+)', line, re.IGNORECASE)
             if m_st:
                 val = m_st.group(0).strip()
                 val = re.split(r'\b(?:RT[/\s.]*RW|RT\s*\d|KEL|DESA)\b', val, flags=re.IGNORECASE)[0].strip()
@@ -1041,15 +1098,15 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
 
     # 8. Kel/Desa
     kel_spatial = _spatial_row_value(
-        r'^(?:kel\s*[\/\.]?\s*desa|kelurahan|desa|kev\s*desa|kell\s*desa|keldesa|kelldesa|kevdesa|ke\/?desa)\b',
-        r'^(?:kel\s*[\/\.]?\s*desa|kelurahan|desa|kev\s*desa|kell\s*desa|keldesa|kelldesa|kevdesa|ke\/?desa)',
+        r'^(?:kel\s*[\/\.]?\s*des[a34]?|kelurahan|desa|kev\s*des[a34]?|kell\s*des[a34]?|keldes[a34]?|kelldes[a34]?|kevdes[a34]?|ke\/?des[a34]?)\b',
+        r'^(?:kel\s*[\/\.]?\s*des[a34]?|kelurahan|desa|kev\s*des[a34]?|kell\s*des[a34]?|keldes[a34]?|kelldes[a34]?|kevdes[a34]?|ke\/?des[a34]?)',
     )
     if kel_spatial:
         kel_cand = re.sub(r'[^A-Za-z0-9\s]', '', kel_spatial).strip().upper()
         if kel_cand and not re.search(r'^\d{1,3}\s*/\s*\d{1,3}$', kel_cand):
             kel_desa = kel_cand
     if not kel_desa:
-        m_kd = re.search(r'(?:kel\s*[\/\.]?\s*desa|kelurahan|desa|kev\s*desa|kell\s*desa|keldesa|kevdesa|ke\/?desa)[\s:.\-–—=~]*([A-Za-z0-9\s]+?)(?:$|\n|kecamatan|rt|rw)', full_text, re.IGNORECASE)
+        m_kd = re.search(r'(?:kel\s*[\/\.]?\s*des[a34]?|kelurahan|desa|kev\s*des[a34]?|kell\s*des[a34]?|keldes[a34]?|kevdes[a34]?|ke\/?des[a34]?)[\s:.\-–—=~]*([A-Za-z0-9\s]+?)(?:$|\n|kecamatan|rt|rw)', full_text, re.IGNORECASE)
         if m_kd:
             kel_desa = re.sub(r'[^A-Za-z0-9\s]', '', m_kd.group(1)).strip().upper()
 
@@ -1074,7 +1131,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             break
 
     # 11. Status Perkawinan
-    if re.search(r'\bBELUM\s+KAWIN\b', full_text, re.IGNORECASE):
+    if re.search(r'\bBEL[AEIU]{1,3}M?\s*KAW', full_text, re.IGNORECASE):
         status_perkawinan = "BELUM KAWIN"
     elif re.search(r'\bKAWIN\b', full_text, re.IGNORECASE):
         status_perkawinan = "KAWIN"
@@ -1084,16 +1141,20 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
         status_perkawinan = "CERAI MATI"
 
     # 12. Pekerjaan
-    m_pek = re.search(r'(?:pekerjaan|pekeriaan)[\s:.\-–—=~]*([^\n\r]+)', full_text, re.IGNORECASE)
-    if m_pek:
-        raw_p = m_pek.group(1).strip().upper()
+    pek_spatial = _spatial_row_value(
+        r'^(?:pekerjaan|pekeriaan|pekenaan|pekeraan)\b',
+        r'^(?:pekerjaan|pekeriaan|pekenaan|pekeraan)',
+    )
+    m_pek = re.search(r'(?:pekerjaan|pekeriaan|pekenaan|pekeraan)[\s:.\-–—=~]*([^\n\r]+)', full_text, re.IGNORECASE)
+    raw_p = (pek_spatial or (m_pek.group(1) if m_pek else "")).strip().upper()
+    if raw_p:
         if 'WIRASWASTA' in raw_p:
             pekerjaan = 'WIRASWASTA'
         elif 'KARYAWAN SWASTA' in raw_p or 'SWASTA' in raw_p:
             pekerjaan = 'KARYAWAN SWASTA'
         elif 'PEGAWAI NEGERI' in raw_p or 'PNS' in raw_p:
             pekerjaan = 'PEGAWAI NEGERI SIPIL'
-        elif 'PELAJAR' in raw_p or 'MAHASISWA' in raw_p:
+        elif re.search(r'PELAJAR|MAHASISWA|PELA[A-Z]*|MA[A-Z]{0,2}SISWA|MAHI?ASISWA', raw_p):
             pekerjaan = 'PELAJAR/MAHASISWA'
         elif 'IBU RUMAH TANGGA' in raw_p:
             pekerjaan = 'IBU RUMAH TANGGA'

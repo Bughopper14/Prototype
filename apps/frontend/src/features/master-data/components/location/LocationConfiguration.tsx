@@ -2,7 +2,7 @@
 import {currentMasterData, MasterItemDialog, useMasterData} from '@/shared/master-data';
 import type {MasterItem} from '@liugong/shared';
 import {ChevronRight, MapPin, Search} from 'lucide-react';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {LOCATION_LEVELS, useLocationLevels} from '../../hooks/useLocationLevels';
 import {LocationColumn} from './LocationColumn';
 import {LocationCountryPicker} from './LocationCountryPicker';
@@ -26,6 +26,16 @@ export function LocationConfiguration({embedded = false}: {embedded?: boolean} =
     selectCountry,
     selectResolvedPath,
   } = useLocationLevels(data, {search});
+
+  const selectedDistrict = levels.find(l => l.key === 'district')?.selected;
+
+  const cityVillages = useMemo(() => {
+    if (!selectedCity) return [];
+    const districtIds = new Set(
+      (data.district || []).filter(d => d.parentValue === selectedCity.value && d.active).map(d => d.value),
+    );
+    return (data.village || []).filter(v => v.active && !!v.parentValue && districtIds.has(v.parentValue));
+  }, [data.district, data.village, selectedCity]);
 
   const breadcrumbs = levels
     .map(lvl => ({key: lvl.key, item: lvl.selected}))
@@ -114,6 +124,7 @@ export function LocationConfiguration({embedded = false}: {embedded?: boolean} =
         ))}
         <LocationZipColumn
           items={postalCodes}
+          cityVillages={cityVillages}
           selectedCity={selectedCity}
           selectedVillage={selectedVillage}
           hasSearch={!!search.trim()}
@@ -124,10 +135,12 @@ export function LocationConfiguration({embedded = false}: {embedded?: boolean} =
 
       {editing && (
         <MasterItemDialog
-          key={`${editing.key}:${editing.item?.value || 'new'}:${editing.parent || ''}`}
+          key={`${editing.key}:${editing.item?.value || 'new'}:${editing.parent || ''}:${selectedDistrict?.value || ''}:${selectedVillage?.value || ''}`}
           groupKey={editing.key}
           item={editing.item}
           parentValue={editing.parent}
+          defaultDistrictId={editing.key === 'postalCode' ? selectedDistrict?.value : undefined}
+          defaultVillageId={editing.key === 'postalCode' && !editing.item ? selectedVillage?.value : undefined}
           onClose={() => setEditing(null)}
           onSaved={item => {
             if (editing.key === 'country') selectCountry(item.value);

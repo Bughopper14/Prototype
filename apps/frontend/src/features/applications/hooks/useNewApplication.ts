@@ -137,6 +137,7 @@ export function useNewApplication({
         industrySegment: profileData.industrySegment ?? '',
         businessRole: profileData.businessRole ?? '',
         ...profileData,
+        ...(draft?.npwpPerusahaan ? {npwpPerusahaan: draft.npwpPerusahaan} : {}),
         customerId: id,
         customerStatus: customerCategory,
         stage: activeStage || firstStageCode(),

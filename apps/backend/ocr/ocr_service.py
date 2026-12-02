@@ -80,6 +80,70 @@ def _recover_nib_name(image: np.ndarray, boxes: Boxes) -> Boxes:
     return boxes
 
 
+def _has_nik_14_16(boxes: Boxes) -> bool:
+    for b in boxes:
+        raw_txt = str(b.get("text") or "").strip()
+        # Require at least 12 actual digits and skip date/label prose so only real NIK candidates qualify
+        if len(re.sub(r"\D", "", raw_txt)) < 12 or re.search(r"lahir|tempa|berlaku|tcunpa", raw_txt, re.IGNORECASE):
+            continue
+        txt = raw_txt.upper()
+        for old, new in (("O", "0"), ("D", "0"), ("I", "1"), ("L", "1"), ("B", "8"), ("S", "5"), ("Z", "2")):
+            txt = txt.replace(old, new)
+        digits = re.sub(r"\D", "", txt)
+        if 14 <= len(digits) <= 18:
+            return True
+    return False
+
+
+def _respace_npwp_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
+    """Splits glued NPWP text lines (name/address) while leaving NPWP/NIK/date numbers untouched."""
+    squash = lambda text: re.sub(r"[\W_]", "", str(text or "")).lower()
+    engine = OCREngine.get_engine()
+    recognizer = (getattr(engine, "text_rec", None) or getattr(engine, "text_recognizer", None)) if engine else None
+    h, w = gray.shape[:2]
+
+    targets = []
+    indices = []
+    for idx, b in enumerate(boxes):
+        txt = str(b.get("text") or "").strip()
+        if re.search(r"\d{2}[.\s]?\d{3}[.\s]?\d{3}|nik\b.*\d{10}|terdaftar|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}", txt, re.I):
+            continue
+        has_glued = (" " not in txt and len(re.sub(r"[^A-Za-z]", "", txt)) >= 8) or bool(re.search(r"[A-Za-z]{8,}", txt))
+        if not has_glued:
+            continue
+
+        # Upscale low-res/small crops (Lanczos 3x + unsharp) so the line recognizer sees inter-word gaps naturally.
+        if recognizer is not None:
+            x1, y1 = max(0, int(b.get("x_min", 0)) - 2), max(0, int(b.get("y_min", 0)) - 2)
+            x2, y2 = min(w, int(b.get("x_max", 0)) + 2), min(h, int(b.get("y_max", 0)) + 2)
+            roi = gray[y1:y2, x1:x2]
+            if roi.size > 0 and roi.shape[0] >= 5 and roi.shape[1] >= 16:
+                scale = 3 if roi.shape[0] < 36 else 2
+                up = cv2.resize(roi, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_LANCZOS4)
+                blur = cv2.GaussianBlur(up, (0, 0), 1.2)
+                sharp = cv2.addWeighted(up, 1.5, blur, -0.5, 0)
+                pad = cv2.copyMakeBorder(sharp, 12, 12, 16, 16, cv2.BORDER_CONSTANT, value=255)
+                rec_res, _ = recognizer([cv2.cvtColor(pad, cv2.COLOR_GRAY2BGR)])
+                if rec_res and rec_res[0][0]:
+                    cand = re.sub(r"\s+", " ", str(rec_res[0][0])).strip()
+                    if cand.count(" ") > txt.count(" ") and squash(cand) == squash(txt):
+                        boxes[idx]["text"] = cand
+                        continue
+
+        if " " not in txt:
+            targets.append(dict(b))
+            indices.append(idx)
+
+    if not targets:
+        return boxes
+    refined = DocumentPreprocessor.refine_ktp_box_spacing(gray, targets, engine)
+    for orig_idx, new in zip(indices, refined):
+        text = re.sub(r"(?<=\d) (?=\d)", "", str(new.get("text") or ""))
+        if " " in text and squash(text) == squash(boxes[orig_idx].get("text")):
+            boxes[orig_idx]["text"] = text
+    return boxes
+
+
 def _ocr_image(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray]:
     """RapidOCR first; applies KTP orientation + stripe cleaning when scanning KTP, else standard fallback."""
     if doc_type == "ktp":
@@ -90,7 +154,25 @@ def _ocr_image(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray
             boxes = DocumentPreprocessor.refine_ktp_box_spacing(
                 clean_gray, boxes, OCREngine.get_engine()
             )
-        else:
+        # B&W/CamScanner PDFs can lose thin digits under cyan stripe cleaning: fall back or inject raw NIK when clean pass misses it.
+        if not boxes or not _has_nik_14_16(boxes):
+            raw_boxes = OCREngine.process_image(oriented)
+            if raw_boxes:
+                raw_gray = cv2.cvtColor(oriented, cv2.COLOR_BGR2GRAY) if oriented.ndim == 3 else oriented
+                raw_boxes = DocumentPreprocessor.refine_ktp_box_spacing(raw_gray, raw_boxes, OCREngine.get_engine())
+                if not boxes or len(boxes) < 8 or len(raw_boxes) > len(boxes) + 4:
+                    if not boxes or _has_nik_14_16(raw_boxes):
+                        return raw_boxes, oriented
+                elif _has_nik_14_16(raw_boxes):
+                    nik_boxes = [rb for rb in raw_boxes if _has_nik_14_16([rb])]
+                    for nb in nik_boxes:
+                        nb_yc = (nb["y_min"] + nb["y_max"]) / 2
+                        boxes = [
+                            cb for cb in boxes
+                            if not (abs((cb["y_min"] + cb["y_max"]) / 2 - nb_yc) < 25 and cb.get("x_min", 0) >= nb.get("x_min", 0) - 80 and not re.search(r"nik", str(cb.get("text") or ""), re.I))
+                        ]
+                        boxes.append(nb)
+        if not boxes:
             boxes = TesseractEngine.process_image(clean_bgr)
         return boxes, clean_bgr
 
@@ -104,6 +186,12 @@ def _ocr_image(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray
             boxes = _recover_nib_name(image, boxes)
         except Exception as error:
             _log(f"NIB spacing/name recovery skipped: {error}")
+    elif doc_type == "npwp" and boxes:
+        try:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+            boxes = _respace_npwp_boxes(gray, boxes)
+        except Exception as error:
+            _log(f"NPWP spacing recovery skipped: {error}")
     if not boxes:
         work_img, _ = DocumentPreprocessor.auto_orient_image(image)
         boxes = OCREngine.process_image(work_img)

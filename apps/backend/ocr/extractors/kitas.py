@@ -26,11 +26,11 @@ def extract_kitas(
 
     KITAS_KEYS = {
         "niora": ["NIORA"],
-        "nama": ["FULLNAME", "NAMALENGKAP"],
+        "nama": ["FULLNAME", "NAMALENGKAP", "NAME", "NAMA"],
         "kewarganegaraan": ["NATIONALITY", "KEWARGANEGARAAN"],
         "tanggal_lahir": ["DATEOFBIRTH", "TGLLAHIR"],
         "jenis_kelamin": ["SEX", "JENISKELAMIN"],
-        "permit_number": ["PERMITNUMBER", "NOIZIN", "NOMORIZIN"],
+        "permit_number": ["PERMITNUMBER", "PERMITNO", "STAYPERMITNO", "NOIZIN", "NOMORIZIN", "NOITAS", "NOMORITAS", "NOKITAS"],
         "berlaku_hingga": ["DATEOFEXPIRY", "BERLAKUHINGGA", "MASABERLAKU"],
     }
     HEADER_WORDS = ["KEMENTERIAN", "DIREKTORAT", "IMIGRASI", "KARTU", "TERBATAS", "SIGNATURE", "TANDA"]
@@ -63,6 +63,11 @@ def extract_kitas(
             labels[key], label_ratio[key] = b, r
 
     def value_below(label: Dict[str, Any]) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+        lbl_txt = str(label.get("text") or "").strip()
+        if ":" in lbl_txt:
+            after_colon = lbl_txt.split(":", 1)[1].strip()
+            if after_colon and not is_kitas_label(after_colon):
+                return after_colon, label
         h = max(label["y_max"] - label["y_min"], 8.0)
         right = label["x_max"] + 8 * h
         for other in labels.values():  # stop at the next label on the same row
@@ -81,8 +86,20 @@ def extract_kitas(
             if not txt:
                 continue
             if is_kitas_label(txt):
-                return None, None  # next label reached: the value is missing/unreadable
+                break  # next label reached below: try same-row horizontal fallback before giving up
             return txt, c
+        # Same-row fallback (e.g. printed table layout in digital e-KITAS PDF)
+        beside = [
+            c for c in boxes_sorted
+            if c is not label
+            and abs((c["y_min"] + c["y_max"]) / 2 - (label["y_min"] + label["y_max"]) / 2) <= 0.65 * h
+            and c["x_min"] > label["x_max"] - 4
+        ]
+        beside.sort(key=lambda c: c["x_min"])
+        for c in beside:
+            txt = re.sub(r'^[:\s]+', '', c.get("text", "")).strip()
+            if txt and not is_kitas_label(txt):
+                return txt, c
         return None, None
 
     for key, label in labels.items():
@@ -134,7 +151,7 @@ def extract_kitas(
 
     if not kitas.permit_number:
         for b in boxes_sorted:
-            m = re.search(r'\b([0-9][A-Z0-9]{8,11})[-.]([A-Z0-9])\b', b.get("text", "").upper())
+            m = re.search(r'\b([0-9][A-Z0-9]{8,11})\s*[-.]\s*([A-Z0-9])\b', b.get("text", "").upper())
             if m:
                 p = f"{m.group(1)}-{m.group(2)}"
                 if p.endswith("-6"): p = p[:-2] + "-Q"
@@ -142,16 +159,8 @@ def extract_kitas(
                 b["field_mapping"] = "permit_number"
                 break
 
-    if not kitas.berlaku_hingga:
-        for b in boxes_sorted:
-            m = re.search(r'\b(\d{1,2}[-\/]\d{1,2}[-\/]\d{4})\b', b.get("text", ""))
-            if m and m.group(1) != kitas.tanggal_lahir:
-                kitas.berlaku_hingga = m.group(1)
-                b["field_mapping"] = "berlaku_hingga"
-                break
-
     # Small or blurry photos lose the "Date of Birth" / "Nationality" / "Sex" labels (read as "004", ...) and
-    # glue the sex letter to the date ("23-07-1972F"). Fall back to the date pattern and the row it sits on.
+    # glue the sex letter to the date ("23-07-1972F"). Resolve DOB before Expiry so DOB is never mistaken for Expiry.
     if not kitas.tanggal_lahir:
         date_re = re.compile(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\s*([MFLP])?")
         for b in boxes_sorted:
@@ -159,7 +168,7 @@ def extract_kitas(
             if not m:
                 continue
             found = _clean_passport_date(f"{m.group(1)}-{m.group(2)}-{m.group(3)}")
-            if found == kitas.berlaku_hingga:
+            if found and kitas.berlaku_hingga and found == kitas.berlaku_hingga:
                 continue  # the expiry date, not the birth date
             kitas.tanggal_lahir = found
             b["field_mapping"] = "tanggal_lahir"
@@ -174,6 +183,20 @@ def extract_kitas(
                         n["field_mapping"] = "kewarganegaraan"
                         break
             break
+
+    if not kitas.berlaku_hingga:
+        for b in reversed(boxes_sorted):
+            txt = b.get("text", "")
+            m = re.search(r'\b(\d{1,2}[-/\.]\d{1,2}[-/\.]\d{4})\b', txt) or re.search(
+                r'\b(\d{1,2}\s*[-/]?\s*[A-Za-z]{3,9}\s*[-/]?\s*\d{4})\b',
+                txt,
+            )
+            if m:
+                cleaned = _clean_passport_date(m.group(1)) or m.group(1)
+                if cleaned != kitas.tanggal_lahir:
+                    kitas.berlaku_hingga = cleaned
+                    b["field_mapping"] = "berlaku_hingga"
+                    break
 
     # Dynamic Custom Fields
     if custom_targets:

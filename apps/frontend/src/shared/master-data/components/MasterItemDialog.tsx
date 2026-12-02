@@ -16,7 +16,15 @@ import {
 import {Plus, X} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {addMasterItem, equipmentChildren, locationGroups, saveCatalog, setMasterData, useMasterData} from '../catalog/store';
+import {
+  addMasterItem,
+  equipmentChildren,
+  locationGroups,
+  saveCatalog,
+  savePostalCodeItem,
+  setMasterData,
+  useMasterData,
+} from '../catalog/store';
 
 interface DrawerUsageSummary {
   usedIn: number;
@@ -166,12 +174,16 @@ export function MasterItemDialog({
   onClose,
   onSaved,
   parentValue,
+  defaultDistrictId,
+  defaultVillageId,
 }: {
   groupKey: string;
   item?: MasterItem;
   onClose: () => void;
   onSaved?: (item: MasterItem) => void;
   parentValue?: string;
+  defaultDistrictId?: string;
+  defaultVillageId?: string;
 }) {
   const data = useMasterData();
   const group = masterGroups.find(x => x.key === groupKey)!;
@@ -240,6 +252,36 @@ export function MasterItemDialog({
   const [showAddFileType, setShowAddFileType] = useState(false);
   const [newFileTypeInput, setNewFileTypeInput] = useState('');
   const [newFileTypeError, setNewFileTypeError] = useState('');
+  const [selectedVillageIds, setSelectedVillageIds] = useState<string[]>(() => {
+    if (groupKey !== 'postalCode') return [];
+    if (item) {
+      const cityId = item.parentValue || initialDirectParent;
+      const distIds = new Set(
+        (data.district || []).filter(d => d.parentValue === cityId).map(d => d.value),
+      );
+      return (data.village || [])
+        .filter(v => v.active && v.zipCode === item.value && !!v.parentValue && distIds.has(v.parentValue))
+        .map(v => v.value);
+    }
+    return defaultVillageId ? [defaultVillageId] : [];
+  });
+  const [selectedPostalDistrictId, setSelectedPostalDistrictId] = useState<string>(() => {
+    if (groupKey !== 'postalCode') return '';
+    const cityId = item?.parentValue || initialDirectParent;
+    const distInCity = new Set((data.district || []).filter(d => d.parentValue === cityId).map(d => d.value));
+    if (defaultDistrictId && distInCity.has(defaultDistrictId)) return defaultDistrictId;
+    if (defaultVillageId) {
+      const vDist = data.village?.find(v => v.value === defaultVillageId)?.parentValue || '';
+      if (vDist && distInCity.has(vDist)) return vDist;
+    }
+    if (item && cityId) {
+      const linked = (data.village || []).find(
+        v => v.active && v.zipCode === item.value && !!v.parentValue && distInCity.has(v.parentValue),
+      );
+      if (linked?.parentValue) return linked.parentValue;
+    }
+    return '';
+  });
 
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
@@ -283,6 +325,10 @@ export function MasterItemDialog({
 
     const lastParent = parentChain.length ? nextChain[parentChain[parentChain.length - 1]] || '' : '';
     const cityChanged = groupKey === 'village' && parentChain[idx] !== 'district';
+    if (groupKey === 'postalCode' && lastParent !== draft.parentValue) {
+      setSelectedPostalDistrictId('');
+      setSelectedVillageIds([]);
+    }
     setDraft(prev => ({
       ...prev,
       parentValue: lastParent,
@@ -292,7 +338,7 @@ export function MasterItemDialog({
 
   const validation = useMemo(() => {
     const list = data[groupKey] || [];
-    const trimmedName = draft.name.trim();
+    const trimmedName = groupKey === 'postalCode' ? draft.value.trim() : draft.name.trim();
     const typedCode = draft.value.trim();
     const effectiveCode = isUuidLocation ? item?.value || 'uuid' : typedCode || trimmedName;
 
@@ -300,34 +346,44 @@ export function MasterItemDialog({
     let codeError = '';
     let parentError = '';
 
-    if (attempted && !trimmedName) {
-      nameError = 'Name is required.';
-    } else if (trimmedName && !isUuidLocation) {
-      const dupName = list.find(
-        x =>
-          (!item || x.value !== item.value || (groupKey === 'postalCode' && x.parentValue !== item.parentValue)) &&
-          (x.parentValue || '') === (draft.parentValue || '') &&
-          x.name.trim().toLocaleLowerCase() === trimmedName.toLocaleLowerCase(),
-      );
-      if (dupName) {
-        nameError = `Name "${trimmedName}" is already used in ${group.name}.`;
+    if (groupKey !== 'postalCode') {
+      if (attempted && !trimmedName) {
+        nameError = 'Name is required.';
+      } else if (trimmedName && !isUuidLocation) {
+        const dupName = list.find(
+          x =>
+            (!item || x.value !== item.value) &&
+            (x.parentValue || '') === (draft.parentValue || '') &&
+            x.name.trim().toLocaleLowerCase() === trimmedName.toLocaleLowerCase(),
+        );
+        if (dupName) {
+          nameError = `Name "${trimmedName}" is already used in ${group.name}.`;
+        }
       }
     }
 
-    if (!isUuidLocation && !item) {
+    if (groupKey === 'postalCode' || (!isUuidLocation && !item)) {
+      const countryCode =
+        (chainValues.province && data.province?.find(p => p.value === chainValues.province)?.parentValue) || 'ID';
       if (groupKey === 'postalCode' && attempted && !typedCode) {
         codeError = 'ZIP code is required.';
+      } else if (groupKey === 'postalCode' && typedCode && countryCode === 'ID' && !/^\d{5}$/.test(typedCode)) {
+        codeError = 'Indonesian ZIP codes must be 5 digits.';
       } else if (effectiveCode) {
         if (effectiveCode.length > codeLimit) {
           codeError = `Code cannot exceed ${codeLimit} characters.`;
         } else {
           const dupCode = list.find(
             x =>
+              !(item && x.value === item.value && (groupKey !== 'postalCode' || (x.parentValue || '') === (item.parentValue || ''))) &&
               (groupKey !== 'postalCode' || (x.parentValue || '') === (draft.parentValue || '')) &&
               x.value.toLowerCase() === effectiveCode.toLowerCase(),
           );
           if (dupCode && (typedCode || !nameError)) {
-            codeError = `Code ${effectiveCode} is already used by "${dupCode.name}". Codes must be unique.`;
+            codeError =
+              groupKey === 'postalCode'
+                ? `ZIP code ${effectiveCode} already exists in this city / regency.`
+                : `Code ${effectiveCode} is already used by "${dupCode.name}". Codes must be unique.`;
           }
         }
       }
@@ -338,6 +394,8 @@ export function MasterItemDialog({
         .filter(k => !chainValues[k])
         .map(k => CHAIN_LABELS[k] || masterGroups.find(x => x.key === k)?.name || k);
       parentError = `Please select ${missingAncestors.join(' -> ')} first.`;
+    } else if (groupKey === 'postalCode' && attempted && !selectedVillageIds.length) {
+      parentError = 'Please select at least one Sub-District / Village.';
     }
 
     const errorCount = [nameError, codeError, parentError].filter(Boolean).length;
@@ -357,16 +415,17 @@ export function MasterItemDialog({
     item,
     parentChain,
     requiresParent,
+    selectedVillageIds.length,
   ]);
 
   async function save() {
     setAttempted(true);
     setSubmitError('');
 
-    const trimmedName = draft.name.trim();
+    const trimmedName = groupKey === 'postalCode' ? draft.value.trim() : draft.name.trim();
     if (!trimmedName || validation.errorCount > 0) return;
     if (requiresParent && group.parent && !draft.parentValue) return;
-    if (groupKey === 'postalCode' && !draft.value.trim()) return;
+    if (groupKey === 'postalCode' && (!draft.value.trim() || !selectedVillageIds.length)) return;
 
     setBusy(true);
     try {
@@ -376,18 +435,29 @@ export function MasterItemDialog({
         value,
         name: trimmedName,
       };
-      const next = {
-        ...data,
-        [groupKey]: item
-          ? data[groupKey].map(x =>
-              x.value === item.value && (groupKey !== 'postalCode' || x.parentValue === item.parentValue)
-                ? row
-                : x,
-            )
-          : [...data[groupKey], row],
-      };
-      if (item) await saveCatalog(next, groupKey);
-      else await addMasterItem(groupKey, row);
+      if (groupKey === 'postalCode') {
+        await savePostalCodeItem({
+          originalPostalCode: item?.value,
+          originalCityId: item?.parentValue,
+          cityId: draft.parentValue || '',
+          postalCode: value,
+          active: draft.active,
+          villageIds: selectedVillageIds,
+        });
+      } else {
+        const next = {
+          ...data,
+          [groupKey]: item
+            ? data[groupKey].map(x =>
+                x.value === item.value && (groupKey !== 'postalCode' || x.parentValue === item.parentValue)
+                  ? row
+                  : x,
+              )
+            : [...data[groupKey], row],
+        };
+        if (item) await saveCatalog(next, groupKey);
+        else await addMasterItem(groupKey, row);
+      }
       onSaved?.(row);
       onClose();
     } catch (e: any) {
@@ -403,16 +473,55 @@ export function MasterItemDialog({
 
   const canSubmit =
     !busy &&
-    !!draft.name.trim() &&
+    (groupKey === 'postalCode' || !!draft.name.trim()) &&
     validation.errorCount === 0 &&
     (!requiresParent || !group.parent || !!draft.parentValue) &&
-    (groupKey !== 'postalCode' || !!draft.value.trim());
+    (groupKey !== 'postalCode' || (!!draft.value.trim() && selectedVillageIds.length > 0));
 
   const selectedCityForZip =
     chainValues.city ||
     (groupKey === 'village'
       ? data.district?.find(d => d.value === draft.parentValue)?.parentValue || ''
       : '');
+
+  const postalDistrictOptions = useMemo(() => {
+    if (groupKey !== 'postalCode' || !selectedCityForZip) return [];
+    return (data.district || [])
+      .filter(d => (d.active || d.value === selectedPostalDistrictId) && d.parentValue === selectedCityForZip)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data.district, groupKey, selectedCityForZip, selectedPostalDistrictId]);
+
+  const postalSubDistrictOptions = useMemo(() => {
+    if (groupKey !== 'postalCode' || !selectedCityForZip) return [];
+    const distMap = new Map(
+      (data.district || [])
+        .filter(d => d.parentValue === selectedCityForZip && d.active)
+        .map(d => [d.value, d.name]),
+    );
+    return (data.village || [])
+      .filter(v => (v.active || selectedVillageIds.includes(v.value)) && !!v.parentValue && distMap.has(v.parentValue))
+      .map(v => ({
+        value: v.value,
+        name: v.name,
+        districtId: v.parentValue || '',
+        districtName: distMap.get(v.parentValue || '') || '',
+        zipCode: v.zipCode || '',
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.districtName.localeCompare(b.districtName));
+  }, [data.district, data.village, groupKey, selectedCityForZip, selectedVillageIds]);
+
+  const filteredPostalSubDistrictOptions = useMemo(
+    () =>
+      selectedPostalDistrictId
+        ? postalSubDistrictOptions.filter(o => o.districtId === selectedPostalDistrictId)
+        : postalSubDistrictOptions,
+    [postalSubDistrictOptions, selectedPostalDistrictId],
+  );
+
+  const postalSubDistrictMap = useMemo(
+    () => new Map(postalSubDistrictOptions.map(v => [v.value, v])),
+    [postalSubDistrictOptions],
+  );
 
   const extraUsageParts: string[] = [];
   if (usageDetails?.businessPartnersCount) {
@@ -446,7 +555,19 @@ export function MasterItemDialog({
           <div>
             <h2>{item ? `Edit ${singular}` : `Add ${singular}`}</h2>
             <p className="master-drawer-sub">
-              {item ? `${item.name}${!isUuidLocation ? `, ${item.value}` : ''}` : `${displaySection}, ${group.name}`}
+              {item
+                ? groupKey === 'postalCode'
+                  ? `${
+                      selectedVillageIds
+                        .map(id => postalSubDistrictMap.get(id)?.name)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .join(', ') ||
+                      data.city?.find(c => c.value === item.parentValue)?.name ||
+                      'ZIP code'
+                    }, ${item.value}`
+                  : `${item.name}${!isUuidLocation ? `, ${item.value}` : ''}`
+                : `${displaySection}, ${group.name}`}
             </p>
           </div>
           <button
@@ -516,31 +637,110 @@ export function MasterItemDialog({
                     </div>
                   );
                 })}
+                {groupKey === 'postalCode' && (
+                  <>
+                    <div className="master-drawer-field">
+                      <label htmlFor="master-field-postal-district">District</label>
+                      <select
+                        id="master-field-postal-district"
+                        disabled={!selectedCityForZip}
+                        value={selectedPostalDistrictId}
+                        onChange={e => setSelectedPostalDistrictId(e.target.value)}
+                      >
+                        <option value="">
+                          {!selectedCityForZip ? 'Select City / Regency first' : 'All districts in city'}
+                        </option>
+                        {postalDistrictOptions.map(d => (
+                          <option key={d.value} value={d.value}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="master-drawer-field">
+                      <label htmlFor="master-field-postal-subdistrict">Sub-District / Village</label>
+                      {selectedVillageIds.length > 0 && (
+                        <div className="master-file-types-grid" role="list" aria-label="Linked sub-districts">
+                          {selectedVillageIds.map(id => {
+                            const sub = postalSubDistrictMap.get(id);
+                            const label = sub
+                              ? sub.districtName
+                                ? `${sub.name} (${sub.districtName})`
+                                : sub.name
+                              : data.village?.find(v => v.value === id)?.name || id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                className="master-file-chip is-active"
+                                title={`Remove ${label}`}
+                                onClick={() => setSelectedVillageIds(prev => prev.filter(x => x !== id))}
+                              >
+                                <span>{label}</span>
+                                <X size={12} aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <select
+                        id="master-field-postal-subdistrict"
+                        disabled={!selectedCityForZip}
+                        value=""
+                        onChange={e => {
+                          const vId = e.target.value;
+                          if (!vId) return;
+                          setSelectedVillageIds(prev => (prev.includes(vId) ? prev : [...prev, vId]));
+                        }}
+                      >
+                        <option value="">
+                          {!selectedCityForZip
+                            ? 'Select City / Regency first'
+                            : filteredPostalSubDistrictOptions.every(o => selectedVillageIds.includes(o.value))
+                              ? 'All sub-districts in this selection linked'
+                              : 'Select existing sub-district…'}
+                        </option>
+                        {filteredPostalSubDistrictOptions
+                          .filter(o => !selectedVillageIds.includes(o.value))
+                          .map(o => (
+                            <option key={o.value} value={o.value}>
+                              {selectedPostalDistrictId
+                                ? o.name
+                                : o.districtName
+                                  ? `${o.name} (${o.districtName})`
+                                  : o.name}
+                              {o.zipCode && o.zipCode !== draft.value.trim() ? ` — ZIP ${o.zipCode}` : ''}
+                            </option>
+                          ))}
+                      </select>
+                      <span className="master-field-hint">
+                        Pick one or more Sub-Districts / Villages (e.g. Kebon Kacang, Kebon Melati).
+                      </span>
+                    </div>
+                  </>
+                )}
                 {validation.parentError && <span className="master-field-error">{validation.parentError}</span>}
               </div>
             )}
 
-            <div className="master-drawer-field">
-              <label htmlFor="master-field-name">
-                {groupKey === 'postalCode' ? 'Area / Sub-District name' : 'Name'}
-              </label>
-              <input
-                id="master-field-name"
-                className={validation.nameError ? 'is-invalid' : undefined}
-                autoFocus
-                maxLength={150}
-                placeholder={`e.g. ${
-                  groupKey === 'branchCode'
-                    ? 'Makassar 01'
-                    : groupKey === 'postalCode'
-                      ? 'Sepinggan'
-                      : `Enter ${singular} name`
-                }`}
-                value={draft.name}
-                onChange={e => setDraft({...draft, name: e.target.value})}
-              />
-              {validation.nameError && <span className="master-field-error">{validation.nameError}</span>}
-            </div>
+            {groupKey !== 'postalCode' && (
+              <div className="master-drawer-field">
+                <label htmlFor="master-field-name">Name</label>
+                <input
+                  id="master-field-name"
+                  className={validation.nameError ? 'is-invalid' : undefined}
+                  autoFocus
+                  maxLength={150}
+                  placeholder={`e.g. ${
+                    groupKey === 'branchCode' ? 'Makassar 01' : `Enter ${singular} name`
+                  }`}
+                  value={draft.name}
+                  onChange={e => setDraft({...draft, name: e.target.value})}
+                />
+                {validation.nameError && <span className="master-field-error">{validation.nameError}</span>}
+              </div>
+            )}
 
             {!isUuidLocation && (
               <div className="master-drawer-field">
@@ -548,7 +748,7 @@ export function MasterItemDialog({
                 <input
                   id="master-field-code"
                   className={validation.codeError ? 'is-invalid' : undefined}
-                  disabled={!!item}
+                  disabled={!!item && groupKey !== 'postalCode'}
                   maxLength={codeLimit}
                   placeholder={
                     groupKey === 'postalCode'
@@ -562,9 +762,11 @@ export function MasterItemDialog({
                   <span className="master-field-error">{validation.codeError}</span>
                 ) : item ? (
                   <span className="master-field-hint">
-                    {usageDetails && usageDetails.usedIn > 0
-                      ? "Code can't be changed after it is used in applications."
-                      : 'Code cannot be changed once created.'}
+                    {groupKey === 'postalCode'
+                      ? 'You can change this ZIP code (must stay unique within the selected City / Regency).'
+                      : usageDetails && usageDetails.usedIn > 0
+                        ? "Code can't be changed after it is used in applications."
+                        : 'Code cannot be changed once created.'}
                   </span>
                 ) : (
                   <span className="master-field-hint">
@@ -608,7 +810,7 @@ export function MasterItemDialog({
                     )
                     .map(x => (
                       <option key={`${x.parentValue || ''}|${x.value}`} value={x.value}>
-                        {x.value} — {x.name}
+                        {x.name && x.name !== x.value ? `${x.value} — ${x.name}` : x.value}
                       </option>
                     ))}
                 </select>
