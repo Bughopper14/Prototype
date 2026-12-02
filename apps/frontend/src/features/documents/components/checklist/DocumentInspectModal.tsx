@@ -529,7 +529,8 @@ export function DocumentInspectModal({
                       ? {label: f.approvedAt ? `Approved on ${formatShortDate(f.approvedAt)}` : 'Approved', bg: '#dcfce7', color: '#15803d'}
                       : fStatus === 'REJECTED' || f.approvalOutcome === 'REJECTED'
                         ? {label: 'Rejected', bg: '#fee2e2', color: '#b91c1c'}
-                        : {label: 'Not submitted', bg: '#ffedd5', color: '#c2410c'};
+                        // a replaced file stays as history only when it was handed in (a file replaced before that is deleted), so without a decision it was submitted
+                        : {label: 'Submitted', bg: '#dbeafe', color: '#1d4ed8'};
                   return (
                     <button
                       key={f.id}
