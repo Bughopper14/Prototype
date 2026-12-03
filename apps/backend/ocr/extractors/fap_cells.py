@@ -79,6 +79,24 @@ def _fit_width(image: np.ndarray) -> np.ndarray:
     return cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
 
 
+def _even_light(image: np.ndarray) -> np.ndarray:
+    """Divides out the paper's own brightness, so shadows and warm or uneven light of a phone picture disappear."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    paper = cv2.medianBlur(cv2.dilate(gray, np.ones((7, 7), np.uint8)), 31)
+    return cv2.cvtColor(cv2.divide(gray, paper, scale=255), cv2.COLOR_GRAY2BGR)
+
+
+def _onto_master(pages: List[np.ndarray]) -> List[np.ndarray]:
+    """Each picture laid onto the empty form's page, which undoes tilt, perspective and an upside-down scan."""
+    from extractors.fap_template_align import _align_to_master
+
+    out = []
+    for index, image in enumerate(pages):
+        aligned = _align_to_master(image, index + 1) if index < 2 else None
+        out.append(_fit_width(aligned[0]) if aligned is not None else image)
+    return out
+
+
 def _load(path: Optional[Path], data: Optional[bytes], filename: str):
     """Pages as BGR pictures, and for each page its selectable words (empty for a scan)."""
     suffix = (path.suffix if path else Path(filename).suffix).lower()
@@ -317,11 +335,38 @@ class Form:
         words = [w for w in self.words if label.x1 + 4 < w.cx < right and label.y0 - height * 0.4 < w.cy < label.y0 + height * 2.4]
         return " ".join(w.text for w in sorted(words, key=lambda w: w.x0)).strip()
 
+    def strike(self, word: Box) -> float:
+        """How far the longest dark row through the middle of a word runs across it (1.0 = a line from end to end)."""
+        crop = self._picture(word, 0)
+        if crop.size == 0:
+            return 0.0
+        dark = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) < 170
+        h = dark.shape[0]
+        return float(dark[int(h * 0.3):int(h * 0.75)].mean(axis=1).max(initial=0))
+
+
 # ---------- the cells of the sheet ----------
 
 # the rows of the document checklist, top to bottom (the sheet cells fap-cell-doc-*)
 DOCUMENT_ROWS = ("company-profile", "legality", "deed", "decree", "copy-id", "audited-financial", "bank-statements",
                  "bank-facility", "production-report", "fixed-assets", "project-contracts")
+
+
+def _currency_kept(form: Form, words: List[Box]) -> Optional[str]:
+    """The printed "IDR / USD": the currency that is not crossed out; '' when neither is; None when the two are not found."""
+    places = {}
+    for word in words:
+        text = word.text.upper()
+        for code in ("IDR", "USD"):
+            at = text.find(code)
+            if at >= 0:  # a scan may give "(IDR / USD)" as one piece: take the part of it that holds the code
+                step = (word.x1 - word.x0) / max(len(text), 1)
+                places[code] = Box(word.x0 + at * step, word.y0, word.x0 + (at + len(code)) * step, word.y1)
+    if len(places) != 2:
+        return None
+    lines = {code: form.strike(box) for code, box in places.items()}
+    crossed, kept = sorted(lines, key=lines.get, reverse=True)
+    return kept if lines[crossed] > 0.6 and lines[crossed] - lines[kept] > 0.15 else ""
 
 
 def _read_form(form: Form) -> Dict[str, str]:
@@ -445,7 +490,11 @@ def _read_form(form: Form) -> Dict[str, str]:
         value = form.beside(found, limit)
         if value is None:
             continue
-        if key == "prop-val":  # "(IDR / USD)" is marked by hand and not read; only the amount is kept
+        if key == "prop-val":
+            money = [w for w in form.words if found.x1 < w.cx < limit and found.y0 - 8 < w.cy < found.y1 + 40]
+            kept = _currency_kept(form, money)
+            if kept is not None:
+                out["fap-cell-prop-curr-choice"] = kept
             value = re.sub(r"[^\d.,]", "", re.sub(r"\(?\s*IDR\s*/\s*USD\s*\)?", "", value, flags=re.I))
         out[f"fap-cell-{key}"] = value.strip(" :：")
 
@@ -527,7 +576,7 @@ def expected_cells() -> List[str]:
             "custNew", "custExisting", "corporate", "commercial", "micro", "liugongUser", "purpose-business", "purpose-rehab",
             "purpose-expansion", "purpose-relocation", "purpose-working-cap", "seg-mining", "seg-agriculture", "seg-forestry",
             "seg-construction", "seg-oilgas", "seg-other", "role-consowner", "role-contractors", "role-subcont", "role-rental",
-            "role-other", "ref-total-installment", "ref-comments", "prop-method", "prop-val", "prop-app-source",
+            "role-other", "ref-total-installment", "ref-comments", "prop-method", "prop-val", "prop-curr-choice", "prop-app-source",
             "prop-asset-tot-unit", "prop-notes", "fin-audited", "sign-debtor-company"]
     keys += [f"sh-{i}-{k}" for i in range(8) for k in ("name", "pos", "shares", "pct")]
     keys += [f"asset-{p}-{k}" for p in ("lg", "nlg", "tot") for k in ("he", "truck", "unit", "pct")]
@@ -548,10 +597,18 @@ def read_fap_cells(path: Optional[Path], data: Optional[bytes] = None, filename:
     pages, words = _load(path, data, filename)
     if not pages:
         return None
-    form = Form(pages, words)
-    cells = _read_form(form)
-    _log(f"pages={len(pages)} scanned={form.scanned} cells={len(cells)}/{len(expected_cells())}")
-    if len(cells) < MIN_FOUND or "fap-cell-companyName" not in cells:
+    scanned = not any(words)
+
+    def attempt(pictures: List[np.ndarray]):
+        found = Form([_even_light(p) for p in pictures] if scanned else pictures, [list(w) for w in words])
+        read = _read_form(found)
+        _log(f"pages={len(pictures)} scanned={found.scanned} cells={len(read)}/{len(expected_cells())}")
+        return found, read, len(read) >= MIN_FOUND and "fap-cell-companyName" in read
+
+    form, cells, readable = attempt(pages)
+    if not readable and scanned:  # upside down or strongly distorted: straighten with the empty form and read again
+        form, cells, readable = attempt(_onto_master(pages))
+    if not readable:
         return None
     unread = [key for key in expected_cells() if key not in cells]
     return {"cells": cells, "unread": unread, "pages": len(pages), "scanned": form.scanned}

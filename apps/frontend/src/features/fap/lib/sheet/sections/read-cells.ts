@@ -13,6 +13,12 @@ export function applyReadCells({doc, props}: {doc: Document; props: FapSheetPrev
     const el = doc.getElementById(id);
     if (!el) continue;
     const value = String(raw ?? '');
+    if (id === 'fap-cell-prop-curr-choice') {
+      // as read from the document: the other currency crossed out, or neither
+      const struck = (code: string) => `<span style="text-decoration:line-through;text-decoration-style:double;">${code}</span>`;
+      el.innerHTML = `: (${value === 'USD' ? struck('IDR') : 'IDR'} / ${value === 'IDR' ? struck('USD') : 'USD'})`;
+      continue;
+    }
     el.textContent = AMOUNT_CELL.test(id) && /^\d+$/.test(value) ? Number(value).toLocaleString('id-ID') : value;
     if (value === '✓') {
       el.style.textAlign = 'center';
