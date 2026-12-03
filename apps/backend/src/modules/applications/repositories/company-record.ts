@@ -160,7 +160,8 @@ export async function upsertRow(
     );
     return true;
   }
-  const changed = keys.filter(k => String(old[0][k] ?? '') !== String(values[k] ?? ''));
+  const normalizeVal = (v: any) => (v instanceof Date ? clean(v, 'date') : v);
+  const changed = keys.filter(k => String(normalizeVal(old[0][k]) ?? '') !== String(normalizeVal(values[k]) ?? ''));
   if (!changed.length) return false;
   await db.execute(
     `UPDATE ${table} SET ${changed.map(k => `\`${k}\`=?`).join(',')},updated_by=? WHERE id=?`,

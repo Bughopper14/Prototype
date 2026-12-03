@@ -24,6 +24,8 @@ export function LiuGongAssetsRow() {
         <input
           type="number"
           min="0"
+          id="fap-form-assetSummaryHeLiuGong"
+          data-field="assetSummaryHeLiuGong"
           className="input-field"
           style={{
             width: '100%',
@@ -40,6 +42,7 @@ export function LiuGongAssetsRow() {
               assetSummaryHeLiuGong: e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
             })
           }
+          onClick={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
         />
       </td>
@@ -48,6 +51,8 @@ export function LiuGongAssetsRow() {
         <input
           type="number"
           min="0"
+          id="fap-form-assetSummaryTruckLiuGong"
+          data-field="assetSummaryTruckLiuGong"
           className="input-field"
           style={{
             width: '100%',
@@ -65,25 +70,34 @@ export function LiuGongAssetsRow() {
                 e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
             })
           }
+          onClick={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
         />
       </td>
       <td
+        id="fap-form-assetSummaryLgUnit"
+        data-field="assetSummaryLgUnit"
+        onClick={() => handleTriggerFieldSync('assetSummaryLgUnit', 'purpose-assets')}
         style={{
           padding: '8px 10px',
           fontWeight: 700,
           background: '#f8fafc',
           color: '#0f172a',
+          cursor: 'pointer',
         }}
       >
         {lgUnit}
       </td>
       <td
+        id="fap-form-assetSummaryLgPct"
+        data-field="assetSummaryLgPct"
+        onClick={() => handleTriggerFieldSync('assetSummaryLgPct', 'purpose-assets')}
         style={{
           padding: '8px 10px',
           fontWeight: 700,
           background: '#f8fafc',
           color: '#2563eb',
+          cursor: 'pointer',
         }}
       >
         {lgPct}

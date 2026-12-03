@@ -72,14 +72,41 @@ export class PreAnalysisService {
     ensure(body && typeof body === 'object' && !Array.isArray(body), 'Isi pra-analisis tidak valid.', 422);
     const app: any = await this.applications.detailOr404(id, actor);
     const data: any = {...(body as object)};
+    const stored = await this.repo.load(id);
     // A form saved without its numbers gets them: its own number (kept when it already has one), FAP number, company
-    if (missing(data.preAnalysisNo)) {
-      const stored = await this.repo.find(id);
-      if (stored && !missing(stored.preAnalysisNo)) data.preAnalysisNo = stored.preAnalysisNo;
+    if (missing(data.preAnalysisNo) && stored && !missing(stored.data?.preAnalysisNo)) {
+      data.preAnalysisNo = stored.data.preAnalysisNo;
     }
     if (missing(data.fapNumber)) data.fapNumber = app.fapNumber || '';
     if (missing(data.customerProjectName) || data.customerProjectName === 'New Applicant')
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
+    const pruneBlank = (v: unknown): any => {
+      if (v === undefined || v === null || v === '') return undefined;
+      if (Array.isArray(v)) {
+        const items = v.map(pruneBlank).filter(x => x !== undefined);
+        return items.length ? items : undefined;
+      }
+      if (typeof v === 'object') {
+        const out: Record<string, any> = {};
+        for (const k of Object.keys(v as object).sort()) {
+          const val = pruneBlank((v as any)[k]);
+          if (val !== undefined) out[k] = val;
+        }
+        return Object.keys(out).length ? out : undefined;
+      }
+      return v;
+    };
+    const normalizeForDiff = (v: any) => {
+      const pruned = pruneBlank(v);
+      if (pruned && typeof pruned === 'object' && !stored?.hasUserSave) {
+        const copy = {...pruned};
+        delete copy.signatureDate;
+        return copy;
+      }
+      return pruned;
+    };
+    const changed = !stored || JSON.stringify(normalizeForDiff(stored.data)) !== JSON.stringify(normalizeForDiff(data));
+    if (!changed) return {data: stored.data, version: stored.version};
     const saved = {data, version: await this.repo.save(id, data, by(actor), expectedVersion)};
     await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
     return saved;

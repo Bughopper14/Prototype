@@ -25,6 +25,7 @@ export function RegistrationOfficeSection() {
     <div
       className={`fap-accordion-card ${openSections['fap-preview-sec-company'] ? 'is-open' : 'is-closed'}`}
       id="acc-fap-preview-sec-company"
+      data-section="company"
     >
       <div className="fap-accordion-header" onClick={() => toggleSection('fap-preview-sec-company')}>
         <div className="fap-acc-header-left">

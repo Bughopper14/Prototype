@@ -20,6 +20,7 @@ export function PrimaryContactSection() {
     <div
       className={`fap-accordion-card ${openSections['fap-preview-sec-pic'] ? 'is-open' : 'is-closed'}`}
       id="acc-fap-preview-sec-pic"
+      data-section="pic"
     >
       <div className="fap-accordion-header" onClick={() => toggleSection('fap-preview-sec-pic')}>
         <div className="fap-acc-header-left">

@@ -1,5 +1,7 @@
 /** Sub-section 1 of the financing proposal: the facility proposed (method, value, currency choice). */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {ClearableSelect} from '@/shared/ui/ClearableSelect';
+import {onlyKeys} from '@/shared/ui/fields/field-rules';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
 import {resolveFinancingMethodGroup} from '@liugong/shared';
@@ -46,16 +48,21 @@ export function FacilityProposedCard() {
             Cara Pembiayaan / Financing Method
             <RequiredStar field="financingMethod" section={FORM_SECTION.PROPOSAL} />
           </label>
-          <select
+          <ClearableSelect
             id="fap-form-financingMethod"
-            data-field="financingMethod"
+            dataField="financingMethod"
             className="field-input"
             style={{width: '100%', maxWidth: '280px', boxSizing: 'border-box'}}
             value={draft.financingProposal?.facilityProposed?.financingMethod || ''}
             disabled={!canProposal}
+            options={(master.financingMethod || [])
+              .filter(x => x.active || x.value === draft.financingProposal?.facilityProposed?.financingMethod)
+              .map(x => ({
+                value: x.value,
+                label: `${x.name || x.value}${!x.active ? ' (Inactive)' : ''}`,
+              }))}
             onFocus={() => handleTriggerFieldSync('financingMethod', 'proposal')}
-            onChange={e => {
-              const val = e.target.value;
+            onChange={val => {
               const group = resolveFinancingMethodGroup(val);
               setDraft((prev: any) => {
                 const unassigned = prev.financingProposal?.termsUnassigned;
@@ -75,23 +82,15 @@ export function FacilityProposedCard() {
                 }
                 return {
                   ...prev,
+                  proposal: {
+                    ...(prev.proposal || {}),
+                    financingMethod: val,
+                  },
                   financingProposal: nextProposal,
                 };
               });
             }}
-          >
-            <option value="" disabled hidden>
-              Select financing method
-            </option>
-            {(master.financingMethod || [])
-              .filter(x => x.active || x.value === draft.financingProposal?.facilityProposed?.financingMethod)
-              .map(x => (
-                <option key={x.value} value={x.value}>
-                  {x.name || x.value}
-                  {!x.active ? ' (Inactive)' : ''}
-                </option>
-              ))}
-          </select>
+          />
         </div>
 
         <div className="field-group" data-field="financingValueProp">
@@ -181,6 +180,8 @@ export function FacilityProposedCard() {
             <RequiredStar field="currencyChoice" section={FORM_SECTION.PROPOSAL} />
             <input
               type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               id="fap-form-financingValueProp"
               data-field="financingValueProp"
               className="field-input"
@@ -188,8 +189,29 @@ export function FacilityProposedCard() {
               value={draft.financingProposal?.facilityProposed?.financingValue || ''}
               disabled={!canProposal}
               onFocus={() => handleTriggerFieldSync('financingValueProp', 'proposal')}
+              onKeyDown={onlyKeys('digits')}
+              onPaste={e => {
+                e.preventDefault();
+                const pasted = (e.clipboardData.getData('text') || '').replace(/\D/g, '');
+                if (!pasted) return;
+                const input = e.currentTarget;
+                const start = input.selectionStart ?? 0;
+                const end = input.selectionEnd ?? 0;
+                const curr = String(draft.financingProposal?.facilityProposed?.financingValue || '');
+                const val = (curr.slice(0, start) + pasted + curr.slice(end)).replace(/\D/g, '');
+                setDraft((prev: any) => ({
+                  ...prev,
+                  financingProposal: {
+                    ...(prev.financingProposal || {}),
+                    facilityProposed: {
+                      ...(prev.financingProposal?.facilityProposed || {}),
+                      financingValue: val,
+                    },
+                  },
+                }));
+              }}
               onChange={e => {
-                const val = e.target.value;
+                const val = e.target.value.replace(/\D/g, '');
                 setDraft((prev: any) => ({
                   ...prev,
                   financingProposal: {
@@ -210,16 +232,29 @@ export function FacilityProposedCard() {
             Application Source
             <RequiredStar field="applicationSource" section={FORM_SECTION.PROPOSAL} />
           </label>
-          <select
+          <ClearableSelect
             id="fap-form-applicationSource"
-            data-field="applicationSource"
+            dataField="applicationSource"
             className="field-input"
             style={{width: '100%', maxWidth: '280px', boxSizing: 'border-box'}}
             value={draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource || ''}
             disabled={!canProposal}
+            options={((master.applicationSource && master.applicationSource.length > 0)
+              ? master.applicationSource.filter(
+                  x => x.active || x.value === (draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource),
+                )
+              : [
+                  {value: 'DIRECT', name: 'Direct', active: true},
+                  {value: 'DEALER', name: 'Dealer', active: true},
+                  {value: 'REFERRAL', name: 'Referral', active: true},
+                  {value: 'INTERNAL', name: 'Internal', active: true},
+                ]
+            ).map(x => ({
+              value: x.value,
+              label: `${x.name || x.value}${x.active === false ? ' (Inactive)' : ''}`,
+            }))}
             onFocus={() => handleTriggerFieldSync('applicationSource', 'proposal')}
-            onChange={e => {
-              const val = e.target.value;
+            onChange={val => {
               setDraft((prev: any) => ({
                 ...prev,
                 proposal: {
@@ -235,25 +270,7 @@ export function FacilityProposedCard() {
                 },
               }));
             }}
-          >
-            <option value="">-- Select / None --</option>
-            {((master.applicationSource && master.applicationSource.length > 0)
-              ? master.applicationSource.filter(
-                  x => x.active || x.value === (draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource),
-                )
-              : [
-                  {value: 'DIRECT', name: 'Direct', active: true},
-                  {value: 'DEALER', name: 'Dealer', active: true},
-                  {value: 'REFERRAL', name: 'Referral', active: true},
-                  {value: 'INTERNAL', name: 'Internal', active: true},
-                ]
-            ).map(x => (
-              <option key={x.value} value={x.value}>
-                {x.name || x.value}
-                {x.active === false ? ' (Inactive)' : ''}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       </div>
     </div>

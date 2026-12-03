@@ -11,6 +11,7 @@ import {
   type Field,
 } from '@liugong/shared';
 import {normalizeBirthDate} from '@/shared/lib/dates';
+import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {ScanLine} from 'lucide-react';
 
 import {
@@ -219,26 +220,23 @@ export function FieldCell({
           onChange={update}
         />
       ) : f.options ? (
-        <select
+        <ClearableSelect
+          dataField={f.key}
           required={isRequired}
           disabled={disabled || !!f.locked}
           value={value?.[f.key] ?? ''}
+          options={[...f.options].sort(compareLabels).map(o => ({
+            value: o,
+            label: f.optionLabels?.[o] ?? toTitleCase(label(o)),
+          }))}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
           }}
-          onChange={e => {
-            update(e.target.value);
-            if (onSelectOption) onSelectOption(f.key, e.target.value);
+          onChange={v => {
+            update(v);
+            if (onSelectOption) onSelectOption(f.key, v);
           }}
-        >
-          {/* a required field has no empty choice in the list (the blank only shows until something is chosen); an optional one can be cleared */}
-          <option value="" disabled={isRequired} hidden></option>
-          {[...f.options].sort(compareLabels).map(o => (
-              <option key={o} value={o}>
-                {f.optionLabels?.[o] ?? toTitleCase(label(o))}
-              </option>
-            ))}
-        </select>
+        />
       ) : f.type === 'textarea' ? (
         <textarea
           aria-label={toTitleCase(f.label)}

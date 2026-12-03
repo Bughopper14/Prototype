@@ -80,9 +80,9 @@ export class ApplicationsController {
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
     try {
-      if (checked) await this.applications.saveCustomerAndContact(id, b, req.actor, b.expectedUpdatedAt);
+      if (checked) await this.applications.saveCustomerAndContact(id, b, req.actor, b.expectedUpdatedAt, {skipTouch: true});
       // FAP sections 05–09: only the sections present in the body are written.
-      await this.applications.saveFapSections(id, b, req.actor, checked ? undefined : b.expectedUpdatedAt);
+      await this.applications.saveFapSections(id, b, req.actor, checked ? undefined : b.expectedUpdatedAt, {skipTouch: true});
     } catch (e) {
       // a part written before the refusal is recorded too
       await this.applications.recordFormChanges(id, before, 'form', req.actor);

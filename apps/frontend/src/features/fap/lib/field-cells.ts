@@ -70,6 +70,20 @@ export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
   financingValue: 'fap-cell-prop-val',
   financingValueProp: 'fap-cell-prop-val',
   currency: 'fap-cell-tc-if-curr',
+
+  // Fixed Assets Summary (Subsection 05)
+  assetSummaryHeLiuGong: 'fap-cell-asset-lg-he',
+  assetSummaryTruckLiuGong: 'fap-cell-asset-lg-truck',
+  assetSummaryLgUnit: 'fap-cell-asset-lg-unit',
+  assetSummaryLgPct: 'fap-cell-asset-lg-pct',
+  assetSummaryHeNonLiuGong: 'fap-cell-asset-nlg-he',
+  assetSummaryTruckNonLiuGong: 'fap-cell-asset-nlg-truck',
+  assetSummaryNlgUnit: 'fap-cell-asset-nlg-unit',
+  assetSummaryNlgPct: 'fap-cell-asset-nlg-pct',
+  assetSummaryTotHe: 'fap-cell-asset-tot-he',
+  assetSummaryTotTruck: 'fap-cell-asset-tot-truck',
+  assetSummaryTotUnit: 'fap-cell-asset-tot-unit',
+  assetSummaryTotPct: 'fap-cell-asset-tot-pct',
   currencyChoice: 'fap-cell-prop-curr-choice',
   interestRate: 'fap-cell-tc-if-rate',
   tenorMonths: 'fap-cell-tc-if-tenor',
@@ -109,6 +123,17 @@ export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
   proposalNotes: 'fap-cell-prop-notes',
 
   // Document Requirements
+  'COMPANY-PROFILE': 'fap-cell-doc-company-profile',
+  LEGALITY: 'fap-cell-doc-legality',
+  'DEED-ESTABLISHMENT': 'fap-cell-doc-deed',
+  'DECREE-MINISTRY-OF-LAW': 'fap-cell-doc-decree',
+  'COPY-ID-BOD-SHAREHOLDER': 'fap-cell-doc-copy-id',
+  'AUDITED-FINANCIAL-STATEMENTS': 'fap-cell-doc-audited-financial',
+  'BANK-STATEMENTS': 'fap-cell-doc-bank-statements',
+  'BANK-FINANCING-FACILITY': 'fap-cell-doc-bank-facility',
+  'PRODUCTION-REPORT': 'fap-cell-doc-production-report',
+  'LIST-OF-FIXED-ASSETS': 'fap-cell-doc-fixed-assets',
+  'PROJECT-CONTRACTS': 'fap-cell-doc-project-contracts',
 
   // Line of Business & Legal Deeds
   mainBusiness: 'fap-cell-mainBusiness',
@@ -188,15 +213,17 @@ export function resolveFieldToCellId(fieldKey: string, section?: string | null, 
     if (sub === 'shares' || sub === 'amount') return `fap-cell-sh-${idx}-shares`;
   }
   if (
-    section?.startsWith('projects') ||
-    [
-      'projectOwner',
-      'projectLocation',
-      'location',
-      'projectRole',
-      'roleInProject',
-      'contractStatus',
-    ].includes(fieldKey)
+    fieldKey !== 'industrySegment' &&
+    fieldKey !== 'businessRole' &&
+    (section?.startsWith('projects') ||
+      [
+        'projectOwner',
+        'projectLocation',
+        'location',
+        'projectRole',
+        'roleInProject',
+        'contractStatus',
+      ].includes(fieldKey))
   ) {
     let rowIndex = extraData?.targetProjectRow ?? extraData?.rowIndex ?? 0;
     const m = section?.match(/projects-(\d+)/);
@@ -357,7 +384,13 @@ export function resolveFieldToCellId(fieldKey: string, section?: string | null, 
   }
 
   // Checkbox cells are chosen by the master code stored on the application (industry segment, business role, business category, customer status)
-  const checkbox = CHECKBOX_CELLS[fieldKey]?.[String(extraData?.[fieldKey] ?? '')];
+  const rawCheckboxVal = String(extraData?.[fieldKey] ?? '').trim();
+  if (extraData && fieldKey in extraData && !rawCheckboxVal && fieldKey in CHECKBOX_CELLS) {
+    return '';
+  }
+  const checkbox =
+    CHECKBOX_CELLS[fieldKey]?.[rawCheckboxVal] ||
+    CHECKBOX_CELLS[fieldKey]?.[rawCheckboxVal.toUpperCase()];
   if (checkbox) return checkbox;
 
   if (FIELD_TO_CELL_ID_MAP[fieldKey]) {

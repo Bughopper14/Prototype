@@ -1,4 +1,5 @@
 /** One field of a Terms & Conditions column: free text, or a pick from options/master-data. */
+import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
@@ -59,12 +60,9 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
   const normalizedValue = field.normalizeValue ? field.normalizeValue(value) : value;
   const selectOptions =
     field.key === 'paymentMethod' && (master.paymentMethod || []).length > 0
-      ? [
-          {value: '', label: '-- Pilih / Kosong --'},
-          ...(master.paymentMethod || [])
-            .filter(x => x.active || x.value === normalizedValue)
-            .map(x => ({value: x.value, label: `${x.name || x.value}${!x.active ? ' (Inactive)' : ''}`})),
-        ]
+      ? (master.paymentMethod || [])
+          .filter(x => x.active || x.value === normalizedValue)
+          .map(x => ({value: x.value, label: `${x.name || x.value}${!x.active ? ' (Inactive)' : ''}`}))
       : field.options;
 
   const handleFieldChange = (val: string) => {
@@ -109,26 +107,21 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
         <RequiredStar field={field.dataField} section={FORM_SECTION.PROPOSAL} />
       </label>
       {selectOptions ? (
-        <select
+        <ClearableSelect
           id={`fap-form-${field.dataField}`}
-          data-field={field.dataField}
+          dataField={field.dataField}
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={normalizedValue}
           disabled={!canProposal}
+          options={
+            value && !selectOptions.some(o => o.value === normalizedValue)
+              ? [...selectOptions, {value, label: value}]
+              : selectOptions
+          }
           onFocus={() => handleTriggerFieldSync(field.dataField, 'proposal')}
-          onChange={e => handleFieldChange(e.target.value)}
-        >
-          {selectOptions.map(opt => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-          {/* Fallback if stored value is not present in options */}
-          {value && !selectOptions.some(o => o.value === normalizedValue) && (
-            <option value={value}>{value}</option>
-          )}
-        </select>
+          onChange={handleFieldChange}
+        />
       ) : (
         <input
           type="text"

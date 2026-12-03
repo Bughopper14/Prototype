@@ -24,14 +24,12 @@ export interface TermsFieldConfig {
 }
 
 export const TERMS_PURPOSE_OPTIONS: ReadonlyArray<{value: string; label: string}> = [
-  {value: '', label: '-- Pilih / Kosong --'},
   {value: 'INVESTMENT', label: 'Investment'},
   {value: 'WORKING-CAPITAL', label: 'Working Capital'},
 ];
 
 /** Options for Cara Pembayaran / Payment Timing matching master_payment_timings. */
 export const PAYMENT_METHOD_OPTIONS: ReadonlyArray<{value: string; label: string}> = [
-  {value: '', label: '-- Pilih / Kosong --'},
   {value: 'IN-ARREAR', label: 'In Arrear'},
   {value: 'IN-ADVANCE', label: 'In Advance'},
 ];

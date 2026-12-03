@@ -1,0 +1,213 @@
+/** Select dropdown with blank initial display, no empty option in the menu, and double-click to clear. */
+import {ChevronDown} from 'lucide-react';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
+import {createPortal} from 'react-dom';
+
+export type ClearableSelectOption = {
+  value: string;
+  label: string;
+};
+
+export function ClearableSelect({
+  id,
+  dataField,
+  className,
+  style,
+  value,
+  options,
+  disabled = false,
+  required,
+  onChange,
+  onFocus,
+}: {
+  id?: string;
+  dataField?: string;
+  className?: string;
+  style?: CSSProperties;
+  value: string;
+  options: ReadonlyArray<ClearableSelectOption>;
+  disabled?: boolean;
+  required?: boolean;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const cleanOptions = useMemo(
+    () => options.filter(opt => opt.value !== ''),
+    [options],
+  );
+  const selected = useMemo(
+    () => (value ? cleanOptions.find(opt => opt.value === value) : undefined),
+    [cleanOptions, value],
+  );
+  const displayLabel = selected ? selected.label : value || '';
+
+  const updateMenuPosition = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(260, (openUp ? spaceAbove : spaceBelow) - 8));
+    setMenuStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: rect.width,
+      maxHeight,
+      ...(openUp ? {bottom: window.innerHeight - rect.top + 1} : {top: rect.bottom + 1}),
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updateMenuPosition();
+    const idx = cleanOptions.findIndex(opt => opt.value === value);
+    setActiveIdx(idx >= 0 ? idx : 0);
+  }, [open, cleanOptions, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onScroll = (e: Event) => {
+      if (menuRef.current && (e.target === menuRef.current || menuRef.current.contains(e.target as Node))) return;
+      updateMenuPosition();
+    };
+    const onResize = () => updateMenuPosition();
+    document.addEventListener('mousedown', onPointerDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
+
+  const choose = (val: string) => {
+    if (val !== value) onChange(val);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const clearSelection = () => {
+    setOpen(false);
+    if (value !== '') onChange('');
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-required={required || undefined}
+        data-field={dataField}
+        disabled={disabled}
+        title={!disabled && displayLabel ? 'Double-click to clear selection' : undefined}
+        className={`crm-clearable-select${open ? ' is-open' : ''}${className ? ` ${className}` : ''}`}
+        style={style}
+        onFocus={onFocus}
+        onClick={() => {
+          if (disabled) return;
+          onFocus?.();
+          if (cleanOptions.length === 0) return;
+          setOpen(prev => !prev);
+        }}
+        onDoubleClick={e => {
+          if (disabled) return;
+          e.preventDefault();
+          e.stopPropagation();
+          clearSelection();
+        }}
+        onKeyDown={e => {
+          if (disabled) return;
+          if ((e.key === 'Backspace' || e.key === 'Delete') && value !== '') {
+            e.preventDefault();
+            clearSelection();
+            return;
+          }
+          if (e.key === 'Escape') {
+            if (open) {
+              e.preventDefault();
+              setOpen(false);
+            }
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!open) {
+              if (cleanOptions.length > 0) setOpen(true);
+            } else if (cleanOptions.length > 0) {
+              setActiveIdx(i => (i + 1) % cleanOptions.length);
+            }
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) {
+              if (cleanOptions.length > 0) setOpen(true);
+            } else if (cleanOptions.length > 0) {
+              setActiveIdx(i => (i <= 0 ? cleanOptions.length - 1 : i - 1));
+            }
+            return;
+          }
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!open) {
+              if (cleanOptions.length > 0) setOpen(true);
+            } else if (activeIdx >= 0 && activeIdx < cleanOptions.length) {
+              choose(cleanOptions[activeIdx].value);
+            }
+          }
+        }}
+      >
+        <span className="crm-clearable-select-value">{displayLabel || '\u00A0'}</span>
+        <ChevronDown size={15} className="crm-clearable-select-chevron" aria-hidden="true" />
+      </button>
+      {open &&
+        !disabled &&
+        cleanOptions.length > 0 &&
+        createPortal(
+          <div ref={menuRef} role="listbox" className="crm-clearable-select-menu" style={menuStyle}>
+            {cleanOptions.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              const isActive = idx === activeIdx;
+              return (
+                <div
+                  key={opt.value}
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`crm-clearable-select-option${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onMouseDown={e => {
+                    // Prevent trigger blur before option click runs
+                    e.preventDefault();
+                  }}
+                  onClick={e => {
+                    e.stopPropagation();
+                    choose(opt.value);
+                  }}
+                >
+                  {opt.label}
+                </div>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
