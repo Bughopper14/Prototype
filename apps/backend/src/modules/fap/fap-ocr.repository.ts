@@ -3,6 +3,7 @@ import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import type {FapDiff} from './fap-diff';
+import {SHEET_MARKER} from './fap-form-cells';
 import {userName} from '../../core/db/user-names';
 import {type UserId} from '../../core/db/user-id';
 import {cleanRichText} from '../../core/sanitize-html';
@@ -28,10 +29,11 @@ export class FapOcrRepository {
     );
     const c = rows[0];
     if (!c) return null;
-    const [diffs] = await this.db.pool.execute<any[]>(
+    const [stored] = await this.db.pool.execute<any[]>(
       `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`,
       [c.id],
     );
+    const diffs = stored.filter(d => d.field_key !== SHEET_MARKER);
     const open = diffs.filter(d => d.resolution_status === 'OPEN');
     // the differences a closed review kept in its remarks
     const noted = diffs.filter(d => d.resolution_status !== 'OPEN');
@@ -48,6 +50,7 @@ export class FapOcrRepository {
       fileId: c.document_file_id,
       status: c.comparison_status,
       isFap: true,
+      comparedSheet: diffs.length !== stored.length,
       hasDifferences: open.length > 0,
       diffs: open.map(toDiff),
       notedDiffs: noted.map(toDiff),
@@ -63,7 +66,7 @@ export class FapOcrRepository {
   /**
    * Stores a comparison of one FAP file: the header and the open differences (replacing earlier ones; what was noted at a submit stays).
    */
-  async saveResult(applicationId: string, fileId: string, fields: FapDiff[], by: UserId) {
+  async saveResult(applicationId: string, fileId: string, fields: FapDiff[], by: UserId, comparedSheet = false) {
     const diffs = fields.filter(d => !d.matched);
     await this.db.transaction(async conn => {
       const [old] = await conn.execute<any[]>(
@@ -90,6 +93,13 @@ export class FapOcrRepository {
           [id, applicationId, fileId, status, diffs.length ? 1 : 0, by],
         );
       }
+      await conn.execute(`DELETE FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key=?`, [id, SHEET_MARKER]);
+      if (comparedSheet)
+        await conn.execute(
+          `INSERT INTO ${CRM.fapDocumentOcrDiscrepancies}
+             (id,comparison_id,section_name,field_key,field_label,resolution_status) VALUES (?,?,'FAP',?,'Whole form compared','ACCEPTED_SYSTEM')`,
+          [crypto.randomUUID(), id, SHEET_MARKER],
+        );
       for (const d of diffs)
         await conn.execute(
           `INSERT INTO ${CRM.fapDocumentOcrDiscrepancies}

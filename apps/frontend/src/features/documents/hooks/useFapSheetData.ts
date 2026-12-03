@@ -223,9 +223,11 @@ export function useFapSheetData({
         }
         return [];
       })(),
-      projects: ext.projects || [],
-      bankReferences: ext.bankReferences || [],
-      financialStatements: ext.financialStatements || [],
+      // the document side never shows system rows: what was read comes in cellValues
+      projects: [],
+      bankReferences: [],
+      financialStatements: [],
+      cellValues: Object.fromEntries(Object.entries(cleanDocValues).filter(([key]) => key.startsWith('fap-cell-'))),
       financingProposal: (() => {
         const rawMethod = String(ext.financingMethod || '').toUpperCase();
         const cleanMethod =

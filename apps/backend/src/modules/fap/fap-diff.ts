@@ -1,4 +1,5 @@
-import {experienceFromEstablishmentDate} from '@liugong/shared';
+import {experienceFromEstablishmentDate, extractStreetAddress} from '@liugong/shared';
+import {NOT_READ} from './fap-form-cells';
 
 /** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
 export type FapDiff = {field: string; label: string; oldValue: string; newValue: string; section?: string; matched?: boolean};
@@ -7,6 +8,9 @@ export type FapDiff = {field: string; label: string; oldValue: string; newValue:
 export type FieldRule = {label: string; section: string};
 /** Finds the master rule of a field; `anchor` is a field that only exists in the wanted section (so a repeated key such as city picks the right one). */
 export type RuleLookup = (key: string, anchor?: string) => FieldRule | undefined;
+
+/** Sheet cell of a field whose key differs from the cell name (to know that its cell was not read). */
+const SHEET_CELL: Record<string, string> = {picPosition: 'position', picPhone: 'phone', picAddress: 'currentAddress', financingValue: 'prop-val', financingMethod: 'prop-method', applicationSource: 'prop-app-source'};
 
 const text = (v: any) => (v !== undefined && v !== null ? String(v).trim() : '');
 
@@ -105,6 +109,13 @@ function differs(key: string, system: string, document: string, isNumber: boolea
   return true;
 }
 
+/** The system keeps the full address (with village, city...); the form prints only its street part. */
+function matchesStreet(key: string, system: string, document: string, app: any) {
+  if ((key !== 'companyAddress' && key !== 'picAddress') || !system || !document) return false;
+  const street = extractStreetAddress(system, key === 'picAddress' ? app.pic || {} : app) || '';
+  return !!street && !differs(key, street, document, false);
+}
+
 /** Business experience of the application: the stored years/months, otherwise counted from the establishment date. */
 function experience(app: any) {
   const pick = (a: any, b: any) => (a !== undefined && a !== null && a !== '' ? a : b !== undefined && b !== null && b !== '' ? b : '');
@@ -200,8 +211,17 @@ const withRule = (f: (typeof FIELDS)[number], rule: RuleLookup, diff: FapDiff): 
 
 export function computeFapFields(app: any, extracted: any, rule: RuleLookup): FapDiff[] {
   const diffs: FapDiff[] = [];
+  const unread = new Set<string>(extracted.unread || []);
   for (const f of FIELDS) {
+    // a cell the reader could not locate is reported, never counted as a match
+    if (extracted.cells && unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
+      const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
+      diffs.push(withRule(f, rule, {field: f.key, label: f.label, oldValue: system, newValue: NOT_READ, matched: false}));
+      continue;
+    }
     if (extracted[f.key] === null || extracted[f.key] === undefined) continue;
+    // with the cell reader the shareholders are compared cell by cell
+    if (f.key === 'stakeholders' && extracted.cells) continue;
     const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
     const document = f.key === 'stakeholders' ? formatStakeholders(extracted[f.key]) : text(extracted[f.key]);
     // Printed FAP shows the branch name, while older signed uploads may still carry the branch code.
@@ -216,7 +236,7 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
         label: f.label,
         oldValue: system || '',
         newValue: document || '',
-        matched: !differs(f.key, system, document, !!f.number) || matchesBranchCode,
+        matched: !differs(f.key, system, document, !!f.number) || matchesBranchCode || matchesStreet(f.key, system, document, app),
       }),
     );
   }

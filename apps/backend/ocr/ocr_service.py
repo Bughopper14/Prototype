@@ -13,7 +13,7 @@ import numpy as np
 from extractors import (
     TesseractEngine,
     detect_document_type,
-    extract_fap_aligned,
+    extract_fap,
     extract_generic,
     extract_kitas,
     extract_ktp,
@@ -406,7 +406,7 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     # If alignment fails, reject cleanly as wrong_document (not a standard FAP form).
     if doc_type == "fap":
         try:
-            aligned = extract_fap_aligned(path, data=data, filename=filename)
+            aligned = extract_fap(path, data=data, filename=filename)
             if aligned is not None:
                 fap_data, aligned_pages = aligned
                 return {

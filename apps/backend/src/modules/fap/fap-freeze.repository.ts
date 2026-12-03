@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {SHEET_MARKER, sheetFields} from './fap-form-cells';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../core/db/crm-database';
@@ -568,7 +569,7 @@ export class FapFreezeRepository {
     /* OCR: every difference of the latest comparison (open or noted) */
     if (comparison) {
       const [diffs] = await conn.query<any[]>(
-        `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`,
+        `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key<>'${SHEET_MARKER}' ORDER BY created_at,id`,
         [comparison.id],
       );
       for (const x of diffs)
@@ -712,7 +713,21 @@ export class FapFreezeRepository {
           [deed.id],
         )
       : [];
+    const rows = (table: string, order: string) => q(`SELECT * FROM ${table} WHERE fap_freeze_id=? ORDER BY ${order}`, [h.id]);
+    const sheet = sheetFields({
+      header: h,
+      proposal: p,
+      stakeholders: deed ? await q(`SELECT * FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=?`, [deed.id]) : [],
+      purposes: await rows(CRM.frozenFapFinancingPurposes, 'id'),
+      projects: await rows(CRM.frozenFapProjectContracts, 'row_position,id'),
+      banks: await rows(CRM.frozenFapBankFacilities, 'row_position,id'),
+      requirements: await rows(CRM.frozenFapDocRequirements, 'id'),
+      statements: await rows(CRM.frozenFapFinancialStatements, 'fiscal_year'),
+      purposeOptions: await q(`SELECT param_key,label FROM ${CRM.masterFinancingPurposeOptions} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order`, []),
+      requirementOptions: await q(`SELECT param_key,label FROM ${CRM.masterFapDocumentRequirements} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order`, []),
+    });
     return {
+      sheet,
       freezeId: h.id as string,
       frozenAt: h.frozen_at,
       applicationDate: day(h.application_date),

@@ -6,6 +6,7 @@ import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {OcrWorkerService} from '../ocr/ocr-worker.service';
 import {computeFapFields, systemValues, type RuleLookup} from './fap-diff';
+import {computeSheetFields, termsColumn} from './fap-form-cells';
 import {FapFreezeRepository} from './fap-freeze.repository';
 import {FapOcrRepository, FINAL_COMPARISON} from './fap-ocr.repository';
 import {userId} from '../../core/db/user-id';
@@ -46,18 +47,26 @@ export class FapComparisonService {
     const rule = await this.ruleLookup();
     const differing = new Map<string, any>([...stored.diffs, ...stored.notedDiffs].map((d: any) => [d.field, d]));
     const all = systemValues(form);
+    // with the whole form compared every field is listed, also one that is empty on both sides
+    const whole = !!stored.comparedSheet;
+    // not compared one by one: the shareholders list (compared cell by cell) and, outside installment financing, the down payment
+    const notCompared = new Set(whole ? ['stakeholders', ...(termsColumn(form.proposal?.financingMethod) === 'if' ? [] : ['downPaymentValue'])] : []);
     const matched = all
-      .filter(f => f.value && !differing.has(f.key))
+      .filter(f => (whole || f.value) && !notCompared.has(f.key) && !differing.has(f.key))
       .map(f => {
         const found = f.rule ? rule(f.rule, f.anchor) : undefined;
         return {field: f.key, label: found?.label || f.label, section: found?.section || f.section || 'FAP', oldValue: f.value, newValue: f.value};
       });
+    // the cell-by-cell part: only for a comparison that read it
+    const sheet: any[] = stored.comparedSheet ? form.sheet || [] : [];
+    for (const f of sheet)
+      if (!differing.has(f.key)) matched.push({field: f.key, label: f.label, section: f.section, oldValue: f.value, newValue: f.value});
     const values = [...matched, ...differing.values()];
     return {
       ...stored,
       matched,
       // every field as frozen, an empty one too (it was empty then, whatever the form says now)
-      systemValues: {...Object.fromEntries(all.map(f => [f.key, f.value])), ...Object.fromEntries(values.map(d => [d.field, d.oldValue]))},
+      systemValues: {...Object.fromEntries(all.map(f => [f.key, f.value])), ...Object.fromEntries(sheet.map(f => [f.key, f.value])), ...Object.fromEntries(values.map(d => [d.field, d.oldValue]))},
       documentValues: Object.fromEntries(values.map(d => [d.field, d.newValue])),
       frozenAt: form.frozenAt ?? null,
     };
@@ -145,10 +154,16 @@ export class FapComparisonService {
         const current = await this.ocr.read(id, file.id);
         if (current && FINAL_COMPARISON.includes(current.status)) return {...current, isCurrent};
         const form = await this.formFor(id, file.id, actor);
-        const fields = computeFapFields(form, extractedData, await this.ruleLookup()).map(d => ({...d, section: d.section || 'FAP'}));
-        await this.ocr.saveResult(id, file.id, fields, userId(actor));
+        const comparedSheet = !!(form.sheet && extractedData!.cells);
+        const fields = [
+          ...computeFapFields(form, extractedData, await this.ruleLookup()).map(d => ({...d, section: d.section || 'FAP'})),
+          ...(comparedSheet ? computeSheetFields(form.sheet, extractedData!.cells, extractedData!.unread || []) : []),
+        ];
+        await this.ocr.saveResult(id, file.id, fields, userId(actor), comparedSheet);
         // the audit trail: every field the scan read, the system value it was compared with and what the document says
         if (actor) {
+          // cells that are empty on both sides are compared but not listed
+          const filled = fields.filter(f => !f.matched || f.oldValue || f.newValue);
           const differing = fields.filter(f => !f.matched).length;
           await recordActivity(
             {
@@ -156,8 +171,8 @@ export class FapComparisonService {
               ...ACTIVITY_ITEM.comparison,
               actionType: 'OCR_SCAN',
               title: `${rescan ? 'Re-scan OCR' : 'OCR scan'} of the signed FAP: ${file.fileName}`,
-              details: `${fields.length} fields read, ${differing} differ from the system data`,
-              changes: fields.map(f => ({section: f.section, field: f.field, label: `${f.label}${f.matched ? '' : ' (differs)'}`, oldValue: f.oldValue, newValue: f.newValue})),
+              details: `${fields.length} fields read (${filled.length} with a value), ${differing} differ from the system data`,
+              changes: filled.map(f => ({section: f.section, field: f.field, label: `${f.label}${f.matched ? '' : ' (differs)'}`, oldValue: f.oldValue, newValue: f.newValue})),
             },
             actor,
           );

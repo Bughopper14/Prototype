@@ -9,6 +9,12 @@ import {
 } from '@/features/documents/lib/fap-comparison-rows';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 
+/** Notes and comments can be long: they wrap and scroll inside their cell. */
+const longText = (value: string) =>
+  value.length > 80
+    ? ({display: 'block', maxHeight: 96, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'} as const)
+    : undefined;
+
 export function FapComparisonTableView({
   rows,
   statusFilter,
@@ -137,6 +143,15 @@ export function FapComparisonTableView({
 
       {fapComparison?.needsRerun && <RerunOcrNotice />}
 
+      {!isFapOcrScanning && fapComparison && !fapComparison.comparedSheet && fapComparison.status !== 'processing' && (
+        <div className="fap-r2-banner info">
+          <div className="fap-r2-banner-left">
+            <HelpCircle size={16} />
+            <span>This comparison covers the main fields only. Scans made from now on compare every field of the form.</span>
+          </div>
+        </div>
+      )}
+
       {fapComparison?.isCurrent === false && (
         <div className="fap-r2-banner warn">
           <div className="fap-r2-banner-left">
@@ -209,11 +224,10 @@ export function FapComparisonTableView({
                     >
                       <td>
                         <div className="fap-r2-field-label">{row.label}</div>
-                        <div className="fap-r2-field-key">{row.field}</div>
                       </td>
                       <td title={row.systemValue || undefined}>
                         {sysDisplay ? (
-                          <span className="fap-r2-sys-val">{sysDisplay}</span>
+                          <span className="fap-r2-sys-val" style={longText(sysDisplay)}>{sysDisplay}</span>
                         ) : (
                           <span className="fap-r2-empty-val">Empty</span>
                         )}
@@ -221,12 +235,12 @@ export function FapComparisonTableView({
                       <td title={row.ocrValue || undefined}>
                         {row.status === 'match' ? (
                           ocrDisplay ? (
-                            <span className="fap-r2-sys-val">{ocrDisplay}</span>
+                            <span className="fap-r2-sys-val" style={longText(ocrDisplay)}>{ocrDisplay}</span>
                           ) : (
                             <span className="fap-r2-empty-val">Empty</span>
                           )
                         ) : ocrDisplay ? (
-                          <span className="fap-r2-ocr-chip diff">{ocrDisplay}</span>
+                          <span className="fap-r2-ocr-chip diff" style={longText(ocrDisplay)}>{ocrDisplay}</span>
                         ) : (
                           <span className="fap-r2-ocr-chip missing">Not on document</span>
                         )}

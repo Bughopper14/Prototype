@@ -14,6 +14,7 @@ import {applyShareholders} from '@/features/fap/lib/sheet/sections/shareholders'
 import {applyFinancialStatements} from '@/features/fap/lib/sheet/sections/financial-statements';
 import {applyDebtorSignature} from '@/features/fap/lib/sheet/sections/debtor-signature';
 import {attachCellClickListeners} from '@/features/fap/lib/sheet/sections/cell-click';
+import {applyReadCells} from '@/features/fap/lib/sheet/sections/read-cells';
 import {highlightDiffCells} from '@/features/fap/lib/sheet/sections/diff-highlight';
 import {fitCustomerBox} from '@/features/fap/lib/sheet/sections/customer-box-height';
 import type {SheetValues} from '@/features/fap/lib/sheet/sheet-values';
@@ -65,6 +66,7 @@ export function syncIframeValues({
   applyShareholders({d, setText});
   applyFinancialStatements({doc, d, setText});
   applyDebtorSignature({d, setText});
+  applyReadCells({doc, props});
   attachCellClickListeners({doc, props});
   highlightDiffCells({doc, props});
   fitCustomerBox({doc});

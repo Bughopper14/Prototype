@@ -204,7 +204,22 @@ export type ComparisonRow = {
   status: 'noted' | 'different' | 'match';
 };
 
+/** Cells compared one by one (key = sheet cell id): the section tab of each, by the start of the id. */
+const CELL_SECTIONS: [RegExp, string][] = [
+  [/^(fapNumber|sign-)/, 'fap-preview-sec-header'],
+  [/^(sh-|proj-)/, 'fap-preview-sec-projects'],
+  [/^(purpose-|asset-)/, 'fap-preview-sec-purpose-assets'],
+  [/^(seg-|role-)/, 'fap-preview-sec-business'],
+  [/^ref-/, 'fap-preview-sec-banks'],
+  [/^(tc-|prop-|doc-)/, 'fap-preview-sec-proposal'],
+  [/^fin-/, 'fap-preview-sec-financial'],
+];
+
 export function resolveSectionForField(field: string, rawSection?: string): FapSectionDef {
+  if (field.startsWith('fap-cell-')) {
+    const id = CELL_SECTIONS.find(([start]) => start.test(field.slice('fap-cell-'.length)))?.[1];
+    return FAP_SECTIONS.find(s => s.id === id) || FAP_SECTIONS[0];
+  }
   const sec = (rawSection || '').toLowerCase();
   if (sec.includes('bank') || sec.includes('reference')) {
     return FAP_SECTIONS.find(s => s.id === 'fap-preview-sec-banks')!;
@@ -263,7 +278,8 @@ export function buildComparisonRows(
       const m = matchedByField.get(def.field);
       const sysVal = toText(m.oldValue);
       const ocrVal = toText(m.newValue);
-      if (sysVal || ocrVal) {
+      // a scan of the whole form lists every field; an older one only those with a value
+      if (sysVal || ocrVal || fapComparison?.comparedSheet) {
         const sec = FAP_SECTIONS.find(s => s.id === def.sectionId) || FAP_SECTIONS[0];
         rows.push({
           field: def.field,
@@ -295,5 +311,22 @@ export function buildComparisonRows(
     seen.add(d.field);
   }
 
-  return rows;
+  // 3. The cells compared one by one that match (the ones empty on both sides are not listed)
+  for (const m of matchedByField.values()) {
+    if (!String(m.field).startsWith('fap-cell-') || seen.has(m.field)) continue;
+    const sec = resolveSectionForField(m.field);
+    rows.push({
+      field: m.field,
+      label: m.label || m.field,
+      sectionId: sec.id,
+      sectionLabel: sec.shortLabel,
+      systemValue: toText(m.oldValue),
+      ocrValue: toText(m.newValue),
+      status: 'match',
+    });
+  }
+
+  // in the order of the form sections
+  const order = (row: ComparisonRow) => FAP_SECTIONS.findIndex(s => s.id === row.sectionId);
+  return rows.sort((a, b) => order(a) - order(b));
 }
