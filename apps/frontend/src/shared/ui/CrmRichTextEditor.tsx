@@ -58,7 +58,17 @@ function countHtmlCharacters(html: string): number {
   return countVisibleCharacters(div.textContent || '');
 }
 
+function safeGetEditorContent(editor: any, fallbackHtml = ''): string {
+  if (!editor?.initialized) return fallbackHtml;
+  try {
+    return editor.getContent?.() ?? fallbackHtml;
+  } catch (_) {
+    return fallbackHtml;
+  }
+}
+
 function getEditorCharCount(editor: any): number {
+  if (!editor?.initialized) return 0;
   try {
     const wc = editor?.plugins?.wordcount?.body?.getCharacterCount?.();
     if (typeof wc === 'number' && Number.isFinite(wc)) return wc;
@@ -284,9 +294,9 @@ export function CrmRichTextEditor({
 
   useEffect(() => {
     const incoming = value || '';
-    const editor = editorRef.current;
+    const editor = editorRef.current?.initialized ? editorRef.current : null;
     const nextCount = editor ? getEditorCharCount(editor) : countHtmlCharacters(incoming);
-    const nextLines = measureHtmlLines(editor ? editor.getContent() : incoming, lineLimit);
+    const nextLines = measureHtmlLines(editor ? safeGetEditorContent(editor, incoming) : incoming, lineLimit);
     setCharCount(nextCount);
     setLineCount(nextLines);
     const isExternalSync = incoming !== lastEmittedHtmlRef.current;
@@ -300,8 +310,8 @@ export function CrmRichTextEditor({
   }, [value, maxLength, lineLimit]);
 
   const enforceEditorLimits = (editor: any, allowRollback: boolean): boolean => {
-    if (!editor || isRestoringRef.current) return true;
-    const currentHtml = editor.getContent();
+    if (!editor?.initialized || isRestoringRef.current) return true;
+    const currentHtml = safeGetEditorContent(editor, lastValidHtmlRef.current);
     const currentCount = getEditorCharCount(editor);
     const activeLineLimit = lineLimitRef.current;
     const currentLines = activeLineLimit ? measureHtmlLines(currentHtml, activeLineLimit) : 0;
@@ -463,10 +473,10 @@ export function CrmRichTextEditor({
               }
             }),
           setup: (editor: any) => {
-            editorRef.current = editor;
             let userReady = false;
             editor.on('init', () => {
-              const initHtml = editor.getContent();
+              editorRef.current = editor;
+              const initHtml = safeGetEditorContent(editor, value || '');
               const initCount = getEditorCharCount(editor);
               const initLines = lineLimitRef.current ? measureHtmlLines(initHtml, lineLimitRef.current) : 0;
               setCharCount(initCount);
@@ -476,12 +486,17 @@ export function CrmRichTextEditor({
               lastValidLinesRef.current = initLines;
               setTimeout(() => {
                 userReady = true;
-                if (lineLimitRef.current && editorRef.current === editor) {
-                  const syncedLines = measureHtmlLines(editor.getContent(), lineLimitRef.current);
+                if (lineLimitRef.current && editorRef.current === editor && editor.initialized) {
+                  const syncedLines = measureHtmlLines(safeGetEditorContent(editor, initHtml), lineLimitRef.current);
                   setLineCount(syncedLines);
                   lastValidLinesRef.current = syncedLines;
                 }
               }, 350);
+            });
+            editor.on('remove', () => {
+              if (editorRef.current === editor) {
+                editorRef.current = null;
+              }
             });
             editor.on('focus', () => {
               if (userReady) triggerEditorFocus();
@@ -518,7 +533,7 @@ export function CrmRichTextEditor({
               }
 
               if (activeLineLimit && e.key === 'Enter' && editor.selection.isCollapsed()) {
-                const currentLines = measureHtmlLines(editor.getContent(), activeLineLimit);
+                const currentLines = measureHtmlLines(safeGetEditorContent(editor), activeLineLimit);
                 if (currentLines >= activeLineLimit.maxLines) {
                   e.preventDefault();
                   e.stopPropagation();
@@ -560,7 +575,7 @@ export function CrmRichTextEditor({
               }
 
               if (activeLineLimit && editor.selection.isCollapsed()) {
-                const currentHtml = editor.getContent();
+                const currentHtml = safeGetEditorContent(editor);
                 const currentLines = measureHtmlLines(currentHtml, activeLineLimit);
                 const candidateFull = `${currentHtml}${truncateTextToHtmlLimit(rawText, rawText.length + 1)}`;
                 if (currentLines <= activeLineLimit.maxLines && measureHtmlLines(candidateFull, activeLineLimit) > activeLineLimit.maxLines) {
@@ -593,9 +608,10 @@ export function CrmRichTextEditor({
               enforceEditorLimits(editor, true);
             });
             editor.on('NodeChange KeyUp', () => {
+              if (!editor?.initialized) return;
               setCharCount(getEditorCharCount(editor));
               if (lineLimitRef.current) {
-                setLineCount(measureHtmlLines(editor.getContent(), lineLimitRef.current));
+                setLineCount(measureHtmlLines(safeGetEditorContent(editor), lineLimitRef.current));
               }
             });
           },
