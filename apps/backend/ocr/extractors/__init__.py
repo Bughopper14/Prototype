@@ -1,4 +1,5 @@
 """Per-document OCR extractors."""
+from extractors.fap_form import extract_fap
 from extractors.fap_template_align import extract_fap_aligned
 from extractors.generic import detect_document_type, extract_generic
 from extractors.kitas import extract_kitas
@@ -11,6 +12,7 @@ from extractors.shared import TesseractEngine
 __all__ = [
     "TesseractEngine",
     "detect_document_type",
+    "extract_fap",
     "extract_fap_aligned",
     "extract_generic",
     "extract_kitas",

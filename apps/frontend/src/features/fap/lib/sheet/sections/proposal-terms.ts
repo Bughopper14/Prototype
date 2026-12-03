@@ -50,21 +50,9 @@ export function applyProposalAndTerms({
     Number(rawFinVal) === 0;
   setText('fap-cell-prop-val', isFinValEmpty ? '' : rawFinVal);
 
-  // Currency selector with double strikethrough for unselected currency
+  // Both currencies are printed plain: the one that applies is marked by hand on the printed form (circled, or the other crossed out)
   const currCell = doc.getElementById('fap-cell-prop-curr-choice');
-
-  if (currCell) {
-    const choice = String(facProp.currencyChoice || '')
-      .toUpperCase()
-      .trim();
-    if (choice === 'USD') {
-      currCell.innerHTML = `: (<span style="text-decoration:line-through;text-decoration-style:double;">IDR</span> / USD)`;
-    } else if (choice === 'IDR') {
-      currCell.innerHTML = `: (IDR / <span style="text-decoration:line-through;text-decoration-style:double;">USD</span>)`;
-    } else {
-      currCell.innerHTML = `: (IDR / USD)`;
-    }
-  }
+  if (currCell) currCell.textContent = ': (IDR / USD)';
 
   const setBoxText = (id: string, text: any, defaultLabel = '') => {
     const el = doc.getElementById(id);
