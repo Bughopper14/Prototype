@@ -7,8 +7,8 @@ export function RerunOcrNotice() {
       <div className="fap-r2-banner-left">
         <AlertTriangle size={16} style={{flexShrink: 0}} />
         <span>
-          <strong>Data was changed after the last OCR scan.</strong> Only the differences already found are
-          re-checked. Run the OCR again (Re-analyze OCR) to detect new differences before approving.
+          <strong>The form data changed after the last OCR scan.</strong> The results below may be out of date.
+          Click Re-scan OCR to compare again before approving.
         </span>
       </div>
     </div>

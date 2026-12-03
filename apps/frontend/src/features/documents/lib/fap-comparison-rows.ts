@@ -160,7 +160,7 @@ const STANDARD_FIELDS: {field: string; label: string; sectionId: string}[] = [
   {field: 'nib', label: 'NIB', sectionId: 'fap-preview-sec-header'},
   {field: 'npwp', label: 'NPWP', sectionId: 'fap-preview-sec-header'},
   {field: 'companyAddress', label: 'Company address', sectionId: 'fap-preview-sec-company'},
-  {field: 'locationStatus', label: 'Location status', sectionId: 'fap-preview-sec-company'},
+  {field: 'locationStatus', label: 'Business location status', sectionId: 'fap-preview-sec-company'},
   {field: 'city', label: 'City', sectionId: 'fap-preview-sec-company'},
   {field: 'province', label: 'Province', sectionId: 'fap-preview-sec-company'},
   {field: 'postalCode', label: 'Postal code', sectionId: 'fap-preview-sec-company'},
@@ -168,12 +168,12 @@ const STANDARD_FIELDS: {field: string; label: string; sectionId: string}[] = [
   {field: 'email', label: 'Company email', sectionId: 'fap-preview-sec-company'},
   {field: 'website', label: 'Website', sectionId: 'fap-preview-sec-company'},
   {field: 'mainBusiness', label: 'Main business', sectionId: 'fap-preview-sec-business'},
-  {field: 'establishmentActNo', label: 'Establishment deed no.', sectionId: 'fap-preview-sec-business'},
+  {field: 'establishmentActNo', label: 'Deed establishment number', sectionId: 'fap-preview-sec-business'},
   {field: 'establishmentDate', label: 'Establishment date', sectionId: 'fap-preview-sec-business'},
   {field: 'experienceYears', label: 'Experience (years)', sectionId: 'fap-preview-sec-business'},
   {field: 'experienceMonths', label: 'Experience (months)', sectionId: 'fap-preview-sec-business'},
-  {field: 'latestDeedNo', label: 'Latest deed no.', sectionId: 'fap-preview-sec-business'},
-  {field: 'latestDeedDate', label: 'Latest deed date', sectionId: 'fap-preview-sec-business'},
+  {field: 'latestDeedNo', label: 'Latest deed of amendment number', sectionId: 'fap-preview-sec-business'},
+  {field: 'latestDeedDate', label: 'Date of the latest amendment', sectionId: 'fap-preview-sec-business'},
   {field: 'repaymentSource', label: 'Repayment source', sectionId: 'fap-preview-sec-business'},
   {field: 'picName', label: 'PIC name', sectionId: 'fap-preview-sec-pic'},
   {field: 'picPosition', label: 'PIC position', sectionId: 'fap-preview-sec-pic'},
@@ -233,6 +233,67 @@ export function resolveSectionForField(field: string, rawSection?: string): FapS
   const byField = FAP_SECTIONS.find(s => s.fields.includes(field));
   return byField || FAP_SECTIONS[0];
 }
+
+/** The heading of each section in the comparison table (the section tabs keep their short names). */
+export const FAP_SECTION_TITLES: Record<string, string> = {
+  'fap-preview-sec-header': 'Identity & signature',
+  'fap-preview-sec-company': 'Company domicile',
+  'fap-preview-sec-business': 'Business profile & background',
+  'fap-preview-sec-pic': 'Person in charge (PIC)',
+  'fap-preview-sec-purpose-assets': 'Financing purpose & fixed assets',
+  'fap-preview-sec-projects': 'Shareholders & projects',
+  'fap-preview-sec-banks': 'Bank references',
+  'fap-preview-sec-proposal': 'Financing proposal, terms & documents',
+  'fap-preview-sec-financial': 'Financial statements',
+};
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * The sub-section of a row inside its section (Shareholder 2, Project 1, Bank reference 3, Fixed assets LiuGong, a terms column ...) and the
+ * short name of the field within it. Rows of the main field list have no sub-section. Read from the label the server writes for each sheet cell.
+ */
+export function subsectionOf(row: Pick<ComparisonRow, 'field' | 'label'>): {group: string; short: string} {
+  const flat = {group: '', short: row.label};
+  if (!row.field.startsWith('fap-cell-')) return flat;
+  const l = row.label;
+  // the words the printed form uses, so a search for a word of the form finds it here
+  const printed = PRINTED_CELL_NAMES.find(([re]) => re.test(row.field));
+  let m = l.match(/^((?:Shareholder|Project|Bank reference) \d+): (.+)$/);
+  if (m) return {group: m[1], short: printed ? printed[1] : cap(m[2])};
+  m = l.match(/^(Financial lease|Sale and lease back|Installment financing): (.+)$/);
+  if (m) return {group: `Terms: ${m[1]}`, short: cap(m[2])};
+  m = l.match(/^(Fixed assets [^:]+|Realization plan[^:]*): (.+)$/);
+  if (m) return {group: m[1].replace(/^Realization plan/, 'Unit realization plan'), short: cap(m[2])};
+  m = l.match(/^(Financing purpose|Segmentation|Main business role|Document requirement): (.+)$/);
+  if (m) return {group: m[1], short: m[2]};
+  // the three columns of the financial statements: the fiscal year of both statements and every amount of that column in one group
+  const col = row.field.match(/^fap-cell-fin-(.+)-(\d)$/);
+  if (col) {
+    const group = `Financial statements, column ${Number(col[2]) + 1}`;
+    m = l.match(/^(Balance sheet|Income statement): year \d$/);
+    if (m) return {group, short: `Fiscal year (${m[1].toLowerCase()})`};
+    m = l.match(/^(.+?) (?:\d{4}|\(column \d\))$/);
+    return {group, short: printed ? printed[1] : m ? m[1] : l};
+  }
+  return flat;
+}
+
+/** Headings of the printed form for the cells whose label differs from it (the form prints "Payment Recored" with a typo: the spelling here is the correct one). */
+const PRINTED_CELL_NAMES: [RegExp, string][] = [
+  [/^fap-cell-proj-\d+-owner$/, 'Project Owner'],
+  [/^fap-cell-proj-\d+-loc$/, 'Project Location'],
+  [/^fap-cell-proj-\d+-role$/, 'Project Role'],
+  [/^fap-cell-proj-\d+-status$/, 'Existing/New'],
+  [/^fap-cell-ref-\d+-bank$/, 'Bank/Fin'],
+  [/^fap-cell-fin-cur-asset-\d$/, 'Total Current Asset'],
+  [/^fap-cell-fin-noncur-asset-\d$/, 'Total Non Current Asset'],
+  [/^fap-cell-fin-tot-asset-\d$/, 'Total Asset'],
+  [/^fap-cell-fin-cur-liab-\d$/, 'Total Current Liabilities'],
+  [/^fap-cell-fin-noncur-liab-\d$/, 'Total Non Current Liabilities'],
+  [/^fap-cell-fin-tot-liab-\d$/, 'Total Liabilities'],
+  [/^fap-cell-fin-tot-liab-equity-\d$/, 'Total Liabilities & Equity'],
+];
 
 function toText(v: any): string {
   if (v === undefined || v === null) return '';

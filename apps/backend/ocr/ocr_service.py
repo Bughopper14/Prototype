@@ -424,7 +424,7 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
             "type_mismatch": "not_fap",
             "filename": filename,
             "page_count": 0,
-            "error": "Dokumen yang diunggah bukan formulir FAP (Financing Application Form). Silakan unggah dokumen FAP yang benar.",
+            "error": "The uploaded document is not a FAP (Financing Application Form). Upload the correct FAP document.",
             "data": {},
         }
 

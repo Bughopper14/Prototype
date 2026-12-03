@@ -145,7 +145,7 @@ export class FapComparisonService {
           if (result?.status === 'wrong_document') {
             throw new Problem(
               422,
-              result.error || 'Dokumen ini bukan formulir FAP (Financing Application Form).',
+              result.error || 'The uploaded document is not a FAP (Financing Application Form).',
             );
           }
           extractedData = result.data || {};
