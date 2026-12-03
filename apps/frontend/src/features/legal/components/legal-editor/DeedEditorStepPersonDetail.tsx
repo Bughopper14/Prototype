@@ -347,8 +347,12 @@ export function DeedEditorStepPersonDetail({
     return f;
   });
 
-  const roleFields = mappedFields.filter(f => ROLE_FIELD_KEYS.has(f.key));
-  const identityFields = mappedFields.filter(f => !ROLE_FIELD_KEYS.has(f.key));
+  // ID type sits right after Primary Capital (beside it) so it is seen before the identity cards it controls
+  const roleFields = [
+    ...mappedFields.filter(f => ROLE_FIELD_KEYS.has(f.key)),
+    ...mappedFields.filter(f => f.key === 'idType'),
+  ];
+  const identityFields = mappedFields.filter(f => !ROLE_FIELD_KEYS.has(f.key) && f.key !== 'idType');
 
   const handleDocFileSelected = async (
     docType: StakeholderDocType,
@@ -560,9 +564,9 @@ export function DeedEditorStepPersonDetail({
                 <IdCard size={15} />
               </span>
               <div>
-                <strong>Select ID type below</strong>
+                <strong>Select ID type above</strong>
                 <small>
-                  Choose <strong>KTP - NPWP</strong> or <strong>PASSPORT - KITAS</strong> in the ID type dropdown below to upload and scan identity documents.
+                  Choose <strong>KTP - NPWP</strong> or <strong>PASSPORT - KITAS</strong> in the ID type dropdown above to upload and scan identity documents.
                 </small>
               </div>
             </div>
