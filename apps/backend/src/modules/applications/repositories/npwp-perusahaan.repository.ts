@@ -9,35 +9,22 @@ import {clean} from './company-record';
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
 export interface NpwpPerusahaanInput {
+  npwpPerusahaanCode?: string | null;
+  npwp_perusahaan_code?: string | null;
   npwpNumber?: string | null;
   npwp_number?: string | null;
   npwp?: string | null;
-  rawNpwp?: string | null;
-  raw_npwp?: string | null;
+  companyName?: string | null;
+  company_name?: string | null;
   nama?: string | null;
-  nik?: string | null;
+  address?: string | null;
   alamat?: string | null;
-  kelurahanKecamatan?: string | null;
-  kelurahan_kecamatan?: string | null;
-  kotaProvinsi?: string | null;
-  kota_provinsi?: string | null;
-  kpp?: string | null;
+  registeredDate?: string | null;
+  registered_date?: string | null;
   tanggalTerdaftar?: string | null;
   tanggal_terdaftar?: string | null;
-  tanggalTerdaftarRaw?: string | null;
-  tanggal_terdaftar_raw?: string | null;
-  customFields?: Record<string, unknown> | null;
-  custom_fields?: Record<string, unknown> | null;
   sourceFileName?: string | null;
   source_file_name?: string | null;
-  tempKey?: string | null;
-  temp_key?: string | null;
-  documentPath?: string | null;
-  document_path?: string | null;
-  documentFileId?: string | null;
-  document_file_id?: string | null;
-  businessPartnerId?: string | null;
-  business_partner_id?: string | null;
 }
 
 /** Parses DD-MM-YYYY, DD/MM/YYYY, or YYYY-MM-DD into a valid SQL DATE (YYYY-MM-DD), or null. */
@@ -81,66 +68,76 @@ function formatDmy(dateVal: unknown): string | null {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
 }
 
-function parseJsonColumn(val: unknown): Record<string, unknown> {
-  if (!val) return {};
-  if (typeof val === 'object') return val as Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(String(val));
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
+const stripNpwpDigits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
-/** Persistent storage of extracted Company NPWP OCR results (`crm_npwp_perusahaan`). */
+/** Persistent storage of extracted Company NPWP OCR results (`crm_npwp_business_partner`), linked via `crm_applications.npwp_business_partner_id`. */
 @Injectable()
 export class NpwpPerusahaanRepository {
   constructor(private readonly db: CrmDatabase) {}
 
   private toDto(row: any) {
-    const sqlDate = row.tanggal_terdaftar
-      ? row.tanggal_terdaftar instanceof Date
-        ? `${row.tanggal_terdaftar.getFullYear()}-${String(row.tanggal_terdaftar.getMonth() + 1).padStart(2, '0')}-${String(row.tanggal_terdaftar.getDate()).padStart(2, '0')}`
-        : String(row.tanggal_terdaftar).slice(0, 10)
+    const sqlDate = row.registered_date
+      ? row.registered_date instanceof Date
+        ? `${row.registered_date.getFullYear()}-${String(row.registered_date.getMonth() + 1).padStart(2, '0')}-${String(row.registered_date.getDate()).padStart(2, '0')}`
+        : String(row.registered_date).slice(0, 10)
       : null;
-    const displayDate = row.tanggal_terdaftar_raw || formatDmy(row.tanggal_terdaftar);
-    const customFields = parseJsonColumn(row.custom_fields);
+    const displayDate = formatDmy(row.registered_date);
     return {
       id: row.id,
-      applicationId: row.application_id ?? null,
-      businessPartnerId: row.business_partner_id ?? null,
-      documentFileId: row.document_file_id ?? null,
+      npwpPerusahaanCode: row.npwp_perusahaan_code ?? null,
+      npwp_perusahaan_code: row.npwp_perusahaan_code ?? null,
       npwpNumber: row.npwp_number ?? null,
       npwp: row.npwp_number ?? null,
-      rawNpwp: row.raw_npwp ?? null,
-      nama: row.nama ?? null,
-      nik: row.nik ?? null,
-      alamat: row.alamat ?? null,
-      kelurahanKecamatan: row.kelurahan_kecamatan ?? null,
-      kelurahan_kecamatan: row.kelurahan_kecamatan ?? null,
-      kotaProvinsi: row.kota_provinsi ?? null,
-      kota_provinsi: row.kota_provinsi ?? null,
-      kpp: row.kpp ?? null,
+      companyName: row.company_name ?? null,
+      nama: row.company_name ?? null,
+      address: row.address ?? null,
+      alamat: row.address ?? null,
+      registeredDate: sqlDate,
       tanggalTerdaftar: displayDate ?? null,
       tanggalTerdaftarDate: sqlDate,
-      tanggal_terdaftar: sqlDate,
-      tanggal_terdaftar_raw: row.tanggal_terdaftar_raw ?? null,
-      customFields,
-      custom_fields: customFields,
       sourceFileName: row.source_file_name ?? null,
-      tempKey: row.temp_key ?? null,
+      isActive: !!row.is_active,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   }
 
-  async getByApplicationId(applicationId: string, conn?: Conn) {
+  async findByNpwpNumber(npwpNumber: string, conn?: Conn) {
+    const cleaned = clean(npwpNumber);
+    if (!cleaned) return null;
+    const digits = stripNpwpDigits(cleaned);
     const exec = conn ?? this.db.pool;
     const [rows] = await exec.execute<any[]>(
-      `SELECT * FROM ${CRM.npwpPerusahaan} WHERE application_id=? AND deleted_at IS NULL AND is_active=1 LIMIT 1`,
-      [applicationId],
+      `SELECT * FROM ${CRM.npwpBusinessPartner}
+       WHERE is_active=1
+         AND (npwp_number=? OR (? <> '' AND REPLACE(REPLACE(REPLACE(COALESCE(npwp_number,''),'.',''),'-',''),' ','')=?))
+       ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
+      [cleaned, digits, digits],
     );
     return rows[0] ? this.toDto(rows[0]) : null;
+  }
+
+  async getByApplicationId(applicationId: string, conn?: Conn) {
+    const exec = conn ?? this.db.pool;
+    const [[row]] = await exec.execute<any[]>(
+      `SELECT a.npwp_business_partner_id,
+              COALESCE(NULLIF(TRIM(p.npwp), ''), NULLIF(TRIM(bp.npwp), '')) AS app_npwp
+       FROM ${CRM.applications} a
+       LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
+       LEFT JOIN ${CRM.masterBusinessPartners} bp ON bp.id = a.business_partner_id
+       WHERE a.id=? AND a.deleted_at IS NULL LIMIT 1`,
+      [applicationId],
+    );
+    if (!row) return null;
+    if (row.npwp_business_partner_id) {
+      const [rows] = await exec.execute<any[]>(
+        `SELECT * FROM ${CRM.npwpBusinessPartner} WHERE id=? AND is_active=1 LIMIT 1`,
+        [row.npwp_business_partner_id],
+      );
+      if (rows[0]) return this.toDto(rows[0]);
+    }
+    if (!row.app_npwp) return null;
+    return this.findByNpwpNumber(row.app_npwp, exec);
   }
 
   async upsertForApplication(
@@ -151,128 +148,86 @@ export class NpwpPerusahaanRepository {
   ) {
     const run = async (c: Conn) => {
       const [[appRow]] = await c.execute<any[]>(
-        `SELECT business_partner_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
+        `SELECT a.id, a.npwp_business_partner_id,
+                COALESCE(NULLIF(TRIM(p.npwp), ''), NULLIF(TRIM(bp.npwp), '')) AS app_npwp
+         FROM ${CRM.applications} a
+         LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
+         LEFT JOIN ${CRM.masterBusinessPartners} bp ON bp.id = a.business_partner_id
+         WHERE a.id=? AND a.deleted_at IS NULL LIMIT 1 FOR UPDATE`,
         [applicationId],
       );
       if (!appRow) return null;
 
-      const npwpNumber = clean(input.npwpNumber ?? input.npwp_number ?? input.npwp);
-      const rawDigits = npwpNumber ? String(npwpNumber).replace(/\D/g, '').slice(0, 20) || null : clean(input.rawNpwp ?? input.raw_npwp);
-      const nama = clean(input.nama);
-      const nik = clean(input.nik);
-      const alamat = clean(input.alamat);
-      const kelurahanKecamatan = clean(input.kelurahanKecamatan ?? input.kelurahan_kecamatan);
-      const kotaProvinsi = clean(input.kotaProvinsi ?? input.kota_provinsi);
-      const kpp = clean(input.kpp);
-      const rawDateInput = clean(input.tanggalTerdaftarRaw ?? input.tanggal_terdaftar_raw ?? input.tanggalTerdaftar ?? input.tanggal_terdaftar);
-      const sqlDate = parseSqlDate(rawDateInput);
-      const customObj = input.customFields ?? input.custom_fields ?? null;
-      const customJson = customObj && typeof customObj === 'object' ? JSON.stringify(customObj) : null;
-      const sourceFileName = clean(input.sourceFileName ?? input.source_file_name);
-      const tempKey = clean(input.tempKey ?? input.temp_key);
-      const businessPartnerId = clean(input.businessPartnerId ?? input.business_partner_id) || appRow.business_partner_id || null;
-
-      let documentFileId = clean(input.documentFileId ?? input.document_file_id);
-      const docPath = clean(input.documentPath ?? input.document_path);
-      const storagePath = docPath ? String(docPath).replace(/^documents\//, '') : null;
-      if (!documentFileId && storagePath) {
-        const [[fileRow]] = await c.execute<any[]>(
-          `SELECT id FROM ${CRM.applicationDocumentFiles} WHERE application_id=? AND storage_path=? AND deleted_at IS NULL LIMIT 1`,
-          [applicationId, storagePath],
-        );
-        documentFileId = fileRow?.id ?? null;
-      }
-      if (!documentFileId) {
-        const [[latestNpwpFile]] = await c.execute<any[]>(
-          `SELECT f.id FROM ${CRM.applicationDocumentFiles} f
-           JOIN ${CRM.applicationDocumentChecklists} chk ON chk.id=f.checklist_id
-           WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1
-             AND f.stakeholder_id IS NULL AND UPPER(chk.document_code) IN ('NPWPUSAHA','NPWP')
-           ORDER BY f.uploaded_at DESC, f.created_at DESC LIMIT 1`,
-          [applicationId],
-        );
-        documentFileId = latestNpwpFile?.id ?? null;
-      }
-
-      const [[existing]] = await c.execute<any[]>(
-        `SELECT id FROM ${CRM.npwpPerusahaan} WHERE application_id=? FOR UPDATE`,
-        [applicationId],
+      const npwpNumber = clean(input.npwpNumber ?? input.npwp_number ?? input.npwp ?? appRow.app_npwp);
+      const companyName = clean(input.companyName ?? input.company_name ?? input.nama);
+      const address = clean(input.address ?? input.alamat);
+      const registeredDate = parseSqlDate(
+        input.registeredDate ?? input.registered_date ?? input.tanggalTerdaftar ?? input.tanggal_terdaftar,
       );
+      const sourceFileName = clean(input.sourceFileName ?? input.source_file_name);
 
-      if (existing) {
+      if (!npwpNumber && !companyName && !address && !registeredDate && !sourceFileName) {
+        return null;
+      }
+
+      const digits = stripNpwpDigits(npwpNumber);
+      const requestedCode = clean(input.npwpPerusahaanCode ?? input.npwp_perusahaan_code);
+      const code = requestedCode || (digits ? `NPWP-${digits}` : `NPWP-${applicationId.slice(0, 8).toUpperCase()}`);
+
+      // Prefer an existing row matching the NPWP code/number to avoid unique-key collisions across applications, else reuse the app's linked row.
+      const [[byCodeOrNumber]] = await c.execute<any[]>(
+        `SELECT id FROM ${CRM.npwpBusinessPartner}
+         WHERE npwp_perusahaan_code=?
+            OR (? IS NOT NULL AND (npwp_number=? OR (? <> '' AND REPLACE(REPLACE(REPLACE(COALESCE(npwp_number,''),'.',''),'-',''),' ','')=?)))
+         LIMIT 1 FOR UPDATE`,
+        [code, npwpNumber, npwpNumber, digits, digits],
+      );
+      let targetId: string | null = byCodeOrNumber?.id ?? null;
+      if (!targetId && appRow.npwp_business_partner_id) {
+        const [[linked]] = await c.execute<any[]>(
+          `SELECT id FROM ${CRM.npwpBusinessPartner} WHERE id=? LIMIT 1 FOR UPDATE`,
+          [appRow.npwp_business_partner_id],
+        );
+        targetId = linked?.id ?? null;
+      }
+
+      if (targetId) {
         await c.execute(
-          `UPDATE ${CRM.npwpPerusahaan}
-           SET business_partner_id=?,
-               document_file_id=COALESCE(?, document_file_id),
-               npwp_number=?,
-               raw_npwp=?,
-               nama=?,
-               nik=?,
-               alamat=?,
-               kelurahan_kecamatan=?,
-               kota_provinsi=?,
-               kpp=?,
-               tanggal_terdaftar=?,
-               tanggal_terdaftar_raw=?,
-               custom_fields=COALESCE(?, custom_fields),
+          `UPDATE ${CRM.npwpBusinessPartner}
+           SET npwp_perusahaan_code=?,
+               npwp_number=COALESCE(?, npwp_number),
+               company_name=COALESCE(?, company_name),
+               address=COALESCE(?, address),
+               registered_date=COALESCE(?, registered_date),
                source_file_name=COALESCE(?, source_file_name),
-               temp_key=COALESCE(?, temp_key),
                is_active=1,
-               deleted_at=NULL,
                updated_by=?,
                updated_at=CURRENT_TIMESTAMP(3)
            WHERE id=?`,
-          [
-            businessPartnerId,
-            documentFileId,
-            npwpNumber,
-            rawDigits,
-            nama,
-            nik,
-            alamat,
-            kelurahanKecamatan,
-            kotaProvinsi,
-            kpp,
-            sqlDate,
-            rawDateInput,
-            customJson,
-            sourceFileName,
-            tempKey,
-            by,
-            existing.id,
-          ],
+          [code, npwpNumber, companyName, address, registeredDate, sourceFileName, by, targetId],
         );
       } else {
-        const id = crypto.randomUUID();
+        targetId = crypto.randomUUID();
         await c.execute(
-          `INSERT INTO ${CRM.npwpPerusahaan}
-           (id, application_id, business_partner_id, document_file_id, npwp_number, raw_npwp, nama, nik, alamat, kelurahan_kecamatan, kota_provinsi, kpp, tanggal_terdaftar, tanggal_terdaftar_raw, custom_fields, source_file_name, temp_key, is_active, created_by, updated_by)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
-          [
-            id,
-            applicationId,
-            businessPartnerId,
-            documentFileId,
-            npwpNumber,
-            rawDigits,
-            nama,
-            nik,
-            alamat,
-            kelurahanKecamatan,
-            kotaProvinsi,
-            kpp,
-            sqlDate,
-            rawDateInput,
-            customJson,
-            sourceFileName,
-            tempKey,
-            by,
-            by,
-          ],
+          `INSERT INTO ${CRM.npwpBusinessPartner}
+           (id, npwp_perusahaan_code, npwp_number, company_name, address, registered_date, source_file_name, is_active, created_by, updated_by)
+           VALUES (?,?,?,?,?,?,?,1,?,?)`,
+          [targetId, code, npwpNumber, companyName, address, registeredDate, sourceFileName, by, by],
         );
       }
 
-      return this.getByApplicationId(applicationId, c);
+      if (appRow.npwp_business_partner_id !== targetId) {
+        await c.execute(
+          `UPDATE ${CRM.applications} SET npwp_business_partner_id=?, updated_by=?, updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`,
+          [targetId, by, applicationId],
+        );
+      }
+
+      const [[saved]] = await c.execute<any[]>(
+        `SELECT * FROM ${CRM.npwpBusinessPartner} WHERE id=? LIMIT 1`,
+        [targetId],
+      );
+      return saved ? this.toDto(saved) : null;
     };
 
     if (conn) return run(conn);

@@ -76,7 +76,7 @@ export const CRM = {
   applicationDocumentOverrides: crmTable('application_document_overrides'),
   applicationStageProgress: crmTable('application_stage_progress'),
   applicationGroupProgress: crmTable('application_group_progress'),
-  npwpPerusahaan: crmTable('npwp_perusahaan'),
+  npwpBusinessPartner: crmTable('npwp_business_partner'),
   prototypePreanalysis: crmTable('prototype_preanalysis'),
   fapApplicationProfiles: crmTable('fap_application_profiles'),
   fapPrimaryContacts: crmTable('fap_primary_contacts'),

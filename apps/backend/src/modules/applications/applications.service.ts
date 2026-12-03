@@ -911,6 +911,14 @@ export class ApplicationsService {
     this.assertFapFormOpen(app);
     const saved = await this.db.transaction(async conn => {
       const row = await this.npwpPerusahaan.upsertForApplication(id, body, by(actor), conn);
+      if (row?.npwpNumber) {
+        await conn.execute(
+          `UPDATE ${CRM.fapApplicationProfiles}
+           SET npwp = COALESCE(NULLIF(TRIM(npwp), ''), ?), updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
+           WHERE application_id = ?`,
+          [row.npwpNumber, by(actor), id],
+        );
+      }
       await this.touchScreenStage(conn, id, 'FAP', actor);
       await this.apps.touch(conn, id, by(actor));
       return row;
@@ -921,7 +929,7 @@ export class ApplicationsService {
         ...ACTIVITY_ITEM.form,
         actionType: 'UPDATE',
         title: `Saved Company NPWP${saved?.npwpNumber ? `: ${saved.npwpNumber}` : ''}`,
-        details: [saved?.nama, saved?.kpp ? `KPP ${saved.kpp}` : null].filter(Boolean).join(' • ') || 'Updated crm_npwp_perusahaan',
+        details: [saved?.companyName, saved?.registeredDate ? `Registered ${saved.registeredDate}` : null].filter(Boolean).join(' • ') || 'Updated crm_npwp_business_partner',
       },
       actor,
     );
