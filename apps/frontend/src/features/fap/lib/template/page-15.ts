@@ -193,7 +193,7 @@ export const FAP_PAGE_15 = `<table cellpadding="0" cellspacing="0">
 <td class="xl118" id="fap-cell-prop-asset-lg-unit" style="border-top:none;border-left:none;cursor:pointer;text-align:center;font-weight:bold;"> </td>
 <td class="xl97"></td>
 <td class="xl97"></td>
-<td colspan="6" rowspan="4" id="fap-cell-prop-notes" style="border:.5pt solid windowtext; vertical-align:top; padding:8px 12px; font-size:24.0pt; font-family:Calibri,sans-serif; color:#002060; line-height:1.3; overflow:hidden; word-break:break-word; cursor:pointer;"></td>
+<td colspan="6" rowspan="4" id="fap-cell-prop-notes" style="border:.5pt solid windowtext; vertical-align:top; padding:8px 12px; font-size:24.0pt; font-family:Calibri,sans-serif; color:#002060; line-height:1.3; white-space:normal; overflow-wrap:anywhere; word-wrap:break-word; word-break:break-word; overflow:hidden; cursor:pointer;"></td>
 <td class="xl97"></td>
 <td class="xl97"></td>
 <td class="xl97"></td>

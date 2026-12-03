@@ -299,10 +299,48 @@ export const FAP_STYLES_06 = `	border-left:none;}
     #fap-cell-prop-notes td {
         font-size: 24.0pt !important;
         font-family: Calibri, sans-serif !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-wrap: break-word !important;
+        word-break: break-word !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
     }
     #fap-cell-prop-notes p {
-        margin: 0 0 6px 0 !important;
+        margin: 0 0 2px 0 !important;
         line-height: 1.3 !important;
+    }
+    #fap-cell-prop-notes p:last-child {
+        margin-bottom: 0 !important;
+    }
+    #fap-cell-ref-comments,
+    #fap-cell-ref-comments *,
+    #fap-cell-ref-comments p,
+    #fap-cell-ref-comments span,
+    #fap-cell-ref-comments div,
+    #fap-cell-ref-comments li,
+    #fap-cell-ref-comments td {
+        font-size: 24.0pt !important;
+        font-family: Calibri, sans-serif !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-wrap: break-word !important;
+        word-break: break-word !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    #fap-cell-ref-comments {
+        padding: 6px 10px !important;
+        font-weight: 400 !important;
+        text-align: left !important;
+        vertical-align: top !important;
+    }
+    #fap-cell-ref-comments p {
+        margin: 0 0 1px 0 !important;
+        line-height: 1.25 !important;
+    }
+    #fap-cell-ref-comments p:last-child {
+        margin-bottom: 0 !important;
     }
     </style></head>
 `;

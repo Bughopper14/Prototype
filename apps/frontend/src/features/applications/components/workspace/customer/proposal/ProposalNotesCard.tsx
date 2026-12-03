@@ -49,18 +49,24 @@ export function ProposalNotesCard() {
       <p style={{fontSize: '12px', color: '#64748b', marginBottom: '12px'}}>
         Additional notes or specific terms for this financing application proposal
       </p>
-      <div
-        id="fap-form-proposalNotes"
-        data-field="proposalNotes"
-        onFocus={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
-        onClick={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
-      >
+      <div>
         <CrmRichTextEditor
           id="fap-form-proposalNotes"
           dataField="proposalNotes"
           value={draft.financingProposal?.notes || ''}
           disabled={!canProposal}
           height={220}
+          lineLimit={{
+            maxLines: 9,
+            previewCellId: 'fap-cell-prop-notes',
+            previewWidthPx: 1076,
+            previewFontSizePt: 24,
+            previewLineHeight: 1.3,
+            previewFontFamily: 'Calibri, sans-serif',
+            previewFontWeight: 400,
+            previewParagraphMarginBottomPx: 2,
+          }}
+          onFocus={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
           onClick={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
           onChange={content => {
             setDraft((prev: any) => ({

@@ -220,12 +220,16 @@ export function buildSheetValues(props: FapSheetPreviewProps, master: ReturnType
       ...x,
       projectRole: masterName('projectRole', x.projectRole || x.roleInProject),
     })),
-    bankReferences: isOcrSide
+    bankReferences: (isOcrSide
       ? (raw as any).bankReferences || []
       : props.data?.bankReferences ||
         (props.application as any)?.bankReferences ||
         (raw as any).bankReferences ||
-        [],
+        []
+    ).map((x: any) => ({
+      ...x,
+      bankOrFinInstitution: masterDisplayValue(master, 'bankOrFinInstitution', x.bankOrFinInstitution),
+    })),
     referenceComments: pick(
       (raw as any).referenceComments,
       (props.profile as any)?.referenceComments,
@@ -253,7 +257,7 @@ export function buildSheetValues(props: FapSheetPreviewProps, master: ReturnType
               ? 'SALE-AND-LEASE-BACK'
               : (raw as any).financingMethod || prop.financingMethod || '';
       const group = resolveFinancingMethodGroup(method) || 'termsInstallmentFinancing';
-      const curr = (raw as any).currency || prop.currency || 'IDR';
+      const curr = (raw as any).currency || prop.currency || '';
       const isAdv = String((raw as any).paymentMethod || prop.paymentMethod || '').toUpperCase().includes('ADVANCE');
       const paymentVal = isAdv
         ? 'IN-ADVANCE'

@@ -59,7 +59,7 @@ export function applyProposalAndTerms({
       .trim();
     if (choice === 'USD') {
       currCell.innerHTML = `: (<span style="text-decoration:line-through;text-decoration-style:double;">IDR</span> / USD)`;
-    } else if (choice === 'IDR' || choice === '') {
+    } else if (choice === 'IDR') {
       currCell.innerHTML = `: (IDR / <span style="text-decoration:line-through;text-decoration-style:double;">USD</span>)`;
     } else {
       currCell.innerHTML = `: (IDR / USD)`;

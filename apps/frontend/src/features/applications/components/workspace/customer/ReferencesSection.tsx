@@ -128,6 +128,17 @@ export function ReferencesSection() {
               value={draft.referenceComments || ''}
               disabled={!canEdit}
               height={200}
+              lineLimit={{
+                maxLines: 2,
+                previewCellId: 'fap-cell-ref-comments',
+                previewWidthPx: 1380,
+                previewFontSizePt: 24,
+                previewLineHeight: 1.25,
+                previewFontFamily: 'Calibri, sans-serif',
+                previewFontWeight: 400,
+                previewParagraphMarginBottomPx: 1,
+              }}
+              onFocus={() => handleTriggerFieldSync('referenceComments', 'banks')}
               onClick={() => handleTriggerFieldSync('referenceComments', 'banks')}
               onChange={val => {
                 setDraft((prev: any) => ({...prev, referenceComments: val}));
