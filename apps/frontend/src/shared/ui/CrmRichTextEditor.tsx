@@ -11,7 +11,9 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 
 export interface RichEditorLineLimitSpec {
   maxLines: number;
-  /** Preview cell content width in unzoomed CSS px (used to measure exact wraps). */
+  /** Live cell ID inside the FAP preview iframe for exact runtime layout/font measurement. */
+  previewCellId?: string;
+  /** Fallback preview cell content width in unzoomed CSS px when preview iframe is not mounted. */
   previewWidthPx: number;
   previewFontSizePt: number;
   previewLineHeight: number;
@@ -143,9 +145,25 @@ export function CrmRichTextEditor({
       return 0;
     }
 
+    const iframe = spec.previewCellId
+      ? (document.querySelector('iframe.excel-fap-iframe') as HTMLIFrameElement | null)
+      : null;
+    const iframeDoc = iframe?.contentDocument || null;
+    const liveCell =
+      spec.previewCellId && iframeDoc ? (iframeDoc.getElementById(spec.previewCellId) as HTMLElement | null) : null;
+    const useLiveIframe = Boolean(liveCell && iframeDoc?.body && iframeDoc?.defaultView && liveCell.clientWidth > 0);
+    const targetDoc = useLiveIframe ? iframeDoc! : document;
+    const targetWin = targetDoc.defaultView || window;
+    const measurerHost = targetDoc.body;
+
     let measurer = measurerRef.current;
+    if (measurer && measurer.ownerDocument !== targetDoc) {
+      measurer.remove();
+      measurer = null;
+      measurerRef.current = null;
+    }
     if (!measurer) {
-      measurer = document.createElement('div');
+      measurer = targetDoc.createElement('div');
       measurer.setAttribute('aria-hidden', 'true');
       measurer.style.position = 'fixed';
       measurer.style.left = '-99999px';
@@ -158,26 +176,35 @@ export function CrmRichTextEditor({
       measurer.style.wordWrap = 'break-word';
       measurer.style.wordBreak = 'break-word';
       measurer.style.boxSizing = 'border-box';
-      measurer.style.display = 'flow-root';
+      measurer.style.display = 'block';
+      measurer.style.border = '0';
       measurer.style.padding = '0';
       measurer.style.margin = '0';
-      document.body.appendChild(measurer);
+      measurerHost.appendChild(measurer);
       measurerRef.current = measurer;
     }
 
-    const pMarginBottom = spec.previewParagraphMarginBottomPx ?? 6;
-    measurer.style.width = `${spec.previewWidthPx}px`;
-    measurer.style.fontSize = `${spec.previewFontSizePt}pt`;
+    const liveCs = useLiveIframe ? targetWin.getComputedStyle(liveCell!) : null;
+    const padL = liveCs ? parseFloat(liveCs.paddingLeft) || 0 : 0;
+    const padR = liveCs ? parseFloat(liveCs.paddingRight) || 0 : 0;
+    const resolvedWidthPx = useLiveIframe
+      ? Math.max(50, liveCell!.clientWidth - padL - padR)
+      : spec.previewWidthPx;
+    const resolvedFontSize = liveCs?.fontSize || `${spec.previewFontSizePt}pt`;
+    const resolvedFontFamily = liveCs?.fontFamily || spec.previewFontFamily || 'Calibri, sans-serif';
+    const resolvedFontWeight = liveCs?.fontWeight || String(spec.previewFontWeight ?? 400);
+
+    measurer.style.width = `${resolvedWidthPx}px`;
+    measurer.style.fontSize = resolvedFontSize;
     measurer.style.lineHeight = String(spec.previewLineHeight);
-    measurer.style.fontFamily = spec.previewFontFamily || 'Calibri, sans-serif';
-    measurer.style.fontWeight = String(spec.previewFontWeight ?? 400);
+    measurer.style.fontFamily = resolvedFontFamily;
+    measurer.style.fontWeight = resolvedFontWeight;
 
     measurer.innerHTML = safeHtml(trimmed);
-    const fontFamily = spec.previewFontFamily || 'Calibri, sans-serif';
     measurer.querySelectorAll('*').forEach(node => {
       const el = node as HTMLElement;
-      el.style.fontSize = `${spec.previewFontSizePt}pt`;
-      el.style.fontFamily = fontFamily;
+      el.style.fontSize = resolvedFontSize;
+      el.style.fontFamily = resolvedFontFamily;
       el.style.whiteSpace = 'normal';
       el.style.overflowWrap = 'anywhere';
       el.style.wordBreak = 'break-word';
@@ -186,7 +213,7 @@ export function CrmRichTextEditor({
     const paragraphs = measurer.querySelectorAll('p');
     blocks.forEach(node => {
       const el = node as HTMLElement;
-      el.style.margin = `0 0 ${pMarginBottom}px 0`;
+      el.style.margin = '0';
       el.style.lineHeight = String(spec.previewLineHeight);
       if (el.tagName === 'UL' || el.tagName === 'OL') {
         el.style.paddingLeft = '24px';
@@ -195,20 +222,19 @@ export function CrmRichTextEditor({
         el.innerHTML = '<br />';
       }
     });
-    if (measurer.lastElementChild instanceof HTMLElement) {
-      measurer.lastElementChild.style.marginBottom = '0';
-    }
 
     const visibleChars = countVisibleCharacters(measurer.textContent || '');
     if (visibleChars === 0 && paragraphs.length <= 1 && measurer.querySelectorAll('br').length <= 1) {
       return 0;
     }
 
-    const computedLineHeight = parseFloat(window.getComputedStyle(measurer).lineHeight);
-    const fallbackLineHeight = spec.previewFontSizePt * (96 / 72) * spec.previewLineHeight;
+    const computedLineHeight = parseFloat(targetWin.getComputedStyle(measurer).lineHeight);
+    const parsedFs = parseFloat(resolvedFontSize) || spec.previewFontSizePt * (96 / 72);
     const lineHeightPx =
-      Number.isFinite(computedLineHeight) && computedLineHeight > 0 ? computedLineHeight : fallbackLineHeight;
-    const heightPx = measurer.getBoundingClientRect().height;
+      Number.isFinite(computedLineHeight) && computedLineHeight > 0
+        ? computedLineHeight
+        : parsedFs * spec.previewLineHeight;
+    const heightPx = measurer.offsetHeight || measurer.scrollHeight;
     if (heightPx <= 0) return 0;
     return Math.max(1, Math.ceil((heightPx - 4) / lineHeightPx));
   };
@@ -450,7 +476,12 @@ export function CrmRichTextEditor({
               lastValidLinesRef.current = initLines;
               setTimeout(() => {
                 userReady = true;
-              }, 300);
+                if (lineLimitRef.current && editorRef.current === editor) {
+                  const syncedLines = measureHtmlLines(editor.getContent(), lineLimitRef.current);
+                  setLineCount(syncedLines);
+                  lastValidLinesRef.current = syncedLines;
+                }
+              }, 350);
             });
             editor.on('focus', () => {
               if (userReady) triggerEditorFocus();

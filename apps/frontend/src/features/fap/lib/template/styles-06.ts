@@ -307,7 +307,7 @@ export const FAP_STYLES_06 = `	border-left:none;}
         box-sizing: border-box !important;
     }
     #fap-cell-prop-notes p {
-        margin: 0 0 6px 0 !important;
+        margin: 0 0 2px 0 !important;
         line-height: 1.3 !important;
     }
     #fap-cell-prop-notes p:last-child {
@@ -336,7 +336,7 @@ export const FAP_STYLES_06 = `	border-left:none;}
         vertical-align: top !important;
     }
     #fap-cell-ref-comments p {
-        margin: 0 0 2px 0 !important;
+        margin: 0 0 1px 0 !important;
         line-height: 1.25 !important;
     }
     #fap-cell-ref-comments p:last-child {

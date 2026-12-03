@@ -58,12 +58,13 @@ export function ProposalNotesCard() {
           height={220}
           lineLimit={{
             maxLines: 9,
+            previewCellId: 'fap-cell-prop-notes',
             previewWidthPx: 1076,
             previewFontSizePt: 24,
             previewLineHeight: 1.3,
             previewFontFamily: 'Calibri, sans-serif',
             previewFontWeight: 400,
-            previewParagraphMarginBottomPx: 6,
+            previewParagraphMarginBottomPx: 2,
           }}
           onFocus={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
           onClick={() => handleTriggerFieldSync('proposalNotes', 'proposal')}
