@@ -31,7 +31,7 @@ export function FixedAssetsTable() {
         *daftar unit terlampir / list equipment attached
       </div>
 
-      <div style={{overflowX: 'auto'}}>
+      <div style={{overflowX: 'auto', padding: '6px', margin: '-6px'}}>
         <table
           style={{
             width: '100%',

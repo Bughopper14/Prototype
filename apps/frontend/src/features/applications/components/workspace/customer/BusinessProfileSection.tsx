@@ -22,6 +22,7 @@ export function BusinessProfileSection() {
     <div
       className={`fap-accordion-card ${openSections['fap-preview-sec-business'] ? 'is-open' : 'is-closed'}`}
       id="acc-fap-preview-sec-business"
+      data-section="business"
     >
       <div className="fap-accordion-header" onClick={() => toggleSection('fap-preview-sec-business')}>
         <div className="fap-acc-header-left">

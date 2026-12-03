@@ -10,6 +10,8 @@ export type StoredPreAnalysis = {
   /** Time of the last change (ISO, milliseconds): the screen sends it back to show which version it edited. */
   version: string;
   changedBy: UserId;
+  /** False when only auto-initialized on first GET (updated_by is still NULL). */
+  hasUserSave: boolean;
 };
 
 const iso = (v: unknown) => new Date(v as string).toISOString();
@@ -21,12 +23,14 @@ export class PreAnalysisRepository {
 
   async load(applicationId: string): Promise<StoredPreAnalysis | null> {
     const [rows] = await this.db.pool.execute<any[]>(
-      `SELECT form_data,COALESCE(updated_at,created_at) AS version,COALESCE(updated_by,created_by) AS changed_by
+      `SELECT form_data,COALESCE(updated_at,created_at) AS version,COALESCE(updated_by,created_by) AS changed_by,updated_by
        FROM ${CRM.prototypePreanalysis} WHERE application_id=?`,
       [applicationId],
     );
     const row = rows[0];
-    return row ? {data: JSON.parse(row.form_data), version: iso(row.version), changedBy: row.changed_by} : null;
+    return row
+      ? {data: JSON.parse(row.form_data), version: iso(row.version), changedBy: row.changed_by, hasUserSave: row.updated_by != null}
+      : null;
   }
 
   async find(applicationId: string): Promise<any | null> {

@@ -66,9 +66,11 @@
 .fap-preview-sync-highlight,
 .preana-rich-editor-wrapper.fap-preview-sync-highlight,
 div[data-field].fap-preview-sync-highlight,
+label[data-field].fap-preview-sync-highlight,
 input.fap-preview-sync-highlight,
 textarea.fap-preview-sync-highlight,
 select.fap-preview-sync-highlight,
+.crm-clearable-select.fap-preview-sync-highlight,
 td.fap-preview-sync-highlight,
 th.fap-preview-sync-highlight,
 .preana-signatory-card.fap-preview-sync-highlight {
@@ -77,6 +79,7 @@ th.fap-preview-sync-highlight,
   outline-offset: -1px !important;
   border-radius: 4px !important;
   box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35) !important;
+  background: rgba(37, 99, 235, 0.14) !important;
   background-color: rgba(37, 99, 235, 0.14) !important;
   transition: all 0.25s ease !important;
   z-index: 10 !important;
@@ -569,4 +572,95 @@ th.fap-preview-sync-highlight,
   border-radius: 4px !important;
   display: block !important;
   margin: 6px auto !important;
+}
+
+.crm-clearable-select {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #0f172a;
+  background: #ffffff;
+  padding: 10px 10px 10px 12px;
+  font: inherit;
+  line-height: 1.35;
+  min-width: 0;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.crm-clearable-select:focus,
+.crm-clearable-select.is-open {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.crm-clearable-select:disabled {
+  background: #f8fafc;
+  color: #64748b;
+  border-color: #e2e8f0;
+  cursor: not-allowed !important;
+}
+
+.deed-people-role-cell .crm-clearable-select {
+  height: 36px;
+  padding: 6px 10px 6px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+.crm-clearable-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.crm-clearable-select-chevron {
+  flex-shrink: 0;
+  color: #0f172a;
+  pointer-events: none;
+}
+
+.crm-clearable-select:disabled .crm-clearable-select-chevron {
+  color: #94a3b8;
+}
+
+.crm-clearable-select-menu {
+  background: #ffffff;
+  border: 1px solid #64748b;
+  border-radius: 2px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  overflow-y: auto;
+  z-index: 99999;
+  padding: 2px 0;
+}
+
+.crm-clearable-select-option {
+  padding: 6px 12px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #0f172a;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crm-clearable-select-option.is-active {
+  background: #1967d2;
+  color: #ffffff;
+}
+
+.crm-clearable-select-option.is-selected:not(.is-active) {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 500;
 }

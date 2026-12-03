@@ -250,18 +250,18 @@ export class FapSectionsRepository {
   }
 
   /** The active proposal row of the application, created when missing. */
-  private async proposalId(conn: Conn, applicationId: string, by: UserId) {
+  private async proposalRow(conn: Conn, applicationId: string, by: UserId): Promise<{row: Record<string, any> | null; id: string}> {
     const [rows] = await conn.execute<any[]>(
-      `SELECT id FROM ${CRM.fapFinancingProposals} WHERE application_id=? AND is_active=1 FOR UPDATE`,
+      `SELECT * FROM ${CRM.fapFinancingProposals} WHERE application_id=? AND is_active=1 FOR UPDATE`,
       [applicationId],
     );
-    if (rows.length) return rows[0].id as string;
+    if (rows.length) return {row: rows[0], id: rows[0].id as string};
     const id = crypto.randomUUID();
     await conn.execute(
       `INSERT INTO ${CRM.fapFinancingProposals} (id,application_id,is_active,created_by) VALUES (?,?,1,?)`,
       [id, applicationId, by],
     );
-    return id;
+    return {row: null, id};
   }
 
   /**
@@ -286,7 +286,7 @@ export class FapSectionsRepository {
       await this.saveRows(conn, BANKS, {application_id: applicationId}, input.bankReferences, by);
 
     if (input.proposal || input.financingProposal) {
-      const proposalId = await this.proposalId(conn, applicationId, by);
+      const {row: existingProposal, id: proposalId} = await this.proposalRow(conn, applicationId, by);
       const values: Record<string, any> = {};
       if (input.proposal) {
         Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, input.proposal));
@@ -316,11 +316,18 @@ export class FapSectionsRepository {
         if (fp.notes !== undefined) values.proposal_notes = cleanRichText(clean(fp.notes));
         if (fp.documentRequirements) await this.saveDocRequirements(conn, applicationId, fp.documentRequirements, by);
       }
-      const cols = Object.keys(values);
+      const cols = Object.keys(values).filter(c => {
+        if (!existingProposal) return true;
+        const oldVal = existingProposal[c];
+        const newVal = values[c];
+        if (oldVal == null && newVal == null) return false;
+        if (typeof newVal === 'number' && oldVal != null && Number(oldVal) === newVal) return false;
+        return String(oldVal ?? '') !== String(newVal ?? '');
+      });
       if (cols.length)
         await conn.execute(
           `UPDATE ${CRM.fapFinancingProposals} SET ${cols.map(c => `${c}=?`).join(',')},updated_by=? WHERE id=?`,
-          [...Object.values(values), by, proposalId],
+          [...cols.map(c => values[c]), by, proposalId],
         );
     }
     if (input.financingPurposeDetail !== undefined && input.financingPurposeDetail !== null)

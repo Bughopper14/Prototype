@@ -33,7 +33,7 @@ const sectionForContext = (sectionContext?: string) =>
       : sectionContext?.startsWith('financial')
         ? 'fap-preview-sec-financial'
         : sectionContext &&
-            ['proposal', 'company', 'pic', 'business', 'purpose-assets'].includes(sectionContext)
+            ['proposal', 'company', 'pic', 'business', 'purpose-assets', 'header'].includes(sectionContext)
           ? `fap-preview-sec-${sectionContext}`
           : undefined;
 
@@ -111,6 +111,7 @@ export function useFapPreviewSync({
       businessRole: draft?.businessRole,
       targetProjectRow,
       targetBankRow,
+      financialActiveIndex,
       ...extraData,
     });
 
@@ -190,9 +191,9 @@ export function useFapPreviewSync({
       if (el) {
         el.scrollIntoView({behavior: 'smooth', block: 'center'});
         highlightFormElement(el);
-        const input = ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)
+        const input = ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(el.tagName)
           ? el
-          : (el.querySelector('input, select, textarea') as HTMLElement | null);
+          : (el.querySelector('input, select, textarea, [role="combobox"]') as HTMLElement | null);
         input?.focus();
         if (fieldKey === 'proposalNotes' || fieldKey === 'referenceComments') {
           try {
@@ -252,12 +253,16 @@ export function useFapPreviewSync({
         setTargetBankRow(rowIndex);
       }
     }
-    handleTriggerFieldSync(fKey, meta?.sectionContext || sId);
+    handleTriggerFieldSync(
+      fKey,
+      meta?.sectionContext || sId,
+      meta || rowIndex !== undefined ? {...(meta || {}), ...(rowIndex !== undefined ? {rowIndex} : {})} : undefined,
+    );
     scrollToFormElement(fKey, meta?.sectionContext || sId, sId);
   };
 
   /** Focus or click inside the form column highlights the matching cell in the sheet. */
-  const syncFromFormEvent = (target: HTMLElement | null, selector: string) => {
+  const syncFromFormEvent = (target: HTMLElement | null, selector: string, clickCount = 1) => {
     if (
       !target ||
       target.closest('.tox, .tox-tinymce, iframe, .preana-rich-editor-wrapper, .crm-rich-editor-wrapper')
@@ -273,9 +278,18 @@ export function useFapPreviewSync({
       target.getAttribute('data-field');
     const secContext =
       (target.closest('[data-section]') as HTMLElement)?.getAttribute('data-section') || undefined;
+    const radio = (
+      target.matches('input[type="radio"]')
+        ? target
+        : target.closest('label')?.querySelector('input[type="radio"]')
+    ) as HTMLInputElement | null;
+    const extraData =
+      radio && radio.name && radio.value
+        ? {[radio.name]: clickCount >= 2 ? '' : radio.value}
+        : undefined;
     // Deferred until the click/focus is over: these handlers run in the capture phase, and updating state there
     // re-renders before the event reaches the input, which undoes a checkbox tick or a select change.
-    if (fieldKey) setTimeout(() => handleTriggerFieldSync(fieldKey, secContext), 0);
+    if (fieldKey) setTimeout(() => handleTriggerFieldSync(fieldKey, secContext, extraData), 0);
   };
   const formColumnHandlers = {
     onFocusCapture: (e: React.FocusEvent<HTMLDivElement>) => {
@@ -286,6 +300,7 @@ export function useFapPreviewSync({
       syncFromFormEvent(
         e.target as HTMLElement,
         'input, textarea, select, button, [data-field], [name], label, td',
+        e.detail,
       ),
   };
 

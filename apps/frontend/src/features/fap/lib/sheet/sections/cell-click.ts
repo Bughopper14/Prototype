@@ -1,6 +1,6 @@
 /** Makes every data cell clickable so the form can jump to the matching field. */
 import type {FapSheetPreviewProps} from '@/features/fap/lib/types';
-import {FIELD_TO_CELL_ID_MAP} from '@/features/fap/lib/field-cells';
+import {CHECKBOX_CELLS, FIELD_TO_CELL_ID_MAP} from '@/features/fap/lib/field-cells';
 import {CELL_ID_TO_SECTION_MAP} from '@/features/fap/lib/section-cells';
 
 export function attachCellClickListeners({
@@ -51,6 +51,22 @@ export function attachCellClickListeners({
         else if (col === 'rate') matchedField = 'interestRate';
         else if (col === 'record') matchedField = 'paymentRecord';
         else if (col === 'status') matchedField = 'facilityStatus';
+      }
+
+      const picCellMap: Record<string, string> = {
+        'fap-cell-picName': 'picName',
+        'fap-cell-phone': 'phone',
+        'fap-cell-position': 'position',
+        'fap-cell-picEmail': 'email',
+        'fap-cell-currentAddress': 'currentAddress',
+        'fap-cell-picCity': 'city',
+        'fap-cell-picProvince': 'province',
+        'fap-cell-picPostalCode': 'postalCode',
+      };
+      if (picCellMap[id]) {
+        matchedSection = 'fap-preview-sec-pic';
+        matchedField = picCellMap[id];
+        extraMeta = {sectionContext: 'pic'};
       }
 
       if (id === 'fap-cell-sign-debtor-company') {
@@ -121,23 +137,21 @@ export function attachCellClickListeners({
         'fap-cell-prop-asset-tot-unit': 'propAssetTotUnit',
         // Notes
         'fap-cell-prop-notes': 'proposalNotes',
-        // Document Requirements
-        'fap-cell-doc-company-profile': 'docReqCompanyProfile',
-        'fap-cell-doc-legality': 'docReqLegality',
-        'fap-cell-doc-deed': 'docReqDeed',
-        'fap-cell-doc-decree': 'docReqDecree',
-        'fap-cell-doc-copy-id': 'docReqCopyId',
-        'fap-cell-doc-audited-financial': 'docReqAuditedFin',
-        'fap-cell-doc-bank-statements': 'docReqBankStatements',
-        'fap-cell-doc-bank-facility': 'docReqBankFacility',
-        'fap-cell-doc-production-report': 'docReqProductionReport',
-        'fap-cell-doc-fixed-assets': 'docReqFixedAssets',
-        'fap-cell-doc-project-contracts': 'docReqProjectContracts',
       };
       if (propCellMap[id]) {
         matchedSection = 'fap-preview-sec-proposal';
         matchedField = propCellMap[id];
         extraMeta = {sectionContext: 'proposal'};
+      }
+      if (id.startsWith('fap-cell-doc-')) {
+        matchedSection = 'fap-preview-sec-proposal';
+        matchedField = id;
+        extraMeta = {sectionContext: 'proposal'};
+      }
+
+      if (id.startsWith('fap-cell-asset-')) {
+        matchedSection = 'fap-preview-sec-purpose-assets';
+        extraMeta = {sectionContext: 'purpose-assets'};
       }
 
       if (id === 'fap-cell-ref-total-installment') {
@@ -150,9 +164,21 @@ export function attachCellClickListeners({
         extraMeta = {sectionContext: 'banks'};
       }
 
-      if (!matchedField) {
-        if (id.startsWith('fap-cell-seg-')) matchedField = 'industrySegment';
-        else if (id.startsWith('fap-cell-role-')) matchedField = 'businessRole';
+      const normalizedChoiceId = id.replace(/^fap-cell-lbl-/, 'fap-cell-');
+      if (normalizedChoiceId.startsWith('fap-cell-seg-')) {
+        const code = Object.entries(CHECKBOX_CELLS.industrySegment).find(
+          ([, cid]) => cid === normalizedChoiceId,
+        )?.[0];
+        matchedSection = 'fap-preview-sec-projects';
+        matchedField = 'industrySegment';
+        extraMeta = {sectionContext: 'projects', ...(code ? {industrySegment: code} : {})};
+      } else if (normalizedChoiceId.startsWith('fap-cell-role-')) {
+        const code = Object.entries(CHECKBOX_CELLS.businessRole).find(
+          ([, cid]) => cid === normalizedChoiceId,
+        )?.[0];
+        matchedSection = 'fap-preview-sec-projects';
+        matchedField = 'businessRole';
+        extraMeta = {sectionContext: 'projects', ...(code ? {businessRole: code} : {})};
       }
 
       if (props.onPreviewCellClick) {
@@ -161,5 +187,17 @@ export function attachCellClickListeners({
         props.onSectionClick(matchedSection);
       }
     };
+
+    if ((cell as HTMLElement).id.startsWith('fap-cell-doc-')) {
+      const nextTd = (cell as HTMLElement).nextElementSibling as HTMLElement | null;
+      if (nextTd && !nextTd.id && nextTd.textContent?.trim()) {
+        nextTd.style.cursor = 'pointer';
+        nextTd.title = 'Click to focus this field in form';
+        nextTd.onclick = ev => {
+          ev.stopPropagation();
+          (cell as HTMLElement).onclick?.(ev);
+        };
+      }
+    }
   });
 }

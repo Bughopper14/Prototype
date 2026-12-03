@@ -30,6 +30,13 @@ function OptionList({
             return (
               <label
                 key={opt.value}
+                title={canEditCustomerPic && isChecked ? 'Double-click to clear selection' : undefined}
+                onDoubleClick={e => {
+                  if (!canEditCustomerPic) return;
+                  e.preventDefault();
+                  setDraft((prev: any) => ({...prev, [field]: ''}));
+                  handleTriggerFieldSync(field, 'projects', {[field]: ''});
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -43,6 +50,7 @@ function OptionList({
                   color: isChecked ? '#1d4ed8' : '#334155',
                   fontWeight: isChecked ? 600 : 400,
                   transition: 'all 0.15s ease',
+                  userSelect: 'none',
                 }}
               >
                 <input
@@ -53,7 +61,7 @@ function OptionList({
                   disabled={!canEditCustomerPic}
                   onChange={() => {
                     setDraft({...draft, [field]: opt.value});
-                    handleTriggerFieldSync(field, 'business', {[field]: opt.value});
+                    handleTriggerFieldSync(field, 'projects', {[field]: opt.value});
                   }}
                   style={{width: 16, height: 16, margin: 0, accentColor: '#2563eb', flexShrink: 0, cursor: 'inherit'}}
                 />

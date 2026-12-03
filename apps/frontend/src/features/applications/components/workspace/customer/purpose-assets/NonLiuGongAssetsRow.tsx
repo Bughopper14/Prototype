@@ -24,6 +24,8 @@ export function NonLiuGongAssetsRow() {
         <input
           type="number"
           min="0"
+          id="fap-form-assetSummaryHeNonLiuGong"
+          data-field="assetSummaryHeNonLiuGong"
           className="input-field"
           style={{
             width: '100%',
@@ -41,6 +43,7 @@ export function NonLiuGongAssetsRow() {
                 e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
             })
           }
+          onClick={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
         />
       </td>
@@ -49,6 +52,8 @@ export function NonLiuGongAssetsRow() {
         <input
           type="number"
           min="0"
+          id="fap-form-assetSummaryTruckNonLiuGong"
+          data-field="assetSummaryTruckNonLiuGong"
           className="input-field"
           style={{
             width: '100%',
@@ -66,25 +71,34 @@ export function NonLiuGongAssetsRow() {
                 e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
             })
           }
+          onClick={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
         />
       </td>
       <td
+        id="fap-form-assetSummaryNlgUnit"
+        data-field="assetSummaryNlgUnit"
+        onClick={() => handleTriggerFieldSync('assetSummaryNlgUnit', 'purpose-assets')}
         style={{
           padding: '8px 10px',
           fontWeight: 700,
           background: '#f8fafc',
           color: '#0f172a',
+          cursor: 'pointer',
         }}
       >
         {nlgUnit}
       </td>
       <td
+        id="fap-form-assetSummaryNlgPct"
+        data-field="assetSummaryNlgPct"
+        onClick={() => handleTriggerFieldSync('assetSummaryNlgPct', 'purpose-assets')}
         style={{
           padding: '8px 10px',
           fontWeight: 700,
           background: '#f8fafc',
           color: '#64748b',
+          cursor: 'pointer',
         }}
       >
         {nlgPct}

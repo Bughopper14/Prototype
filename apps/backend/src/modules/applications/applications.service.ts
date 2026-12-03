@@ -341,7 +341,7 @@ export class ApplicationsService {
               : 'DOCUMENTS';
         const hasStageWork =
           Boolean(p?.is_locked) ||
-          (screen !== 'FAP' && p?.updated_by != null) ||
+          p?.updated_by != null ||
           hasStageDocs ||
           (screen === 'FAP' && hasFapWork) ||
           (screen === 'PRE_ANALYSIS' && hasPreWork);
@@ -1606,7 +1606,13 @@ export class ApplicationsService {
     return (rows as any[]).length > 0;
   }
 
-  async saveCustomerAndContact(id: string, body: Record<string, any>, actor: Actor, expectedUpdatedAt?: unknown) {
+  async saveCustomerAndContact(
+    id: string,
+    body: Record<string, any>,
+    actor: Actor,
+    expectedUpdatedAt?: unknown,
+    options?: {skipTouch?: boolean},
+  ) {
     const current = await this.detailOr404(id, actor);
     const customer = {...(current.customer || {}), ...(body.customer || {})};
     const profile = {...current, ...(body.profile || {})};
@@ -1629,7 +1635,7 @@ export class ApplicationsService {
         changed = true;
       }
       if (changed) {
-        await this.touchScreenStage(conn, id, 'FAP', actor);
+        if (!options?.skipTouch) await this.touchScreenStage(conn, id, 'FAP', actor);
         await this.apps.touch(conn, id, by(actor));
       }
     });
@@ -1639,7 +1645,13 @@ export class ApplicationsService {
    * FAP sections 05–09 (financing purposes, projects, bank facilities, financing proposal with units and terms,
    * document requirements, financial statements). Only the sections present in the body are written.
    */
-  async saveFapSections(id: string, body: Record<string, any>, actor: Actor, expectedUpdatedAt?: unknown) {
+  async saveFapSections(
+    id: string,
+    body: Record<string, any>,
+    actor: Actor,
+    expectedUpdatedAt?: unknown,
+    options?: {skipTouch?: boolean},
+  ) {
     const profile = body.profile || {};
     let financingProposal = body.financingProposal;
     if (financingProposal === undefined && profile.financingProposalJson !== undefined) {
@@ -1679,8 +1691,10 @@ export class ApplicationsService {
         );
         await this.statements.save(conn, id, body.financialStatements, by(actor));
       }
-      await this.touchScreenStage(conn, id, 'FAP', actor);
-      await this.apps.touch(conn, id, by(actor));
+      if (!options?.skipTouch) {
+        await this.touchScreenStage(conn, id, 'FAP', actor);
+        await this.apps.touch(conn, id, by(actor));
+      }
     });
   }
 
@@ -2651,10 +2665,16 @@ export class ApplicationsService {
 
   /** Records what a save of the FAP form or of the legal data changed, and returns the application as it is now. */
   async recordFormChanges(id: string, before: any, kind: 'form' | 'legal', actor: Actor, title?: string) {
-    const after: any = await this.detailOr404(id, actor);
+    let after: any = await this.detailOr404(id, actor);
     try {
       const snapshot = kind === 'form' ? formSnapshot : legalSnapshot;
       let changes = fieldChanges(snapshot(before), snapshot(after));
+      // Only mark FAP IN_PROGRESS once at least one form field/dropdown actually changed on save.
+      if (changes.length > 0 && kind === 'form') {
+        await this.touchScreenStage(null, id, 'FAP', actor);
+        await this.apps.touch(this.apps.pool, id, by(actor));
+        after = await this.detailOr404(id, actor);
+      }
       // a save that changed nothing is only recorded when it is an action of its own (a deed saved for review)
       if (!changes.length && !title) return after;
       const ids = regionIds(changes);

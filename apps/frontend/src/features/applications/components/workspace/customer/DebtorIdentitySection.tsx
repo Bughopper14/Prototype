@@ -87,6 +87,7 @@ export function DebtorIdentitySection() {
     <div
       className={`fap-accordion-card ${openSections['fap-preview-sec-header'] ? 'is-open' : 'is-closed'}`}
       id="acc-fap-preview-sec-header"
+      data-section="header"
     >
       <div className="fap-accordion-header" onClick={() => toggleSection('fap-preview-sec-header')}>
         <div className="fap-acc-header-left">

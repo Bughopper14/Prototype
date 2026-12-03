@@ -59,8 +59,8 @@ export function DocumentRequirementsCard() {
           return (
             <label
               key={docItem.key}
-              id={`fap-form-${docItem.field}`}
-              data-field={docItem.field}
+              id={`fap-form-${docItem.cell}`}
+              data-field={docItem.cell}
               style={{
                 display: 'flex',
                 alignItems: 'flex-start',
