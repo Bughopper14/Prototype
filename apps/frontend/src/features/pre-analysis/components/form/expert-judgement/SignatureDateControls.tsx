@@ -1,10 +1,16 @@
 /** Default signature date (follows today when the document is opened). */
-import {getTodaySignatureDate} from '@/features/pre-analysis/lib/defaults';
+import {
+  formatSignatureDateDisplay,
+  getTodaySignatureDate,
+  toIsoSignatureDate,
+} from '@/features/pre-analysis/lib/defaults';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function SignatureDateControls() {
   const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark} =
     usePreAnalysisContext();
+  const dateInputValue = toIsoSignatureDate(signatureDateToDisplay);
+  const todayDisplay = formatSignatureDateDisplay(todayDateStr);
   return (
     <div
       style={{
@@ -25,10 +31,10 @@ export function SignatureDateControls() {
           Default Signature Date{reqMark('signatureDate')}:
         </label>
         <input
-          type="text"
+          type="date"
           name="signatureDate"
           data-field="signatureDate"
-          value={signatureDateToDisplay}
+          value={dateInputValue}
           onChange={e => updateField('signatureDate', e.target.value)}
           onFocus={highlightAllSignatureDates}
           onClick={highlightAllSignatureDates}
@@ -37,7 +43,7 @@ export function SignatureDateControls() {
             fontSize: '0.8rem',
             borderRadius: '4px',
             border: '1px solid #cbd5e1',
-            width: '140px',
+            width: '155px',
             fontWeight: 700,
             color: '#0f172a',
             background: '#ffffff',
@@ -76,7 +82,7 @@ export function SignatureDateControls() {
             fontWeight: 700,
           }}
         >
-          Reset to Today ({todayDateStr})
+          Reset to Today ({todayDisplay})
         </button>
       </div>
     </div>

@@ -1,6 +1,17 @@
 /** Section 1 of the document: general information table. */
 import {stripHtmlTags} from '@/features/pre-analysis/lib/text';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
+import {normalizeBirthDate} from '@/shared/lib/dates';
+
+function formatPreviewDate(raw?: string): string {
+  if (!raw) return '';
+  const iso = normalizeBirthDate(raw) || (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim()) ? raw.trim() : '');
+  if (!iso) return raw;
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d)
+    .toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'})
+    .replace(/ /g, '-');
+}
 
 export function GeneralInfoPreview() {
   const {handlePreviewCellClick, data} = usePreAnalysisContext();
@@ -119,7 +130,7 @@ export function GeneralInfoPreview() {
             onClick={() => handlePreviewCellClick('preAnalysisDate', 'sec1')}
             style={{width: '74%', padding: '4px 6px', cursor: 'pointer'}}
           >
-            {data.preAnalysisDate}
+            {formatPreviewDate(data.preAnalysisDate)}
           </td>
         </tr>
         <tr style={{borderBottom: '1px solid #e2e8f0'}}>

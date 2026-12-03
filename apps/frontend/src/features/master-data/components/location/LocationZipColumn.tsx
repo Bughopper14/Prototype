@@ -1,10 +1,18 @@
 /** 5th column (ZIP code) of the Indonesian Region Miller view. */
+import {useMemo} from 'react';
 import {useCanManageMasterData} from '@/features/master-data/hooks/useCanManageMasterData';
 import type {MasterItem} from '@liugong/shared';
 import {Pencil, Plus} from 'lucide-react';
 
+function formatSubDistrictLabel(names: string[] | undefined): string {
+  if (!names?.length) return 'No sub-district linked';
+  if (names.length <= 2) return names.join(', ');
+  return `${names.slice(0, 2).join(', ')} (+${names.length - 2})`;
+}
+
 export function LocationZipColumn({
   items,
+  cityVillages = [],
   selectedCity,
   selectedVillage,
   hasSearch,
@@ -12,6 +20,7 @@ export function LocationZipColumn({
   onEdit,
 }: {
   items: MasterItem[];
+  cityVillages?: MasterItem[];
   selectedCity?: MasterItem;
   selectedVillage?: MasterItem;
   hasSearch: boolean;
@@ -20,6 +29,17 @@ export function LocationZipColumn({
 }) {
   const canManage = useCanManageMasterData();
   const linkedZip = selectedVillage?.zipCode;
+
+  const villagesByZip = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const v of cityVillages) {
+      if (!v.active || !v.zipCode) continue;
+      const list = map.get(v.zipCode) || [];
+      list.push(v.name);
+      map.set(v.zipCode, list);
+    }
+    return map;
+  }, [cityVillages]);
 
   return (
     <section className="region-col-card" aria-label="ZIP code">
@@ -52,7 +72,7 @@ export function LocationZipColumn({
               <div className="region-zip-row-body">
                 <div className="region-col-row-main">
                   <span className="region-zip-code">{z.value}</span>
-                  <span className="region-col-row-sub">{z.name}</span>
+                  <span className="region-col-row-sub">{formatSubDistrictLabel(villagesByZip.get(z.value))}</span>
                 </div>
                 <div className="region-col-row-right">
                   {isLinked && z.active && <span className="region-linked-badge">Village ZIP</span>}

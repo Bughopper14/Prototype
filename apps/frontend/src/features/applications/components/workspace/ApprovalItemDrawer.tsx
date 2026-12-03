@@ -6,13 +6,13 @@ import {ApprovalChain} from '@/features/applications/components/workspace/Approv
 import {ReopenedDetails} from '@/features/applications/components/workspace/ReopenedNotice';
 import {buildInspectRow, useOpenView} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {documentOfScope, fileDecision, filesOfDeed, filesOfRound, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Shown, type Step} from '@/features/applications/components/workspace/approval-shared';
 import {stakeholderDeedGroups} from '@/features/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {Check, ChevronDown, ChevronRight, X} from 'lucide-react';
 import {useState} from 'react';
 import {documentFileBadgeInfo, label} from '@liugong/shared';
-import {branchNameOf} from '@/shared/master-data';
 
 function fmtDate(v?: string | null): string {
   if (!v) return '';
@@ -57,6 +57,7 @@ export function ApprovalItemDrawer({
   onInspect: (row: ChecklistRow, fileId?: string | null) => void;
 }) {
   const {a} = useWorkspace();
+  const master = useMasterData();
   const openView = useOpenView();
   const [reasonOpen, setReasonOpen] = useState(false);
 
@@ -578,7 +579,7 @@ export function ApprovalItemDrawer({
               <div>
                 <div style={{fontSize: 11.5, color: '#64748b'}}>Branch</div>
                 <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>
-                  {branchNameOf(a.branchCode || a.branch?.code) || '-'}
+                  {a.branchCode || a.branch?.code ? masterDisplayValue(master, 'branchCode', a.branchCode || a.branch?.code) : '-'}
                 </div>
               </div>
               <div>

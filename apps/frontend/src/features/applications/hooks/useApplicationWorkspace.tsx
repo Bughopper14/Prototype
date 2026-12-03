@@ -32,6 +32,7 @@ export type ApplicationWorkspaceProps = {
   user: any;
   customers?: any[];
   initialTab?: number;
+  initialStageCode?: string;
   onBack: () => void;
   onChange: (a: any) => void;
   onCustomerCreated?: (c: any) => void;
@@ -54,6 +55,7 @@ export function useApplicationWorkspace({
   user,
   customers = [],
   initialTab = 0,
+  initialStageCode,
   onBack,
   onChange,
   onCustomerCreated,
@@ -85,7 +87,7 @@ export function useApplicationWorkspace({
   // Stage, tab and the draft being edited
   const isPreAnalysis = isPreAnalysisApplication(a);
   const resolvedInitialTab = initialTab === 0 && isPreAnalysis ? 8 : (initialTab ?? 0);
-  const initialStageState = stageForTab(a, initialTab !== undefined ? resolvedInitialTab : undefined);
+  const initialStageState = stageForTab(a, initialTab !== undefined ? resolvedInitialTab : undefined, initialStageCode);
   const [activeStage, setActiveStage] = useState<string>(() => initialStageState.screen);
   const [activeStageCode, setActiveStageCode] = useState<string>(() => initialStageState.code);
   const [approvalDeedId, setApprovalDeedId] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function useApplicationWorkspace({
     [saveConfirm, setSaveConfirm] = useState(false),
     [sideBySide, setSideBySide] = useState(true);
 
-  useStageSync({a, setTab, setActiveStage, setActiveStageCode, initialTab});
+  useStageSync({a, setTab, setActiveStage, setActiveStageCode, initialTab, initialStageCode});
 
   const selectWorkflowStage = (stageCode: string) => {
     setActiveStageCode(stageCode);

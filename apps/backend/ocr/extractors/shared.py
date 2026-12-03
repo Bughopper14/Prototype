@@ -100,15 +100,31 @@ class TesseractEngine:
             print(f"[!] Tesseract processing error, falling back to RapidOCR: {err}")
             return OCREngine.process_image(img) if OCR_AVAILABLE else []
 
+def _load_backend_env():
+    """Loads DB_* variables from apps/backend/.env if not already present in the process environment."""
+    if os.environ.get('DB_NAME'):
+        return
+    env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
+    if os.path.isfile(env_path):
+        with open(env_path, encoding='utf-8') as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith('#') or '=' not in line:
+                    continue
+                k, v = line.split('=', 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
 def get_db_conn():
     """Connects with the same DB_* environment variables as the Next.js app."""
     import pymysql  # type: ignore
+    _load_backend_env()
     return pymysql.connect(
         host=os.environ.get('DB_HOST', '127.0.0.1'),
         port=int(os.environ.get('DB_PORT', '3306')),
         user=os.environ.get('DB_USER', 'root'),
         password=os.environ.get('DB_PASSWORD', ''),
-        database=os.environ['DB_NAME'],
+        database=os.environ.get('DB_NAME', 'crm_liugong'),
     )
 
 
@@ -145,7 +161,7 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
         JOIN crm_master_districts d ON v.district_id = d.id
         JOIN crm_master_cities c ON d.city_id = c.id
         JOIN crm_master_provinces pr ON c.province_id = pr.id
-        LEFT JOIN crm_master_postal_codes p ON v.postal_code_id = p.id
+        LEFT JOIN crm_master_postal_codes p ON p.village_id = v.id
     """
     conn = get_db_conn()
     try:
@@ -199,39 +215,55 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
                     JOIN crm_master_provinces pr ON c.province_id = pr.id
                 """)
                 all_kecs = cur.fetchall()
-                best_kec = None
-                best_k_score = 0.0
+                scored_kecs = []
                 if c_kec:
                     for k_id, k_name, c_name, pr_name in all_kecs:
                         clean_k = clean_w(k_name)
                         score = difflib.SequenceMatcher(None, c_kec, clean_k).ratio()
-                        if score > best_k_score:
-                            best_k_score = score
-                            best_kec = (k_id, k_name, c_name, pr_name)
-                if best_kec and best_k_score >= 0.70:
-                    k_id, k_name, c_name, pr_name = best_kec
-                    cur.execute("""
-                        SELECT v.name, p.postal_code
-                        FROM crm_master_villages v
-                        LEFT JOIN crm_master_postal_codes p ON v.postal_code_id = p.id
-                        WHERE v.district_id = %s
-                    """, (k_id,))
-                    all_kels = cur.fetchall()
-                    best_kel = None
-                    best_v_score = 0.0
-                    if c_kel:
-                        for v_name, v_post in all_kels:
-                            score = difflib.SequenceMatcher(None, c_kel, clean_w(v_name)).ratio()
-                            if score > best_v_score:
-                                best_v_score = score
-                                best_kel = (v_name, v_post)
-                    row = (
-                        best_kel[0] if best_kel and best_v_score >= 0.65 else (all_kels[0][0] if len(all_kels) == 1 else None),
-                        best_kel[1] if best_kel and best_v_score >= 0.65 else (all_kels[0][1] if len(all_kels) == 1 else None),
-                        k_name,
-                        c_name,
-                        pr_name,
-                    )
+                        if score >= 0.70:
+                            scored_kecs.append((score, k_id, k_name, c_name, pr_name))
+                scored_kecs.sort(key=lambda x: x[0], reverse=True)
+                if scored_kecs:
+                    best_k_score = scored_kecs[0][0]
+                    top_kecs = [x for x in scored_kecs if x[0] >= best_k_score - 0.06][:6]
+                    best_combo = None
+                    best_combo_score = -1.0
+                    for k_score, k_id, k_name, c_name, pr_name in top_kecs:
+                        cur.execute("""
+                            SELECT v.name, p.postal_code
+                            FROM crm_master_villages v
+                            LEFT JOIN crm_master_postal_codes p ON p.village_id = v.id
+                            WHERE v.district_id = %s
+                        """, (k_id,))
+                        all_kels = cur.fetchall()
+                        best_kel = None
+                        best_v_score = 0.0
+                        if c_kel:
+                            for v_name, v_post in all_kels:
+                                v_score = difflib.SequenceMatcher(None, c_kel, clean_w(v_name)).ratio()
+                                if c_pos and v_post == c_pos:
+                                    v_score += 0.25
+                                if v_score > best_v_score:
+                                    best_v_score = v_score
+                                    best_kel = (v_name, v_post)
+                        elif c_pos:
+                            for v_name, v_post in all_kels:
+                                if v_post == c_pos:
+                                    best_kel = (v_name, v_post)
+                                    best_v_score = 1.0
+                                    break
+                        matched_v = best_kel if best_kel and best_v_score >= 0.65 else None
+                        combo_score = k_score + (best_v_score if matched_v else 0.0)
+                        if combo_score > best_combo_score:
+                            best_combo_score = combo_score
+                            best_combo = (
+                                matched_v[0] if matched_v else (all_kels[0][0] if len(all_kels) == 1 else None),
+                                matched_v[1] if matched_v else (all_kels[0][1] if len(all_kels) == 1 else None),
+                                k_name,
+                                c_name,
+                                pr_name,
+                            )
+                    row = best_combo
             return row
     finally:
         conn.close()
@@ -246,7 +278,8 @@ def normalize_alamat(raw: str) -> str:
 
     # Prefixes: JL / JALAN / GG / GANG / KP / DUSUN / BLOK / PERUM
     s = re.sub(r'^(JL|JALAN|GG|GANG|KP|KAMPUNG|DSN|DUSUN|KOMP|KOMPLEK|PERUM)(?=[A-Za-z])', r'\1 ', s)
-    s = re.sub(r'^(JL|JALAN|GG|GANG)\.?', r'\1. ', s)
+    s = re.sub(r'^(JL|GG)\.?\s+', r'\1. ', s)
+    s = re.sub(r'^(JL|GG)\.(?=\S)', r'\1. ', s)
 
     # Common Indonesian street tokens, administrative areas & regions
     keywords = [
@@ -255,14 +288,13 @@ def normalize_alamat(raw: str) -> str:
         'VETERAN', 'PAHLAWAN', 'MERDEKA', 'MAJAPAHIT', 'HAYAM', 'WURUK', 'GAJAH', 'MADA',
         'IMAM', 'BONJOL', 'HASANUDDIN', 'PATTIMURA', 'KARTINI', 'ANTAPANI', 'KADIPATEN',
         'RAYA', 'BARU', 'TIMUR', 'BARAT', 'UTARA', 'SELATAN', 'TENGAH',
-        'BLOK', 'KAVLING', 'KAV', 'GANG', 'GG',
+        'BLOK', 'KAVLING', 'KAV',
         'JAKARTA', 'KEBAYORAN', 'SELONG', 'DKI', 'BOGOR', 'DEPOK', 'TANGERANG', 'BEKASI',
         'SURABAYA', 'BANDUNG', 'SEMARANG', 'MEDAN', 'MAKASSAR', 'PALEMBANG'
     ]
     for kw in sorted(keywords, key=len, reverse=True):
-        s = re.sub(rf'(?<=[A-Z])({kw})(?=[A-Z0-9])', r' \1 ', s)
+        s = re.sub(rf'(?<=[A-Z])({kw})(?=[A-Z0-9,.\-\s]|$)', r' \1 ', s)
         s = re.sub(rf'^({kw})(?=[A-Z0-9])', r'\1 ', s)
-        s = re.sub(rf'(?<=[A-Z])({kw})$', r' \1', s)
 
     # RT / RW should only match when followed by digit or non-letter, never inside words like JAKARTA
     s = re.sub(r'(?<=[A-Za-z])(RT|RW)(?=\s*\d)', r' \1 ', s)
@@ -276,6 +308,7 @@ def normalize_alamat(raw: str) -> str:
     s = re.sub(r'\s*-\s*', ' - ', s)
 
     # Number prefixes (NO, NOMOR, NO.)
+    s = re.sub(r'\b(JALAN|JLN|JL|GG|GANG|BLOK|KAV|KAVLING|RUKO|LT|LANTAI)(NOMOR|NO\.?)(?=\s*\d)', r'\1 \2', s)
     s = re.sub(r'(?<=[A-Za-z0-9])(?:NO|NOMOR|NO\.)(?=[A-Za-z0-9])', r' NO. ', s)
     s = re.sub(r'(?:NO|NOMOR)\s*O+(\d+)', r'NO. \1', s)
     s = re.sub(r'(?:NO|NOMOR)\.?(\d+)', r'NO. \1', s)

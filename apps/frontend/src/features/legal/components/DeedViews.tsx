@@ -27,7 +27,7 @@ export function legalDeedList(legal: any, application: any) {
       deedNumber: application.customer.establishmentActNo,
       deedDate: String(application.customer.establishmentDate || '').slice(0, 10),
       source: 'Sistem',
-      stakeholders: appStakeholders,
+      stakeholders: entered.length === 0 ? appStakeholders : [],
     });
   }
 
@@ -39,7 +39,7 @@ export function legalDeedList(legal: any, application: any) {
       deedNumber: application.latestDeedNo,
       deedDate: String(application.latestDeedDate || '').slice(0, 10),
       source: 'Sistem',
-      stakeholders: appStakeholders,
+      stakeholders: [],
     });
   }
 

@@ -1,10 +1,10 @@
 /** TinyMCE editor used by every rich-text field of the Pre-Analysis form. */
 import {
-  RICH_EDITOR_WRAPPER_CSS,
   RICH_EDITOR_CONTENT_STYLE,
   pickImageFile,
   imageUploadHandler,
 } from '@/features/pre-analysis/lib/rich-editor';
+import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
 import {useRef, useMemo} from 'react';
 import {getStaticAssetUrl} from '@/features/pre-analysis/lib/text';
 import {Editor} from '@tinymce/tinymce-react';
@@ -60,7 +60,7 @@ export function PreAnalysisRichEditor({
       ref={wrapperRef}
       id={dataField ? `preana-form-${dataField}` : undefined}
       data-field={dataField}
-      className="preana-rich-editor-wrapper"
+      className="preana-rich-editor-wrapper crm-rich-editor-wrapper"
       onClick={() => triggerEditorFocus()}
       onFocus={() => triggerEditorFocus()}
       style={{
@@ -71,7 +71,7 @@ export function PreAnalysisRichEditor({
         transition: 'all 0.2s ease',
       }}
     >
-      <style>{RICH_EDITOR_WRAPPER_CSS}</style>
+      <style>{richEditorCss(true)}</style>
       <Editor
         licenseKey="gpl"
         tinymceScriptSrc={tinymceSrc}

@@ -1,5 +1,5 @@
 /** Live FAP sheet data built from the current draft (company, NPWP, address, units…). */
-import {useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {type FapSheetData} from '@/features/fap/lib/types';
 import {calculateAgeYearsMonths, deriveDeedSync} from '@/shared/lib/format';
 
@@ -98,6 +98,15 @@ export function useLiveFapData({
   ).slice(0, 10);
   const pickDefined = (draftValue: any, fallback: any) =>
     draftValue !== undefined && draftValue !== null ? draftValue : fallback;
+  const resolveMasterOrText = (key: string, raw: unknown, blankUuid = false): string | undefined => {
+    if (raw === undefined || raw === null) return undefined;
+    const rawStr = String(raw);
+    const s = rawStr.trim();
+    if (!s) return rawStr;
+    const resolved = masterDisplayValue(master, key, s);
+    if (resolved !== s) return resolved;
+    return blankUuid && /^[0-9a-f-]{36}$/i.test(s) ? '' : rawStr;
+  };
 
   const liveDetailFapData: FapSheetData = {
     fapNumber: draft.isNew ? '' : draft.fapNumber || a.fapNumber || '',
@@ -118,24 +127,10 @@ export function useLiveFapData({
     establishmentActNo: liveEstablishmentActNo,
     establishmentDate: liveEstablishmentDate || '',
     companyAddress: draft.companyAddress,
-    province:
-      master.province?.find(
-        x =>
-          x.value === draft.province || x.name.toLowerCase() === String(draft.province || '').toLowerCase(),
-      )?.name || draft.province,
-    city:
-      master.city?.find(
-        x => x.value === draft.city || x.name.toLowerCase() === String(draft.city || '').toLowerCase(),
-      )?.name || draft.city,
-    district:
-      master.district?.find(
-        x =>
-          x.value === draft.district || x.name.toLowerCase() === String(draft.district || '').toLowerCase(),
-      )?.name || (/^[0-9a-f-]{36}$/i.test(String(draft.district || '')) ? '' : draft.district),
-    village:
-      master.village?.find(
-        x => x.value === draft.village || x.name.toLowerCase() === String(draft.village || '').toLowerCase(),
-      )?.name || (/^[0-9a-f-]{36}$/i.test(String(draft.village || '')) ? '' : draft.village),
+    province: resolveMasterOrText('province', draft.province),
+    city: resolveMasterOrText('city', draft.city),
+    district: resolveMasterOrText('district', draft.district, true),
+    village: resolveMasterOrText('village', draft.village, true),
     rt: draft.rt,
     rw: draft.rw,
     postalCode: draft.postalCode,
@@ -169,24 +164,8 @@ export function useLiveFapData({
     picEmail: draft.pic?.email || draft.pic?.picEmail || a.pic?.email || a.picEmail || '',
     currentAddress:
       draft.pic?.currentAddress || draft.pic?.address || a.pic?.currentAddress || a.currentAddress || '',
-    picCity:
-      master.city?.find(
-        x =>
-          x.value === (draft.pic?.city || a.pic?.city) ||
-          x.name?.toLowerCase() === String(draft.pic?.city || a.pic?.city || '').toLowerCase(),
-      )?.name ||
-      draft.pic?.city ||
-      a.pic?.city ||
-      '',
-    picProvince:
-      master.province?.find(
-        x =>
-          x.value === (draft.pic?.province || a.pic?.province) ||
-          x.name?.toLowerCase() === String(draft.pic?.province || a.pic?.province || '').toLowerCase(),
-      )?.name ||
-      draft.pic?.province ||
-      a.pic?.province ||
-      '',
+    picCity: resolveMasterOrText('city', draft.pic?.city || a.pic?.city || ''),
+    picProvince: resolveMasterOrText('province', draft.pic?.province || a.pic?.province || ''),
     picPostalCode: draft.pic?.postalCode || a.pic?.postalCode || a.picPostalCode || '',
     selectedDeedNo:
       finalDetailLatestDeedNo || draft.legal?.selectedDeedNo || draft.latestDeedNo || a.customer?.establishmentActNo || '',

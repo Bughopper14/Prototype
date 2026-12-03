@@ -76,3 +76,17 @@ export async function addMasterItem(groupKey: string, item: unknown) {
   setMasterData(result);
   return result;
 }
+
+/** Creates or updates a ZIP code (including renaming the code and linking Sub-Districts / Villages). */
+export async function savePostalCodeItem(payload: {
+  originalPostalCode?: string;
+  originalCityId?: string;
+  cityId: string;
+  postalCode: string;
+  active: boolean;
+  villageIds: string[];
+}) {
+  const result = await api('/master-data/postal-codes', 'PUT', {...payload, revision});
+  setMasterData(result);
+  return result;
+}

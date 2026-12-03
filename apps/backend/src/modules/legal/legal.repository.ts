@@ -288,7 +288,7 @@ export class LegalRepository {
     out.village_id = location.village;
     foreign.push(...location.unresolved);
     out.foreign_region_text = clean(s.foreignRegion) ?? (foreign.length ? foreign.join(', ') : null);
-    out.postal_code_id = out.city_id ? await this.ids.tryPostalCodeId(out.city_id, s.postalCode, conn) : null;
+    out.postal_code_id = out.city_id ? await this.ids.tryPostalCodeId(out.city_id, s.postalCode, conn, out.village_id) : null;
     // the address column holds the full address (the form shows its street part)
     if (!isForeign)
       out.address = await this.ids.fullAddress(out.address, {rt: out.rt, rw: out.rw, villageId: out.village_id, districtId: out.district_id, cityId: out.city_id, provinceId: out.province_id, postalCode: s.postalCode}, conn);

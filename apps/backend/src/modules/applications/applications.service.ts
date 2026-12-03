@@ -16,6 +16,7 @@ import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {LegalRepository} from '../legal/legal.repository';
 import {FapSectionsRepository} from './repositories/fap-sections.repository';
 import {FinancialStatementsRepository} from './repositories/financial-statements.repository';
+import {NpwpPerusahaanRepository} from './repositories/npwp-perusahaan.repository';
 import {ApplicationProfileRepository} from './repositories/application-profile.repository';
 import {ApplicationsRepository} from './repositories/applications.repository';
 import {MasterIdLookup} from './repositories/master-ids';
@@ -131,6 +132,7 @@ export class ApplicationsService {
     private readonly fapOcr: FapOcrRepository,
     private readonly freezes: FapFreezeRepository,
     private readonly mktPics: MktPicLookup,
+    private readonly npwpPerusahaan: NpwpPerusahaanRepository,
   ) {}
 
   /* ---------- stages ---------- */
@@ -781,9 +783,10 @@ export class ApplicationsService {
     const firstStage = cfg.stages[0];
     const firstLocked = progress.some((p: any) => p.stage_code === firstStage?.code && p.is_locked);
     const ocrComparison = await this.fapOcr.read(id);
-    const [fapData, stmtData, [paTouchedRows], [proposalEditedRows]] = await Promise.all([
+    const [fapData, stmtData, npwpPerusahaan, [paTouchedRows], [proposalEditedRows]] = await Promise.all([
       this.fap.read(id),
       this.statements.read(id),
+      this.npwpPerusahaan.getByApplicationId(id),
       this.apps.pool.query<any[]>(
         `SELECT updated_by FROM ${CRM.prototypePreanalysis} WHERE application_id=? LIMIT 1`,
         [id],
@@ -846,6 +849,7 @@ export class ApplicationsService {
       createdBy: await userName(app.created_by),
       legal,
       pic,
+      npwpPerusahaan,
       stakeholders:
         legal.deeds.find((d: any) => d.id === legal.selectedDeedId)?.stakeholders || legal.deeds[0]?.stakeholders || [],
       ...fapData,
@@ -893,6 +897,43 @@ export class ApplicationsService {
     const application = await this.detail(id, actor);
     ensure(application, 'Application not found', 404);
     return application;
+  }
+
+  async getNpwpPerusahaan(id: string) {
+    const app = await this.apps.get(id);
+    ensure(app, 'Application not found', 404);
+    return (await this.npwpPerusahaan.getByApplicationId(id)) ?? null;
+  }
+
+  async saveNpwpPerusahaan(id: string, body: Record<string, any>, actor: Actor) {
+    const app = await this.apps.get(id);
+    ensure(app, 'Application not found', 404);
+    this.assertFapFormOpen(app);
+    const saved = await this.db.transaction(async conn => {
+      const row = await this.npwpPerusahaan.upsertForApplication(id, body, by(actor), conn);
+      if (row?.npwpNumber) {
+        await conn.execute(
+          `UPDATE ${CRM.fapApplicationProfiles}
+           SET npwp = COALESCE(NULLIF(TRIM(npwp), ''), ?), updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
+           WHERE application_id = ?`,
+          [row.npwpNumber, by(actor), id],
+        );
+      }
+      await this.touchScreenStage(conn, id, 'FAP', actor);
+      await this.apps.touch(conn, id, by(actor));
+      return row;
+    });
+    await recordActivity(
+      {
+        applicationId: id,
+        ...ACTIVITY_ITEM.form,
+        actionType: 'UPDATE',
+        title: `Saved Company NPWP${saved?.npwpNumber ? `: ${saved.npwpNumber}` : ''}`,
+        details: [saved?.companyName, saved?.registeredDate ? `Registered ${saved.registeredDate}` : null].filter(Boolean).join(' • ') || 'Updated crm_npwp_business_partner',
+      },
+      actor,
+    );
+    return saved;
   }
 
   marketingPics() {
@@ -1350,6 +1391,9 @@ export class ApplicationsService {
         actor,
       );
       await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
+      if (body.npwpPerusahaan && typeof body.npwpPerusahaan === 'object') {
+        await this.npwpPerusahaan.upsertForApplication(id, body.npwpPerusahaan, by(actor), conn);
+      }
       await this.documents.seedChecklist(conn, id, workflowFreezeId, by(actor));
     });
       } finally {
@@ -1564,6 +1608,10 @@ export class ApplicationsService {
       let changed = await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
       changed = (await this.partners.saveFromApplication(conn, app.business_partner_id, customer, profile, by(actor))) || changed;
       if (body.pic) changed = (await this.profiles.saveContact(conn, id, body.pic, by(actor))) || changed;
+      if (body.npwpPerusahaan && typeof body.npwpPerusahaan === 'object') {
+        await this.npwpPerusahaan.upsertForApplication(id, body.npwpPerusahaan, by(actor), conn);
+        changed = true;
+      }
       const branchId = await this.ids.idOf('branch', profile.branchCode, conn);
       if (branchId !== app.branch_id || category !== app.customer_category) {
         await this.apps.update(conn, id, {branch_id: branchId, customer_category: category}, by(actor));

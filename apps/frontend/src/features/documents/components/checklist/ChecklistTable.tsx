@@ -2,7 +2,7 @@
 import {AlertCircle, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useState} from 'react';
 import {ChecklistRowItem} from '@/features/documents/components/checklist/ChecklistRowItem';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 
 export function ChecklistTable({

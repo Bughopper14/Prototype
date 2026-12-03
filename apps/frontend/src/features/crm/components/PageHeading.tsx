@@ -7,7 +7,7 @@ const TITLES: Record<string, string> = {Overview: 'Portfolio overview', Notifica
 const DESCRIPTIONS: Record<string, (firstName: string) => string> = {
   Overview: firstName => `Welcome back, ${firstName}. Here’s where your financing stands.`,
   Applications: () => 'Manage every application, from first contact to final approval.',
-  'Document desk': () => 'Keep every document complete, verified, and ready for review.',
+  'Document desk': () => 'Every document across all applications, in one place. Find what needs action and review it.',
   Customers: () => 'Your customer relationships, connected to every application.',
   'Customize master data': () => 'Application master data configuration.',
   Workflow: () => 'Set up the stages an application goes through, and the fields and documents each stage requires.',

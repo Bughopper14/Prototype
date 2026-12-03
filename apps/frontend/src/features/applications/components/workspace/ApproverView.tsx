@@ -11,7 +11,7 @@ import {ReopenedNotice} from '@/features/applications/components/workspace/Reope
 import {asShown, decideTitle, documentOfScope, isMyTurn, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/features/applications/components/workspace/approval-shared';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
 import {AlertCircle, Check, ChevronRight, Clock, Lock, Paperclip, X} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';

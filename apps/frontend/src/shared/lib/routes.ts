@@ -26,8 +26,13 @@ export const CRM_PAGES: {name: CrmPageName; href: string; authority: string}[] =
 
 export const pageHref = (name: string) => CRM_PAGES.find(page => page.name === name)?.href ?? CRM_BASE;
 
-export const applicationHref = (id: string, tab?: number) =>
-  `${CRM_BASE}/applications/${id}${tab === undefined ? '' : `?tab=${tab}`}`;
+export const applicationHref = (id: string, tab?: number, stage?: string) => {
+  const params = new URLSearchParams();
+  if (tab !== undefined) params.set('tab', String(tab));
+  if (stage) params.set('stage', stage);
+  const qs = params.toString();
+  return `${CRM_BASE}/applications/${id}${qs ? `?${qs}` : ''}`;
+};
 
 export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
   if (!categorySlug) return `${CRM_BASE}/master-data`;

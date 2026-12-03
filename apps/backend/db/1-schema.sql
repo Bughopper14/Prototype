@@ -236,6 +236,7 @@ CREATE TABLE IF NOT EXISTS `crm_applications` (
   `application_number` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `application_date` date NOT NULL,
   `business_partner_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `npwp_business_partner_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `customer_category` enum('NEW','EXISTING') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'NEW',
   `branch_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `workflow_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -248,11 +249,13 @@ CREATE TABLE IF NOT EXISTS `crm_applications` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_app_number` (`application_number`),
   KEY `idx_app_business_partner` (`business_partner_id`),
+  KEY `fk_app_npwp_bp` (`npwp_business_partner_id`),
   KEY `fk_app_branch` (`branch_id`),
   KEY `idx_app_workflow_freeze` (`workflow_freeze_id`),
   KEY `idx_app_mkt_pic` (`mkt_pic_id`),
   CONSTRAINT `fk_app_branch` FOREIGN KEY (`branch_id`) REFERENCES `crm_master_branches` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_app_business_partner` FOREIGN KEY (`business_partner_id`) REFERENCES `crm_master_business_partners` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_app_npwp_bp` FOREIGN KEY (`npwp_business_partner_id`) REFERENCES `crm_npwp_business_partner` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_app_mkt_pic` FOREIGN KEY (`mkt_pic_id`) REFERENCES `users_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_fap_application_profiles` (
@@ -626,7 +629,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_legal_stakeholders` (
   KEY `fk_fap_stk_district` (`district_id`),
   KEY `fk_fap_stk_village` (`village_id`),
   KEY `fk_fap_stk_postal` (`postal_code_id`),
-  KEY `fk_fap_stk_src_deed` (`source_deed_id`),
   CONSTRAINT `fk_fap_stk_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_country` FOREIGN KEY (`country_id`) REFERENCES `crm_master_countries` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -637,7 +639,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_legal_stakeholders` (
   CONSTRAINT `fk_fap_stk_postal` FOREIGN KEY (`postal_code_id`) REFERENCES `crm_master_postal_codes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_rep_type` FOREIGN KEY (`representative_type_id`) REFERENCES `crm_master_legal_representative_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_fap_stk_src_deed` FOREIGN KEY (`source_deed_id`) REFERENCES `crm_fap_legal_deeds` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_stk_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_fap_primary_contacts` (
@@ -1773,17 +1774,17 @@ CREATE TABLE IF NOT EXISTS `crm_master_pic_positions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_postal_codes` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `city_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `village_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `postal_code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_master_postal_city` (`city_id`,`postal_code`),
-  CONSTRAINT `fk_master_postal_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  UNIQUE KEY `uk_master_postal_village` (`village_id`,`postal_code`),
+  KEY `idx_master_postal_code` (`postal_code`),
+  CONSTRAINT `fk_master_postal_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_preanalysis_investment_options` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1857,7 +1858,6 @@ CREATE TABLE IF NOT EXISTS `crm_master_villages` (
   `district_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `postal_code_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
@@ -1865,9 +1865,25 @@ CREATE TABLE IF NOT EXISTS `crm_master_villages` (
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_master_vill_dist` (`district_id`),
-  KEY `idx_master_vill_postal` (`postal_code_id`),
-  CONSTRAINT `fk_master_vill_dist` FOREIGN KEY (`district_id`) REFERENCES `crm_master_districts` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_master_vill_postal` FOREIGN KEY (`postal_code_id`) REFERENCES `crm_master_postal_codes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_master_vill_dist` FOREIGN KEY (`district_id`) REFERENCES `crm_master_districts` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_npwp_business_partner` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `npwp_perusahaan_code` varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `npwp_number` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `company_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `registered_date` date DEFAULT NULL,
+  `source_file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `created_by` int DEFAULT NULL,
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_npwp_bp_code` (`npwp_perusahaan_code`),
+  KEY `idx_npwp_bp_number` (`npwp_number`),
+  KEY `idx_npwp_bp_company` (`company_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_prototype_preanalysis` (
   `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

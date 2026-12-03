@@ -9,6 +9,7 @@ export interface PdfPageCanvasProps {
   jumpSeq: number;
   zoom: number;
   rotation: number;
+  fitMode?: 'width' | 'page';
   onNumPages: (n: number) => void;
   onVisiblePageChange?: (page: number) => void;
   onError: () => void;
@@ -18,6 +19,8 @@ function SinglePdfPage({
   pdfDoc,
   pageNumber,
   fitWidth,
+  fitHeight,
+  fitMode,
   zoom,
   rotation,
   onRegisterRef,
@@ -25,6 +28,8 @@ function SinglePdfPage({
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   pageNumber: number;
   fitWidth: number;
+  fitHeight: number;
+  fitMode: 'width' | 'page';
   zoom: number;
   rotation: number;
   onRegisterRef: (page: number, el: HTMLDivElement | null) => void;
@@ -41,7 +46,11 @@ function SinglePdfPage({
       .then(page => {
         if (cancelled || !canvasRef.current) return;
         const baseViewport = page.getViewport({scale: 1, rotation});
-        const baseScale = fitWidth / baseViewport.width;
+        const widthScale = fitWidth / baseViewport.width;
+        const baseScale =
+          fitMode === 'page' && fitHeight > 0
+            ? Math.min(widthScale, fitHeight / baseViewport.height)
+            : widthScale;
         const scale = baseScale * (zoom / 100);
         const viewport = page.getViewport({scale, rotation});
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -66,7 +75,7 @@ function SinglePdfPage({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [pdfDoc, pageNumber, fitWidth, zoom, rotation]);
+  }, [pdfDoc, pageNumber, fitWidth, fitHeight, fitMode, zoom, rotation]);
 
   return (
     <div ref={el => onRegisterRef(pageNumber, el)} data-page={pageNumber} className="doc-pdf-page-wrap">
@@ -81,6 +90,7 @@ export function PdfPageCanvas({
   jumpSeq,
   zoom,
   rotation,
+  fitMode = 'width',
   onNumPages,
   onVisiblePageChange,
   onError,
@@ -90,16 +100,19 @@ export function PdfPageCanvas({
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [totalPages, setTotalPages] = useState(0);
   const [fitWidth, setFitWidth] = useState(560);
+  const [fitHeight, setFitHeight] = useState(720);
 
   useEffect(() => {
     const parent = stackRef.current?.parentElement;
     if (!parent) return;
-    const updateWidth = () => {
-      const w = Math.max(280, parent.clientWidth - 40);
+    const updateSize = () => {
+      const w = Math.max(280, parent.clientWidth - 48);
+      const h = Math.max(280, parent.clientHeight - 48);
       setFitWidth(w);
+      setFitHeight(h);
     };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
     ro.observe(parent);
     return () => ro.disconnect();
   }, []);
@@ -177,6 +190,8 @@ export function PdfPageCanvas({
             pdfDoc={pdfDoc}
             pageNumber={n}
             fitWidth={fitWidth}
+            fitHeight={fitHeight}
+            fitMode={fitMode}
             zoom={zoom}
             rotation={rotation}
             onRegisterRef={(pg, el) => {

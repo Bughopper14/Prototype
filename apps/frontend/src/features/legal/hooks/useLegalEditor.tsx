@@ -167,7 +167,7 @@ export function useLegalEditor({
     const savedRows = rows.map(stakeholderForSave);
     const hydrated = deeds.map(x => ({
       ...x,
-      stakeholders: Array.isArray(x.stakeholders) ? x.stakeholders : stakeholders,
+      stakeholders: Array.isArray(x.stakeholders) ? x.stakeholders : [],
     }));
     const updated = hydrated.map(x => (x.id === deedId ? {...x, stakeholders: rows} : x));
     const nextLegal = {...value, deeds: updated, selectedDeedId: deedId};
@@ -223,7 +223,7 @@ export function useLegalEditor({
       createdAt: new Date().toISOString(),
       remarkCategoryIds: nextType === 'establishment' && establishmentDeedCat ? [establishmentDeedCat.id] : [],
       remarkCategoryId: nextType === 'establishment' && establishmentDeedCat ? establishmentDeedCat.id : '',
-      stakeholders: copiedStakeholders,
+      stakeholders: [],
     });
   };
   const validateDeedStep1 = (deed: any = editing): boolean => {

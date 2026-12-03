@@ -36,17 +36,33 @@ import {extractIdDocumentFromImage} from '@/features/ocr/lib/id-documents/extrac
 import {parseNpwpText} from '@/features/ocr/lib/id-documents/parse-npwp';
 import {rescanSavedFile, useSavedDocument} from '@/features/ocr/hooks/useSavedDocument';
 
-const EMPTY_FORM = {npwp: '', nama: '', alamat: '', kpp: '', tanggalTerdaftar: ''};
+const EMPTY_FORM = {
+  npwp: '',
+  nama: '',
+  nik: '',
+  alamat: '',
+  kelurahanKecamatan: '',
+  kotaProvinsi: '',
+  kpp: '',
+  tanggalTerdaftar: '',
+};
 
 export interface NpwpOcrModalProps {
   open: boolean;
   onClose: () => void;
   onApply: (data: {
     npwp?: string;
+    npwpNumber?: string;
     nama?: string;
+    nik?: string;
     alamat?: string;
+    kelurahanKecamatan?: string;
+    kotaProvinsi?: string;
     kpp?: string;
     tanggalTerdaftar?: string;
+    customFields?: Record<string, unknown>;
+    sourceFileName?: string;
+    tempKey?: string;
   }) => void;
   notify?: (msg: string) => void;
   applicationId?: string;
@@ -86,6 +102,7 @@ export function NpwpOcrModal({
   const [isDragging, setIsDragging] = useState(false);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
   // Set once the user picks or removes a file in this opening: what is saved on the application then no longer fills the pop-up
   const picked = useRef(false);
   // Set when the form was applied to the application: what the pop-up holds then stays when it is opened again in this tab
@@ -127,7 +144,21 @@ export function NpwpOcrModal({
     setFileType(saved.fileType);
     if (keepForm.current) return;
     const source = current ?? saved.application;
-    setFormData({...EMPTY_FORM, npwp: String(source?.customer?.npwp ?? source?.npwp ?? '')});
+    const npwpRec = source?.npwpPerusahaan;
+    setFormData({
+      ...EMPTY_FORM,
+      npwp: String(npwpRec?.npwpNumber ?? source?.customer?.npwp ?? source?.npwp ?? ''),
+      nama: String(npwpRec?.nama ?? ''),
+      nik: String(npwpRec?.nik ?? ''),
+      alamat: String(npwpRec?.alamat ?? ''),
+      kelurahanKecamatan: String(npwpRec?.kelurahanKecamatan ?? ''),
+      kotaProvinsi: String(npwpRec?.kotaProvinsi ?? ''),
+      kpp: String(npwpRec?.kpp ?? ''),
+      tanggalTerdaftar: String(npwpRec?.tanggalTerdaftar ?? ''),
+    });
+    if (npwpRec?.customFields && typeof npwpRec.customFields === 'object') {
+      setCustomFields(npwpRec.customFields);
+    }
   }, [open, saved.ready, saved.fileUrl, saved.application]);
 
   if (!open) return null;
@@ -169,9 +200,13 @@ export function NpwpOcrModal({
 
     let extractedNpwp = '';
     let extractedNama = '';
+    let extractedNik = '';
     let extractedAlamat = '';
+    let extractedKelKec = '';
+    let extractedKotaProv = '';
     let extractedKpp = '';
     let extractedTanggal = '';
+    let extractedCustom: Record<string, unknown> = {};
 
     try {
       // 1. Primary: send file to OCR backend scanner (enforces NPWP accepted_file_types on server too)
@@ -193,10 +228,13 @@ export function NpwpOcrModal({
         const d = res.data;
         extractedNpwp = d.npwp_number || '';
         extractedNama = d.nama || '';
+        extractedNik = d.nik || '';
         extractedAlamat = d.alamat || '';
+        extractedKelKec = d.kelurahan_kecamatan || '';
+        extractedKotaProv = d.kota_provinsi || '';
         extractedKpp = d.kpp || '';
         extractedTanggal = d.tanggal_terdaftar || '';
-
+        extractedCustom = d.custom_fields && typeof d.custom_fields === 'object' ? d.custom_fields : {};
       }
     } catch (backendErr: any) {
       console.warn('Backend NPWP OCR scan error:', backendErr);
@@ -225,10 +263,14 @@ export function NpwpOcrModal({
             setFormData({
               npwp: npwpFinal,
               nama: parsed.nama || '',
+              nik: parsed.nik || '',
               alamat: parsed.alamat || '',
+              kelurahanKecamatan: parsed.kelurahanKecamatan || '',
+              kotaProvinsi: parsed.kotaProvinsi || '',
               kpp: parsed.kpp || '',
               tanggalTerdaftar: parsed.tanggalTerdaftar || '',
             });
+            setCustomFields({});
             setOcrLoading(false);
             if (npwpFinal) {
               if (notify) notify(`✓ NPWP document ${f.name} successfully scanned`);
@@ -250,10 +292,14 @@ export function NpwpOcrModal({
     setFormData({
       npwp: extractedNpwp,
       nama: extractedNama,
+      nik: extractedNik,
       alamat: extractedAlamat,
+      kelurahanKecamatan: extractedKelKec,
+      kotaProvinsi: extractedKotaProv,
       kpp: extractedKpp,
       tanggalTerdaftar: extractedTanggal,
     });
+    setCustomFields(extractedCustom);
     setOcrLoading(false);
 
     if (extractedNpwp) {
@@ -288,22 +334,45 @@ export function NpwpOcrModal({
 
   const handleApply = async () => {
     keepForm.current = true;
-    onApply({
+    const extractPayload = {
       npwp: formData.npwp,
+      npwpNumber: formData.npwp,
       nama: formData.nama,
+      nik: formData.nik,
       alamat: formData.alamat,
+      kelurahanKecamatan: formData.kelurahanKecamatan,
+      kotaProvinsi: formData.kotaProvinsi,
       kpp: formData.kpp,
       tanggalTerdaftar: formData.tanggalTerdaftar,
-    });
+      customFields,
+      sourceFileName: fileName || undefined,
+      tempKey: tempKey || undefined,
+    };
+    onApply(extractPayload);
 
-    // The scan is used now: the server files it under the application and adds it to the checklist (when the workflow has an NPWP document).
-    if (tempKey) {
-      api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'})
-        .then(() => (applicationId && onDocumentUploaded ? api(`/applications/${applicationId}`) : null))
+    // File the scan under the application (documents + checklist) and persist all NPWP OCR fields to crm_npwp_perusahaan.
+    if (applicationId) {
+      Promise.resolve()
+        .then(() => (tempKey ? api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}) : null))
+        .catch(e => {
+          notify?.(e.message || 'The NPWP scan was not added to the document checklist.');
+          return null;
+        })
+        .then(kept =>
+          api(`/applications/${applicationId}/npwp-perusahaan`, 'PUT', {
+            ...extractPayload,
+            documentPath: kept?.document_path || null,
+          }),
+        )
+        .then(() => (onDocumentUploaded ? api(`/applications/${applicationId}`) : null))
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => notify?.(e.message || 'The NPWP scan was not added to the document checklist.'));
+        .catch(e => notify?.(e.message || 'Data NPWP perusahaan gagal disimpan ke database.'));
+    } else if (tempKey) {
+      api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}).catch(e =>
+        notify?.(e.message || 'The NPWP scan was not added to the document checklist.'),
+      );
     }
 
     onClose();
@@ -325,7 +394,10 @@ export function NpwpOcrModal({
     const scanned = {
       npwp: d.npwp_number || '',
       nama: d.nama || '',
+      nik: d.nik || '',
       alamat: d.alamat || '',
+      kelurahanKecamatan: d.kelurahan_kecamatan || '',
+      kotaProvinsi: d.kota_provinsi || '',
       kpp: d.kpp || '',
       tanggalTerdaftar: d.tanggal_terdaftar || '',
     };
@@ -911,6 +983,31 @@ export function NpwpOcrModal({
 
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
+                  {fieldHead('kelurahanKecamatan', <MapPin size={13} color="#2563eb" />, 'Sub-District / District')}
+                  <input
+                    id="ocr-npwp-kelurahanKecamatan"
+                    type="text"
+                    value={formData.kelurahanKecamatan}
+                    placeholder="Kelurahan, Kecamatan"
+                    onChange={setField('kelurahanKecamatan')}
+                    style={inputStyle(!!formData.kelurahanKecamatan)}
+                  />
+                </div>
+                <div>
+                  {fieldHead('kotaProvinsi', <MapPin size={13} color="#2563eb" />, 'City / Province')}
+                  <input
+                    id="ocr-npwp-kotaProvinsi"
+                    type="text"
+                    value={formData.kotaProvinsi}
+                    placeholder="Kota / Provinsi"
+                    onChange={setField('kotaProvinsi')}
+                    style={inputStyle(!!formData.kotaProvinsi)}
+                  />
+                </div>
+              </div>
+
+              <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
+                <div>
                   {fieldHead('kpp', <Landmark size={13} color="#2563eb" />, 'Registered Tax Office (KPP)')}
                   <input
                     id="ocr-npwp-kpp"
@@ -932,6 +1029,17 @@ export function NpwpOcrModal({
                     style={inputStyle(!!formData.tanggalTerdaftar)}
                   />
                 </div>
+              </div>
+              <div>
+                {fieldHead('nik', <Hash size={13} color="#2563eb" />, 'NIK (If Listed on Card)')}
+                <input
+                  id="ocr-npwp-nik"
+                  type="text"
+                  value={formData.nik}
+                  placeholder="16-digit NIK (optional)"
+                  onChange={setField('nik')}
+                  style={inputStyle(!!formData.nik)}
+                />
               </div>
             </div>
           </div>

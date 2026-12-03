@@ -1,5 +1,5 @@
 /** The values shown in the FAP sheet, worked out from the application, customer, profile and master data. */
-import type {useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, type useMasterData} from '@/shared/master-data';
 import type {FapSheetPreviewProps} from '@/features/fap/lib/types';
 import {resolveFinancingMethodGroup} from '@liugong/shared';
 
@@ -69,7 +69,11 @@ export function buildSheetValues(props: FapSheetPreviewProps, master: ReturnType
         ? formatDate(raw.applicationDate)
         : ''
       : formatDate(pick(raw.applicationDate, app.applicationDate, new Date().toISOString())),
-    branchCode: isOcrSide ? raw.branchCode || '' : pick(raw.branchCode, app.branchCode),
+    branchCode: masterDisplayValue(
+      master,
+      'branchCode',
+      isOcrSide ? raw.branchCode || '' : pick(raw.branchCode, app.branchCode),
+    ),
     customerStatus: isOcrSide
       ? (raw.customerStatus || raw.customerCategory || '').toUpperCase()
       : pick(

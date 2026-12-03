@@ -1,4 +1,5 @@
 /** Approvals / sign-off footer of the document, three signatories per row. */
+import {formatSignatureDateDisplay} from '@/features/pre-analysis/lib/defaults';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function SignOffPreview() {
@@ -167,7 +168,7 @@ export function SignOffPreview() {
                             cursor: 'pointer',
                           }}
                         >
-                          Date: {signatureDateToDisplay}
+                          Date: {formatSignatureDateDisplay(signatureDateToDisplay)}
                         </div>
                       </td>
                     );

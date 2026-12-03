@@ -1,5 +1,5 @@
 /** Application title, customer name and status badge. */
-import {branchNameOf, initialStatusCode, useMasterData} from '@/shared/master-data';
+import {initialStatusCode, masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {date} from '@/shared/lib/format';
 import {Badge} from '@/shared/ui/Badge';
@@ -22,6 +22,10 @@ export function DetailHeading() {
   const resolvedSegment = rawSegment && rawSegment !== '—'
     ? (master.industrySegment?.find(s => s.value === rawSegment || s.name === rawSegment)?.name || label(rawSegment))
     : null;
+  const resolvedBranch =
+    !draft.isNew && (draft.branchCode || a.branchCode)
+      ? masterDisplayValue(master, 'branchCode', draft.branchCode || a.branchCode)
+      : null;
   const mktPic = draft.mktPicName || a.mktPicName;
 
   return (
@@ -44,7 +48,7 @@ export function DetailHeading() {
               FAP: {a.fapNumber}
             </span>
           )}
-          {!draft.isNew && a.branchCode && <span>{branchNameOf(a.branchCode)}</span>}
+          {resolvedBranch && <span>{resolvedBranch}</span>}
           {resolvedCity && <span>{resolvedCity}</span>}
           {resolvedCompanyType && resolvedCompanyType !== '—' && <span>{resolvedCompanyType}</span>}
           {resolvedSegment && resolvedSegment !== '—' && <span>{resolvedSegment}</span>}

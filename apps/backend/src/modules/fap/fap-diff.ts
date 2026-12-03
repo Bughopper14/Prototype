@@ -126,7 +126,7 @@ function experience(app: any) {
  */
 const FIELDS: {key: string; label: string; rule?: string; anchor?: string; section?: string; system: (app: any) => any; number?: boolean}[] = [
   {key: 'applicationDate', label: 'Tanggal / Application Date', system: a => a.applicationDate},
-  {key: 'branchCode', rule: 'branchCode', anchor: 'companyAddress', label: 'Cabang / Branch Code', system: a => a.branchCode},
+  {key: 'branchCode', rule: 'branchCode', anchor: 'companyAddress', label: 'Cabang / Branch', system: a => a.branchCode},
   {key: 'customerStatus', rule: 'customerCategory', label: 'Status Debitur (New / Existing)', system: a => a.customerStatus || a.customerCategory},
   {key: 'companyType', rule: 'companyType', label: 'Tipe Perusahaan / Segmen', system: a => a.customer?.companyType || a.companyType},
   {key: 'companyName', rule: 'companyName', label: 'Nama Perusahaan', system: a => a.customer?.companyName || a.companyName},
@@ -204,13 +204,19 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
     if (extracted[f.key] === null || extracted[f.key] === undefined) continue;
     const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
     const document = f.key === 'stakeholders' ? formatStakeholders(extracted[f.key]) : text(extracted[f.key]);
+    // Printed FAP shows the branch name, while older signed uploads may still carry the branch code.
+    const matchesBranchCode =
+      f.key === 'branchCode' &&
+      !!app.branchRawCode &&
+      !!document &&
+      document.replace(/\s+/g, ' ').toUpperCase() === text(app.branchRawCode).replace(/\s+/g, ' ').toUpperCase();
     diffs.push(
       withRule(f, rule, {
         field: f.key,
         label: f.label,
         oldValue: system || '',
         newValue: document || '',
-        matched: !differs(f.key, system, document, !!f.number),
+        matched: !differs(f.key, system, document, !!f.number) || matchesBranchCode,
       }),
     );
   }

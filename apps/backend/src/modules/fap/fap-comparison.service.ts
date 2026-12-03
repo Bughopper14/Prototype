@@ -63,13 +63,15 @@ export class FapComparisonService {
     };
   }
 
-  /** The application with the names printed on the signed FAP instead of ids / codes (province, city, PIC position). */
+  /** The application with the names printed on the signed FAP instead of ids / codes (branch, province, city, PIC position). */
   private async withPrintedNames(app: any) {
     const pic = app.pic || {};
-    const names = await this.ocr.printedNames([app.province, app.city, pic.province, pic.city, pic.position]);
+    const names = await this.ocr.printedNames([app.province, app.city, app.branchCode, pic.province, pic.city, pic.position]);
     const name = (v: any) => names.get(v) ?? v;
     return {
       ...app,
+      branchCode: (app.branchCode ? names.get(`branch:${app.branchCode}`) : undefined) ?? app.branchCode,
+      branchRawCode: app.branchCode,
       province: name(app.province),
       city: name(app.city),
       pic: {...pic, province: name(pic.province), city: name(pic.city), position: name(pic.position)},

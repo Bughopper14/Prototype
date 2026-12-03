@@ -3,10 +3,17 @@ import {useState} from 'react';
 
 export interface NpwpOcrExtract {
   npwp?: string;
+  npwpNumber?: string;
   nama?: string;
+  nik?: string;
   alamat?: string;
+  kelurahanKecamatan?: string;
+  kotaProvinsi?: string;
   kpp?: string;
   tanggalTerdaftar?: string;
+  customFields?: Record<string, unknown>;
+  sourceFileName?: string;
+  tempKey?: string;
 }
 
 export function useNpwpOcr({
@@ -23,20 +30,25 @@ export function useNpwpOcr({
   const [npwpOcrOpen, setNpwpOcrOpen] = useState(false);
 
   const handleApplyNpwpOcr = (extracted: NpwpOcrExtract) => {
-    const npwpVal = (extracted.npwp || '').trim();
+    const npwpVal = (extracted.npwp || extracted.npwpNumber || '').trim();
     if (npwpVal) {
       setCustomerDraft((prev: any) => ({
         ...prev,
         npwp: npwpVal,
       }));
-      setDraft((prev: any) => ({
-        ...prev,
-        customer: {
-          ...(prev.customer || {}),
-          npwp: npwpVal,
-        },
-      }));
     }
+    setDraft((prev: any) => ({
+      ...prev,
+      ...(npwpVal
+        ? {
+            customer: {
+              ...(prev.customer || {}),
+              npwp: npwpVal,
+            },
+          }
+        : {}),
+      npwpPerusahaan: extracted,
+    }));
     if (customerCategory === 'EXISTING') {
       setCustomerCategory('NEW');
     }

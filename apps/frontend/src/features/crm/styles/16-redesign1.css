@@ -543,8 +543,14 @@
 
 .r1-v-num.active-blue {
   background: #eff6ff;
-  border: 2px solid #2563eb;
+  border: 2px solid #93c5fd;
   color: #1d4ed8;
+}
+
+.r1-v-num.waiting-hollow {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  color: #64748b;
 }
 
 .r1-v-num.rejected {

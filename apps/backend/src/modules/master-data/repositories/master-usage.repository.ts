@@ -319,7 +319,6 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     refs: locationRefs('city_id'),
     childChecks: [
       {table: CRM.masterDistricts, fkColumn: 'city_id', label: 'districts'},
-      {table: CRM.masterPostalCodes, fkColumn: 'city_id', label: 'ZIP codes'},
     ],
   },
   district: {
@@ -336,6 +335,7 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     hasActiveToggle: true,
     partnerFkColumn: 'village_id',
     refs: locationRefs('village_id'),
+    childChecks: [{table: CRM.masterPostalCodes, fkColumn: 'village_id', label: 'ZIP codes'}],
   },
   postalCode: {
     table: CRM.masterPostalCodes,
@@ -343,7 +343,6 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     hasActiveToggle: true,
     partnerFkColumn: 'postal_code_id',
     refs: locationRefs('postal_code_id'),
-    childChecks: [{table: CRM.masterVillages, fkColumn: 'postal_code_id', label: 'villages'}],
   },
   bankOrFinInstitution: {
     table: CRM.masterFinancialInstitutions,
@@ -588,22 +587,27 @@ export class MasterUsageRepository {
       throw new Problem(404, `Master item "${value}" was not found in "${groupKey}".`);
     }
 
-    const masterId = String(row.id);
+    const masterIds =
+      groupKey === 'postalCode'
+        ? await this.findPostalIds(q, value, parentValue)
+        : [String(row.id)];
+    const masterId = masterIds[0] || String(row.id);
     const name = String(row.name || value);
 
     const appIds = spec.customAppIds
       ? await spec.customAppIds(q, masterId, value)
-      : await this.findRefAppIds(q, masterId, spec.refs || []);
+      : await this.findRefAppIds(q, masterIds, spec.refs || []);
 
     const applications = await this.loadApplicationSummaries(q, appIds);
     const usedIn = applications.totalCount;
     const inProgressCount = applications.inProgressCount;
 
     let businessPartnersCount = 0;
-    if (spec.partnerFkColumn) {
+    if (spec.partnerFkColumn && masterIds.length) {
+      const idPlaceholders = masterIds.map(() => '?').join(',');
       const [[bpRow]] = await q.query<any[]>(
-        `SELECT COUNT(*) AS n FROM ${CRM.masterBusinessPartners} WHERE ${spec.partnerFkColumn} = ?`,
-        [masterId],
+        `SELECT COUNT(*) AS n FROM ${CRM.masterBusinessPartners} WHERE ${spec.partnerFkColumn} IN (${idPlaceholders})`,
+        masterIds,
       );
       businessPartnersCount = Number(bpRow?.n || 0);
     }
@@ -673,9 +677,12 @@ export class MasterUsageRepository {
 
     const row = await this.findMasterRow(conn, spec, groupKey, value, parentValue);
     if (!row) throw new Problem(404, `Master item "${value}" was not found.`);
+    const targetIds =
+      groupKey === 'postalCode' ? await this.findPostalIds(conn, value, parentValue) : [row.id];
 
     try {
-      await conn.execute(`DELETE FROM ${spec.table} WHERE id = ?`, [row.id]);
+      const idPlaceholders = targetIds.map(() => '?').join(',');
+      await conn.execute(`DELETE FROM ${spec.table} WHERE id IN (${idPlaceholders})`, targetIds);
     } catch (e: any) {
       if (e?.errno === 1451 || e?.code === 'ER_ROW_IS_REFERENCED_2' || e?.sqlState === '23000') {
         throw new Problem(
@@ -687,6 +694,20 @@ export class MasterUsageRepository {
     }
   }
 
+  private async findPostalIds(q: Queryable, postalCode: string, cityId?: string): Promise<string[]> {
+    const [rows] = cityId
+      ? await q.query<any[]>(
+          `SELECT m.id
+           FROM ${CRM.masterPostalCodes} m
+           JOIN ${CRM.masterVillages} v ON v.id = m.village_id
+           JOIN ${CRM.masterDistricts} d ON d.id = v.district_id
+           WHERE m.postal_code = ? AND d.city_id = ?`,
+          [postalCode, cityId],
+        )
+      : await q.query<any[]>(`SELECT id FROM ${CRM.masterPostalCodes} WHERE postal_code = ?`, [postalCode]);
+    return rows.map(r => String(r.id));
+  }
+
   private async findMasterRow(
     q: Queryable,
     spec: GroupSpec,
@@ -694,15 +715,21 @@ export class MasterUsageRepository {
     value: string,
     parentValue?: string,
   ): Promise<{id: string; name: string} | null> {
+    const nameCol = groupKey === 'postalCode' ? 'postal_code AS name' : 'name';
     if (groupKey === 'postalCode' && parentValue) {
       const [rows] = await q.query<any[]>(
-        `SELECT id, name FROM ${spec.table} WHERE postal_code = ? AND city_id = ? LIMIT 1`,
+        `SELECT m.id, m.postal_code AS name
+         FROM ${spec.table} m
+         JOIN ${CRM.masterVillages} v ON v.id = m.village_id
+         JOIN ${CRM.masterDistricts} d ON d.id = v.district_id
+         WHERE m.postal_code = ? AND d.city_id = ?
+         LIMIT 1`,
         [value, parentValue],
       );
       return rows[0] ? {id: String(rows[0].id), name: String(rows[0].name)} : null;
     }
     const [rows] = await q.query<any[]>(
-      `SELECT id, name FROM ${spec.table} WHERE ${spec.keyColumn} = ? LIMIT 1`,
+      `SELECT id, ${nameCol} FROM ${spec.table} WHERE ${spec.keyColumn} = ? LIMIT 1`,
       [value],
     );
     return rows[0] ? {id: String(rows[0].id), name: String(rows[0].name)} : null;
@@ -728,16 +755,18 @@ export class MasterUsageRepository {
     return rowsToUsageMap(rows);
   }
 
-  private async findRefAppIds(q: Queryable, masterId: string, refs: RefQuerySpec[]): Promise<string[]> {
-    if (!refs.length) return [];
+  private async findRefAppIds(q: Queryable, masterIds: string | string[], refs: RefQuerySpec[]): Promise<string[]> {
+    const ids = Array.isArray(masterIds) ? masterIds : [masterIds];
+    if (!refs.length || !ids.length) return [];
+    const idPlaceholders = ids.map(() => '?').join(',');
     const parts = refs.map(
       ref =>
         `SELECT r.application_id AS app_id
          FROM ${ref.table} r
          JOIN ${CRM.applications} a ON a.id = r.application_id AND a.deleted_at IS NULL
-         WHERE r.${ref.fkColumn} = ?${ref.extraWhere ? ` AND ${ref.extraWhere}` : ''}`,
+         WHERE r.${ref.fkColumn} IN (${idPlaceholders})${ref.extraWhere ? ` AND ${ref.extraWhere}` : ''}`,
     );
-    const params = refs.map(() => masterId);
+    const params = refs.flatMap(() => ids);
     const [rows] = await q.query<any[]>(
       `SELECT DISTINCT u.app_id FROM (${parts.join(' UNION ALL ')}) u`,
       params,

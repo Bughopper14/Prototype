@@ -406,7 +406,11 @@ export function ApprovalPanel() {
       });
     }
 
-    const unmatchedGaps = legalGaps.filter(g => !matchedLegalGaps.has(g));
+    // "Minimum 1 Establishment Deed is required" is shown when clicking Submit (in SubmitStageDialog),
+    // while the outer readiness panel lists deeds once the user has added or uploaded one.
+    const unmatchedGaps = legalGaps.filter(
+      g => !matchedLegalGaps.has(g) && !/Minimum 1 Establishment Deed/i.test(g.label),
+    );
     unmatchedGaps.forEach((g, idx) => {
       rows.push({
         id: `legal-gap-${idx}`,
@@ -417,16 +421,29 @@ export function ApprovalPanel() {
     });
 
     if (!rows.length) {
-      rows.push({
-        id: 'missing-establishment-deed',
-        name: 'Minimum 1 Establishment Deed is required',
-        isComplete: false,
-        statusLabel: 'Add in Legal tab',
-      });
+      const deedDoc = ((a.documentChecks || []) as any[]).find(
+        (d: any) => d.stageCode === selectedStage?.stage && d.documentCode === 'DEED' && Array.isArray(d.files) && d.files.length > 0,
+      );
+      if (deedDoc) {
+        const docApprovalState = deedDoc.approval?.state || deedDoc.approvalStatus || 'NOT_STARTED';
+        rows.push({
+          id: deedDoc.id || 'uploaded-deed-doc',
+          name: deedDoc.documentName || 'Legal Deed',
+          isComplete: docApprovalState === 'APPROVED',
+          statusLabel:
+            docApprovalState === 'APPROVED'
+              ? ''
+              : docApprovalState === 'REJECTED'
+                ? 'Rejected'
+                : docApprovalState === 'IN_APPROVAL'
+                  ? 'In approval'
+                  : 'Not submitted',
+        });
+      }
     }
 
     return rows;
-  }, [showLegalDeeds, a.legal?.deeds, deedSectionPlace, legalGaps, stageLabel]);
+  }, [showLegalDeeds, a.legal?.deeds, a.documentChecks, selectedStage?.stage, deedSectionPlace, legalGaps, stageLabel]);
 
 
   const groupedLevels = useMemo(() => levelsOf(stagePlace), [stagePlace]);
@@ -449,7 +466,7 @@ export function ApprovalPanel() {
     if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} · Opened again`, tone: 'red'};
     if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} · Approved`, tone: 'green'};
     if (stageRound.locked) return {label: `${roundPrefix} · Locked`, tone: 'amber'};
-    return {label: `${roundPrefix} · In approval`, tone: 'blue'};
+    return {label: roundPrefix, tone: 'blue'};
   }, [stageRound]);
 
   // A stage or group is shown as rejected while somebody rejected a step of its newest round and a stage under it still waits to be
@@ -715,7 +732,7 @@ export function ApprovalPanel() {
                   )}
                 </div>
 
-                {showLegalDeeds && (
+                {showLegalDeeds && stageLegalDeeds.length > 0 && (
                   <div className="sub-group">
                     <div className="sub-group-head">
                       <span className="sub-group-label">Legal Deeds</span>

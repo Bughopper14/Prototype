@@ -20,7 +20,7 @@ import {
 import {buildInspectRow} from '@/features/applications/components/workspace/ApprovalSummary';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {screenOf} from '@/features/applications/lib/workspace/stage';
-import {DocumentInspectModal} from '@/features/documents/components/checklist/DocumentInspectModal';
+import {DocumentInspectModal} from '@/features/documents/components/checklist/LazyDocumentInspectModal';
 import {storedFileUrl} from '@/features/documents/lib/checklist/file-url';
 import {useDocumentsStudioContext} from '@/features/documents/components/studio/DocumentsContext';
 import {useMasterData} from '@/shared/master-data';

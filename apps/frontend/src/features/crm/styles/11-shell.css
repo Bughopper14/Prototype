@@ -17,6 +17,7 @@ main {
 
 .loading-strip {
   left: 0 !important;
+  z-index: 95 !important;
 }
 
 /* ===== TOP NAVBAR (Gambar 3) ===== */
@@ -507,4 +508,25 @@ aside.crm-sidebar-drawer.drawer-open {
 /* Narrow screens: the signed-in label stays on one line and does not push the Apps Hub button */
 @media (max-width: 480px) {
   .crm-brand-subtitle { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.crm-page-loading {
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.crm-page-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #e2e8f0;
+  border-top-color: #002c5f;
+  animation: spin 0.75s linear infinite;
 }

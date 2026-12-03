@@ -408,12 +408,11 @@ export class FapFreezeRepository {
       frozenDeeds.set(d.id, {id: frozenDeedId, name: `Deed ${d.deed_number ?? ''}`.trim()});
       const [holders] = await conn.query<any[]>(
         `SELECT s.*,rt.code AS rt_code,rt.name AS rt_name,po.code AS po_code,po.name AS po_name,
-                de.code AS de_code,de.name AS de_name,src.deed_number AS source_deed_number,${LOCATION_COLUMNS('s')}
+                de.code AS de_code,de.name AS de_name,${LOCATION_COLUMNS('s')}
          FROM ${CRM.fapLegalStakeholders} s
          LEFT JOIN ${CRM.masterLegalRepresentativeTypes} rt ON rt.id=s.representative_type_id
          LEFT JOIN ${CRM.masterStakeholderPositions} po ON po.id=s.position_id
          LEFT JOIN ${CRM.masterLegalDesignations} de ON de.id=s.designation_id
-         LEFT JOIN ${CRM.fapLegalDeeds} src ON src.id=s.source_deed_id
          ${LOCATION_JOINS('s')}
          WHERE s.deed_id=? AND s.deleted_at IS NULL AND s.is_active=1 ORDER BY s.created_at,s.id`,
         [d.id],
@@ -717,7 +716,8 @@ export class FapFreezeRepository {
       freezeId: h.id as string,
       frozenAt: h.frozen_at,
       applicationDate: day(h.application_date),
-      branchCode: h.branch_code,
+      branchCode: h.branch_name || h.branch_code,
+      branchRawCode: h.branch_code,
       customerStatus: h.customer_category,
       companyType: h.business_category_code,
       companyName: h.company_name,
