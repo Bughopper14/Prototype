@@ -4,7 +4,11 @@ import {
   pickImageFile,
   imageUploadHandler,
 } from '@/features/pre-analysis/lib/rich-editor';
-import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
+import {
+  CRM_EDITOR_TOOLBAR,
+  CRM_EDITOR_TOOLBAR_GROUPS,
+  richEditorCss,
+} from '@/shared/ui/rich-editor/editor-css';
 import {useRef, useMemo} from 'react';
 import {getStaticAssetUrl} from '@/features/pre-analysis/lib/text';
 import {Editor} from '@tinymce/tinymce-react';
@@ -90,7 +94,7 @@ export function PreAnalysisRichEditor({
             file: {title: 'File', items: 'newdocument | preview | print'},
             edit: {title: 'Edit', items: 'undo redo | cut copy paste pastetext | selectall | searchreplace'},
             insert: {title: 'Insert', items: 'image link table | hr charmap emoticons | insertdatetime'},
-            view: {title: 'View', items: 'visualaid visualblocks | code | fullscreen'},
+            view: {title: 'View', items: 'visualaid visualblocks | fullscreen'},
             format: {
               title: 'Format',
               items:
@@ -115,15 +119,14 @@ export function PreAnalysisRichEditor({
             'emoticons',
             'searchreplace',
             'visualblocks',
-            'code',
             'fullscreen',
             'preview',
             'insertdatetime',
             'table',
             'wordcount',
           ],
-          toolbar:
-            'undo redo | blocks | bold italic underline forecolor | align | bullist numlist | link image table | code fullscreen',
+          toolbar: CRM_EDITOR_TOOLBAR,
+          toolbar_groups: CRM_EDITOR_TOOLBAR_GROUPS,
           image_title: true,
           automatic_uploads: true,
           file_picker_types: 'image',

@@ -1,4 +1,15 @@
-/** Look of the TinyMCE toolbar, menu bar and frame inside the CRM form (scoped to the editor wrapper). */
+/** Shared TinyMCE toolbar config + CSS inside the CRM form (scoped to the editor wrapper). */
+export const CRM_EDITOR_TOOLBAR =
+  'undo redo | blocks | bold italic underline forecolor | align | moreActions';
+
+export const CRM_EDITOR_TOOLBAR_GROUPS = {
+  moreActions: {
+    icon: 'more-drawer',
+    tooltip: 'More...',
+    items: 'bullist numlist | link image table | fullscreen',
+  },
+};
+
 export const richEditorCss = (showMenubar: boolean) => `
         .preana-rich-editor-wrapper .tox.tox-tinymce {
           border: none !important;
@@ -54,8 +65,7 @@ export const richEditorCss = (showMenubar: boolean) => `
           min-height: 36px !important;
           padding: 2px 6px !important;
           background: #ffffff !important;
-          overflow-x: auto !important;
-          scrollbar-width: thin !important;
+          overflow: hidden !important;
         }
         .preana-rich-editor-wrapper .tox .tox-toolbar__group {
           display: inline-flex !important;

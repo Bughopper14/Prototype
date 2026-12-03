@@ -1,28 +1,15 @@
 /** Bank facilities (references) table, up to 5 rows. */
+import {safeHtml} from '@/shared/lib/sanitize-html';
 import type {SheetValues} from '@/features/fap/lib/sheet/sheet-values';
 import type {CellWriters} from '@/features/fap/lib/sheet/cell-writers';
 
-function cleanHtmlText(val?: string): string {
-  if (!val) return '';
-  return val
-    .replace(/<br\s*[\/]?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\n\s*\n/g, '\n')
-    .trim();
-}
-
 export function applyReferences({
+  doc,
   d,
   setText,
   isNoneVal,
 }: {
+  doc: Document;
   d: SheetValues;
   setText: CellWriters['setText'];
   isNoneVal: CellWriters['isNoneVal'];
@@ -71,5 +58,8 @@ export function applyReferences({
     totalMonthlyInstallment > 0 ? totalMonthlyInstallment.toLocaleString('id-ID') : '',
   );
 
-  setText('fap-cell-ref-comments', cleanHtmlText(d.referenceComments));
+  const commentsCell = doc.getElementById('fap-cell-ref-comments');
+  if (commentsCell) {
+    commentsCell.innerHTML = safeHtml(d.referenceComments);
+  }
 }

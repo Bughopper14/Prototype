@@ -112,7 +112,7 @@ export const FAP_PAGE_10 = `<table cellpadding="0" cellspacing="0">
 <td class="xl100" id="fap-cell-lbl-ref-total">TOTAL</td>
 <td class="xl172 fap-autofill-val" id="fap-cell-ref-total-installment" colspan="3" style="border-right:.5pt solid black;text-align:right !important;font-weight:bold;padding-right:4px !important;"> </td>
 <td class="xl100" id="fap-cell-lbl-ref-comments">Comments :</td>
-<td class="xl99 fap-autofill-val" id="fap-cell-ref-comments" colspan="8" style="padding-left:6px !important;"> </td>
+<td class="xl99 fap-autofill-val" id="fap-cell-ref-comments" colspan="8" style="padding:6px 10px !important; text-align:left; vertical-align:top; font-size:24.0pt; font-family:Calibri,sans-serif; color:#002060; line-height:1.25; white-space:normal; overflow-wrap:anywhere; word-wrap:break-word; word-break:break-word; overflow:hidden; cursor:pointer;"> </td>
 <td class="xl80"> </td>
 <td class="xl70"></td>
 <td class="xl70"></td>

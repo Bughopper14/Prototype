@@ -196,7 +196,20 @@ export function useFapPreviewSync({
         input?.focus();
         if (fieldKey === 'proposalNotes' || fieldKey === 'referenceComments') {
           try {
-            (window as any).tinymce?.activeEditor?.focus();
+            const ta = el.querySelector('textarea') as HTMLTextAreaElement | null;
+            const tinymce = (window as any).tinymce;
+            const editor = (ta?.id && tinymce?.get?.(ta.id)) || tinymce?.activeEditor;
+            if (editor) {
+              editor.focus();
+            } else if (ta?.id) {
+              setTimeout(() => {
+                try {
+                  (window as any).tinymce?.get?.(ta.id)?.focus();
+                } catch (_) {
+                  /* editor not ready */
+                }
+              }, 250);
+            }
           } catch (_) {
             /* editor not ready */
           }

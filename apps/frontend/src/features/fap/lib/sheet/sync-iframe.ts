@@ -56,7 +56,7 @@ export function syncIframeValues({
   applyCustomerProfile({d, setText});
   applyFinancingPurpose({d, setText, master});
   applyFixedAssets({d, props, setText, isNoneVal});
-  applyReferences({d, setText, isNoneVal});
+  applyReferences({doc, d, setText, isNoneVal});
   applyProjects({d, setText, isNoneVal});
   applyProposalAndTerms({doc, d, setText, master});
   applyRealizationPlan({d, setText});
