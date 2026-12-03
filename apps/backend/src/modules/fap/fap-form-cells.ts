@@ -162,7 +162,10 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     for (const [cell, label] of [['purpose', 'working capital / investment'], ['curr', 'currency'], money, ['rate', 'interest rate'], ['tenor', 'tenor'], ['payment', 'payment method']] as const)
       add(`tc-${column}-${cell}`, `${name}: ${label}`, 'Terms & Conditions', '');
   }
-    const plan = [Number(p.realization_liugong_he) || 0, Number(p.realization_liugong_truck) || 0, Number(p.realization_non_liugong_he) || 0, Number(p.realization_non_liugong_truck) || 0];
+    // the form crosses out the other one of "IDR / USD" once a currency is chosen; nothing is crossed out before that
+  add('prop-curr-choice', 'Currency of the financing value (IDR / USD)', 'Financing Proposal', p.currency_code === 'IDR' || p.currency_code === 'USD' ? p.currency_code : '');
+
+  const plan = [Number(p.realization_liugong_he) || 0, Number(p.realization_liugong_truck) || 0, Number(p.realization_non_liugong_he) || 0, Number(p.realization_non_liugong_truck) || 0];
   add('prop-asset-lg-he', 'Realization plan LiuGong: HE', 'Realization Plan', amount(plan[0]), 'number');
   add('prop-asset-lg-truck', 'Realization plan LiuGong: truck', 'Realization Plan', amount(plan[1]), 'number');
   add('prop-asset-lg-unit', 'Realization plan LiuGong: unit', 'Realization Plan', amount(plan[0] + plan[1]), 'number');
