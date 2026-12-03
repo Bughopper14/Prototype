@@ -7,6 +7,7 @@ import {
   groupNotificationsByDay,
   resolveNotificationTab,
 } from '@/features/activity/lib/notification-meta';
+import type {SystemNotificationItem} from '@/features/activity/lib/types';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {CRM_BASE} from '@/shared/lib/routes';
 import {Bell, CheckCircle2} from 'lucide-react';
@@ -30,7 +31,8 @@ export function NotificationBellPopover() {
     () => notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id)),
     [notifications, readNotificationIds],
   );
-  const dayGroups = useMemo(() => groupNotificationsByDay(unreadList), [unreadList]);
+  const topUnreadList = useMemo(() => unreadList.slice(0, 5), [unreadList]);
+  const dayGroups = useMemo(() => groupNotificationsByDay(topUnreadList), [topUnreadList]);
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +51,47 @@ export function NotificationBellPopover() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  const openItem = (item: SystemNotificationItem) => {
+    setOpen(false);
+    void markNotificationRead(item.id);
+    const targetTab = item.tabIndex ?? resolveNotificationTab(item);
+    if (item.applicationId) {
+      openApplication(item.applicationId, targetTab);
+    } else {
+      navigate(`${CRM_BASE}/notifications`);
+    }
+  };
+
+  const renderItemRow = (item: SystemNotificationItem) => {
+    const visual = getNotificationVisual(item);
+    const subtitle = formatNotificationSubtitle(item);
+    const clock = formatNotificationClock(item.createdAt);
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className="nav-notif-item"
+        onClick={() => openItem(item)}
+      >
+        <span className="nav-notif-dot" aria-hidden="true" />
+        <NotificationGlyph visual={visual} size={32} />
+        <div className="nav-notif-item-content">
+          <div className="nav-notif-item-top">
+            <span className="nav-notif-item-title">{item.title}</span>
+            {clock && <span className="nav-notif-item-time">{clock}</span>}
+          </div>
+          {subtitle && <div className="nav-notif-item-sub">{subtitle}</div>}
+          {item.targetRecipient && (
+            <div style={{marginTop: 3, fontSize: 11, fontWeight: 600, color: '#1e40af'}}>
+              To: {item.targetRecipient}
+            </div>
+          )}
+        </div>
+      </button>
+    );
+  };
 
   const badgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
 
@@ -92,41 +135,7 @@ export function NotificationBellPopover() {
               dayGroups.map(group => (
                 <div key={group.key} className="nav-notif-day-group">
                   <div className="nav-notif-day-label">{group.label}</div>
-                  <div className="nav-notif-day-list">
-                    {group.items.map(item => {
-                      const visual = getNotificationVisual(item);
-                      const subtitle = formatNotificationSubtitle(item);
-                      const clock = formatNotificationClock(item.createdAt);
-                      const targetTab = item.tabIndex ?? resolveNotificationTab(item);
-
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="nav-notif-item"
-                          onClick={() => {
-                            setOpen(false);
-                            void markNotificationRead(item.id);
-                            if (item.applicationId) {
-                              openApplication(item.applicationId, targetTab);
-                            } else {
-                              navigate(`${CRM_BASE}/notifications`);
-                            }
-                          }}
-                        >
-                          <span className="nav-notif-dot" aria-hidden="true" />
-                          <NotificationGlyph visual={visual} size={32} />
-                          <div className="nav-notif-item-content">
-                            <div className="nav-notif-item-top">
-                              <span className="nav-notif-item-title">{item.title}</span>
-                              {clock && <span className="nav-notif-item-time">{clock}</span>}
-                            </div>
-                            {subtitle && <div className="nav-notif-item-sub">{subtitle}</div>}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <div className="nav-notif-day-list">{group.items.map(renderItemRow)}</div>
                 </div>
               ))
             )}

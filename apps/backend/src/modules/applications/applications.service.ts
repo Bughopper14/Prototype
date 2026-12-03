@@ -27,7 +27,7 @@ import {checklistStatus} from './workflow/checklist-status';
 import {evaluateMandatoryRules} from './workflow/mandatory-check';
 import {calculateWeightedStageProgress} from './workflow/stage-progress';
 import {groupsOf, stagesOf, WorkflowConfigRepository, type WorkflowConfig} from './workflow/workflow-config.repository';
-import {ApprovalsService, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
+import {ApprovalsService, latestRounds, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
 import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repository';
 import {userId} from '../../core/db/user-id';
 import {userName, userNames} from '../../core/db/user-names';
@@ -311,6 +311,7 @@ export class ApplicationsService {
         ? this.viewStage(cfg, progressOf.get(r.id) ?? [])
         : null;
       const appSteps = stepsByApp.get(r.id) ?? [];
+      const latestAppSteps = [...latestRounds(appSteps).values()].flat();
       const appProgress = progressOf.get(r.id) ?? [];
       // Work on the FAP stage is data that only the FAP screens hold (PIC, projects, banks, proposal, statements, deeds), an uploaded signed FAP, or a locked form.
       // Not the company profile (it is saved when the application is created) and not the FAP number (Pre-analysis asks for it too): starting with
@@ -354,11 +355,18 @@ export class ApplicationsService {
         );
         const groupRound = newestRound(appSteps.filter((s: AppStep) => s.scope === 'GROUP' && s.groupCode === st.groupCode));
 
+        const stageLatestSteps = latestAppSteps.filter((s: AppStep) => s.stageCode === st.code);
+        const rejectedChildStep = stageLatestSteps.find((s: AppStep) => s.status === 'REJECTED' && s.decision === 'REJECTED');
+        const hasRejectedChild =
+          Boolean(rejectedChildStep) ||
+          stageLatestSteps.some((s: AppStep) => s.status === 'REJECTED') ||
+          matchedDocs.some((d: any) => d.checklist_status === 'REJECTED' || d.checklist_approval_status === 'REJECTED');
+
         let status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED' = 'NOT_STARTED';
-        // the stored state of the stage decides; a submitted stage waits until it is completed
+        // the stored state of the stage decides; also surface NEEDS_CHANGES if any document/section under the stage is currently rejected
         if (p?.completed_at || p?.approval_status === 'APPROVED') {
           status = 'APPROVED';
-        } else if (p?.approval_status === 'REJECTED' && !p?.submitted_at) {
+        } else if ((p?.approval_status === 'REJECTED' && !p?.submitted_at) || hasRejectedChild) {
           status = 'NEEDS_CHANGES';
         } else if (p?.submitted_at) {
           status = 'WAITING_APPROVAL';
@@ -412,11 +420,12 @@ export class ApplicationsService {
           approvedBy = levels.length ? approval : '-';
           if (p?.completed_at) approvedOn = shortDate(p.completed_at);
         } else if (status === 'NEEDS_CHANGES') {
-          // rejected on the stage itself, or opened again by the rejection of its group
+          // rejected on the stage itself, opened again by group rejection, or rejected on a document/section under this stage
           const own = rounds.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
           const ofGroup = groupRound.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
           if (own) returnedBy = `${approverLabel(own.authorityName, own.isPicMarketing)}, level ${approvalLevels(rounds).findIndex(l => l.sortOrder === own.sortOrder) + 1}`;
           else if (ofGroup) returnedBy = `${approverLabel(ofGroup.authorityName, ofGroup.isPicMarketing)}, group approval`;
+          else if (rejectedChildStep) returnedBy = `${approverLabel(rejectedChildStep.authorityName, rejectedChildStep.isPicMarketing)} (item rejected)`;
           returnAction = `${owner} revises & resubmits`;
         } else if (status === 'WAITING_APPROVAL') {
           const open = rounds.filter(s => s.status === 'PENDING');
@@ -2543,7 +2552,7 @@ export class ApplicationsService {
     return this.detailOr404(id, actor);
   }
 
-  /** Sends clean outcome notifications (rejected / deed approved / stage or application approved) to submitter & PIC Marketing. */
+  /** Sends outcome notifications on every approval/rejection level (including intermediate levels) to submitter, PIC Marketing, and creator. */
   private async notifyDecision(
     applicationId: string,
     app: any,
@@ -2554,13 +2563,14 @@ export class ApplicationsService {
     actor: Actor,
     remarks?: string | null,
   ) {
-    if (!result.rejected && !result.scopeApproved) return;
-    const recipients = [result.step.createdBy, app.mkt_pic_id]
+    const recipients = [result.step.createdBy, app.mkt_pic_id, app.created_by]
       .map(Number)
       .filter(n => Number.isInteger(n) && n > 0);
     if (!recipients.length) return;
     const actorName = actor.name || actor.username || 'Reviewer';
     const shortRole = (actor.displayRole || '').replace(/\s*\([^)]+\)\s*$/, '').trim() || actorName;
+    const approverLabel = actorName !== shortRole ? `${actorName} (${shortRole})` : actorName;
+    const note = String(remarks ?? '').trim();
     const step = result.step;
     const isDeed = step.scope === 'SECTION' && step.sectionCode === DEED_SECTION;
     const isComparison = step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION;
@@ -2574,42 +2584,46 @@ export class ApplicationsService {
             : '?tab=10';
 
     if (result.rejected) {
-      const reason = String(remarks ?? '').trim();
       const type = step.scope === 'DOCUMENT' ? 'DOCUMENT_REJECTED' : isDeed ? 'DEED_REJECTED' : 'WORKFLOW_REJECTED';
-      const detail = reason ? `${shortRole}: "${reason}"` : `rejected by ${actorName}`;
+      const detail = note ? `${approverLabel}: "${note}"` : `rejected by ${approverLabel}`;
       await notifyUsers(recipients, actor, {
         applicationId,
         deedId: isDeed ? step.subjectId : null,
         type,
-        title: `${decided.displayName} was rejected`,
+        title: `${decided.displayName} · level ${decided.level} was rejected`,
         message: `${company ? `${company} · ` : ''}${detail}`,
         actionUrl,
       });
       return;
     }
 
+    const approveDetail = note ? `${approverLabel}: "${note}"` : approverLabel;
+
     if (isDeed) {
       await notifyUsers(recipients, actor, {
         applicationId,
         deedId: step.subjectId,
         type: 'DEED_APPROVED',
-        title: `Legal approved ${decided.displayName}`,
-        message: `${company ? `${company} · ` : ''}${actorName}`,
+        title: result.scopeApproved
+          ? `Legal approved ${decided.displayName}`
+          : `${decided.displayName} · level ${decided.level} approved`,
+        message: `${company ? `${company} · ` : ''}${approveDetail}`,
         actionUrl: '?tab=5',
       });
       return;
     }
 
-    const appApproved = (await this.approvals.stateFor(applicationId, app.workflow_freeze_id)) === 'APPROVED';
-    const title =
-      step.scope === 'GROUP' || appApproved
+    const appApproved = result.scopeApproved && (await this.approvals.stateFor(applicationId, app.workflow_freeze_id)) === 'APPROVED';
+    const title = !result.scopeApproved
+      ? `${decided.displayName} · level ${decided.level} approved`
+      : step.scope === 'GROUP' || appApproved
         ? `${decided.displayName} approved — application approved`
         : `${decided.displayName} approved`;
     await notifyUsers(recipients, actor, {
       applicationId,
       type: 'WORKFLOW_APPROVED',
       title,
-      message: `${company ? `${company} · ` : ''}${shortRole}`,
+      message: `${company ? `${company} · ` : ''}${approveDetail}`,
       actionUrl,
     });
   }

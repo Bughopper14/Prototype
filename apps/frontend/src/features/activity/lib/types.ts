@@ -45,6 +45,14 @@ export interface SystemNotificationItem {
   section?: string;
   tabIndex?: number;
   actionUrl?: string | null;
+  authorityName?: string | null;
+  recipientUserId?: number | null;
+  targetRecipient?: string | null;
+  scopeType?: string | null;
+  stageCode?: string | null;
+  documentCode?: string | null;
+  levelNo?: number | null;
+  isLiveAction?: boolean;
   title: string;
   message: string;
   priority?: 'high' | 'normal';

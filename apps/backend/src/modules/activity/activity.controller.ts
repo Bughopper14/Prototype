@@ -3,7 +3,9 @@ import {ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
 import {activityFeed} from './activity-log';
-import {markAllNotificationsRead, markNotificationRead, notificationsOf} from './notifications';
+import {markAllNotificationsRead, markNotificationRead, notificationsOf, notificationsOfAll} from './notifications';
+
+const isAdminActor = (actor: ApiRequest['actor']) => Boolean(actor?.isAdmin || actor?.role === 'ADMIN');
 
 @Controller(API_PREFIX)
 export class ActivityController {
@@ -17,7 +19,7 @@ export class ActivityController {
   @Get('notifications')
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
-    return notificationsOf(req.actor.portalUserId);
+    return isAdminActor(req.actor) ? notificationsOfAll() : notificationsOf(req.actor.portalUserId);
   }
 
   @Patch('notifications/read-all')
@@ -30,7 +32,11 @@ export class ActivityController {
   @Patch('notifications/:id/read')
   async markNotificationRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
-    ensure(await markNotificationRead(req.params.id, req.actor.portalUserId), 'Notification not found.', 404);
+    ensure(
+      await markNotificationRead(req.params.id, req.actor.portalUserId, isAdminActor(req.actor)),
+      'Notification not found.',
+      404,
+    );
     return {ok: true};
   }
 }

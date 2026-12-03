@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import {CRM} from '../../core/db/crm-tables';
 import {pool} from '../../core/db/pool';
 import type {ActivityActor} from './activity-log';
-import {activeOf, holdersOf} from './users/recipients';
+import {activeOf, holdersOf, userDisplayNames} from './users/recipients';
 
 export type NewNotification = {
   applicationId: string;
@@ -57,7 +57,8 @@ export async function notificationsOf(userId: number) {
      FROM ${CRM.applicationNotifications} n
      LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
-     WHERE n.recipient_user_id=? AND (a.id IS NULL OR a.deleted_at IS NULL)
+     WHERE n.recipient_user_id=?
+       AND (a.id IS NULL OR a.deleted_at IS NULL)
      ORDER BY n.created_at DESC LIMIT 200`,
     [userId],
   );
@@ -77,14 +78,55 @@ export async function notificationsOf(userId: number) {
   }));
 }
 
-/** Marks one of the user's own notifications as read; false when it is not theirs or does not exist. */
-export async function markNotificationRead(id: string, userId: number) {
+/** Super Admin overview: returns all notifications across recipients along with who each notification targets. */
+export async function notificationsOfAll() {
+  const [rows] = await pool.query<any[]>(
+    `SELECT n.*,p.company_name,a.application_number
+     FROM ${CRM.applicationNotifications} n
+     LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
+     LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
+     WHERE (a.id IS NULL OR a.deleted_at IS NULL)
+     ORDER BY n.created_at DESC LIMIT 200`,
+  );
+  const names = await userDisplayNames(rows.map(r => Number(r.recipient_user_id)));
+  return rows.map(r => {
+    const recipientUserId = Number(r.recipient_user_id);
+    return {
+      id: r.id,
+      applicationId: r.application_id,
+      applicationNumber: r.application_number ?? null,
+      deedId: r.deed_id,
+      type: r.notification_type,
+      companyName: r.company_name || '',
+      recipientUserId,
+      targetRecipient: names.get(recipientUserId) ?? `User #${recipientUserId}`,
+      title: r.title,
+      message: r.message,
+      actionUrl: r.action_url ?? null,
+      isRead: !!r.is_read,
+      readAt: r.read_at,
+      createdAt: r.created_at,
+    };
+  });
+}
+
+/** Marks one notification as read for its owner; Super Admin inspecting another user's notification succeeds without mutating that user's DB read state. */
+export async function markNotificationRead(id: string, userId: number, allowAdminView = false) {
+  if (String(id).startsWith('approval:')) return true;
   const [result] = await pool.execute<any>(
     `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
      WHERE id=? AND recipient_user_id=?`,
     [id, userId],
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows > 0) return true;
+  if (allowAdminView) {
+    const [exists] = await pool.query<any[]>(
+      `SELECT id FROM ${CRM.applicationNotifications} WHERE id=? LIMIT 1`,
+      [id],
+    );
+    return exists.length > 0;
+  }
+  return false;
 }
 
 /** Marks all unread notifications of the signed-in user as read in one query. */

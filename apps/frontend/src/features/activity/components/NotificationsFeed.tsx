@@ -1,48 +1,91 @@
 /** Notifications page body: filters, day-grouped cards (TODAY / YESTERDAY / date) and jump-to-application. */
 import {NotificationCard} from '@/features/activity/components/notifications/NotificationCard';
 import {NotificationsEmptyState} from '@/features/activity/components/notifications/NotificationsEmptyState';
-import {NotificationsFilters} from '@/features/activity/components/notifications/NotificationsFilters';
+import {
+  NotificationsFilters,
+  type NotificationFilter,
+  type NotificationRecipientOption,
+} from '@/features/activity/components/notifications/NotificationsFilters';
 import {NotificationsHeader} from '@/features/activity/components/notifications/NotificationsHeader';
 import {filterNotifications} from '@/features/activity/lib/activity-format';
 import {groupNotificationsByDay} from '@/features/activity/lib/notification-meta';
 import {type SystemNotificationItem} from '@/features/activity/lib/types';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 
 interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
   readNotificationIds: Set<string>;
+  isAdmin?: boolean;
   onOpen: (applicationId: string, tabIndex?: number) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
 }
 
+const recipientKeyOf = (n: SystemNotificationItem) =>
+  n.recipientUserId != null
+    ? `u:${n.recipientUserId}`
+    : n.targetRecipient
+      ? `n:${n.targetRecipient.toLowerCase()}`
+      : '';
+
 export function EnhancedNotificationsPage({
   notifications,
   readNotificationIds,
+  isAdmin = false,
   onOpen,
   onMarkRead,
   onMarkAllRead,
 }: EnhancedNotificationsPageProps) {
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [filter, setFilter] = useState<NotificationFilter>('all');
   const [search, setSearch] = useState('');
+  const [recipient, setRecipient] = useState('ALL');
 
-  const unreadList = notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id));
-  const displayList = filterNotifications(filter === 'unread' ? unreadList : notifications, search);
+  const recipientOptions = useMemo<NotificationRecipientOption[]>(() => {
+    if (!isAdmin) return [];
+    const byKey = new Map<string, NotificationRecipientOption>();
+    for (const n of notifications) {
+      const label = String(n.targetRecipient || '').trim();
+      const key = recipientKeyOf(n);
+      if (!label || !key) continue;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        byKey.set(key, {key, label, count: 1});
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [isAdmin, notifications]);
+
+  const activeRecipient =
+    isAdmin && recipient !== 'ALL' && recipientOptions.some(o => o.key === recipient) ? recipient : 'ALL';
+  const scopedList =
+    activeRecipient === 'ALL'
+      ? notifications
+      : notifications.filter(n => recipientKeyOf(n) === activeRecipient);
+
+  const allUnreadList = notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id));
+  const unreadList = scopedList.filter(n => !n.readAt && !readNotificationIds.has(n.id));
+  const displayList = filterNotifications(filter === 'unread' ? unreadList : scopedList, search);
   const dayGroups = groupNotificationsByDay(displayList);
 
   return (
-    <section style={{maxWidth: 1120, margin: '4px auto 0'}}>
-      <NotificationsHeader unreadList={unreadList} onMarkAllRead={onMarkAllRead} />
+    <section className="notifications-page" style={{width: '100%'}}>
+      <NotificationsHeader unreadList={allUnreadList} onMarkAllRead={onMarkAllRead} />
       <NotificationsFilters
         filter={filter}
         setFilter={setFilter}
         search={search}
         setSearch={setSearch}
-        unreadList={unreadList}
-        notifications={notifications}
+        unreadCount={unreadList.length}
+        totalCount={scopedList.length}
+        isAdmin={isAdmin}
+        recipient={activeRecipient}
+        setRecipient={setRecipient}
+        recipientOptions={recipientOptions}
       />
 
-      <div style={{display: 'flex', flexDirection: 'column', gap: 18}}>
+      <div style={{display: 'flex', flexDirection: 'column', gap: 22}}>
         {dayGroups.map(group => (
           <div key={group.key}>
             <div

@@ -15,8 +15,14 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
   const [data, setData] = useState<Overview | null>(null);
   const [tab, setTab] = useState<Tab>('users');
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<{text: string; id: number} | null>(null);
   const [dialog, setDialog] = useState<ReactNode>(null);
+
+  useEffect(() => {
+    if (!info) return;
+    const timer = window.setTimeout(() => setInfo(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [info]);
 
   const load = useCallback(async () => {
     try {
@@ -34,11 +40,12 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
   async function act(work: () => Promise<{message?: string} | void>) {
     try {
       const result = await work();
-      setInfo((result && result.message) || 'Saved successfully.');
+      setInfo({text: (result && result.message) || 'Saved successfully.', id: Date.now()});
       setError(null);
       setDialog(null);
       await load();
     } catch (e) {
+      setInfo(null);
       setError(e instanceof Error ? e.message : 'Failed');
     }
   }
@@ -55,10 +62,10 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
     roles: data.roles.length,
     authorities: data.authorities.length,
   };
-  const empty = (cols: number) => (
+  const empty = (cols: number, message = 'No data available.') => (
     <tr>
       <td colSpan={cols} className="um-empty">
-        No data available.
+        {message}
       </td>
     </tr>
   );
@@ -87,7 +94,7 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
       )}
       {info && (
         <div className="um-notice ok" onClick={() => setInfo(null)}>
-          {info}
+          {info.text}
         </div>
       )}
 

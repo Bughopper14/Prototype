@@ -10,19 +10,35 @@ export interface NotificationVisual {
   actionLabel: string;
 }
 
-/** Extracts the numeric workspace tab index from actionUrl or derives a sensible fallback from the notification type. */
-export function resolveNotificationTab(raw: {type?: string; actionUrl?: string | null; title?: string}): number | undefined {
-  if (raw.actionUrl) {
-    const m = String(raw.actionUrl).match(/[?&]tab=(\d+)/);
-    if (m) return Number(m[1]);
-  }
+/** Extracts the target workspace tab index: Legal notifications open tab 5 (in FAP stage); Review actions open Document Checklist (tab 9). */
+export function resolveNotificationTab(raw: {
+  type?: string;
+  actionUrl?: string | null;
+  title?: string;
+  deedId?: string | null;
+}): number | undefined {
+  const m = raw.actionUrl ? String(raw.actionUrl).match(/[?&]tab=(\d+)/) : null;
+  const urlTab = m ? Number(m[1]) : undefined;
   const type = String(raw.type || '').toUpperCase();
-  if (type === 'DEED_APPROVAL' || type === 'DEED_APPROVED' || type === 'DEED_REJECTED') return 5;
-  if (type === 'DOCUMENT_REJECTED') return 9;
-  if (type === 'WORKFLOW_ACTION') return 10;
-  if (type === 'PIC_ASSIGNED') return 0;
   const t = String(raw.title || '').toLowerCase();
-  if (t.includes('deed')) return 5;
+  const isLegal =
+    Boolean(raw.deedId) ||
+    urlTab === 5 ||
+    type === 'DEED_APPROVAL' ||
+    type === 'DEED_APPROVED' ||
+    type === 'DEED_REJECTED' ||
+    /\b(deed|akta)\b/i.test(t);
+  if (isLegal) return 5;
+
+  const isReview =
+    type === 'WORKFLOW_ACTION' ||
+    t.includes('waiting for your approval') ||
+    t.includes('needs your approval');
+  if (isReview) return 9;
+
+  if (urlTab !== undefined) return urlTab;
+  if (type === 'DOCUMENT_REJECTED') return 9;
+  if (type === 'PIC_ASSIGNED') return 0;
   return undefined;
 }
 
@@ -95,14 +111,24 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
   };
 }
 
-/** Ensures company name and detail line are joined once with a middle dot ("PT X · Credit Analyst: ..."). */
-export function formatNotificationSubtitle(item: Pick<SystemNotificationItem, 'companyName' | 'message'>): string {
+/** Ensures application number, company name, and detail line are joined with middle dots ("A-001 · PT X · Credit Analyst: ..."). */
+export function formatNotificationSubtitle(
+  item: Pick<SystemNotificationItem, 'applicationNumber' | 'companyName' | 'message'>,
+): string {
+  const appNo = String(item.applicationNumber || '').trim();
   const company = String(item.companyName || '').trim();
   const msg = String(item.message || '').trim();
-  if (!company) return msg;
-  if (!msg) return company;
-  if (msg.toLowerCase().startsWith(company.toLowerCase())) return msg;
-  return `${company} · ${msg}`;
+  const prefix = [appNo, company].filter(Boolean).join(' · ');
+
+  if (!prefix) return msg;
+  if (!msg) return prefix;
+
+  const lowerMsg = msg.toLowerCase();
+  if (appNo && lowerMsg.startsWith(appNo.toLowerCase())) return msg;
+  if (company && lowerMsg.startsWith(company.toLowerCase())) {
+    return appNo && !lowerMsg.includes(appNo.toLowerCase()) ? `${appNo} · ${msg}` : msg;
+  }
+  return `${prefix} · ${msg}`;
 }
 
 /** Local HH:mm timestamp shown on the right of each notification card. */
@@ -153,6 +179,38 @@ export function groupNotificationsByDay<T extends {createdAt: string}>(items: T[
         items: [],
       };
       byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
+export interface NotificationAppGroup<T = SystemNotificationItem> {
+  applicationId: string;
+  applicationNumber: string | null;
+  companyName: string;
+  items: T[];
+}
+
+/** Groups notifications by application while preserving newest-application-first order. */
+export function groupNotificationsByApplication<
+  T extends {applicationId?: string; applicationNumber?: string | null; companyName: string},
+>(items: T[]): NotificationAppGroup<T>[] {
+  const groups: NotificationAppGroup<T>[] = [];
+  const byApp = new Map<string, NotificationAppGroup<T>>();
+
+  for (const item of items) {
+    const key = item.applicationId || 'general';
+    let group = byApp.get(key);
+    if (!group) {
+      group = {
+        applicationId: item.applicationId || '',
+        applicationNumber: item.applicationNumber ?? null,
+        companyName: item.companyName || item.applicationNumber || 'Application',
+        items: [],
+      };
+      byApp.set(key, group);
       groups.push(group);
     }
     group.items.push(item);

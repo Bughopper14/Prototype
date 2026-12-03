@@ -3,7 +3,6 @@
  * explained) at a glance. Each column is a step. Groups of the same step run together (stacked). Inside a group the stages run top to
  * bottom, and stages that share an order run side by side. Click a stage to see what it asks for.
  */
-import {normalizeDocumentFileTypes} from '@liugong/shared';
 import {ArrowDown, ArrowRight, Building2, FileText, Flag, ListChecks, Play, ShieldCheck, Zap} from 'lucide-react';
 import {Fragment, useMemo, useState} from 'react';
 import type {Catalog, Definition, Group, Stage} from './api';
@@ -227,23 +226,13 @@ function StageDetail({stage, def, catalog, color, deptName}: {stage: Stage; def:
             <p className="wf-dg-none">No document is listed.</p>
           ) : (
             <ul>
-              {docs.map(d => {
-                const docMeta = catalog?.documents.find(x => x.code === d.documentCode);
-                return (
+              {docs.map(d => (
                 <li key={d.documentCode}>
                   {docName(d.documentCode)}
-                  <span className="wfm-doc-file-badges" style={{marginLeft: 6}}>
-                    {normalizeDocumentFileTypes(docMeta?.acceptedFileTypes).map(fmt => (
-                      <span key={fmt} className="wfm-doc-file-badge">
-                        {fmt}
-                      </span>
-                    ))}
-                  </span>
                   <em className={d.isMandatory ? 'must' : ''}>{d.isMandatory ? 'Required' : 'Optional'}</em>
                   {!d.isDefault && <em>Added</em>}
                 </li>
-                );
-              })}
+              ))}
             </ul>
           )}
         </div>

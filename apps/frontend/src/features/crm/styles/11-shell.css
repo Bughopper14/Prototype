@@ -413,6 +413,8 @@ main {
   letter-spacing: normal !important;
   display: inline-flex !important;
   align-items: center !important;
+  align-self: flex-start !important;
+  width: fit-content !important;
   gap: 8px !important;
   text-decoration: none !important;
   transition: all 0.2s ease-in-out !important;
@@ -767,4 +769,13 @@ aside.crm-sidebar-drawer.drawer-open {
   border: 3px solid #e2e8f0;
   border-top-color: #002c5f;
   animation: spin 0.75s linear infinite;
+}
+
+@media (min-width: 761px) {
+  .content:has(.notifications-page) {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 28px 32px 0 !important;
+  }
 }

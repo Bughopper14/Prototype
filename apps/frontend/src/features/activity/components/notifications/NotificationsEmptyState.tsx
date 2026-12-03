@@ -1,4 +1,5 @@
 /** Shown when no notification matches the filter. */
+import type {NotificationFilter} from '@/features/activity/components/notifications/NotificationsFilters';
 import {CheckCircle2} from 'lucide-react';
 import type {SystemNotificationItem} from '@/features/activity/lib/types';
 
@@ -7,7 +8,7 @@ export function NotificationsEmptyState({
   displayList,
   notifications,
 }: {
-  filter: 'all' | 'unread';
+  filter: NotificationFilter;
   displayList: SystemNotificationItem[];
   notifications: SystemNotificationItem[];
 }) {
@@ -48,9 +49,9 @@ export function NotificationsEmptyState({
           </h3>
           <p style={{margin: 0, fontSize: 13, color: '#64748b'}}>
             {filter === 'unread'
-              ? 'No unread notification tasks.'
+              ? 'No unread notifications right now.'
               : notifications.length === 0
-                ? 'Important reminders and required actions will appear here automatically.'
+                ? 'Notifications about your applications and approvals will appear here automatically.'
                 : 'No notifications match the current search filter.'}
           </p>
         </div>

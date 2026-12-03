@@ -122,8 +122,68 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin: 8px 0 16px;
+}
+.um-section-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.um-section-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.um-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 280px;
+  max-width: 100%;
+}
+.um-search-icon {
+  position: absolute;
+  left: 11px;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  pointer-events: none;
+}
+.um-search-input {
+  width: 100%;
+  padding: 7px 30px 7px 32px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.84rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.um-search-input::placeholder {
+  color: #94a3b8;
+}
+.um-search-input:focus {
+  border-color: #002c5f;
+  box-shadow: 0 0 0 3px rgba(0, 44, 95, 0.1);
+}
+.um-search-clear {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.um-search-clear:hover {
+  color: #475569;
 }
 .um-section-head h5 {
   margin: 0;
@@ -321,6 +381,13 @@
 
 /* Phones: segmented tabs and one card per row */
 @media (max-width: 767.98px) {
+  .um-section-controls {
+    width: 100%;
+  }
+  .um-search-wrap {
+    flex: 1 1 200px;
+    width: 100%;
+  }
   .um-card {
     border-radius: 12px;
   }

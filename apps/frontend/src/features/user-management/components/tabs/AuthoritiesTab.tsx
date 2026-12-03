@@ -4,7 +4,8 @@ import {call} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
 import {AddButton} from '@/features/user-management/components/ui/AddButton';
 import {usePortalConfirm} from '@/features/user-management/components/ui/ConfirmDialog';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview} from '@/features/user-management/lib/types';
 
 export function AuthoritiesTab({
@@ -16,9 +17,16 @@ export function AuthoritiesTab({
   data: Overview;
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
   setDialog: (dialog: ReactNode) => void;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
   const [askConfirm, confirmModal] = usePortalConfirm();
+  const [search, setSearch] = useState('');
+
+  const filteredAuthorities = useMemo(
+    () => filterRows(data.authorities, search, a => [a.authority_name, a.app_name, a.description]),
+    [data.authorities, search],
+  );
+
   return (
     <>
       <SectionHead
@@ -28,9 +36,16 @@ export function AuthoritiesTab({
         extra={
           <span className="um-pill primary">
             <i className="fas fa-shield-alt" />
-            Total: {data.authorities.length} Authorities
+            {search.trim()
+              ? `${filteredAuthorities.length} / ${data.authorities.length} Authorities`
+              : `Total: ${data.authorities.length} Authorities`}
           </span>
         }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search authority code, app, description...',
+        }}
         action={
           <AddButton
             label="Add Authority"
@@ -58,8 +73,9 @@ export function AuthoritiesTab({
             </tr>
           </thead>
           <tbody>
-            {data.authorities.length === 0 && empty(5)}
-            {data.authorities.map((a, i) => (
+            {filteredAuthorities.length === 0 &&
+              empty(5, search.trim() ? `No authorities matching "${search.trim()}".` : undefined)}
+            {filteredAuthorities.map((a, i) => (
               <tr key={a.id}>
                 <td style={{textAlign: 'center', fontWeight: 700, color: '#94a3b8'}}>{i + 1}</td>
                 <td>

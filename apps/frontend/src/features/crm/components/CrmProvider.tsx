@@ -110,7 +110,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [customers, setCustomers] = useState<any[]>([]);
   const [serverNotifications, setServerNotifications] = useState<any[]>([]);
   const [activities, setActivities] = useState<SystemActivity[]>([]);
-  const [readNotificationIds, setReadNotificationIds] = useState(() => getReadNotificationIds());
+  const [readNotificationIds, setReadNotificationIds] = useState(() => getReadNotificationIds(user?.portalUserId));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -121,15 +121,24 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [recentlyCreatedAppId, setRecentlyCreatedAppId] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState<number>(0);
 
-  const refreshInboxCount = useCallback(async () => {
-    if (!hasAuthority(user, 'CRM_APPLICATION_VIEW')) return;
-    try {
-      const res = await api('/inbox');
-      setInboxCount(Number(res?.counts?.total || 0));
-    } catch {
-      // ignore background badge refresh errors
-    }
+  const refreshNotifications = useCallback(() => {
+    if (!hasAuthority(user, 'CRM_NOTIFICATION_VIEW')) return Promise.resolve();
+    return api('/notifications')
+      .then(list => setServerNotifications(Array.isArray(list) ? list : []))
+      .catch(() => {});
   }, [user]);
+
+  const refreshInboxCount = useCallback(async () => {
+    if (hasAuthority(user, 'CRM_APPLICATION_VIEW')) {
+      try {
+        const res = await api('/inbox');
+        setInboxCount(Number(res?.counts?.total || 0));
+      } catch {
+        // ignore background badge refresh errors
+      }
+    }
+    void refreshNotifications();
+  }, [user, refreshNotifications]);
 
   const dismissToast = useCallback(() => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -206,7 +215,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     let live = true;
     const refresh = () =>
       (hasAuthority(user, 'CRM_NOTIFICATION_VIEW') ? api('/notifications') : Promise.resolve([]))
-        .then(list => live && setServerNotifications(list))
+        .then(list => live && setServerNotifications(Array.isArray(list) ? list : []))
         .catch(() => {});
     const timer = setInterval(refresh, NOTIFICATION_POLL_MS);
     window.addEventListener('storage', refresh);
@@ -219,9 +228,11 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   // New activity and the read-state of notifications are announced through browser events (see activity-store.ts).
   useEffect(() => {
+    setReadNotificationIds(getReadNotificationIds(user?.portalUserId));
     const sync = () => {
       if (hasAuthority(user, 'CRM_ACTIVITY_VIEW')) fetchActivities().then(setActivities).catch(() => {});
-      setReadNotificationIds(getReadNotificationIds());
+      void refreshNotifications();
+      setReadNotificationIds(getReadNotificationIds(user?.portalUserId));
     };
     window.addEventListener(ACTIVITY_EVENT, sync);
     window.addEventListener('crm-notification-state-change', sync);
@@ -229,7 +240,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       window.removeEventListener(ACTIVITY_EVENT, sync);
       window.removeEventListener('crm-notification-state-change', sync);
     };
-  }, [user]);
+  }, [user, refreshNotifications]);
 
   const notifications = useMemo<SystemNotificationItem[]>(() => {
     const list: SystemNotificationItem[] = serverNotifications.map((n: any) => {
@@ -242,8 +253,16 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         type: n.type,
         companyName: n.companyName || '',
         section: deed ? 'Legal' : 'Workflow',
-        tabIndex: resolveNotificationTab({type: n.type, actionUrl: n.actionUrl, title: n.title}),
+        tabIndex: resolveNotificationTab({type: n.type, actionUrl: n.actionUrl, title: n.title, deedId: n.deedId}),
         actionUrl: n.actionUrl ?? null,
+        authorityName: n.authorityName ?? null,
+        recipientUserId: n.recipientUserId ?? null,
+        targetRecipient: n.targetRecipient ?? null,
+        scopeType: n.scopeType ?? null,
+        stageCode: n.stageCode ?? null,
+        documentCode: n.documentCode ?? null,
+        levelNo: n.levelNo ?? null,
+        isLiveAction: false,
         title: n.title,
         message: n.message,
         priority: String(n.type || '').includes('REJECTED') ? 'high' : 'normal',
@@ -260,7 +279,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const markNotificationRead = async (id: string) => {
     const next = new Set(readNotificationIds).add(id);
     setReadNotificationIds(next);
-    saveReadNotificationIds(next);
+    saveReadNotificationIds(next, user?.portalUserId);
     setServerNotifications(prev =>
       prev.map(n => (n.id === id && !n.readAt ? {...n, isRead: true, readAt: new Date().toISOString()} : n)),
     );
@@ -270,9 +289,11 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const markAllNotificationsRead = async () => {
     const all = new Set(notifications.map(n => n.id));
     setReadNotificationIds(all);
-    saveReadNotificationIds(all);
+    saveReadNotificationIds(all, user?.portalUserId);
     const now = new Date().toISOString();
-    setServerNotifications(prev => prev.map(n => (n.readAt ? n : {...n, isRead: true, readAt: now})));
+    setServerNotifications(prev =>
+      prev.map(n => (n.readAt ? n : {...n, isRead: true, readAt: now})),
+    );
     await api('/notifications/read-all', 'PATCH', {}).catch(() => {});
   };
 

@@ -27,7 +27,7 @@ export function NotificationCard({
   const targetTab = item.tabIndex ?? resolveNotificationTab(item);
 
   const handleOpen = () => {
-    if (isUnread) onMarkRead(item.id);
+    if (isUnread && !item.isLiveAction) onMarkRead(item.id);
     if (item.applicationId) onOpen(item.applicationId, targetTab);
   };
 
@@ -39,9 +39,9 @@ export function NotificationCard({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 16,
-        padding: '14px 18px',
+        padding: '15px 20px',
         background: '#ffffff',
-        borderBottom: isLast ? 'none' : '1px solid #e2e8f0',
+        borderBottom: isLast ? 'none' : '1px solid #f1f5f9',
         cursor: item.applicationId ? 'pointer' : 'default',
         transition: 'background-color 0.12s ease',
       }}
@@ -70,13 +70,57 @@ export function NotificationCard({
         <div style={{minWidth: 0, flex: 1}}>
           <div
             style={{
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#0f172a',
-              lineHeight: 1.35,
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
             }}
           >
-            {item.title}
+            <span
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                color: '#0f172a',
+                lineHeight: 1.35,
+              }}
+            >
+              {item.title}
+            </span>
+            {item.authorityName && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#92400e',
+                  background: '#fef3c7',
+                  border: '1px solid #fde68a',
+                  borderRadius: 999,
+                  padding: '2px 8px',
+                  lineHeight: 1.3,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {item.authorityName}
+              </span>
+            )}
+            {item.targetRecipient && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#1e40af',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 999,
+                  padding: '2px 8px',
+                  lineHeight: 1.3,
+                  whiteSpace: 'nowrap',
+                }}
+                title={`Targeted to: ${item.targetRecipient}`}
+              >
+                To: {item.targetRecipient}
+              </span>
+            )}
           </div>
           {subtitle && (
             <div

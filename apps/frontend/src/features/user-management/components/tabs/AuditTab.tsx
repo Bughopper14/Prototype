@@ -1,13 +1,44 @@
 /** Audit log. */
 import {fmt} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview} from '@/features/user-management/lib/types';
 
-export function AuditTab({data, empty}: {data: Overview; empty: (cols: number) => ReactNode}) {
+export function AuditTab({data, empty}: {data: Overview; empty: (cols: number, message?: string) => ReactNode}) {
+  const [search, setSearch] = useState('');
+
+  const filteredAudits = useMemo(
+    () =>
+      filterRows(data.audits, search, a => [
+        a.username || 'System',
+        a.app_name,
+        a.action,
+        a.ip_address,
+        fmt(a.timestamp),
+      ]),
+    [data.audits, search],
+  );
+
   return (
     <>
-      <SectionHead icon="fa-history" color="#64748b" title="Audit Logs" />
+      <SectionHead
+        icon="fa-history"
+        color="#64748b"
+        title="Audit Logs"
+        extra={
+          search.trim() ? (
+            <span className="um-pill secondary">
+              {filteredAudits.length} / {data.audits.length} Logs
+            </span>
+          ) : undefined
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search user, app, action, or IP...',
+        }}
+      />
       <div className="um-table-wrap">
         <table className="um-table">
           <thead>
@@ -20,8 +51,9 @@ export function AuditTab({data, empty}: {data: Overview; empty: (cols: number) =
             </tr>
           </thead>
           <tbody>
-            {data.audits.length === 0 && empty(5)}
-            {data.audits.map(a => (
+            {filteredAudits.length === 0 &&
+              empty(5, search.trim() ? `No audit logs matching "${search.trim()}".` : undefined)}
+            {filteredAudits.map(a => (
               <tr key={a.id}>
                 <td>
                   <span className="um-muted">{fmt(a.timestamp)}</span>

@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {Fragment, useCallback, useEffect, useState} from 'react';
+import {useSearchParams} from 'react-router';
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
 import {refreshMandatoryRules} from '@/shared/master-data';
@@ -46,7 +47,14 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
   const [panel, setPanel] = useState<{key: string; tab: StageTab} | null>(null);
   const [history, setHistory] = useState<Awaited<ReturnType<typeof workflowApi.history>> | null>(null);
   const [name, setName] = useState('');
-  const [view, setView] = useState<'steps' | 'diagram'>('steps');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: 'steps' | 'diagram' = searchParams.get('view') === 'diagram' ? 'diagram' : 'steps';
+  const setView = (next: 'steps' | 'diagram') => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === 'diagram') nextParams.set('view', 'diagram');
+    else nextParams.delete('view');
+    setSearchParams(nextParams, {replace: true});
+  };
 
   const load = useCallback(async () => {
     const r = await workflowApi.get(id);
@@ -57,6 +65,9 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
   }, [id]);
 
   useEffect(() => {
+    setPanel(null);
+    setIssues([]);
+    setHistory(null);
     load().catch(e => notify(e.message));
   }, [load, notify]);
 

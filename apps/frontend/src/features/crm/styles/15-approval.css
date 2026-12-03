@@ -33,8 +33,11 @@
 .ap-reject-solid:hover:not(:disabled) { background: #b91c1c; }
 /* a block that stays closed until it is needed: chevron, count and a "View all" hint on its summary line */
 .ap-fold-count { padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 12px; font-weight: 700; }
-.badge.in_approval, .badge.in_progress { background: #eff6ff; color: #1d4ed8; }
-.badge.not_started { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+.badge.approved { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+.badge.in_approval, .badge.waiting_approval { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.badge.rejected, .badge.needs_changes { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge.in_progress { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge.not_started { background: #f8fafc; color: #94a3b8; border: 1px dashed #cbd5e1; }
 @media (max-width: 900px) { .ap-grid { grid-template-columns: 1fr; } }
 
 /* approval of one document, in the document checklist */

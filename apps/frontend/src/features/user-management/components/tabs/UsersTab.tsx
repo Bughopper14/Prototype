@@ -8,7 +8,8 @@ import {SectionHead} from '@/features/user-management/components/ui/SectionHead'
 import {AddButton} from '@/features/user-management/components/ui/AddButton';
 import {SessionExpiry} from '@/features/user-management/components/ui/SessionExpiry';
 import {usePortalConfirm} from '@/features/user-management/components/ui/ConfirmDialog';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview} from '@/features/user-management/lib/types';
 
 export function UsersTab({
@@ -22,15 +23,43 @@ export function UsersTab({
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
   setDialog: (dialog: ReactNode) => void;
   currentUserId: number;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
   const [askConfirm, confirmModal] = usePortalConfirm();
+  const [search, setSearch] = useState('');
+
+  const filteredUsers = useMemo(
+    () =>
+      filterRows(data.users, search, u => [
+        u.username,
+        u.full_name,
+        u.email,
+        u.position || 'Staff',
+        u.department_name || 'Unassigned',
+        u.department_code,
+        u.role_name,
+      ]),
+    [data.users, search],
+  );
+
   return (
     <>
       <SectionHead
         icon="fa-users"
         color="#002c5f"
         title="Manage Users"
+        extra={
+          search.trim() ? (
+            <span className="um-pill primary">
+              {filteredUsers.length} / {data.users.length} Users
+            </span>
+          ) : undefined
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search username, name, email, role...',
+        }}
         action={
           <AddButton
             label="Add User"
@@ -75,8 +104,9 @@ export function UsersTab({
             </tr>
           </thead>
           <tbody>
-            {data.users.length === 0 && empty(8)}
-            {data.users.map(u => (
+            {filteredUsers.length === 0 &&
+              empty(8, search.trim() ? `No users matching "${search.trim()}".` : undefined)}
+            {filteredUsers.map(u => (
               <tr key={u.id}>
                 <td>
                   <strong>{u.username}</strong>
