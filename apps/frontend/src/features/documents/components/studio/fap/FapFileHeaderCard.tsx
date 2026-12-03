@@ -73,7 +73,9 @@ export function FapFileHeaderCard() {
           : isOpened || isRejected
             ? {label: 'Rejected', tone: 'danger'}
             : fapComparison && !fapComparison.hasDifferences
-              ? {label: 'No differences', tone: 'verified'}
+              ? fapComparison.notedDiffs?.length
+                ? {label: `${fapComparison.notedDiffs.length} differences noted`, tone: 'warn'}
+                : {label: 'No differences', tone: 'verified'}
               : {label: 'Needs review', tone: 'warn'};
   // every file of the FAP, the earlier ones too
   const historyCount = activeFiles.length + (activeItem.chk?.historicalFiles || []).length;

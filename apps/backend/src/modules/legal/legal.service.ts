@@ -106,7 +106,7 @@ export class LegalService {
       409,
     );
     ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
-    assertDeedSubmittable(deed, actor, body.revision);
+    assertDeedSubmittable(deed, actor, body.revision, await this.legal.mandatoryDeedKeys(id));
     await this.db.transaction(conn =>
       this.legal.setApproval(conn, id, deedId, 'APPROVED', {decidedAt: new Date(), by: by(actor)}),
     );

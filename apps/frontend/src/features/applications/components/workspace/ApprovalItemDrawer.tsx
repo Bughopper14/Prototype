@@ -511,7 +511,11 @@ export function ApprovalItemDrawer({
                   </div>
                 ) : files.length > 0 ? (
                   <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
-                    {files.map((f: any, idx: number) => renderFileRow(f, idx, f.label))}
+                    {[...files]
+                      .sort((x: any, y: any) =>
+                        String(x.label || x.fileName || '').localeCompare(String(y.label || y.fileName || ''), undefined, {numeric: true, sensitivity: 'base'}),
+                      )
+                      .map((f: any, idx: number) => renderFileRow(f, idx, f.label))}
                   </div>
                 ) : (
                   <div style={{fontSize: 12.5, color: '#64748b', padding: '8px 0'}}>No files attached yet.</div>

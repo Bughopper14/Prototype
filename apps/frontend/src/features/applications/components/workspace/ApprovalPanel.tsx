@@ -301,8 +301,10 @@ export function ApprovalPanel() {
       .map((d: any) => {
         const hasFile = Array.isArray(d.files) && d.files.length > 0;
         const approvalState = d.approval?.state || d.approvalStatus || 'NOT_STARTED';
+        // a document approved together with the stage being submitted (Connected to <this stage>) has nothing to wait for before the submit
+        const approvedWithThisStage = d.approval?.inheritedFrom?.type === 'FORM' && d.approval.inheritedFrom.label === stageLabel;
         const needsApproval =
-          Boolean(d.approval) ||
+          (Boolean(d.approval) && !approvedWithThisStage) ||
           docApprovalPlaces.has(d.documentCode) ||
           (d.documentCode === 'FAP' && hasComparisonApproval);
         const matchedGap = gaps.find(

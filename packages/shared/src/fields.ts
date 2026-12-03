@@ -294,8 +294,8 @@ export const blank = (fields: Field[]) =>
 export const label = (s: string) =>
   s ? toTitleCase((/^[A-Z0-9]+(-[A-Z0-9]+)+$/.test(s) ? s.replaceAll('-', ' ') : s).replaceAll('_', ' ')) : '—';
 export const legalDeedFields = [
-  {...f('deedNumber', 'Deed Number'), required: true},
-  {...f('deedDate', 'Deed Date', 'date'), required: true},
+  f('deedNumber', 'Deed Number'),
+  f('deedDate', 'Deed Date', 'date'),
   f('ministerialDecreeNumber', 'Ministerial Decree Number'),
   f('ministerialDecreeDate', 'Ministerial Decree Date', 'date'),
 ];

@@ -252,8 +252,7 @@ export function useLegalEditor({
     }
     for (const f of legalDeedFields) {
       const v = deed[f.key];
-      const mustFill = deedRequired(f.key) || f.key === 'deedNumber' || f.key === 'deedDate';
-      if (mustFill && (v === undefined || v === null || String(v).trim() === '')) {
+      if (deedRequired(f.key) &&(v === undefined || v === null || String(v).trim() === '')) {
         setFormError(`${f.label} is mandatory and must be filled.`);
         return false;
       }

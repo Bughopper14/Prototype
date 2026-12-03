@@ -329,7 +329,9 @@ export function DeedEditorStepDetails() {
               <small>
                 {application?.isNew || !deedChecklist
                   ? 'Save the application first to upload deed documents.'
-                  : 'Optional — you can also upload or attach files before submitting.'}
+                  : deedChecklist.isMandatory
+                    ? 'Required by the workflow — a deed file must be uploaded before the stage is submitted.'
+                    : 'Optional — you can also upload or attach files before submitting.'}
               </small>
             </div>
             <button
@@ -374,8 +376,8 @@ export function DeedEditorStepDetails() {
       {/* Notes */}
       <div className="deed-editor-block legal-unified-remarks-box">
         <span className="field-label">
-          {editing.fixAndSend ? 'Note to reviewer' : 'Notes'} <small className="muted">(optional)</small>
-          {isRemarksMandatory && <span className="field-required">*</span>}
+          {editing.fixAndSend ? 'Note to reviewer' : 'Notes'}{' '}
+          {isRemarksMandatory ? <span className="field-required">*</span> : <small className="muted">(optional)</small>}
         </span>
         <DeedRemarksTinyMCE
           key={editing.id}

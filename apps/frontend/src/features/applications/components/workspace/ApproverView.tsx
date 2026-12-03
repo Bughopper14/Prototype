@@ -155,8 +155,13 @@ export function ApproverView() {
       ? `${stageLabelUp} APPROVAL (NEXT: ROUND ${roundNo + 1})`
       : `${stageLabelUp} APPROVAL (ROUND ${roundNo})`;
 
+  // a stage without an approval of its own has no round: it counts as done once submitted
   const heroTitle = !heroRound
-    ? `${stageLabelTitle}: Not submitted`
+    ? activeSt?.completed
+      ? `${stageLabelTitle}: Submitted (no approval needed)`
+      : activeSt?.submitted
+        ? `${stageLabelTitle}: Submitted`
+        : `${stageLabelTitle}: Not submitted`
     : myHeroStep
       ? decideTitle(myHeroStep)
       : heroAllApproved
@@ -175,7 +180,9 @@ export function ApproverView() {
   );
 
   const heroSubtitle = !heroRound
-    ? activeSt?.blockedReason || 'Approval starts automatically once this stage is submitted.'
+    ? activeSt?.submitted
+      ? 'This stage has no approval of its own, so it counts as approved as soon as it is submitted.'
+      : activeSt?.blockedReason || 'Approval starts automatically once this stage is submitted.'
     : heroAllApproved
       ? isLastStage
         ? `Approved${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, ready for contract & disbursement`

@@ -9,6 +9,7 @@ import {MasterIdLookup, type CodeMaster} from '../applications/repositories/mast
 import {parseAmount} from '../applications/repositories/fap-sections.repository';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../core/db/user-names';
+import {DEED_SECTION} from '@liugong/shared';
 import {type UserId} from '../../core/db/user-id';
 import {cleanRichText} from '../../core/sanitize-html';
 
@@ -75,6 +76,19 @@ export class LegalRepository {
     private readonly db: CrmDatabase,
     private readonly ids: MasterIdLookup,
   ) {}
+
+  /** The deed fields the workflow of this application marks mandatory (in any stage), by field key. */
+  async mandatoryDeedKeys(applicationId: string): Promise<string[]> {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT DISTINCT ff.field_key
+       FROM ${CRM.applications} a
+       JOIN ${CRM.frozenWorkflowStageFields} sf ON sf.workflow_freeze_id=a.workflow_freeze_id AND sf.is_mandatory=1
+       JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code AND ff.section_code=?
+       WHERE a.id=?`,
+      [DEED_SECTION, applicationId],
+    );
+    return rows.map(r => r.field_key);
+  }
 
   /* ---------- read ---------- */
 

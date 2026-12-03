@@ -1,4 +1,5 @@
 import {validateInput} from './input-validation';
+import {legalDeedFields} from './fields';
 /**
  * Deed approval states, the values of crm_fap_legal_deeds.approval_status. NOT_STARTED means the deed was never
  * submitted. REJECTED covers a deed rejected by a level, and a deed opened again by the rejection of its stage or group: it is
@@ -187,15 +188,16 @@ export function mergeLegal(previous: any, incoming: any) {
  * a deed that is still open, the same revision the person saw, and complete data. Nothing is approved or rejected here: with an
  * approval in the workflow the deed goes through that approval instead.
  */
-export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, now = new Date()) {
+export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, requiredKeys: string[] = [], now = new Date()) {
   assert(deed, 'Deed not found.', 404);
   assert(revision === (deed.approval?.revision || 1), 'The deed has changed. Open it again before continuing.', 409);
   assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'This account is not allowed to submit deeds.', 403);
   assert(['NOT_STARTED', 'REJECTED'].includes(deedApprovalStatus(deed)), 'The deed is already submitted or approved.', 409);
-  for (const key of ['deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'])
-    assert(String(deed[key] || '').trim(), `${key} is required before the deed is submitted.`);
-  assert(['establishment', 'amendment'].includes(deed.type), 'Pilih jenis akta.');
-  if (deed.type === 'amendment')
+  // which deed fields must be filled is the workflow's rule (Workflow setup): requiredKeys are the mandatory keys of the deed section
+  for (const f of legalDeedFields)
+    if (requiredKeys.includes(f.key)) assert(String(deed[f.key] || '').trim(), `${f.label} is required before the deed is submitted.`);
+  assert(['establishment', 'amendment'].includes(deed.type), 'Choose the deed type.');
+  if (deed.type === 'amendment' && requiredKeys.includes('remarkCategoryIds'))
     assert(
       deed.remarkCategoryId || (Array.isArray(deed.remarkCategoryIds) && deed.remarkCategoryIds.length),
       'The category of an amendment deed is required.',

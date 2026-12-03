@@ -91,7 +91,9 @@ export function ChecklistRowItem({
               ? 'Not submitted'
               : isSubmitted
                 ? 'Submitted'
-                : 'Ready to submit';
+                : totalSteps === 0 && !approval?.inheritedFrom
+                  ? 'Uploaded'
+                  : 'Ready to submit';
 
   const statusColor = !hasFile
     ? '#64748b'
@@ -131,7 +133,7 @@ export function ChecklistRowItem({
             ? 'Re-upload or resubmit'
             : totalSteps > 0
               ? `${totalSteps} approval${totalSteps > 1 ? 's' : ''} after submit`
-              : 'Uploaded';
+              : 'Sent with the stage submit';
 
   // inherited from a parent: only flagged when the parent is approved but a newer file is not covered by it
   const unapprovedCount =
