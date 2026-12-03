@@ -1,6 +1,8 @@
 /** White preview panel of the deed editor (deed file, KTP photo): title, file name, Close button, the file, one hint line. */
+import {PdfPageCanvas} from '@/features/documents/components/checklist/PdfPageCanvas';
 import {api} from '@/shared/lib/api';
 import {documentFileBadgeInfo, isImageDocumentFile} from '@liugong/shared';
+import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -14,6 +16,9 @@ export function DocumentPreviewPanel({
   closeLabel = 'Close preview',
   drawerWidth = 540,
   onClose,
+  onPrev,
+  onNext,
+  position,
 }: {
   title: string;
   fileName: string;
@@ -26,6 +31,10 @@ export function DocumentPreviewPanel({
   /** Width of the drawer the preview opens from: the panel sits in the page beside it and leaves the drawer visible. */
   drawerWidth?: number;
   onClose: () => void;
+  /** Several files in one preview (KTP + NPWP): arrows step between them, `position` reads like "1 of 2". */
+  onPrev?: () => void;
+  onNext?: () => void;
+  position?: string;
 }) {
   const [fetched, setFetched] = useState('');
   const [failed, setFailed] = useState(false);
@@ -53,9 +62,19 @@ export function DocumentPreviewPanel({
       e.stopPropagation();
       onClose();
     };
+    const onArrow = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.key === 'ArrowLeft' && onPrev) onPrev();
+      if (e.key === 'ArrowRight' && onNext) onNext();
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+    window.addEventListener('keydown', onArrow);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onArrow);
+    };
+  }, [onClose, onPrev, onNext]);
 
   const src = url || fetched;
   const isPdf = /pdf/i.test(mime || '') || /\.pdf($|\?)/i.test(fileName) || /^data:application\/pdf/i.test(src);
@@ -75,19 +94,43 @@ export function DocumentPreviewPanel({
         <header className="doc-preview-head">
           <div>
             <h3>{title}</h3>
-            <small>{fileName}</small>
+            <small>
+              {fileName}
+              {position ? `  (${position})` : ''}
+            </small>
           </div>
           <button type="button" className="r1-btn-outline sm doc-preview-close" onClick={onClose}>
             {closeLabel}
           </button>
         </header>
         <div className="doc-preview-stage">
+          {onPrev && (
+            <button type="button" className="doc-preview-arrow left" aria-label="Previous file" onClick={onPrev}>
+              <ChevronLeft size={20} />
+            </button>
+          )}
+          {onNext && (
+            <button type="button" className="doc-preview-arrow right" aria-label="Next file" onClick={onNext}>
+              <ChevronRight size={20} />
+            </button>
+          )}
           {!src && !failed ? (
             <p className="doc-preview-note">Loading the file...</p>
           ) : failed ? (
             <p className="doc-preview-note">The file could not be opened.</p>
           ) : isPdf ? (
-            <iframe src={src} title={title} className="doc-preview-frame" />
+            // drawn by pdf.js, not the browser's viewer: no toolbar or side panel in any browser
+            <div className="doc-preview-pdf">
+              <PdfPageCanvas
+                url={src}
+                pageNum={1}
+                jumpSeq={0}
+                zoom={100}
+                rotation={0}
+                onNumPages={() => {}}
+                onError={() => setFailed(true)}
+              />
+            </div>
           ) : isImage ? (
             <img src={src} alt={fileName} className="doc-preview-image" />
           ) : (

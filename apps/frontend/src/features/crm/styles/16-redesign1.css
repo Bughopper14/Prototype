@@ -5563,6 +5563,50 @@ main:has(.master-split-layout) {
   align-items: center;
   justify-content: center;
 }
+.doc-preview-stage {
+  position: relative;
+}
+.doc-preview-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: -17px;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+.doc-preview-arrow:hover {
+  background: #eff6ff;
+}
+.doc-preview-arrow.left {
+  left: 8px;
+}
+.doc-preview-arrow.right {
+  right: 8px;
+}
+.doc-preview-pdf {
+  align-self: flex-start;
+  width: 100%;
+}
+.doc-preview-pdf .doc-pdf-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.doc-preview-pdf .doc-pdf-canvas {
+  display: block;
+  background: #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+}
 .doc-preview-frame {
   width: 100%;
   height: min(62vh, 640px);

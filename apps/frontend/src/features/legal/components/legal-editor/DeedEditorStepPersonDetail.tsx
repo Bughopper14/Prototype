@@ -230,7 +230,7 @@ export function DeedEditorStepPersonDetail({
 
   const [scanningDocs, setScanningDocs] = useState<Partial<Record<StakeholderDocType, ScanningDocState>>>({});
   const [scanErrors, setScanErrors] = useState<Partial<Record<StakeholderDocType, ScanErrorState>>>({});
-  const [preview, setPreview] = useState<{label: string; url: string; fileName: string; mime?: string; hint: string} | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<StakeholderDocType | null>(null);
   const [saving, setSaving] = useState(false);
 
   const rawIdType = String(curVal.idType || '')
@@ -284,7 +284,7 @@ export function DeedEditorStepPersonDetail({
         return nextScan;
       });
       setScanErrors({});
-      setPreview(null);
+      setPreviewDoc(null);
     }
     const fullName = [next.firstName, next.middleName, next.lastName]
       .map((x: any) => String(x || '').trim())
@@ -380,11 +380,13 @@ export function DeedEditorStepPersonDetail({
 
     const runId = (scanRunIdsRef.current[docType] || 0) + 1;
     scanRunIdsRef.current[docType] = runId;
+    // the preview opens at once and follows this slot: the new file replaces the old one when the scan is done
+    setPreviewDoc(docType);
 
     const isPdf = isPdfAsset('', f.name, f.type);
     const isImage = !isPdf && isImageDocumentFile(f.name, f.type);
     let previewUrl = '';
-    if (isImage) {
+    if (isImage || isPdf) {
       try {
         previewUrl = URL.createObjectURL(f);
       } catch {}
@@ -502,18 +504,27 @@ export function DeedEditorStepPersonDetail({
 
   const hasAnyScanning = Object.keys(scanningDocs).length > 0;
 
-  /** The photo as handed in: the stored file, or the picked file while it is still being read. */
-  const openPreview = (docType: StakeholderDocType, hint: string, picked?: {url?: string; name: string}) => {
+  /** The photo of a slot as it is right now: the one being scanned, the unreadable one, or the stored file. */
+  const previewFor = (docType: StakeholderDocType) => {
     const spec = DOC_SPECS[docType];
-    const url = picked?.url || String(curVal[spec.urlKey] || '');
-    if (!url) return;
-    setPreview({
+    const scanning = scanningDocs[docType];
+    const scanErr = scanErrors[docType];
+    const url = scanning?.previewUrl || scanErr?.previewDataUrl || String(curVal[spec.urlKey] || '');
+    if (!url) return null;
+    return {
       label: spec.label,
       url,
-      fileName: picked?.name || String(curVal[spec.fileNameKey] || spec.defaultFileName),
-      mime: String(curVal[spec.mimeKey] || ''),
-      hint,
-    });
+      fileName: scanning?.name || String(curVal[spec.fileNameKey] || spec.defaultFileName),
+      mime: scanning || scanErr ? '' : String(curVal[spec.mimeKey] || ''),
+    };
+  };
+  const openPreview = (docType: StakeholderDocType) => setPreviewDoc(docType);
+  const previewable = visibleDocTypes.filter(dt => previewFor(dt));
+  const previewData = previewDoc ? previewFor(previewDoc) : null;
+  const previewIdx = previewDoc ? previewable.indexOf(previewDoc) : -1;
+  const stepPreview = (dir: number) => {
+    if (previewable.length < 2 || previewIdx < 0) return;
+    setPreviewDoc(previewable[(previewIdx + dir + previewable.length) % previewable.length]);
   };
 
   return (
@@ -625,10 +636,7 @@ export function DeedEditorStepPersonDetail({
                             type="button"
                             className="r1-btn-outline sm is-view"
                             onClick={() =>
-                              openPreview(docType, 'Keep the photo open while reviewing the scan.', {
-                                url: scanning.previewUrl,
-                                name: scanning.name,
-                              })
+                              openPreview(docType)
                             }
                           >
                             View photo
@@ -663,10 +671,7 @@ export function DeedEditorStepPersonDetail({
                             type="button"
                             className="r1-btn-outline sm is-view"
                             onClick={() =>
-                              openPreview(docType, 'Check whether the photo is sharp and complete before scanning again.', {
-                                url: scanErr.previewDataUrl,
-                                name: fileName || spec.defaultFileName,
-                              })
+                              openPreview(docType)
                             }
                           >
                             View photo
@@ -709,7 +714,7 @@ export function DeedEditorStepPersonDetail({
                         <button
                           type="button"
                           className="r1-btn-outline sm is-view"
-                          onClick={() => openPreview(docType, 'Compare the photo with the fields on the right.')}
+                          onClick={() => openPreview(docType)}
                         >
                           View photo
                         </button>
@@ -789,15 +794,18 @@ export function DeedEditorStepPersonDetail({
         );
       })()}
 
-      {preview && (
+      {previewDoc && previewData && (
         <DocumentPreviewPanel
-          title={`${preview.label} photo`}
-          fileName={preview.fileName}
-          mime={preview.mime}
-          url={preview.url}
-          hint={preview.hint}
+          title={`${previewData.label} photo`}
+          fileName={previewData.fileName}
+          mime={previewData.mime}
+          url={previewData.url}
+          hint="Compare the photo with the fields on the right."
           drawerWidth={620}
-          onClose={() => setPreview(null)}
+          onClose={() => setPreviewDoc(null)}
+          onPrev={previewable.length > 1 ? () => stepPreview(-1) : undefined}
+          onNext={previewable.length > 1 ? () => stepPreview(1) : undefined}
+          position={previewable.length > 1 ? `${previewIdx + 1} of ${previewable.length}` : undefined}
         />
       )}
     </div>
