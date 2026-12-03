@@ -39,9 +39,12 @@ export interface SystemNotificationItem {
   id: string;
   applicationId?: string;
   applicationNumber?: string | null;
+  deedId?: string | null;
+  type?: string;
   companyName: string;
   section?: string;
   tabIndex?: number;
+  actionUrl?: string | null;
   title: string;
   message: string;
   priority?: 'high' | 'normal';

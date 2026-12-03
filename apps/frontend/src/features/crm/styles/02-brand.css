@@ -257,12 +257,3 @@ a:focus-visible {
   border-color: #cbd5e1 !important;
   color: #002c5f !important;
 }
-.shareholder-count-top > div,
-.shareholder-count-top label {
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
-}
-.shareholder-count-top strong,
-.shareholder-count-list strong {
-  color: #001f42 !important;
-}

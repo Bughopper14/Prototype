@@ -281,18 +281,31 @@ export class ApprovalsService {
   }
 
   /** Tells everyone holding the authority of each step that it waits for them (never fails the action). */
-  async notifyPending(steps: AppStep[], actor: Actor, text: {applicationId: string; company: string}) {
-    for (const s of steps)
-      if (s.isPicMarketing) {
-        if (s.approverUserId)
-          await notifyUsers([s.approverUserId], {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any, {applicationId: text.applicationId, type: 'WORKFLOW_ACTION', title: `Waiting for your approval: ${s.name}`, message: `${text.company ? text.company + ': ' : ''}${s.name} needs your approval as PIC Marketing.`}).catch(() => {});
-      } else
-      await notifyHolders([s.authorityName], {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any, {
+  async notifyPending(steps: AppStep[], actor: Actor, text: {applicationId: string; company: string; subjectName?: string}) {
+    const submittedBy = actor.name || actor.username || 'Team member';
+    const actorRef = {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any;
+    const message = `${text.company ? `${text.company} · ` : ''}submitted by ${submittedBy}`;
+    for (const s of steps) {
+      const baseSubject = text.subjectName || s.name.replace(/\s*·\s*level\s+\d+$/i, '').trim();
+      const subject =
+        s.scope === 'STAGE' && !/\bstage$/i.test(baseSubject)
+          ? `${baseSubject} stage`
+          : baseSubject;
+      const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
+      const payload = {
         applicationId: text.applicationId,
+        deedId: isDeed ? s.subjectId : null,
         type: 'WORKFLOW_ACTION',
-        title: `Waiting for your approval: ${s.name}`,
-        message: `${text.company ? text.company + ': ' : ''}${s.name} needs your approval (${s.authorityName}).`,
-      });
+        title: `${subject} is waiting for your approval`,
+        message,
+        actionUrl: isDeed ? '?tab=5' : '?tab=10',
+      };
+      if (s.isPicMarketing) {
+        if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
+      } else {
+        await notifyHolders([s.authorityName], actorRef, payload);
+      }
+    }
   }
 
   /* ---------- read ---------- */

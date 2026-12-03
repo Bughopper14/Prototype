@@ -7,10 +7,11 @@ import {activeOf, holdersOf} from './users/recipients';
 export type NewNotification = {
   applicationId: string;
   deedId?: string | null;
-  /** DEED_APPROVAL (a deed waits for approval / was decided) or WORKFLOW_ACTION (an application waits for an action). */
+  /** Notification category (WORKFLOW_ACTION, DOCUMENT_REJECTED, DEED_APPROVED, PIC_ASSIGNED, etc.). */
   type: string;
   title: string;
   message: string;
+  actionUrl?: string | null;
 };
 
 /** In-app notifications, one row per recipient (the notifications table). Recipients come from ./users/recipients. */
@@ -18,8 +19,17 @@ export async function newNotification(recipientUserIds: number[], n: NewNotifica
   for (const userId of new Set(recipientUserIds))
     await pool.execute(
       `INSERT INTO ${CRM.applicationNotifications}
-         (id,recipient_user_id,application_id,deed_id,notification_type,title,message) VALUES (?,?,?,?,?,?,?)`,
-      [crypto.randomUUID(), userId, n.applicationId, n.deedId ?? null, n.type, n.title.slice(0, 255), n.message],
+         (id,recipient_user_id,application_id,deed_id,notification_type,title,message,action_url) VALUES (?,?,?,?,?,?,?,?)`,
+      [
+        crypto.randomUUID(),
+        userId,
+        n.applicationId,
+        n.deedId ?? null,
+        n.type,
+        n.title.slice(0, 255),
+        n.message,
+        n.actionUrl ? n.actionUrl.slice(0, 500) : null,
+      ],
     );
 }
 
@@ -60,6 +70,7 @@ export async function notificationsOf(userId: number) {
     companyName: r.company_name || '',
     title: r.title,
     message: r.message,
+    actionUrl: r.action_url ?? null,
     isRead: !!r.is_read,
     readAt: r.read_at,
     createdAt: r.created_at,
@@ -74,4 +85,14 @@ export async function markNotificationRead(id: string, userId: number) {
     [id, userId],
   );
   return result.affectedRows > 0;
+}
+
+/** Marks all unread notifications of the signed-in user as read in one query. */
+export async function markAllNotificationsRead(userId: number) {
+  await pool.execute<any>(
+    `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
+     WHERE recipient_user_id=? AND is_read=0`,
+    [userId],
+  );
+  return true;
 }

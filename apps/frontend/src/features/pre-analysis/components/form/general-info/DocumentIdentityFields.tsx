@@ -17,6 +17,7 @@ export function DocumentIdentityFields() {
       <TextField
         name="preAnalysisDate"
         label="Pre-Analysis Date"
+        type="date"
         labelStyle={LABEL_BLOCK}
         inputStyle={INPUT_BASE_WHITE}
         emptyIfMissing

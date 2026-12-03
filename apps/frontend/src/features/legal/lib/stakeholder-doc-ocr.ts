@@ -40,6 +40,9 @@ export function mergeExtractedDoc(
       nextVal.middleName = extracted.middleName || '';
       nextVal.lastName = extracted.lastName || '';
     }
+    if (extracted.tempatLahir || extracted.placeOfBirth) {
+      nextVal.placeOfBirth = extracted.tempatLahir || extracted.placeOfBirth;
+    }
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
       const {years, months} = calculateAgeYearsMonths(nextVal.dateOfBirth);
@@ -91,6 +94,9 @@ export function mergeExtractedDoc(
         extracted.fullName || [extracted.givenNames, extracted.surname].filter(Boolean).join(' ');
       nextVal.firstName = extracted.givenNames || '';
       nextVal.lastName = extracted.surname || '';
+    }
+    if (extracted.tempatLahir || extracted.placeOfBirth) {
+      nextVal.placeOfBirth = extracted.tempatLahir || extracted.placeOfBirth;
     }
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
@@ -188,6 +194,9 @@ export function applyParsedDoc(curVal: any, docType: StakeholderDocType, parsed:
       nextVal.middleName = p.middleName || '';
       nextVal.lastName = p.lastName || '';
     }
+    if (p.tempatLahir || p.placeOfBirth) {
+      nextVal.placeOfBirth = p.tempatLahir || p.placeOfBirth;
+    }
     if (p.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(p.dateOfBirth) || p.dateOfBirth;
       const {years, months} = calculateAgeYearsMonths(nextVal.dateOfBirth);
@@ -224,6 +233,9 @@ export function applyParsedDoc(curVal: any, docType: StakeholderDocType, parsed:
       nextVal.name = p.fullName || [p.givenNames, p.surname].filter(Boolean).join(' ');
       nextVal.firstName = p.givenNames || '';
       nextVal.lastName = p.surname || '';
+    }
+    if (p.tempatLahir || p.placeOfBirth) {
+      nextVal.placeOfBirth = p.tempatLahir || p.placeOfBirth;
     }
     if (p.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(p.dateOfBirth) || p.dateOfBirth;

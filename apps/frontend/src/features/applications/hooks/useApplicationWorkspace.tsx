@@ -230,6 +230,21 @@ export function useApplicationWorkspace({
     checklistOnly.current = next;
     onChange(next);
   };
+  const refreshLegal = (updated: any) => {
+    if (!updated) return;
+    const next = {
+      ...latestApp.current,
+      legal: updated.legal ?? latestApp.current.legal,
+      stakeholders: updated.stakeholders ?? latestApp.current.stakeholders,
+      approval: updated.approval ?? latestApp.current.approval,
+      documentChecks: updated.documentChecks ?? latestApp.current.documentChecks,
+      stageProgress: updated.stageProgress ?? latestApp.current.stageProgress,
+      activities: updated.activities ?? latestApp.current.activities,
+      fapStageApproved: updated.fapStageApproved ?? latestApp.current.fapStageApproved,
+    };
+    checklistOnly.current = next;
+    onChange(next);
+  };
 
   useEffect(() => {
     if (checklistOnly.current === a) return;
@@ -330,6 +345,7 @@ export function useApplicationWorkspace({
     onBack,
     onChange,
     refreshDocuments,
+    refreshLegal,
     onCustomerCreated,
     notify,
     master,

@@ -53,6 +53,34 @@ export function nibStreetAddress(
     .trim();
 }
 
+/** The NIB form filled from what the application already has saved (regions shown by name, as a scan gives them). */
+export function nibFormFromApplication(application: any, master: ReturnType<typeof useMasterData>): NibFormData {
+  const a = application || {};
+  const c = a.customer || {};
+  const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+  const nameOf = (list: {value: string; name: string}[] | undefined, v: unknown) =>
+    (list || []).find(x => x.value === v)?.name ?? text(v);
+  const street = text(a.companyAddress);
+  return {
+    ...EMPTY_NIB_FORM,
+    nib: text(c.nib ?? a.nib),
+    companyName: text(c.companyName ?? a.companyName),
+    fullAddress: text(a.companyFullAddress),
+    alamat: street,
+    streetAddress: street,
+    email: text(a.email),
+    phone: text(a.phoneFax),
+    tanggalTerbit: text(c.nibDate ?? a.nibDate).slice(0, 10),
+    province: nameOf(master.province, a.province),
+    city: nameOf(master.city, a.city ?? a.cityRegency),
+    district: nameOf(master.district, a.district),
+    village: nameOf(master.village, a.village),
+    postalCode: text(a.postalCode),
+    rt: text(a.rt),
+    rw: text(a.rw),
+  };
+}
+
 /** The form values (and the text shown as "raw") for the data the OCR server returned. */
 export function scanResultToForm(d: any, master: ReturnType<typeof useMasterData>) {
   const newNib = String(d.nib || '')

@@ -4,7 +4,6 @@ import {
   assertDeedSubmittable,
   canEditLegal,
   DEED_SECTION,
-  deedData,
   mergeLegal,
   saveSingleDeed,
 } from '@liugong/shared';
@@ -52,7 +51,11 @@ export class LegalService {
     for (const old of frozen) {
       const next = incoming.deeds?.find((d: any) => d.id === old.id);
       ensure(incoming.deeds === undefined || next, 'A submitted or approved deed cannot be deleted.', 409);
-      const changed = next && ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate'].some(k => text(k, next[k]) !== text(k, old[k]));
+      const changed =
+        next &&
+        ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate', 'documentId'].some(k =>
+          k === 'documentId' && next[k] === undefined ? false : text(k, next[k]) !== text(k, old[k]),
+        );
       ensure(!changed, 'A submitted or approved deed cannot be changed.', 409);
     }
     const merged = mergeLegal(previous, incoming);
@@ -105,7 +108,7 @@ export class LegalService {
     ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
     assertDeedSubmittable(deed, actor, body.revision);
     await this.db.transaction(conn =>
-      this.legal.setApproval(conn, id, deedId, 'APPROVED', {snapshot: JSON.stringify(deedData(deed)), decidedAt: new Date(), by: by(actor)}),
+      this.legal.setApproval(conn, id, deedId, 'APPROVED', {decidedAt: new Date(), by: by(actor)}),
     );
     await recordActivity(
       {

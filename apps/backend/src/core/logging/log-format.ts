@@ -1,0 +1,112 @@
+/**
+ * The one line format of every log file, backend and frontend alike (the backend writes both):
+ *
+ *   TIMESTAMP               | LEVEL | SERVICE | TOOK     | STATUS | METHOD | ENDPOINT                      | USER   | REQ-ID   | MESSAGE
+ *   2026-12-02 16:31:04.512 | INFO  | API     |     12ms | 200    | GET    | /applications/A-021-26-00032  | angel  | a1b2c3d4 | ok
+ *
+ * One event is one line. The columns are padded and separated by " | " (a value longer than its column pushes the rest right, the
+ * bars still mark the columns), so the files read as a table and can be searched with grep (for example `grep ERROR`, or `grep a1b2c3d4` to follow one request from the browser to the API).
+ * A "-" means the column does not apply. Extra lines of an event (a stack trace) are indented below it.
+ */
+
+export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+
+/**
+ * Backend: API = a request it served, APP = the backend itself (console output, crashes), OCR = the OCR engine.
+ * Browser (its own file, frontend-YYYY-MM-DD.log): API = a request the browser made, JS = a script error, NAV = a page change,
+ * CONS = console output.
+ */
+export type LogService = 'API' | 'APP' | 'OCR' | 'JS' | 'NAV' | 'CONS';
+
+export type LogEvent = {
+  /** milliseconds since the epoch; now when left out */
+  time?: number;
+  level: LogLevel;
+  service: LogService;
+  /** how long it took, in milliseconds */
+  tookMs?: number;
+  /** HTTP status, 0 when the request never got an answer */
+  status?: number;
+  /** HTTP method, or NAV / JS for browser events that are not requests */
+  method?: string;
+  endpoint?: string;
+  /** what handled it: the controller method in the backend (ApplicationsController.getOne), file:line of the caller in the browser */
+  handler?: string;
+  user?: string;
+  reqId?: string;
+  message: string;
+  /** more lines (a stack trace), written indented under the event */
+  detail?: string;
+};
+
+const COLUMNS: [name: string, width: number, right?: boolean][] = [
+  ['TIMESTAMP', 23],
+  ['LEVEL', 5],
+  ['SERVICE', 7],
+  ['TOOK', 8, true],
+  ['STATUS', 6],
+  ['METHOD', 6],
+  ['ENDPOINT', 40],
+  ['HANDLER', 34],
+  ['USER', 16],
+  ['REQ-ID', 8],
+];
+
+/** The extra lines of an event (a stack) are cut here: the first line of the event already holds the error, its code and where it was thrown. LOG_STACK_LINES changes it. */
+const MAX_DETAIL_LINES = Math.max(1, Number(process.env.LOG_STACK_LINES) || 15);
+
+const pad = (text: string, width: number, right = false) => (right ? text.padStart(width) : text.padEnd(width));
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** Local time, to the millisecond: 2026-12-02 16:31:04.512 */
+export function formatTimestamp(time: number) {
+  const d = new Date(time);
+  return (
+    `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ` +
+    `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`
+  );
+}
+
+/** The local date, which names the daily file: 2026-12-02 */
+export function formatDay(time: number) {
+  const d = new Date(time);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/** A value that must stay on one line and in one column: no line breaks or control characters, no spaces, limited length. */
+const word = (value: string | undefined, max: number) =>
+  String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f\s]+/g, '_')
+    .slice(0, max) || '-';
+
+/** Free text: one line, no control characters, limited length. */
+const text = (value: string, max: number) => value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim().slice(0, max);
+
+export function logHeader() {
+  return `${COLUMNS.map(([name, width, right]) => pad(name, width, right)).join(' | ')} | MESSAGE`;
+}
+
+export function formatLogLine(event: LogEvent) {
+  const took = event.tookMs === undefined || !Number.isFinite(event.tookMs) ? '-' : `${Math.max(0, Math.round(event.tookMs))}ms`;
+  const cells = [
+    formatTimestamp(event.time ?? Date.now()),
+    event.level,
+    event.service,
+    took,
+    event.status === undefined ? '-' : String(event.status),
+    word(event.method, 6),
+    word(event.endpoint, 200),
+    word(event.handler, 80),
+    word(event.user, 40),
+    word(event.reqId, 8),
+  ];
+  const line = cells.map((cell, i) => pad(cell, COLUMNS[i][1], COLUMNS[i][2])).join(' | ') + ` | ${text(event.message, 2000) || '-'}`;
+  const detail = (event.detail ?? '')
+    .split('\n')
+    .map(l => l.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trimEnd())
+    .filter(Boolean)
+    .slice(0, MAX_DETAIL_LINES)
+    .map(l => `    ${l.slice(0, 500)}`)
+    .join('\n');
+  return detail ? `${line}\n${detail}\n` : `${line}\n`;
+}

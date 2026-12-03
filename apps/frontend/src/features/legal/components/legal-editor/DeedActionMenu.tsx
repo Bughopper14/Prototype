@@ -1,69 +1,103 @@
-/** Row action menu of a deed (edit, review, stakeholders, delete…). */
-import {Eye, Pencil, Trash2} from 'lucide-react';
+/** Row action menu of a draft deed: View, Edit draft, Manage stakeholders, Delete draft. */
+import {Eye, Pencil, Trash2, Users} from 'lucide-react';
 import {createPortal} from 'react-dom';
 
+import {isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
 
 export function DeedActionMenu() {
-  const {actionMenu, setActionMenu, setEditing, setDeleting, deeds, locked, rowsFor} =
-    useLegalEditorContext();
-  return (
-    <>
-      {actionMenu &&
-        createPortal(
-          <div
-            className="legal-menu-layer"
-            onClick={() => setActionMenu(null)}
-            onKeyDown={e => {
-              if (e.key === 'Escape') setActionMenu(null);
-            }}
-          >
-            <div
-              className="legal-action-menu"
-              role="menu"
-              aria-label="Deed action"
-              style={{left: actionMenu.left, top: actionMenu.top}}
-              onClick={e => e.stopPropagation()}
+  const {
+    application,
+    actionMenu,
+    setActionMenu,
+    setEditing,
+    setDeleting,
+    onOpenApproval,
+    deeds,
+    locked,
+    rowsFor,
+  } = useLegalEditorContext();
+
+  if (!actionMenu) return null;
+  const target = deeds.find(x => x.id === actionMenu.id);
+  if (!target) return null;
+
+  const canEdit = !locked(target);
+  const canDelete = canEdit && !isDeedReopened(application, target);
+  const hasStoredDeed = Boolean(application?.legal?.deeds?.some((d: any) => d.id === target.id));
+
+  return createPortal(
+    <div
+      className="legal-menu-layer"
+      onClick={() => setActionMenu(null)}
+      onKeyDown={e => {
+        if (e.key === 'Escape') setActionMenu(null);
+      }}
+    >
+      <div
+        className="legal-action-menu"
+        role="menu"
+        aria-label="Deed actions"
+        style={{left: actionMenu.left, top: actionMenu.top}}
+        onClick={e => e.stopPropagation()}
+      >
+        <button
+          role="menuitem"
+          autoFocus
+          onClick={() => {
+            setActionMenu(null);
+            if (hasStoredDeed) {
+              onOpenApproval(target.id);
+            } else {
+              setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 1});
+            }
+          }}
+        >
+          <Eye size={15} />
+          View
+        </button>
+        {canEdit && (
+          <>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 1});
+                setActionMenu(null);
+              }}
             >
-              {(() => {
-                const target = deeds.find(x => x.id === actionMenu.id);
-                if (!target) return null;
-                // Only offer what this user can do now: a locked deed can only be viewed, and an approved one is never deleted.
-                const canEdit = !locked(target);
-                const canDelete = canEdit && !target.approvedSnapshot;
-                return (
-                  <>
-                    <button
-                      role="menuitem"
-                      autoFocus
-                      onClick={() => {
-                        setEditing({...structuredClone(target), stakeholders: rowsFor(target)});
-                        setActionMenu(null);
-                      }}
-                    >
-                      {canEdit ? <Pencil size={15} /> : <Eye size={15} />}
-                      {canEdit ? 'Edit' : 'View details'}
-                    </button>
-                    {canDelete && (
-                      <button
-                        role="menuitem"
-                        className="legal-delete-button"
-                        onClick={() => {
-                          setDeleting(target);
-                          setActionMenu(null);
-                        }}
-                      >
-                        <Trash2 size={15} />
-                        Delete
-                      </button>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-          </div>,
-          document.body,
+              <Pencil size={15} />
+              Edit draft
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 2});
+                setActionMenu(null);
+              }}
+            >
+              <Users size={15} />
+              Manage stakeholders
+            </button>
+          </>
         )}
-    </>
+        {canDelete && (
+          <>
+            <div className="legal-action-menu-divider" role="separator" />
+            <button
+              role="menuitem"
+              className="legal-delete-button"
+              onClick={() => {
+                setDeleting(target);
+                setActionMenu(null);
+              }}
+            >
+              <Trash2 size={15} />
+              Delete draft
+            </button>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }

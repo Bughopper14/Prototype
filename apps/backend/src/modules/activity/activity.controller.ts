@@ -3,7 +3,7 @@ import {ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
 import {activityFeed} from './activity-log';
-import {markNotificationRead, notificationsOf} from './notifications';
+import {markAllNotificationsRead, markNotificationRead, notificationsOf} from './notifications';
 
 @Controller(API_PREFIX)
 export class ActivityController {
@@ -18,6 +18,13 @@ export class ActivityController {
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
     return notificationsOf(req.actor.portalUserId);
+  }
+
+  @Patch('notifications/read-all')
+  async markAllRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
+    await markAllNotificationsRead(req.actor.portalUserId);
+    return {ok: true};
   }
 
   @Patch('notifications/:id/read')

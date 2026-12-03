@@ -220,9 +220,10 @@ export function DocumentInspectModal({
   const canAdd = !!onUpload && !isInReview && !formOnly && !row.check?.addLocked && !(row.code === 'FAP' && row.check?.replaceLocked);
   const isSubmitting = approvalBusy === row.chkId;
 
-  const statusText = isOpened || isRejected
+  // opened again by the rejection of its stage or group: it keeps reading Approved (the rejected part says why)
+  const statusText = isRejected
     ? 'Rejected'
-    : isApproved
+    : isApproved || isOpened
       ? 'Approved'
       : isInReview
         ? 'In approval'
@@ -231,9 +232,9 @@ export function DocumentInspectModal({
           : row.check?.submitted
             ? 'Submitted'
             : 'Ready to submit';
-  const statusPillClass = isOpened || isRejected
+  const statusPillClass = isRejected
     ? 'is-rejected'
-    : isApproved
+    : isApproved || isOpened
       ? 'is-approved'
       : isInReview || isWaiting
         ? 'is-in-review'
@@ -391,28 +392,10 @@ export function DocumentInspectModal({
             <div style={{minWidth: 0}}>
               <div className="doc-inspect-title-row">
                 <h2 className="doc-inspect-title">{row.name}</h2>
-                {isOpened && hasReopenCause ? (() => {
-                  const c = reopenCauses(openedSteps)[0];
-                  return (
-                    <button
-                      type="button"
-                      className={`doc-inspect-pill ${statusPillClass}`}
-                      aria-expanded={reasonOpen}
-                      onClick={() => setReasonOpen(v => !v)}
-                      style={{border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'inherit'}}
-                    >
-                      <span>
-                        • {statusText} (by {c.by}, {rejectedPart(c)})
-                      </span>
-                      <ChevronDown size={13} style={{transform: reasonOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease'}} />
-                    </button>
-                  );
-                })() : (
-                  <span className={`doc-inspect-pill ${statusPillClass}`}>
+                <span className={`doc-inspect-pill ${statusPillClass}`}>
                     • {statusText}
                     {approval?.inheritedFrom ? ` (via ${approval.inheritedFrom.label})` : waitingFor && (isRejected || isOpened) ? ` (via ${waitingFor})` : ''}
                   </span>
-                )}
                 {kept && hasReopenCause && (() => {
                   const c = reopenCauses(openedSteps)[0];
                   return (

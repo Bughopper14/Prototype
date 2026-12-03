@@ -429,6 +429,7 @@ export class FapFreezeRepository {
         valid_until: d.valid_until,
         ministerial_decree_number: d.ministerial_decree_number,
         ministerial_decree_date: d.ministerial_decree_date,
+        document_file_id: d.document_file_id,
         remarks: d.remarks,
         representative_note: d.representative_note,
         company_shareholder_note: d.company_shareholder_note,
@@ -441,7 +442,6 @@ export class FapFreezeRepository {
         approval_remarks: d.approval_remarks,
         decided_by: d.decided_by,
         decided_at: d.decided_at,
-        approved_snapshot_text: d.approved_snapshot_text,
       });
       const [categories] = await conn.query<any[]>(
         `SELECT m.code,m.name FROM ${CRM.fapLegalDeedRemarkCategories} c
@@ -477,6 +477,7 @@ export class FapFreezeRepository {
           first_name: s.first_name,
           middle_name: s.middle_name,
           last_name: s.last_name,
+          place_of_birth: s.place_of_birth,
           date_of_birth: s.date_of_birth,
           age_years: s.age_years,
           age_months: s.age_months,
@@ -499,6 +500,7 @@ export class FapFreezeRepository {
           rt: s.rt,
           rw: s.rw,
           address: s.address,
+          source_deed_number: s.source_deed_number,
         });
     }
 

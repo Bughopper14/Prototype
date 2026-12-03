@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedData, formatCompanyName, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, formatCompanyName, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
 import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {Problem, ensure} from '../../core/domain';
 import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, recordActivity} from '../activity/activity-log';
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
-import {newNotification} from '../activity/notifications';
+import {newNotification, notifyUsers} from '../activity/notifications';
 import type {Actor as SessionActor} from '../auth/session';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
 import {comparisonState} from '../documents/comparison-state';
@@ -983,9 +983,10 @@ export class ApplicationsService {
         try {
           await newNotification([mktPicId], {
             applicationId: app.id,
-            type: 'WORKFLOW_ACTION',
-            title: `Assigned as Marketing PIC (${app.application_number})`,
-            message: `You have been assigned as Marketing PIC for ${app.application_number}${companyLabel}.`,
+            type: 'PIC_ASSIGNED',
+            title: 'You were made PIC Marketing',
+            message: `${app.company_name || app.application_number} · by ${actor.name || actor.username}`,
+            actionUrl: '?tab=0',
           });
         } catch (e) {
           console.error('Notification failed:', (e as Error).message);
@@ -1395,6 +1396,16 @@ export class ApplicationsService {
       lockConn.release();
     }
     const company = String(customer.companyName).trim();
+    const assignedPicId = Number(body.mktPicId);
+    if (Number.isInteger(assignedPicId) && assignedPicId > 0 && assignedPicId !== Number(actor.portalUserId)) {
+      await newNotification([assignedPicId], {
+        applicationId: id,
+        type: 'PIC_ASSIGNED',
+        title: 'You were made PIC Marketing',
+        message: `${company || applicationNumber} · by ${actor.name || actor.username}`,
+        actionUrl: '?tab=0',
+      }).catch(e => console.error('Notification failed:', (e as Error).message));
+    }
     const categoryName = category === 'EXISTING' ? 'Existing Customer' : 'New Customer';
     await recordActivity(
       {
@@ -1781,7 +1792,7 @@ export class ApplicationsService {
       await this.assertReadyIfFinished(conn, id, app, finalGaps);
     });
     const label = await this.label(id);
-    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
+    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company, subjectName: stage.name});
     await recordActivity(
       {
         applicationId: id,
@@ -2119,7 +2130,7 @@ export class ApplicationsService {
     if (!restarted.length) return;
     const label = await this.label(id);
     for (const r of restarted) {
-      await this.approvals.notifyPending(r.pending, actor, {applicationId: id, company: label.company});
+      await this.approvals.notifyPending(r.pending, actor, {applicationId: id, company: label.company, subjectName: r.name});
       await recordActivity(
         {applicationId: id, ...ACTIVITY_ITEM.approvals, actionType: 'SUBMIT', title: `${r.name} approval started again`, details: 'Something under the stage changed before it was approved.'},
         actor,
@@ -2214,10 +2225,10 @@ export class ApplicationsService {
       if (pending.length) await this.documents.setApproval(conn, checklistId, 'IN_APPROVAL', by(actor));
     });
     ensure(pending.length, 'This document has no approval step in the workflow.', 422);
-    const label = await this.label(id);
-    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
     const after: any = await this.detailOr404(id, actor);
     const name = (after.documentChecks || []).find((d: any) => d.id === checklistId)?.documentName || row.documentCode || 'Document';
+    const label = await this.label(id);
+    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company, subjectName: name});
     await recordActivity(
       {applicationId: id, stageCode: row.stageCode, ...ACTIVITY_ITEM.checklist, actionType: 'SUBMIT', title: `${name} submitted for approval`, details: waitingOn(pending)},
       actor,
@@ -2227,14 +2238,12 @@ export class ApplicationsService {
 
   /**
    * The deed has ONE approval: the master approval round of its section. The approval state the Legal tab and the rest of the CRM read
-   * (crm_fap_legal_deeds.approval_status ...) follows that round: IN_APPROVAL when it is asked, APPROVED when every level approved it (with the
-   * snapshot of the deed), REJECTED when a level rejected it.
+   * (crm_fap_legal_deeds.approval_status ...) follows that round: IN_APPROVAL when it is asked, APPROVED when every level approved it, REJECTED when a level rejected it.
    */
-  private async syncDeedApproval(conn: any, applicationId: string, deedId: string, status: 'IN_APPROVAL' | 'APPROVED' | 'REJECTED', actor: Actor, notes?: string | null, snapshot: string | null = null) {
+  private async syncDeedApproval(conn: any, applicationId: string, deedId: string, status: 'IN_APPROVAL' | 'APPROVED' | 'REJECTED', actor: Actor, notes?: string | null) {
     const decided = status !== 'IN_APPROVAL';
     await this.legalData.setApproval(conn, applicationId, deedId, status, {
       remarks: decided ? notes ?? null : null,
-      snapshot,
       decidedBy: decided ? by(actor) : null,
       decidedAt: decided ? new Date() : null,
       by: by(actor),
@@ -2284,7 +2293,7 @@ export class ApplicationsService {
     });
     ensure(pending.length, 'This section has no approval level in the workflow.', 422);
     const label = await this.label(id);
-    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
+    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company, subjectName: sections[0].name});
     await recordActivity(
       {applicationId: id, stageCode: places[0].stage_code, ...itemOfScope('SECTION', sectionCode), actionType: 'SUBMIT', title: `${sections[0].name} submitted for approval`, details: waitingOn(pending)},
       actor,
@@ -2315,8 +2324,11 @@ export class ApplicationsService {
     });
     ensure(pending.length, 'This section has no approval level in the workflow.', 422);
     const label = await this.label(id);
-    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company});
-    const subjectName = sectionCode === DEED_SECTION ? `Deed ${subject[0].deed_number || ''}`.trim() : 'Row';
+    const deedNum = subject[0].deed_number || '';
+    const deedPrefix = subject[0].deed_type === 'ESTABLISHMENT' ? 'Establishment deed' : subject[0].deed_type === 'AMENDMENT' ? 'Amendment deed' : 'Deed';
+    const deedDisplay = sectionCode === DEED_SECTION ? `${deedPrefix}${deedNum ? ` No. ${deedNum}` : ''}`.trim() : 'Row';
+    await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company, subjectName: deedDisplay});
+    const subjectName = sectionCode === DEED_SECTION ? `Deed ${deedNum}`.trim() : 'Row';
     await recordActivity(
       {applicationId: id, stageCode: places[0].stage_code, ...itemOfScope('SECTION', sectionCode), actionType: 'SUBMIT', title: `${subjectName} submitted for approval`, details: waitingOn(pending)},
       actor,
@@ -2393,12 +2405,6 @@ export class ApplicationsService {
     };
     // read before the transaction (see assertReadyIfFinished): the state of the deed about to be approved, and what a final approval still lacks
     const approving = input.decision === 'APPROVED';
-    const target = approving ? await this.approvals.repo.stepOf(this.db.pool, id, stepId) : null;
-    let deedSnapshot: string | null = null;
-    if (target?.scope === 'SECTION' && target.sectionCode === DEED_SECTION) {
-      const deed = ((await this.legalData.read(id)).deeds as any[]).find(d => d.id === target.subjectId);
-      deedSnapshot = JSON.stringify(deedData(deed ?? {}));
-    }
     const finalGaps = approving ? await this.approvalGaps(id, app) : [];
     let groupStarted: AppStep[] = [];
     const result = await this.approvals.decide(id, stepId, actor, input, {
@@ -2440,7 +2446,7 @@ export class ApplicationsService {
       },
       onScopeApproved: async (conn, scope) => {
         if (scope.type === 'SECTION' && scope.sectionCode === DEED_SECTION && scope.subjectId) {
-          await this.syncDeedApproval(conn, id, scope.subjectId, 'APPROVED', actor, null, deedSnapshot);
+          await this.syncDeedApproval(conn, id, scope.subjectId, 'APPROVED', actor, null);
           await this.documents.approveDeedFiles(conn, id, app.workflow_freeze_id, scope.subjectId, by(actor));
         }
         const note = String(input.remarks ?? '').trim() || null;
@@ -2482,9 +2488,12 @@ export class ApplicationsService {
       },
     });
     const label = await this.label(id);
-    await this.approvals.notifyPending([...result.nextPending, ...groupStarted], actor, {applicationId: id, company: label.company});
     const verb = result.rejected ? 'rejected' : 'approved';
     const decided = await this.decidedSubject(id, app.workflow_freeze_id, cfg, result.step);
+    if (result.nextPending.length) {
+      await this.approvals.notifyPending(result.nextPending, actor, {applicationId: id, company: label.company, subjectName: decided.displayName});
+    }
+    await this.notifyDecision(id, app, cfg, result, decided, label.company, actor, input.remarks);
     await recordActivity(
       {
         applicationId: id,
@@ -2498,13 +2507,89 @@ export class ApplicationsService {
       actor,
     );
     for (const groupCode of new Set(groupStarted.map(s => s.groupCode))) {
-      const name = groupsOf(await this.config.load(app.workflow_freeze_id)).find((g: any) => g.code === groupCode)?.name || groupCode;
+      const name = groupsOf(cfg).find((g: any) => g.code === groupCode)?.name || groupCode;
+      await this.approvals.notifyPending(
+        groupStarted.filter(s => s.groupCode === groupCode),
+        actor,
+        {applicationId: id, company: label.company, subjectName: name || undefined},
+      );
       await recordActivity(
         {applicationId: id, ...ACTIVITY_ITEM.approvals, actionType: 'SUBMIT', title: `Group ${name} sent to approval automatically`, details: waitingOn(groupStarted.filter(s => s.groupCode === groupCode))},
         actor,
       );
     }
     return this.detailOr404(id, actor);
+  }
+
+  /** Sends clean outcome notifications (rejected / deed approved / stage or application approved) to submitter & PIC Marketing. */
+  private async notifyDecision(
+    applicationId: string,
+    app: any,
+    _cfg: WorkflowConfig,
+    result: {step: AppStep; scopeApproved: boolean; rejected: boolean},
+    decided: {name: string; displayName: string; level: number},
+    company: string,
+    actor: Actor,
+    remarks?: string | null,
+  ) {
+    if (!result.rejected && !result.scopeApproved) return;
+    const recipients = [result.step.createdBy, app.mkt_pic_id]
+      .map(Number)
+      .filter(n => Number.isInteger(n) && n > 0);
+    if (!recipients.length) return;
+    const actorName = actor.name || actor.username || 'Reviewer';
+    const shortRole = (actor.displayRole || '').replace(/\s*\([^)]+\)\s*$/, '').trim() || actorName;
+    const step = result.step;
+    const isDeed = step.scope === 'SECTION' && step.sectionCode === DEED_SECTION;
+    const isComparison = step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION;
+    const actionUrl =
+      step.scope === 'DOCUMENT'
+        ? '?tab=9'
+        : isDeed
+          ? '?tab=5'
+          : isComparison
+            ? '?tab=6'
+            : '?tab=10';
+
+    if (result.rejected) {
+      const reason = String(remarks ?? '').trim();
+      const type = step.scope === 'DOCUMENT' ? 'DOCUMENT_REJECTED' : isDeed ? 'DEED_REJECTED' : 'WORKFLOW_REJECTED';
+      const detail = reason ? `${shortRole}: "${reason}"` : `rejected by ${actorName}`;
+      await notifyUsers(recipients, actor, {
+        applicationId,
+        deedId: isDeed ? step.subjectId : null,
+        type,
+        title: `${decided.displayName} was rejected`,
+        message: `${company ? `${company} · ` : ''}${detail}`,
+        actionUrl,
+      });
+      return;
+    }
+
+    if (isDeed) {
+      await notifyUsers(recipients, actor, {
+        applicationId,
+        deedId: step.subjectId,
+        type: 'DEED_APPROVED',
+        title: `Legal approved ${decided.displayName}`,
+        message: `${company ? `${company} · ` : ''}${actorName}`,
+        actionUrl: '?tab=5',
+      });
+      return;
+    }
+
+    const appApproved = (await this.approvals.stateFor(applicationId, app.workflow_freeze_id)) === 'APPROVED';
+    const title =
+      step.scope === 'GROUP' || appApproved
+        ? `${decided.displayName} approved — application approved`
+        : `${decided.displayName} approved`;
+    await notifyUsers(recipients, actor, {
+      applicationId,
+      type: 'WORKFLOW_APPROVED',
+      title,
+      message: `${company ? `${company} · ` : ''}${shortRole}`,
+      actionUrl,
+    });
   }
 
   /** What an approval step is about (the stage, group, deed, comparison or document) and its level in the round, for the audit trail. */
@@ -2521,12 +2606,26 @@ export class ApplicationsService {
     );
     const level = approvalLevels(round).findIndex(l => l.sortOrder === step.sortOrder) + 1 || 1;
     let name: string | undefined;
-    if (step.scope === 'STAGE') name = cfg.stages.find(s => s.code === step.stageCode)?.name;
-    if (step.scope === 'GROUP') name = `Group ${groupsOf(cfg).find((g: any) => g.code === step.groupCode)?.name || step.groupCode}`;
-    if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION) name = 'Document Comparison';
+    let displayName: string | undefined;
+    if (step.scope === 'STAGE') {
+      name = cfg.stages.find(s => s.code === step.stageCode)?.name;
+      displayName = name ? (/\bstage$/i.test(name) ? name : `${name} stage`) : undefined;
+    }
+    if (step.scope === 'GROUP') {
+      const groupName = groupsOf(cfg).find((g: any) => g.code === step.groupCode)?.name || step.groupCode || '';
+      name = `Group ${groupName}`;
+      displayName = groupName || name;
+    }
+    if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION) {
+      name = 'Document Comparison';
+      displayName = name;
+    }
     if (step.scope === 'SECTION' && step.sectionCode === DEED_SECTION) {
       const deed = ((await this.legalData.read(id)).deeds as any[]).find(d => d.id === step.subjectId);
-      name = `Deed ${deed?.deedNumber || ''}`.trim();
+      const deedNum = deed?.deedNumber || '';
+      const deedPrefix = deed?.type === 'establishment' ? 'Establishment deed' : deed?.type === 'amendment' ? 'Amendment deed' : 'Deed';
+      name = `Deed ${deedNum}`.trim();
+      displayName = `${deedPrefix}${deedNum ? ` No. ${deedNum}` : ''}`.trim();
     }
     if (step.scope === 'DOCUMENT') {
       const [[doc]] = await this.db.pool.query<any[]>(
@@ -2537,8 +2636,9 @@ export class ApplicationsService {
         [step.checklistId, id],
       );
       name = doc?.name;
+      displayName = name;
     }
-    return {name: name || step.name, level};
+    return {name: name || step.name, displayName: displayName || name || step.name, level};
   }
 
   /** Records what a save of the FAP form or of the legal data changed, and returns the application as it is now. */

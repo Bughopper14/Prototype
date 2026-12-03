@@ -1,5 +1,5 @@
-/** Title bar of the notifications page with mark-all-read. */
-import {Bell, CheckCheck} from 'lucide-react';
+/** Title bar of the notifications page with clean typography and Mark all as read button. */
+import {Check} from 'lucide-react';
 import type {SystemNotificationItem} from '@/features/activity/lib/types';
 
 export function NotificationsHeader({
@@ -14,43 +14,24 @@ export function NotificationsHeader({
       style={{
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         flexWrap: 'wrap',
         gap: 16,
-        marginBottom: 20,
-        borderBottom: '1px solid #e2e8f0',
-        paddingBottom: 18,
+        marginBottom: 18,
       }}
     >
-      <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 8,
-            background: '#fef2f2',
-            color: '#ef4444',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Bell size={20} />
-        </div>
-        <div>
-          <h2 style={{margin: 0, fontSize: 20, fontWeight: 700, color: '#0f172a'}}>
-            Notifications &amp; Tasks
-          </h2>
-          <p style={{margin: '2px 0 0', fontSize: 13, color: '#64748b'}}>
-            Pending approvals, verification tasks, and deed reviews needing follow-up.
-          </p>
-        </div>
+      <div>
+        <h2 style={{margin: 0, fontSize: 22, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em'}}>
+          Notifications
+        </h2>
+        <p style={{margin: '4px 0 0', fontSize: 13.5, color: '#64748b'}}>
+          Updates about your applications: approvals, rejections and changes. Your tasks are in Inbox.
+        </p>
       </div>
 
       {unreadList.length > 0 && (
         <button
           type="button"
-          className="button"
           onClick={onMarkAllRead}
           style={{
             display: 'inline-flex',
@@ -58,16 +39,17 @@ export function NotificationsHeader({
             gap: 6,
             padding: '7px 14px',
             fontSize: 13,
-            fontWeight: 700,
-            color: '#0284c7',
-            background: '#f0f9ff',
-            border: '1px solid #bae6fd',
-            borderRadius: 7,
+            fontWeight: 600,
+            color: '#1e293b',
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: 8,
             cursor: 'pointer',
+            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
           }}
-          title="Mark all notifications as read (clears badge count)"
+          title="Mark all notifications as read (clears unread badge count)"
         >
-          <CheckCheck size={16} />
+          <Check size={15} strokeWidth={2.2} style={{color: '#475569'}} />
           <span>Mark all as read</span>
         </button>
       )}

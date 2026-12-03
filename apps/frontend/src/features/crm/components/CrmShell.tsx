@@ -28,6 +28,7 @@ import {useState, type ReactNode} from 'react';
 import {Link, useLocation} from 'react-router';
 import {ChangePasswordModal} from './ChangePasswordModal';
 import {useCrm} from './CrmProvider';
+import {NotificationBellPopover} from './NotificationBellPopover';
 
 const GALLERY_URL = '/gallery';
 
@@ -97,6 +98,7 @@ export function CrmShell({children}: {children: ReactNode}) {
         </div>
 
         <div className="crm-nav-actions">
+          {hasAuthority(user, 'CRM_NOTIFICATION_VIEW') && <NotificationBellPopover />}
           {hasAuthority(user, 'CRM_APPLICATION_VIEW') && (
             <Link
               to="/crm-dashboard/inbox"

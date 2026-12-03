@@ -4,8 +4,7 @@ import {DocumentChecklistTab} from '@/features/documents/components/checklist/Do
 import {StageLockedPanel, useLockedStageState} from '@/features/documents/components/checklist/StageLockedCard';
 import {FapArchiveModal} from '@/features/fap/components/FapArchiveModal';
 import {DeedApprovalDialog} from '@/features/legal/components/DeedApprovalDialog';
-import {legalDeedList} from '@/features/legal/components/DeedViews';
-import {ArrowLeft, Plus, ShieldCheck} from 'lucide-react';
+import {ArrowLeft, ShieldCheck} from 'lucide-react';
 
 import {FormBottomActions} from '@/features/applications/components/workspace/FormBottomActions';
 import {ApprovalPanel} from '@/features/applications/components/workspace/ApprovalPanel';
@@ -93,7 +92,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           />
         ) : (
           <>
-            {tab < 6 && (
+            {tab < 5 && (
               <section className="panel form-panel">
                 <div className="panel-head">
                   <div>
@@ -104,33 +103,13 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                           {
                             0: 'Company profile, FAP physical form, and application details',
                             1: 'View ownership and stakeholder information. Edit these fields in Legal.',
-                            5: a?.fapStageApproved
-                              ? 'Who owns and manages the company, based on its deeds. Approved by Legal — read-only.'
-                              : "The company's deeds and who owns and manages it.",
                           } as Record<number, string>
                         )[tab]
                       }
                     </p>
                   </div>
                   <div className="legal-panel-head-actions">
-                    {tab === 5 &&
-                      canLegal &&
-                      !a?.fapStageApproved &&
-                      (() => {
-                        const legalDeeds = legalDeedList(state.draft?.legal || {}, a);
-                        const hasEstablishment = legalDeeds.some((d: any) => d.type === 'establishment');
-                        return (
-                          <button
-                            type="button"
-                            className="r1-btn-navy sm"
-                            onClick={() => setEditRequest({id: 'new', what: 'add'})}
-                          >
-                            <Plus size={14} />
-                            {hasEstablishment ? 'Add amendment deed' : 'Add establishment deed'}
-                          </button>
-                        );
-                      })()}
-                    {!(tab === 1 ? false : tab === 5 ? canLegal : tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
+                    {!(tab === 1 ? false : tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
                       <span className="subtle-chip">
                         <ShieldCheck size={14} />
                         Read only
@@ -141,11 +120,11 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                 <div className="form-body">
                   <CustomerTab />
                   <StakeholdersTab />
-                  <LegalTab />
                 </div>
                 <FormBottomActions />
               </section>
             )}
+            <LegalTab />
             <PreAnalysisTab />
             {tab === 6 && (
               <Documents
@@ -215,6 +194,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           onApply={handleApplyNibOcr}
           notify={notify}
           applicationId={a?.isNew ? undefined : a?.id}
+          current={{...state.draft, customer: {...(state.draft?.customer || {}), ...state.customerDraft}}}
           onDocumentUploaded={refreshDocuments}
           isApproved={a?.documentChecks?.some((d: any) => d.documentCode === 'NIB' && d.approvalStatus === 'APPROVED')}
         />
@@ -224,6 +204,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           onApply={handleApplyNpwpOcr}
           notify={notify}
           applicationId={a?.isNew ? undefined : a?.id}
+          current={{...state.draft, customer: {...(state.draft?.customer || {}), ...state.customerDraft}}}
           onDocumentUploaded={refreshDocuments}
           isApproved={a?.documentChecks?.some((d: any) => (d.documentCode === 'NPWPUSAHA' || d.documentCode === 'NPWP') && d.approvalStatus === 'APPROVED')}
         />

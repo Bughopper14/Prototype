@@ -1,6 +1,5 @@
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {NibExtractedFields} from '@/features/ocr/components/nib-modal/NibExtractedFields';
-import {NibFieldsHeader} from '@/features/ocr/components/nib-modal/NibFieldsHeader';
 import {NibModalFooter} from '@/features/ocr/components/nib-modal/NibModalFooter';
 import {NibModalHeader} from '@/features/ocr/components/nib-modal/NibModalHeader';
 import {NibOcrModalContext} from '@/features/ocr/components/nib-modal/NibOcrModalContext';
@@ -88,8 +87,6 @@ export function NibOcrModal(props: NibOcrModalProps) {
                 minHeight: 0,
               }}
             >
-              <NibFieldsHeader />
-
               {/* SCROLLABLE FORM FIELDS */}
               <NibExtractedFields />
             </div>

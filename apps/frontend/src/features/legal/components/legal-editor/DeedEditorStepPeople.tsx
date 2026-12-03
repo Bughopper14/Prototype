@@ -28,10 +28,18 @@ export function DeedEditorStepPeople({
 }: {
   onOpenMore: (index: number) => void;
 }) {
-  const {editing, setEditing, editorLocked, safeUUID} = useLegalEditorContext();
+  const {editing, setEditing, editorLocked, safeUUID, activeAmendmentDeed, primaryEstablishmentDeed} =
+    useLegalEditorContext();
   if (!editing) return null;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
+  const copiedFromNumber =
+    editing.type === 'amendment'
+      ? String(
+          editing.copiedFromDeedNumber ||
+            (editing.isNew ? activeAmendmentDeed?.deedNumber || primaryEstablishmentDeed?.deedNumber || '' : ''),
+        ).trim()
+      : '';
 
   const updatePerson = (idx: number, patch: Record<string, any>) => {
     setEditing((prev: any) => {
@@ -55,6 +63,7 @@ export function DeedEditorStepPeople({
       stakeholderType: 'INDIVIDUAL',
       representativeType: 'SHAREHOLDER',
       citizenship: 'INDONESIAN',
+      idType: 'KTP_NPWP',
     };
     setEditing((prev: any) =>
       prev ? {...prev, stakeholders: [...(Array.isArray(prev.stakeholders) ? prev.stakeholders : []), blankRow]} : prev,
@@ -79,6 +88,12 @@ export function DeedEditorStepPeople({
 
   return (
     <div className="deed-editor-step">
+      {copiedFromNumber && (
+        <div className="deed-info-callout" role="note">
+          <strong>Copied from the current deed (No. {copiedFromNumber})</strong>
+          <span>Change only what this amendment changes.</span>
+        </div>
+      )}
       <div className="deed-people-title">Who owns and manages the company in this deed?</div>
 
       <div className="deed-people-table-wrap">
@@ -167,7 +182,7 @@ export function DeedEditorStepPeople({
             {people.length === 0
               ? 'Add at least one shareholder. Shares must add up to 100% before you can save.'
               : isComplete
-                ? 'Shares add up to 100%. Ready to save.'
+                ? 'Adds up to 100%. Ready to save.'
                 : isExceeded
                   ? `Exceeds by ${fmtPct(extraShares)}%. Shares must add up to 100% before you can save.`
                   : `${fmtPct(missingShares)}% is missing. Shares must add up to 100% before you can save.`}

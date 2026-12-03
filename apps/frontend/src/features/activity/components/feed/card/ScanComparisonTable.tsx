@@ -32,9 +32,9 @@ export function ScanComparisonTable({changes}: {changes: ActivityChangeItem[]}) 
       >
         <thead>
           <tr>
-            <th style={{...head, width: '30%'}}>Kolom</th>
-            <th style={{...head, width: '35%'}}>Data Sistem</th>
-            <th style={{...head, width: '35%'}}>Hasil Scan</th>
+            <th style={{...head, width: '30%'}}>Field</th>
+            <th style={{...head, width: '35%'}}>System Data</th>
+            <th style={{...head, width: '35%'}}>Scan Result</th>
           </tr>
         </thead>
         <tbody>
@@ -62,7 +62,7 @@ export function ScanComparisonTable({changes}: {changes: ActivityChangeItem[]}) 
                             fontSize: 10,
                           }}
                         >
-                          Beda
+                          Differs
                         </span>
                       )}
                     </td>

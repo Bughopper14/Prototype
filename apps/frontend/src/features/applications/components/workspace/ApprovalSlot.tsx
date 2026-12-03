@@ -28,6 +28,8 @@ type Props = {
   hideStatusPill?: boolean;
   /** The person who may decide gets ONE "Review & decide" button that opens this (the deed review dialog, which holds Approve and Reject). */
   onOpenApproval: () => void;
+  /** When given, "Request approval" first asks this (the confirm dialog of the screen), which calls the function it receives to really send. */
+  confirmSubmit?: (send: () => void) => void;
 };
 
 const stateOf = (steps: Step[]) =>
@@ -39,7 +41,7 @@ const stateOf = (steps: Step[]) =>
         ? 'APPROVED'
         : 'OPEN';
 
-export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval}: Props) {
+export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval, confirmSubmit}: Props) {
   const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -120,17 +122,22 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
       {canSubmit && (
         <button
           type="button"
-          className="button primary small"
+          className={code === DEED_SECTION && hideStatusPill ? 'r1-btn-navy sm legal-request-btn' : 'button primary small'}
           disabled={busy || unsaved}
           title={unsaved ? 'The deed is being stored' : undefined}
-          onClick={submit}
+          onClick={() => (confirmSubmit ? confirmSubmit(submit) : submit())}
         >
           {state === 'REJECTED' || state === 'REOPENED' ? 'Resubmit for approval' : 'Request approval'}
         </button>
       )}
       {canSubmit && unsaved && <small className="muted">The deed is being stored. Try again in a moment.</small>}
       {actable.length > 0 && (
-        <button type="button" className="button primary small" disabled={busy} onClick={onOpenApproval}>
+        <button
+          type="button"
+          className={code === DEED_SECTION && hideStatusPill ? 'r1-btn-navy sm' : 'button primary small'}
+          disabled={busy}
+          onClick={onOpenApproval}
+        >
           <ShieldCheck size={14} /> Review &amp; decide
         </button>
       )}

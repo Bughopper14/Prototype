@@ -1,14 +1,17 @@
-/** Add / edit deed slide-over right drawer with 2 steps: 1. Deed details, 2. People on this deed (+ More detail & KTP OCR). */
+/** Add / edit / fix deed slide-over right drawer with 2 steps: 1. Deed details, 2. People on this deed (+ More detail & KTP OCR). */
 import {DeedEditorStepDetails} from '@/features/legal/components/legal-editor/DeedEditorStepDetails';
 import {DeedEditorStepPeople} from '@/features/legal/components/legal-editor/DeedEditorStepPeople';
 import {DeedEditorStepPersonDetail} from '@/features/legal/components/legal-editor/DeedEditorStepPersonDetail';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
-import {Check, ChevronRight, X} from 'lucide-react';
+import {getDeedRejectionDetails} from '@/features/legal/lib/deed-approver-labels';
+import {date} from '@/shared/lib/format';
+import {Check, ChevronRight, Send, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 export function DeedEditorModal() {
   const {
+    application,
     formError,
     setFormError,
     editing,
@@ -17,6 +20,7 @@ export function DeedEditorModal() {
     editorLocked,
     validateDeedStep1,
     saveDeed,
+    saveAndSendDeed,
     saveEditingStakeholder,
     isDuplicateDeedNumber,
     safeUUID,
@@ -26,28 +30,74 @@ export function DeedEditorModal() {
   const [editingPersonIndex, setEditingPersonIndex] = useState<number | null>(null);
   const [personSnapshot, setPersonSnapshot] = useState<any>(null);
   const [saving, setSaving] = useState(false);
-  const wasOpenRef = useRef(false);
+  const [personFooterNode, setPersonFooterNode] = useState<HTMLElement | null>(null);
+  const openedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const isOpen = Boolean(editing);
-    if (!isOpen || !wasOpenRef.current) {
+    if (!editing) {
+      openedIdRef.current = null;
       setStep(1);
       setEditingPersonIndex(null);
       setPersonSnapshot(null);
       setSaving(false);
+      return;
     }
-    wasOpenRef.current = isOpen;
-  }, [editing]);
+    const openKey = `${editing.id}:${editing.initialStep || 1}:${editing.fixAndSend ? 'fix' : 'edit'}`;
+    if (openedIdRef.current !== openKey) {
+      openedIdRef.current = openKey;
+      const desiredStep: 1 | 2 = editing.initialStep === 2 ? 2 : 1;
+      if (desiredStep === 2 && (!Array.isArray(editing.stakeholders) || editing.stakeholders.length === 0) && !editorLocked) {
+        setEditing((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                stakeholders: [
+                  {
+                    id: safeUUID(),
+                    name: '',
+                    firstName: '',
+                    middleName: '',
+                    lastName: '',
+                    positions: '',
+                    sharePercentage: 0,
+                    stakeholderType: 'INDIVIDUAL',
+                    representativeType: 'SHAREHOLDER',
+                    citizenship: 'INDONESIAN',
+                    idType: 'KTP_NPWP',
+                  },
+                ],
+              }
+            : prev,
+        );
+      }
+      setStep(desiredStep);
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
+      setSaving(false);
+    }
+  }, [editing, editorLocked, safeUUID, setEditing]);
 
   if (!editing) return null;
 
   const isExisting = deeds.some((x: any) => x.id === editing.id);
-  const eyebrow = isExisting ? (editorLocked ? 'DEED DETAILS' : 'EDIT DEED') : 'NEW DEED';
-  const title = isExisting
-    ? `${editing.type === 'establishment' ? 'Establishment deed' : 'Amendment deed'}${editing.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
-    : editing.type === 'establishment'
-      ? 'Add establishment deed'
-      : 'Add amendment deed';
+  const storedDeed = deeds.find((x: any) => x.id === editing.id) || editing;
+  const rejectInfo = getDeedRejectionDetails(application, storedDeed);
+  const isFixMode = Boolean(!editorLocked && (editing.fixAndSend || rejectInfo));
+
+  const eyebrow = isFixMode
+    ? 'REJECTED DEED'
+    : isExisting
+      ? editorLocked
+        ? 'DEED DETAILS'
+        : 'EDIT DEED'
+      : 'NEW DEED';
+
+  const typeWords = editing.type === 'establishment' ? 'establishment deed' : 'amendment deed';
+  const title = isFixMode
+    ? `Fix ${typeWords}`
+    : isExisting
+      ? `${editing.type === 'establishment' ? 'Establishment deed' : 'Amendment deed'}${editing.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
+      : `Add ${typeWords}`;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
   const totalShares =
@@ -73,6 +123,7 @@ export function DeedEditorModal() {
                   stakeholderType: 'INDIVIDUAL',
                   representativeType: 'SHAREHOLDER',
                   citizenship: 'INDONESIAN',
+                  idType: 'KTP_NPWP',
                 },
               ],
             }
@@ -111,6 +162,15 @@ export function DeedEditorModal() {
     }
   };
 
+  const handleSaveAndSendClick = async () => {
+    setSaving(true);
+    try {
+      await saveAndSendDeed();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return createPortal(
     <div
       className="modal-scrim deed-drawer-scrim deed-editor-scrim"
@@ -127,8 +187,16 @@ export function DeedEditorModal() {
       >
         <header className="deed-drawer-head">
           <div className="deed-drawer-head-main">
-            <span className="deed-drawer-eyebrow">{eyebrow}</span>
-            <h2 className="deed-editor-drawer-title">{title}</h2>
+            <span className={`deed-drawer-eyebrow${isFixMode ? ' is-rejected' : ''}`}>{eyebrow}</span>
+            <div className="deed-drawer-title-row">
+              <h2 className="deed-editor-drawer-title">{title}</h2>
+              {isFixMode && (
+                <span className="legal-status-pill rejected">
+                  <i aria-hidden="true" />
+                  Rejected
+                </span>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -163,6 +231,7 @@ export function DeedEditorModal() {
             disabled={saving}
             onClick={() => {
               if (step === 1) goStep2();
+              else setEditingPersonIndex(null);
             }}
           >
             <span className="deed-step-dot">2</span>
@@ -171,6 +240,16 @@ export function DeedEditorModal() {
         </div>
 
         <div className="deed-drawer-body">
+          {isFixMode && rejectInfo && editingPersonIndex === null && (
+            <div className="deed-rejected-banner" role="note">
+              <strong>{rejectInfo.headline}</strong>
+              {rejectInfo.remarks && <p className="deed-rejected-reason">&ldquo;{rejectInfo.remarks}&rdquo;</p>}
+              <span>
+                {rejectInfo.at ? `${date(rejectInfo.at)}. ` : ''}Update the deed details or stakeholders, then send again.
+              </span>
+            </div>
+          )}
+
           {step === 1 && formError && (
             <div className="error" role="alert">
               {formError}
@@ -214,14 +293,17 @@ export function DeedEditorModal() {
                 }
               }}
               onCancel={handleCancelPerson}
+              footerHost={personFooterNode}
             />
           ) : (
             <DeedEditorStepPeople onOpenMore={handleOpenMore} />
           )}
         </div>
 
-        {/* Drawer Footer (hidden while editing person detail which has its own Cancel / Done bar) */}
-        {editingPersonIndex === null && (
+        {/* Sticky Drawer Footer */}
+        {editingPersonIndex !== null ? (
+          <footer className="deed-drawer-foot" ref={setPersonFooterNode} />
+        ) : (
           <footer className="deed-drawer-foot">
             <div className="deed-editor-foot-row">
               <div>
@@ -232,19 +314,36 @@ export function DeedEditorModal() {
               <div className="deed-drawer-foot-buttons">
                 {step === 1 ? (
                   <>
-                    <button type="button" className="button" onClick={() => setEditing(null)}>
+                    <button type="button" className="r1-btn-outline" disabled={saving} onClick={() => setEditing(null)}>
                       {editorLocked ? 'Close' : 'Cancel'}
                     </button>
-                    <button type="button" className="button primary" onClick={goStep2}>
-                      Next: people on this deed
-                      <ChevronRight size={14} />
-                    </button>
+                    {isFixMode && isTotalValid && !isDuplicateDeedNumber ? (
+                      <>
+                        <button type="button" className="r1-btn-outline" disabled={saving} onClick={goStep2}>
+                          People on this deed
+                          <ChevronRight size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="r1-btn-navy"
+                          disabled={saving}
+                          onClick={handleSaveAndSendClick}
+                        >
+                          <Send size={13} />
+                          {saving ? 'Sending...' : 'Send again'}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="r1-btn-navy" disabled={saving} onClick={goStep2}>
+                        Next: people on this deed
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
                     <button
                       type="button"
-                      className="button"
+                      className="r1-btn-outline"
                       disabled={saving}
                       onClick={() => {
                         setFormError('');
@@ -256,11 +355,18 @@ export function DeedEditorModal() {
                     {!editorLocked && (
                       <button
                         type="button"
-                        className="button primary"
+                        className="r1-btn-navy"
                         disabled={!isTotalValid || isDuplicateDeedNumber || saving}
-                        onClick={handleSaveDeedClick}
+                        onClick={isFixMode ? handleSaveAndSendClick : handleSaveDeedClick}
                       >
-                        {saving ? 'Saving...' : 'Save deed'}
+                        <Send size={13} />
+                        {saving
+                          ? isFixMode
+                            ? 'Sending...'
+                            : 'Saving...'
+                          : isFixMode
+                            ? 'Send again'
+                            : 'Save deed'}
                       </button>
                     )}
                   </>

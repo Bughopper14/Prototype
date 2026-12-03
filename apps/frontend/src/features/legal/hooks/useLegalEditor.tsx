@@ -2,13 +2,13 @@
 import {legalDeedList} from '@/features/legal/components/DeedViews';
 import {api} from '@/shared/lib/api';
 import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
-import {useKtpOcr} from '@/features/legal/hooks/useKtpOcr';
 import {classifyDeeds} from '@/features/legal/lib/classify-deeds';
+import {isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
 import {stakeholderSaveError} from '@/features/legal/lib/stakeholder-validation';
 import {saveStakeholderScans} from '@/features/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/features/legal/lib/stakeholder-values';
 import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
-import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, FORM_SECTION, safeUUID} from '@liugong/shared';
+import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, safeUUID} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
 
 export type LegalEditorProps = {
@@ -28,6 +28,8 @@ export type LegalEditorProps = {
   notify?: (msg: string) => void;
   /** The application as stored now, after scanned documents were filed under it (its checklist changed). */
   onDocumentsChanged?: (application: any) => void;
+  /** Syncs full saved application state (legal, stakeholders, approval, checklist) back to workspace without resetting FAP form draft. */
+  onApplicationUpdated?: (application: any) => void;
 };
 
 export function useLegalEditor({
@@ -44,19 +46,14 @@ export function useLegalEditor({
   onEditFinished,
   notify,
   onDocumentsChanged,
+  onApplicationUpdated,
 }: LegalEditorProps) {
   const [formError, setFormError] = useState('');
   const [actionMenu, setActionMenu] = useState<any>(null);
-  const [ocrLoading, setOcrLoading] = useState(false);
   const [editing, setEditing] = useState<any>(null),
     [deleting, setDeleting] = useState<any>(null),
-    [stakeholderModal, setStakeholderModal] = useState<any>(null),
-    [stakeholderList, setStakeholderList] = useState<any>(null),
-    [viewStakeholderDetail, setViewStakeholderDetail] = useState<any>(null),
-    [deleteStakeholder, setDeleteStakeholder] = useState<any>(null),
-    [shareholderCountDeed, setShareholderCountDeed] = useState<any>(null),
     [viewRemarkDeed, setViewRemarkDeed] = useState<any>(null);
-  useEffect(() => setFormError(''), [editing?.id, stakeholderModal?.deedId, stakeholderModal?.index]);
+  useEffect(() => setFormError(''), [editing?.id]);
   // Remark categories come from Master Data (crm_master_legal_remark_categories), active items only. deedScope says
   // which deed type a category belongs to: ESTABLISHMENT, AMENDMENT or ALL.
   const master = useMasterData();
@@ -86,7 +83,9 @@ export function useLegalEditor({
   // A deed and its stakeholders are one record: once the deed is submitted or approved nobody edits either of them, administrators included (the
   // server refuses it too, `frozen`); it opens again only when rejected. New deeds are added while the FAP form can be edited.
   const locked = (d: any) =>
-    disabled || !!d?.frozen || deedInApproval(d) || deedApprovalStatus(d) === 'APPROVED' || (!checkIsAdmin(user) && !hasAuthority(user, DEED_EDIT_AUTHORITY));
+    disabled ||
+    (!isDeedReopened(application, d) && (!!d?.frozen || deedInApproval(d) || deedApprovalStatus(d) === 'APPROVED')) ||
+    (!checkIsAdmin(user) && !hasAuthority(user, DEED_EDIT_AUTHORITY));
   const [returnToReview, setReturnToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!editRequest) return;
@@ -100,19 +99,19 @@ export function useLegalEditor({
       setReturnToReview(target.id);
       if (editRequest.what === 'stakeholders') {
         onChange({...value, selectedDeedId: target.id});
-        setStakeholderList(target.id);
-      } else setEditing({...structuredClone(target), stakeholders: rowsFor(target)});
+        setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 2});
+      } else setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 1});
     } else onEditFinished?.(editRequest.id);
     onEditRequestHandled?.();
   }, [editRequest]);
   // Every editor opened from the review dialog is closed again: hand the user back to it
   useEffect(() => {
-    if (returnToReview && !editing && !stakeholderList && !stakeholderModal) {
+    if (returnToReview && !editing) {
       const id = returnToReview;
       setReturnToReview(null);
       onEditFinished?.(id);
     }
-  }, [returnToReview, editing, stakeholderList, stakeholderModal]);
+  }, [returnToReview, editing]);
   // The deeds the FAP form generates (establishment / latest amendment) exist only on screen until the legal data is saved. They are stored as soon as they
   // appear, so the database always has the deed that is shown (approval works on the stored deed). Each one is tried once per application.
   const storedAuto = useRef(new Set<string>());
@@ -132,7 +131,10 @@ export function useLegalEditor({
     const realized = pending.map(d => ({...d, id: safeUUID(), source: 'Sistem', stakeholders: (Array.isArray(d.stakeholders) ? d.stakeholders : []).map(stakeholderForSave)}));
     api(`/applications/${application.id}/page-legal`, 'PUT', {legal: {...value, deeds: [...(Array.isArray(value.deeds) ? value.deeds : []), ...realized]}})
       .then(res => {
-        if (res?.legal) onChange(res.legal);
+        if (res?.legal) {
+          onChange(res.legal);
+          onApplicationUpdated?.(res);
+        }
       })
       .catch(e => {
         // tried again the next time (the key is taken back), and the user is told
@@ -141,9 +143,9 @@ export function useLegalEditor({
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application?.id, application?.customer?.establishmentActNo, application?.customer?.establishmentDate, application?.latestDeedNo, application?.latestDeedDate, deeds.length]);
-  const listLocked = locked(deeds.find(d => d.id === stakeholderList));
-  const editorLocked = locked(stakeholderModal ? deeds.find(d => d.id === stakeholderModal.deedId) : editing);
-  const rowsFor = (x: any): any[] => (Array.isArray(x?.stakeholders) ? x.stakeholders : []);
+  const editorLocked = locked(editing);
+  const rowsFor = (x: any): any[] =>
+    Array.isArray(x?.stakeholders) ? x.stakeholders : Array.isArray(stakeholders) ? stakeholders : [];
   const findSavedDeed = (legalData: any, deedId: string, refDeed?: any) => {
     const list = legalData?.deeds;
     if (!Array.isArray(list)) return undefined;
@@ -185,6 +187,7 @@ export function useLegalEditor({
             onDocumentsChanged?.(res);
           }
           onChange(res.legal);
+          onApplicationUpdated?.(res);
           // The server may give a browser-built deed its stored id: find it by id, number or type
           const currentDeed = findSavedDeed(res.legal, deedId, deeds.find(d => d.id === deedId));
           if (currentDeed && Array.isArray(currentDeed.stakeholders)) {
@@ -204,11 +207,19 @@ export function useLegalEditor({
     if (disabled || application.fapStageApproved) return;
     const hasEstablishment = deeds.some(x => x.type === 'establishment');
     const nextType = hasEstablishment ? 'amendment' : 'establishment';
+    const sourceDeed = hasEstablishment ? activeAmendmentDeed || primaryEstablishmentDeed || deeds[0] || null : null;
+    const rawSourceRows = sourceDeed?.stakeholders || stakeholders || [];
+    const copiedStakeholders = hasEstablishment
+      ? rawSourceRows.map((r: any) => ({...stakeholderEditorValues(r), id: safeUUID()}))
+      : [];
     setFormError('');
     setEditing({
       id: safeUUID(),
       type: nextType,
       isNew: true,
+      initialStep: 1,
+      copiedFromDeedNumber:
+        hasEstablishment && copiedStakeholders.length > 0 ? String(sourceDeed?.deedNumber || '').trim() : '',
       createdAt: new Date().toISOString(),
       remarkCategoryIds: nextType === 'establishment' && establishmentDeedCat ? [establishmentDeedCat.id] : [],
       remarkCategoryId: nextType === 'establishment' && establishmentDeedCat ? establishmentDeedCat.id : '',
@@ -286,10 +297,10 @@ export function useLegalEditor({
   const persistEditingDeed = async (
     deedDraft: any,
     options?: {requireFullShares?: boolean; closeEditor?: boolean; successMessage?: string},
-  ): Promise<boolean> => {
+  ): Promise<{ok: boolean; savedDeedId?: string; savedDeed?: any}> => {
     const {requireFullShares = true, closeEditor = true, successMessage} = options || {};
-    if (!deedDraft || editorLocked || disabled) return false;
-    if (!validateDeedStep1(deedDraft)) return false;
+    if (!deedDraft || editorLocked || disabled) return {ok: false};
+    if (!validateDeedStep1(deedDraft)) return {ok: false};
 
     const rawPeople = Array.isArray(deedDraft.stakeholders) ? deedDraft.stakeholders : [];
     if (requireFullShares) {
@@ -299,7 +310,7 @@ export function useLegalEditor({
         ) / 100;
       if (rawPeople.length === 0 || Math.abs(totalShare - 100) >= 0.01) {
         setFormError('Total share ownership across people on this deed must equal 100%.');
-        return false;
+        return {ok: false};
       }
     }
 
@@ -315,18 +326,23 @@ export function useLegalEditor({
     const saved: any = {
       ...deedDraft,
       id: deedId,
+      documentId: deedDraft.documentId ?? deedDraft.approval?.documentId ?? null,
       remarks: cleanRemarks,
       remarkCategoryIds: catsToSave,
       remarkCategoryId: catsToSave[0] || '',
       stakeholders: currentStakeholders,
     };
     delete saved.isNew;
+    delete saved.initialStep;
+    delete saved.fixAndSend;
+    delete saved.copiedFromDeedNumber;
 
     const matchesDraft = (x: any) => x.id === deedDraft.id || x.id === deedId;
     const updatedDeeds = deeds.some(matchesDraft)
       ? deeds.map(x => (matchesDraft(x) ? saved : x))
       : [...deeds, saved];
     const nextLegal = {...value, deeds: updatedDeeds, selectedDeedId: deedId};
+    let resolvedDeed: any = saved;
 
     if (application?.id && !application.isNew) {
       try {
@@ -337,21 +353,32 @@ export function useLegalEditor({
             onDocumentsChanged?.(res);
           }
           const currentDeed = findSavedDeed(res.legal, deedId, deedDraft);
+          resolvedDeed = currentDeed || saved;
           if (currentDeed && Array.isArray(currentDeed.stakeholders)) {
             onStakeholdersChange(res.legal, currentDeed.stakeholders);
           } else {
             onChange(res.legal);
           }
+          onApplicationUpdated?.(res);
           if (!closeEditor) {
             setEditing(
               currentDeed
                 ? {
                     ...structuredClone(currentDeed),
+                    initialStep: deedDraft.initialStep,
+                    fixAndSend: deedDraft.fixAndSend,
+                    copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
                     stakeholders: Array.isArray(currentDeed.stakeholders)
                       ? currentDeed.stakeholders.map(stakeholderEditorValues)
                       : preparedPeople,
                   }
-                : {...saved, stakeholders: preparedPeople},
+                : {
+                    ...saved,
+                    initialStep: deedDraft.initialStep,
+                    fixAndSend: deedDraft.fixAndSend,
+                    copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
+                    stakeholders: preparedPeople,
+                  },
             );
           }
           if (successMessage) notify?.(successMessage);
@@ -359,27 +386,85 @@ export function useLegalEditor({
       } catch (e: any) {
         console.error('Save legal deed error:', e);
         setFormError(e.message || 'Failed to save deed to database.');
-        return false;
+        return {ok: false};
       }
     } else {
       onStakeholdersChange(nextLegal, currentStakeholders);
       if (!closeEditor) {
-        setEditing({...saved, stakeholders: preparedPeople});
+        setEditing({
+          ...saved,
+          initialStep: deedDraft.initialStep,
+          fixAndSend: deedDraft.fixAndSend,
+          copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
+          stakeholders: preparedPeople,
+        });
       }
       if (successMessage) notify?.(successMessage);
     }
 
     if (closeEditor) setEditing(null);
-    return true;
+    return {ok: true, savedDeedId: resolvedDeed?.id || deedId, savedDeed: resolvedDeed};
   };
 
-  const saveDeed = () => persistEditingDeed(editing, {requireFullShares: true, closeEditor: true});
+  const saveDeed = async () => {
+    const labelName =
+      editing?.type === 'amendment'
+        ? `Amendment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
+        : `Establishment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`;
+    const res = await persistEditingDeed(editing, {
+      requireFullShares: true,
+      closeEditor: true,
+      successMessage: `${labelName} saved to Drafts.`,
+    });
+    return res.ok;
+  };
+
+  const saveAndSendDeed = async (): Promise<boolean> => {
+    if (!editing || !application?.id) return false;
+    const saved = await persistEditingDeed(editing, {requireFullShares: true, closeEditor: false});
+    if (!saved.ok || !saved.savedDeedId) return false;
+    const masterApproves = ((application?.approvalPlaces || []) as any[]).some(
+      p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION,
+    );
+    try {
+      const updated = masterApproves
+        ? await api(
+            `/applications/${application.id}/sections/${encodeURIComponent(DEED_SECTION)}/rows/${encodeURIComponent(saved.savedDeedId)}/submit-approval`,
+            'POST',
+            {},
+          )
+        : await api(
+            `/applications/${application.id}/deeds/${encodeURIComponent(saved.savedDeedId)}/approval`,
+            'POST',
+            {action: 'SUBMIT', revision: saved.savedDeed?.approval?.revision || 1},
+          );
+      if (updated?.legal) {
+        const refreshedDeed = findSavedDeed(updated.legal, saved.savedDeedId, saved.savedDeed);
+        if (refreshedDeed && Array.isArray(refreshedDeed.stakeholders)) {
+          onStakeholdersChange(updated.legal, refreshedDeed.stakeholders);
+        } else {
+          onChange(updated.legal);
+        }
+      }
+      onApplicationUpdated?.(updated);
+      setEditing(null);
+      const labelName =
+        editing?.type === 'amendment'
+          ? `Amendment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
+          : `Establishment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`;
+      notify?.(masterApproves ? `${labelName} saved and sent for review.` : `${labelName} saved and submitted.`);
+      return true;
+    } catch (e: any) {
+      setFormError(e?.message || 'Deed saved, but could not be sent for review.');
+      return false;
+    }
+  };
 
   const saveEditingStakeholder = async (personIndex: number, nextPerson: any): Promise<boolean> => {
     if (!editing || editorLocked || disabled) return false;
     const rawPeople = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
     const nextPeople = rawPeople.map((r: any, i: number) => (i === personIndex ? nextPerson : r));
-    return persistEditingDeed(
+    const res = await persistEditingDeed(
       {...editing, stakeholders: nextPeople},
       {
         requireFullShares: false,
@@ -387,15 +472,26 @@ export function useLegalEditor({
         successMessage: 'Stakeholder saved to database successfully.',
       },
     );
+    return res.ok;
   };
   const removeDeed = () => {
-    if (!deleting || locked(deleting) || deleting.approvedSnapshot) return;
+    if (!deleting || locked(deleting) || isDeedReopened(application, deleting)) return;
+    if (application?.id && deleting.deedNumber) {
+      storedAuto.current.add(`${application.id}:${String(deleting.deedNumber).trim().toLowerCase()}`);
+    }
+    const deletedLabel =
+      deleting.type === 'amendment'
+        ? `Amendment deed${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}`
+        : `Establishment deed${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}`;
+    const appKey = application?.id || 'app';
+    const systemAlias = deleting.type === 'establishment' ? `system-establishment-${appKey}` : `system-amendment-${appKey}`;
+    const nextHiddenIds = [...new Set([...(value.hiddenDeedIds || []), deleting.id, systemAlias])];
     const remaining = deeds.filter(x => x.id !== deleting.id),
       nextId = remaining[0]?.id,
       legal = {
         ...value,
         deeds: remaining,
-        hiddenDeedIds: [...new Set([...(value.hiddenDeedIds || []), deleting.id])],
+        hiddenDeedIds: nextHiddenIds,
         selectedDeedId: nextId,
       };
     const nextRows = nextId ? rowsFor(remaining[0]) : [];
@@ -405,7 +501,11 @@ export function useLegalEditor({
     if (application?.id && !application.isNew) {
       api(`/applications/${application.id}/page-legal`, 'PUT', {legal, stakeholders: nextRows})
         .then(res => {
-          if (res?.legal) onChange(res.legal);
+          if (res?.legal) {
+            onChange({...res.legal, hiddenDeedIds: nextHiddenIds});
+            onApplicationUpdated?.(res);
+            notify?.(`${deletedLabel} deleted.`);
+          }
         })
         .catch(e => {
           // the server refused the delete: the deed comes back on screen, and the user is told why
@@ -415,39 +515,6 @@ export function useLegalEditor({
         });
     }
     setDeleting(null);
-  };
-  const {handleKtpUpload, applyOcrToForm} = useKtpOcr({stakeholderModal, setStakeholderModal, setOcrLoading});
-
-  const saveStakeholder = async () => {
-    if (!stakeholderModal || editorLocked) return;
-    setFormError('');
-    const x = deeds.find(d => d.id === stakeholderModal.deedId);
-    if (!x) return;
-    const rows = rowsFor(x);
-    const valToSave = prepareStakeholderRecord(stakeholderModal.value, {
-      defaultId: safeUUID(),
-      fallbackName: 'New Stakeholder',
-    });
-    if (stakeholderModal.index < 0) valToSave.id = safeUUID();
-
-    const saveError = stakeholderSaveError({valToSave, rows, index: stakeholderModal.index, mandatoryRules});
-    if (saveError) {
-      setFormError(saveError);
-      return;
-    }
-    const next =
-      stakeholderModal.index < 0
-        ? [...rows, valToSave]
-        : rows.map((r, i) => (i === stakeholderModal.index ? valToSave : r));
-    try {
-      await updateRows(x.id, next);
-      setStakeholderModal(null);
-      // Back to this deed's stakeholder list
-      setStakeholderList(x.id);
-    } catch (e: any) {
-      console.error('Failed to save stakeholder:', e);
-      setFormError(e.message || 'Failed to save stakeholder to database.');
-    }
   };
   const editingCategoryIds = editing ? getDeedCategoryIds(editing) : [];
   const cleanEditingDeedNumber = String(editing?.deedNumber || '')
@@ -498,22 +565,10 @@ export function useLegalEditor({
     setFormError,
     actionMenu,
     setActionMenu,
-    ocrLoading,
-    setOcrLoading,
     editing,
     setEditing,
     deleting,
     setDeleting,
-    stakeholderModal,
-    setStakeholderModal,
-    stakeholderList,
-    setStakeholderList,
-    viewStakeholderDetail,
-    setViewStakeholderDetail,
-    deleteStakeholder,
-    setDeleteStakeholder,
-    shareholderCountDeed,
-    setShareholderCountDeed,
     viewRemarkDeed,
     setViewRemarkDeed,
     establishmentDeedCat,
@@ -527,7 +582,6 @@ export function useLegalEditor({
     selectedId,
     parties,
     locked,
-    listLocked,
     editorLocked,
     rowsFor,
     updateRows,
@@ -535,13 +589,12 @@ export function useLegalEditor({
     openAdd,
     validateDeedStep1,
     saveDeed,
+    saveAndSendDeed,
     saveEditingStakeholder,
     onDocumentsChanged,
+    onApplicationUpdated,
     notify,
     removeDeed,
-    handleKtpUpload,
-    applyOcrToForm,
-    saveStakeholder,
     editingCategoryIds,
     cleanEditingDeedNumber,
     isDuplicateDeedNumber,

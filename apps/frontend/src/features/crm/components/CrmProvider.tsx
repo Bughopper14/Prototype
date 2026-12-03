@@ -4,6 +4,7 @@ import {
   getReadNotificationIds,
   saveReadNotificationIds,
 } from '@/features/activity/lib/activity-store';
+import {resolveNotificationTab} from '@/features/activity/lib/notification-meta';
 import {type SystemActivity, type SystemNotificationItem} from '@/features/activity/lib/types';
 import {type CreatedApplicationInfo} from '@/features/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
@@ -231,19 +232,21 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   }, [user]);
 
   const notifications = useMemo<SystemNotificationItem[]>(() => {
-    // DEED_APPROVAL opens the Legal tab; WORKFLOW_ACTION opens the application.
     const list: SystemNotificationItem[] = serverNotifications.map((n: any) => {
-      const deed = n.type === 'DEED_APPROVAL';
+      const deed = n.type === 'DEED_APPROVAL' || n.type === 'DEED_APPROVED' || n.type === 'DEED_REJECTED';
       return {
         id: n.id,
         applicationId: n.applicationId,
         applicationNumber: n.applicationNumber,
-        companyName: n.companyName || 'Application',
+        deedId: n.deedId ?? null,
+        type: n.type,
+        companyName: n.companyName || '',
         section: deed ? 'Legal' : 'Workflow',
-        tabIndex: deed ? 5 : undefined,
+        tabIndex: resolveNotificationTab({type: n.type, actionUrl: n.actionUrl, title: n.title}),
+        actionUrl: n.actionUrl ?? null,
         title: n.title,
         message: n.message,
-        priority: 'normal',
+        priority: String(n.type || '').includes('REJECTED') ? 'high' : 'normal',
         taskType: deed ? 'Deed Review' : 'Workflow',
         createdAt: n.createdAt,
         readAt: n.readAt,
@@ -258,6 +261,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     const next = new Set(readNotificationIds).add(id);
     setReadNotificationIds(next);
     saveReadNotificationIds(next);
+    setServerNotifications(prev =>
+      prev.map(n => (n.id === id && !n.readAt ? {...n, isRead: true, readAt: new Date().toISOString()} : n)),
+    );
     await api(`/notifications/${id}/read`, 'PATCH', {}).catch(() => {});
   };
 
@@ -265,9 +271,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     const all = new Set(notifications.map(n => n.id));
     setReadNotificationIds(all);
     saveReadNotificationIds(all);
-    for (const n of serverNotifications.filter(item => !item.readAt)) {
-      await api(`/notifications/${n.id}/read`, 'PATCH', {}).catch(() => {});
-    }
+    const now = new Date().toISOString();
+    setServerNotifications(prev => prev.map(n => (n.readAt ? n : {...n, isRead: true, readAt: now})));
+    await api('/notifications/read-all', 'PATCH', {}).catch(() => {});
   };
 
   const startNewApplication = useCallback(

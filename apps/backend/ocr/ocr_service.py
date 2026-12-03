@@ -1,6 +1,8 @@
 """Document OCR pipeline, shared by the one-shot CLI (ocr_cli.py) and the long-lived worker (ocr_worker.py)."""
+import json
 import re
 import sys
+import time
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -34,6 +36,14 @@ DEFAULT_PDF_DPI = 200.0
 
 def _log(message: str) -> None:
     sys.stderr.write(f"[ocr] {message}\n")
+
+
+# Milliseconds spent per stage of the document being read (reset for every document); process_document writes them as one line.
+_TIMING: Dict[str, float] = {}
+
+
+def _tick(stage: str, started: float) -> None:
+    _TIMING[stage] = _TIMING.get(stage, 0.0) + (time.perf_counter() - started) * 1000
 
 
 def _respace_nib_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
@@ -145,6 +155,14 @@ def _respace_npwp_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
 
 
 def _ocr_image(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray]:
+    started = time.perf_counter()
+    try:
+        return _ocr_image_untimed(image, doc_type)
+    finally:
+        _tick("ocr", started)
+
+
+def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray]:
     """RapidOCR first; applies KTP orientation + stripe cleaning when scanning KTP, else standard fallback."""
     if doc_type == "ktp":
         oriented, _ = DocumentPreprocessor.orient_ktp_image(image, OCREngine.process_image)
@@ -236,8 +254,10 @@ def _read_pdf(path: Optional[Path], doc_type: str, data: Optional[bytes] = None,
         matrix = pymupdf.Matrix(PDF_DPI.get(kind, DEFAULT_PDF_DPI) / 72.0, PDF_DPI.get(kind, DEFAULT_PDF_DPI) / 72.0)
         boxes: Boxes = []
         for index in range(min(page_count, MAX_PDF_PAGES.get(kind, DEFAULT_MAX_PDF_PAGES))):
+            rendered = time.perf_counter()
             pixmap = pdf[index].get_pixmap(matrix=matrix, alpha=False)
             rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.h, pixmap.w, pixmap.n)
+            _tick("render", rendered)
             page_boxes, work_img = _ocr_image(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), doc_type=doc_type)
             wh, ww = work_img.shape[:2]
             for box in page_boxes:
@@ -338,6 +358,37 @@ def _extract(kind: str, boxes: Boxes, path: Optional[Path]) -> Tuple[str, Dict[s
 
 
 def process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None) -> Dict[str, Any]:
+    """Reads one document and writes one `[ocr-timing]` line (JSON) to stderr: where the time went (render, OCR, the rest) and how it ended.
+    The API forwards that line to its log."""
+    _TIMING.clear()
+    started = time.perf_counter()
+    result: Dict[str, Any] = {}
+    failure = ""
+    try:
+        result = _process_document(file_path, doc_type, data, name)
+        return result
+    except Exception as error:
+        failure = str(error)
+        raise
+    finally:
+        total = (time.perf_counter() - started) * 1000
+        ocr, render = _TIMING.get("ocr", 0.0), _TIMING.get("render", 0.0)
+        sys.stderr.write("[ocr-timing] " + json.dumps({
+            "type": result.get("doc_type") or doc_type,
+            "file": Path(name or file_path or "").name,
+            "status": result.get("status") or "error",
+            "pages": result.get("page_count"),
+            "boxes": (result.get("quality") or {}).get("box_count"),
+            "total_ms": round(total),
+            "ocr_ms": round(ocr),
+            "render_ms": round(render),
+            "other_ms": round(max(0.0, total - ocr - render)),
+            "error": failure or result.get("error") or "",
+        }, ensure_ascii=False) + "\n")
+        sys.stderr.flush()
+
+
+def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None) -> Dict[str, Any]:
     """Reads one document, from a file (`file_path`) or from its bytes (`data` with its `name`: nothing is written to disk), and returns
     {status, doc_type, filename, page_count, data}. Raises on failure."""
     if data is not None:

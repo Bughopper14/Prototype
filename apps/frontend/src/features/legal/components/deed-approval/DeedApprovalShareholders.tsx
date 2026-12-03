@@ -1,6 +1,7 @@
-/** People on this deed: initials cards, share percentages, and expandable stakeholder fields. */
-import {ChevronDown} from 'lucide-react';
-import type {Dispatch, SetStateAction} from 'react';
+/** People on this deed: initials cards, share percentages, and click-through to in-drawer person detail (Flow 1 Step 2 -> Step 3). */
+import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
+import {stakeholderFields} from '@liugong/shared';
+import {Check, ChevronRight} from 'lucide-react';
 
 const fmtPct = (v: any) => {
   const n = Number(v || 0);
@@ -15,62 +16,49 @@ const initialsOf = (name: string) => {
 };
 
 export function DeedApprovalShareholders({
-  openRows,
-  setOpenRows,
-  detailRows,
   holders,
+  onSelectPerson,
 }: {
-  openRows: Record<number, boolean>;
-  setOpenRows: Dispatch<SetStateAction<Record<number, boolean>>>;
-  detailRows: (r: any) => (readonly [string, string])[];
   holders: any[];
+  onSelectPerson: (index: number) => void;
 }) {
+  const master = useMasterData();
+  const posField = stakeholderFields.find(f => f.key === 'positions');
   const totalPct = holders.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0);
-  const anyOpen = holders.some((_, i) => Boolean(openRows[i]));
-  const isComplete = Math.abs(totalPct - 100) < 0.01;
-
-  const toggleAll = () => {
-    const next: Record<number, boolean> = {};
-    if (!anyOpen) {
-      holders.forEach((_, i) => {
-        next[i] = true;
-      });
-    }
-    setOpenRows(next);
-  };
+  const isComplete = holders.length > 0 && Math.abs(totalPct - 100) < 0.01;
 
   return (
     <section className="deed-drawer-section deed-approval-shareholders">
       <div className="deed-approval-shareholders-head">
         <h3>People on this deed</h3>
-        <button
-          type="button"
-          className={`deed-drawer-total-toggle${isComplete ? ' is-complete' : ''}`}
-          onClick={toggleAll}
-        >
+        <span className={`deed-drawer-total-badge${isComplete ? ' is-complete' : ''}`}>
           <span>Total {fmtPct(totalPct)}%</span>
-          <ChevronDown size={13} className={anyOpen ? 'is-open' : ''} />
-        </button>
+          {isComplete && <Check size={13} strokeWidth={3} />}
+        </span>
       </div>
       {holders.length === 0 ? (
         <p className="deed-drawer-muted">No stakeholders or shareholders recorded on this deed.</p>
       ) : (
         <div className="deed-holder-list">
           {holders.map((r: any, i: number) => {
-            const name = [r.firstName, r.middleName, r.lastName].filter(Boolean).join(' ') || r.name || 'No name';
+            const name =
+              [r.firstName, r.middleName, r.lastName].filter(Boolean).join(' ') || r.name || 'No name';
             const pct = Number(r.sharePercentage || 0);
             const typeText = r.stakeholderType === 'CORPORATE' ? 'Corporate' : 'Individual';
-            const roleText = r.position || r.role || '';
+            const roleText =
+              (posField && r.positions ? formatFieldDisplayValue(posField, r.positions, master) : '') ||
+              r.position ||
+              r.role ||
+              '';
             const subtitle = roleText ? `${typeText}, ${roleText}` : typeText;
-            const isOpen = Boolean(openRows[i]);
 
             return (
-              <div key={r.id || i} className={'deed-holder-card' + (isOpen ? ' open' : '')}>
+              <div key={r.id || i} className="deed-holder-card">
                 <button
                   type="button"
                   className="deed-holder-row"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenRows({...openRows, [i]: !isOpen})}
+                  onClick={() => onSelectPerson(i)}
+                  title={`View ${name} details`}
                 >
                   <span className="deed-holder-avatar">{initialsOf(name)}</span>
                   <span className="deed-holder-meta">
@@ -79,18 +67,9 @@ export function DeedApprovalShareholders({
                   </span>
                   <span className="deed-holder-right">
                     <b>{pct > 0 ? `${fmtPct(pct)}%` : roleText || '—'}</b>
+                    <ChevronRight size={14} className="deed-holder-chevron" />
                   </span>
                 </button>
-                {isOpen && (
-                  <dl className="deed-approval-holder-detail">
-                    {detailRows(r).map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
               </div>
             );
           })}

@@ -1,18 +1,35 @@
 /** One deed row tailored to its workflow section (Drafts, Waiting, Active deeds, or History). */
 import {ApprovalSlot} from '@/features/applications/components/workspace/ApprovalSlot';
+import {deedExpiry} from '@/features/legal/lib/deed-expiry';
+import {DeedSubmitDialog} from '@/features/legal/components/legal-editor/DeedSubmitDialog';
 import type {LegalSectionKind} from '@/features/legal/components/legal-editor/DeedTable';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
+import {
+  getDeedApproversText,
+  getDeedRejectionDetails,
+  getDeedWaitingText,
+  isDeedReopened,
+} from '@/features/legal/lib/deed-approver-labels';
+import {api} from '@/shared/lib/api';
 import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {DEED_EDIT_AUTHORITY, DEED_SECTION, deedApprovalStatus} from '@liugong/shared';
-import {MoreHorizontal} from 'lucide-react';
+import {MoreHorizontal, Trash2} from 'lucide-react';
+import {useState} from 'react';
 
-const STATUS_DISPLAY: Record<string, {tone: string; label: string}> = {
-  APPROVED: {tone: 'approved', label: 'Approved'},
-  IN_APPROVAL: {tone: 'waiting', label: 'Waiting for review'},
-  REJECTED: {tone: 'rejected', label: 'Rejected'},
-  NOT_STARTED: {tone: 'draft', label: 'Draft'},
-};
+function fmtSentAt(raw: any): string {
+  if (!raw) return '';
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Bangkok',
+  });
+}
 
 export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKind}) {
   const {
@@ -21,14 +38,16 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     value,
     onChange,
     onOpenApproval,
+    onApplicationUpdated,
+    notify,
     selectedId,
     locked,
     rowsFor,
     getDeedCategoryIds,
     remarkCategories,
     setViewRemarkDeed,
-    setStakeholderList,
     setEditing,
+    setDeleting,
     actionMenu,
     setActionMenu,
     primaryEstablishmentDeed,
@@ -36,9 +55,29 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     replacedByMap,
   } = useLegalEditorContext();
 
+  const [submitBusy, setSubmitBusy] = useState(false);
+  // the question before a draft is sent: holds what to run when the answer is yes
+  const [submitAsk, setSubmitAsk] = useState<{send: () => void} | null>(null);
+
   const rowLocked = locked(x);
   const status = deedApprovalStatus(x);
-  const statusInfo = STATUS_DISPLAY[status] || STATUS_DISPLAY.NOT_STARTED;
+  const reopened = isDeedReopened(application, x);
+  const rejectDetails = getDeedRejectionDetails(application, x);
+  const isRejectedOrReopened = status === 'REJECTED' || reopened;
+
+  const statusInfo =
+    x.approval?.submittedOnly && !reopened
+      ? {tone: 'approved', label: 'Submitted'}
+      : reopened
+        ? {tone: 'rejected', label: 'Rejected'}
+        : status === 'APPROVED'
+          ? {tone: 'approved', label: 'Approved'}
+          : status === 'IN_APPROVAL'
+            ? {tone: 'waiting', label: getDeedWaitingText(application, x)}
+            : status === 'REJECTED'
+              ? {tone: 'rejected', label: 'Rejected'}
+              : {tone: 'draft', label: 'Draft'};
+
   const stakeholdersList = rowsFor(x);
   const totalShare = stakeholdersList.reduce((sum, r) => sum + Number(r.sharePercentage || 0), 0);
   const shareLabel = `${Math.round(totalShare * 100) / 100}%`;
@@ -60,7 +99,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     if (hasStoredDeed) {
       onOpenApproval(x.id);
     } else {
-      setEditing({...structuredClone(x), stakeholders: stakeholdersList});
+      setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: 1});
     }
   };
 
@@ -69,22 +108,49 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
   const replacedByNumber = replacedByMap?.[x.id];
 
   let sublineText = numberText;
+  let hasSublineTag = false;
   if (section === 'active') {
-    if (x.id === activeAmendmentDeed?.id) sublineText = `${numberText}, Current`;
-    else if (x.id === primaryEstablishmentDeed?.id) sublineText = `${numberText}, Primary`;
+    if (x.id === activeAmendmentDeed?.id) {
+      sublineText = `${numberText}, Current`;
+      hasSublineTag = true;
+    } else if (x.id === primaryEstablishmentDeed?.id) {
+      sublineText = `${numberText}, Primary`;
+      hasSublineTag = true;
+    }
   } else if (section === 'history') {
     sublineText = replacedByNumber ? `${numberText}, Replaced by No. ${replacedByNumber}` : `${numberText}, Historical`;
+    hasSublineTag = true;
+  } else if (x.type === 'establishment' && !primaryEstablishmentDeed) {
+    sublineText = `${numberText}, Primary`;
+    hasSublineTag = true;
   } else if (x.source === 'Sistem') {
     sublineText = `${numberText}, System data`;
   }
 
   const rawIds = getDeedCategoryIds(x);
-  const canEditStakeholders = section === 'drafts' || section === 'waiting';
+  const sentAtText = section === 'waiting' ? fmtSentAt(x.approval?.submittedAt || x.updatedAt) : '';
+
+  const handleDirectSubmit = async () => {
+    if (!application?.id || submitBusy) return;
+    setSubmitBusy(true);
+    try {
+      const updated = await api(`/applications/${application.id}/deeds/${x.id}/approval`, 'POST', {
+        action: 'SUBMIT',
+        revision: x.approval?.revision || 1,
+      });
+      onApplicationUpdated?.(updated);
+      notify?.('Deed submitted');
+    } catch (err: any) {
+      notify?.(err?.message || 'Could not submit deed');
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
 
   const menuButton = (
     <button
       type="button"
-      className="button small legal-kebab"
+      className="legal-kebab-btn"
       aria-label={`Deed action ${x.deedNumber || 'no number'}`}
       aria-haspopup="menu"
       aria-expanded={actionMenu?.id === x.id}
@@ -93,8 +159,8 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
         const rect = e.currentTarget.getBoundingClientRect();
         setActionMenu({
           id: x.id,
-          left: Math.max(8, Math.min(rect.right - 180, window.innerWidth - 188)),
-          top: Math.min(rect.bottom + 5, window.innerHeight - 110),
+          left: Math.max(8, Math.min(rect.right - 208, window.innerWidth - 216)),
+          top: Math.min(rect.bottom + 6, window.innerHeight - 190),
         });
       }}
     >
@@ -117,20 +183,30 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     >
       <td data-label="Deed">
         <strong className="legal-deed-title">{titleLabel}</strong>
-        <span className="legal-deed-sub">{sublineText}</span>
-        {status === 'REJECTED' && x.approval?.remarks && (
-          <small className="text-red legal-rejection-note">{x.approval.remarks}</small>
+        <span className={`legal-deed-sub${hasSublineTag ? ' is-tag' : ''}`}>{sublineText}</span>
+        {section === 'drafts' && rejectDetails && (rejectDetails.remarks || rejectDetails.isReopened) && (
+          <small className="text-red legal-rejection-note">
+            {rejectDetails.isReopened ? rejectDetails.headline : rejectDetails.byLabel}
+            {rejectDetails.remarks && <>: &ldquo;{rejectDetails.remarks}&rdquo;</>}
+          </small>
         )}
       </td>
       <td data-label="Date">
         <span className="legal-cell-main">{date(x.deedDate)}</span>
-      </td>
-      <td data-label="Ministerial Decree">
-        <span className="legal-cell-main">{x.ministerialDecreeNumber || '—'}</span>
-        {x.ministerialDecreeDate && (
-          <span className="legal-deed-sub">{date(x.ministerialDecreeDate)}</span>
+        {deedExpiry(x).date && (
+          <span className={`legal-deed-sub legal-deed-expiry${deedExpiry(x).expired ? ' is-expired' : ''}`}>
+            {deedExpiry(x).expired ? 'Expired' : 'Expires'} {date(deedExpiry(x).date)}
+          </span>
         )}
       </td>
+      {section === 'drafts' && (
+        <td data-label="Ministerial Decree">
+          <span className="legal-cell-main">{x.ministerialDecreeNumber || '—'}</span>
+          {x.ministerialDecreeDate && (
+            <span className="legal-deed-sub">{date(x.ministerialDecreeDate)}</span>
+          )}
+        </td>
+      )}
       <td data-label="What changed">
         {rawIds.length > 0 ? (
           <div className="legal-categories-wrap">
@@ -167,25 +243,71 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             <i aria-hidden="true" />
             {statusInfo.label}
           </span>
-          {canEditStakeholders && (
+          {section === 'drafts' && (
             <button
               type="button"
               className="legal-count-link legal-stakeholder-mini"
               onClick={e => {
                 e.stopPropagation();
                 onChange({...value, selectedDeedId: x.id});
-                setStakeholderList(x.id);
+                if (!rowLocked) {
+                  setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: 2});
+                } else {
+                  openView();
+                }
               }}
               title={rowLocked ? 'View stakeholders & ownership' : 'Manage stakeholders & ownership'}
             >
               {stakeholdersList.length} stakeholder(s), {shareLabel}
             </button>
           )}
+          {section === 'waiting' && sentAtText && (
+            <span className="legal-deed-sub">Sent {sentAtText}</span>
+          )}
         </div>
       </td>
-      <td className="legal-row-action">
+      <td className="legal-row-action" onClick={e => e.stopPropagation()}>
         <div className="legal-row-buttons">
-          {section === 'drafts' && (
+          {section === 'drafts' && isRejectedOrReopened && (
+            <>
+              {!rowLocked && !reopened && (
+                <button
+                  type="button"
+                  className="legal-trash-icon-btn"
+                  aria-label={`Delete ${titleLabel} ${x.deedNumber || ''}`.trim()}
+                  title="Delete deed"
+                  onClick={() => setDeleting(x)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+              {!rowLocked ? (
+                <button
+                  type="button"
+                  className="r1-btn-navy sm"
+                  onClick={() =>
+                    setEditing({
+                      ...structuredClone(x),
+                      stakeholders: stakeholdersList,
+                      initialStep: 1,
+                      fixAndSend: true,
+                    })
+                  }
+                >
+                  Revise deed
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="r1-btn-outline sm legal-view-btn"
+                  onClick={() => openView()}
+                >
+                  View
+                </button>
+              )}
+            </>
+          )}
+          {section === 'drafts' && !isRejectedOrReopened && (
             <>
               {!rowLocked && masterApproves && (
                 <ApprovalSlot
@@ -194,31 +316,30 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   subjectId={x.id}
                   hideStatusPill
                   onOpenApproval={() => onOpenApproval(x.id)}
+                  confirmSubmit={send => setSubmitAsk({send})}
                 />
               )}
-              {!rowLocked && !masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && (
+              {!rowLocked && !masterApproves && (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) && (
                 <button
                   type="button"
-                  className="button primary small"
-                  onClick={e => {
-                    e.stopPropagation();
-                    openView();
-                  }}
+                  className="r1-btn-navy sm"
+                  disabled={submitBusy || String(x.id).startsWith('system-')}
+                  onClick={() => setSubmitAsk({send: handleDirectSubmit})}
                 >
-                  {status === 'REJECTED' ? 'Resubmit' : 'Submit'}
+                  {submitBusy ? 'Submitting...' : 'Submit'}
                 </button>
               )}
-              <button
-                type="button"
-                className="button small legal-view-btn"
-                onClick={e => {
-                  e.stopPropagation();
-                  openView();
-                }}
-              >
-                View
-              </button>
-              {!rowLocked && menuButton}
+              {rowLocked ? (
+                <button
+                  type="button"
+                  className="r1-btn-outline sm legal-view-btn"
+                  onClick={() => openView()}
+                >
+                  View
+                </button>
+              ) : (
+                menuButton
+              )}
             </>
           )}
           {section === 'waiting' && (
@@ -235,13 +356,10 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
               {!decidesHere && (
                 <button
                   type="button"
-                  className={`button small ${!masterApproves && checkIsAdmin(user) ? 'primary' : 'legal-view-btn'}`}
-                  onClick={e => {
-                    e.stopPropagation();
-                    openView();
-                  }}
+                  className="r1-btn-outline sm legal-view-btn"
+                  onClick={() => openView()}
                 >
-                  {!masterApproves && checkIsAdmin(user) ? 'Review' : 'View'}
+                  View
                 </button>
               )}
             </>
@@ -249,14 +367,30 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
           {(section === 'active' || section === 'history') && (
             <button
               type="button"
-              className="button small legal-view-btn"
-              onClick={e => {
-                e.stopPropagation();
-                openView();
-              }}
+              className="r1-btn-outline sm legal-view-btn"
+              onClick={() => openView()}
             >
               View
             </button>
+          )}
+          {submitAsk && (
+            <DeedSubmitDialog
+              deedTitle={`${titleLabel} ${numberText}`}
+              holders={stakeholdersList.filter((r: any) => Number(r.sharePercentage || 0) > 0).length}
+              totalShare={totalShare}
+              reviewers={masterApproves ? getDeedApproversText(application) : null}
+              busy={submitBusy}
+              onSend={() => {
+                const {send} = submitAsk;
+                setSubmitAsk(null);
+                send();
+              }}
+              onManage={() => {
+                setSubmitAsk(null);
+                setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: 2});
+              }}
+              onClose={() => setSubmitAsk(null)}
+            />
           )}
         </div>
       </td>

@@ -1,18 +1,25 @@
-import {useRef, useState, useEffect} from 'react';
+import {type ReactNode, useRef, useState, useEffect} from 'react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {
   ScanLine,
   X,
-  UploadCloud,
+  Upload,
   Check,
   Copy,
   ZoomIn,
   ZoomOut,
   RotateCw,
   RefreshCw,
+  Maximize2,
   AlertCircle,
   CheckCircle2,
-  Layers,
+  FileSearch,
+  FileText,
+  Hash,
+  Building2,
+  MapPin,
+  Landmark,
+  Calendar,
   Loader2,
 } from 'lucide-react';
 import {api} from '@/shared/lib/api';
@@ -27,19 +34,40 @@ import {
 } from '@liugong/shared';
 import {extractIdDocumentFromImage} from '@/features/ocr/lib/id-documents/extract';
 import {parseNpwpText} from '@/features/ocr/lib/id-documents/parse-npwp';
+import {rescanSavedFile, useSavedDocument} from '@/features/ocr/hooks/useSavedDocument';
+
+const EMPTY_FORM = {
+  npwp: '',
+  nama: '',
+  nik: '',
+  alamat: '',
+  kelurahanKecamatan: '',
+  kotaProvinsi: '',
+  kpp: '',
+  tanggalTerdaftar: '',
+};
 
 export interface NpwpOcrModalProps {
   open: boolean;
   onClose: () => void;
   onApply: (data: {
     npwp?: string;
+    npwpNumber?: string;
     nama?: string;
+    nik?: string;
     alamat?: string;
+    kelurahanKecamatan?: string;
+    kotaProvinsi?: string;
     kpp?: string;
     tanggalTerdaftar?: string;
+    customFields?: Record<string, unknown>;
+    sourceFileName?: string;
+    tempKey?: string;
   }) => void;
   notify?: (msg: string) => void;
   applicationId?: string;
+  /** The application as the form holds it now (also what is not saved yet); shown in the pop-up before what is saved on the server. */
+  current?: any;
   onDocumentUploaded?: (updatedApp: any) => void;
   isApproved?: boolean;
 }
@@ -50,6 +78,7 @@ export function NpwpOcrModal({
   onApply,
   notify,
   applicationId,
+  current,
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
@@ -68,32 +97,69 @@ export function NpwpOcrModal({
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [ocrLoading, setOcrLoading] = useState(false);
-  const [ocrSuccess, setOcrSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [formData, setFormData] = useState({
-    npwp: '',
-    nama: '',
-    nik: '',
-    alamat: '',
-    kelurahanKecamatan: '',
-    kotaProvinsi: '',
-    kpp: '',
-    tanggalTerdaftar: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
+  // Set once the user picks or removes a file in this opening: what is saved on the application then no longer fills the pop-up
+  const picked = useRef(false);
+  // Set when the form was applied to the application: what the pop-up holds then stays when it is opened again in this tab
+  const keepForm = useRef(false);
+  const saved = useSavedDocument(open, applicationId, ['NPWPUSAHA', 'NPWP']);
 
   // Reset state when modal opens
   useEffect(() => {
-    if (open) {
+    if (!open) {
+      // The saved file's address is released when the pop-up closes: do not keep showing it. (A file picked here has its own address.)
+      if (!picked.current) {
+        setFileUrl(null);
+        setFileName('');
+        setFileType(null);
+      }
+      return;
+    }
+    {
       setZoom(1);
       setRotation(0);
       setIsDragging(false);
       setErrorMessage(null);
+      // A scan made earlier in this tab (not saved yet) stays as it was; otherwise the pop-up starts from what is saved
+      if (!picked.current) {
+        setFileUrl(null);
+        setFileName('');
+        setFileType(null);
+        setTempKey(null);
+        if (!keepForm.current) setFormData(EMPTY_FORM);
+      }
     }
   }, [open]);
+
+  // An application that already has its NPWP file: show the file and the NPWP number saved on it, not an empty pop-up
+  useEffect(() => {
+    if (!open || !saved.ready || picked.current || !saved.fileUrl) return;
+    setFileUrl(saved.fileUrl);
+    setFileName(saved.fileName);
+    setFileType(saved.fileType);
+    if (keepForm.current) return;
+    const source = current ?? saved.application;
+    const npwpRec = source?.npwpPerusahaan;
+    setFormData({
+      ...EMPTY_FORM,
+      npwp: String(npwpRec?.npwpNumber ?? source?.customer?.npwp ?? source?.npwp ?? ''),
+      nama: String(npwpRec?.nama ?? ''),
+      nik: String(npwpRec?.nik ?? ''),
+      alamat: String(npwpRec?.alamat ?? ''),
+      kelurahanKecamatan: String(npwpRec?.kelurahanKecamatan ?? ''),
+      kotaProvinsi: String(npwpRec?.kotaProvinsi ?? ''),
+      kpp: String(npwpRec?.kpp ?? ''),
+      tanggalTerdaftar: String(npwpRec?.tanggalTerdaftar ?? ''),
+    });
+    if (npwpRec?.customFields && typeof npwpRec.customFields === 'object') {
+      setCustomFields(npwpRec.customFields);
+    }
+  }, [open, saved.ready, saved.fileUrl, saved.application]);
 
   if (!open) return null;
 
@@ -117,9 +183,9 @@ export function NpwpOcrModal({
 
   const processFile = async (f: File) => {
     if (!f || !validateNpwpFile(f)) return;
+    picked.current = true;
     setFileName(f.name);
     setOcrLoading(true);
-    setOcrSuccess(false);
     setErrorMessage(null);
     const isPdf = isPdfFile(f.name, f.type);
     const isImg = !isPdf && isImageDocumentFile(f.name, f.type);
@@ -155,7 +221,7 @@ export function NpwpOcrModal({
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
         setOcrLoading(false);
         setErrorMessage(null);
-        notify?.(res.message || `Dokumen ${f.name} diterima tanpa OCR. Silakan lengkapi data NPWP secara manual.`);
+        notify?.(res.message || `Document ${f.name} uploaded. Fill the NPWP fields manually.`);
         return;
       }
       if (res && res.data) {
@@ -175,7 +241,7 @@ export function NpwpOcrModal({
       const isValidationRejection = backendErr?.status >= 400 && backendErr?.status < 500;
       if (isValidationRejection || isPdf) {
         setOcrLoading(false);
-        const msg = backendErr?.message || 'Gagal memproses file PDF via OCR';
+        const msg = backendErr?.message || 'The file could not be processed by OCR';
         setErrorMessage(msg);
         notify?.(msg);
         return;
@@ -207,14 +273,13 @@ export function NpwpOcrModal({
             setCustomFields({});
             setOcrLoading(false);
             if (npwpFinal) {
-              setOcrSuccess(true);
-              if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
+              if (notify) notify(`✓ NPWP document ${f.name} successfully scanned`);
             } else {
               setErrorMessage('The NPWP number could not be read from the image. You can enter it manually beside it.');
             }
           } catch (cErr: any) {
             setOcrLoading(false);
-            setErrorMessage('Gagal mengekstrak teks NPWP dari gambar.');
+            setErrorMessage('The NPWP text could not be extracted from the image.');
           }
         };
         r.readAsDataURL(f);
@@ -238,8 +303,7 @@ export function NpwpOcrModal({
     setOcrLoading(false);
 
     if (extractedNpwp) {
-      setOcrSuccess(true);
-      if (notify) notify(`✓ Dokumen NPWP ${f.name} berhasil di-scan`);
+      if (notify) notify(`✓ NPWP document ${f.name} successfully scanned`);
     } else if (!errorMessage) {
       setErrorMessage('The NPWP number could not be read. Check the file or enter it manually on the form.');
     }
@@ -269,6 +333,7 @@ export function NpwpOcrModal({
   };
 
   const handleApply = async () => {
+    keepForm.current = true;
     const extractPayload = {
       npwp: formData.npwp,
       npwpNumber: formData.npwp,
@@ -314,7 +379,100 @@ export function NpwpOcrModal({
   };
 
   const hasData = Boolean(formData.npwp.trim());
+
+  // The file on show is the one saved on the application (not one just scanned here): it can be read again to fill what is empty
+  const canRescan = !!saved.fileUrl && fileUrl === saved.fileUrl;
+  const rescanSaved = async () => {
+    if (!saved.fileUrl) return;
+    setOcrLoading(true);
+    const d = await rescanSavedFile(saved.fileUrl, saved.fileName, 'npwp', 'NPWPUSAHA', applicationId);
+    setOcrLoading(false);
+    if (!d) {
+      notify?.('The saved NPWP file could not be scanned.');
+      return;
+    }
+    const scanned = {
+      npwp: d.npwp_number || '',
+      nama: d.nama || '',
+      nik: d.nik || '',
+      alamat: d.alamat || '',
+      kelurahanKecamatan: d.kelurahan_kecamatan || '',
+      kotaProvinsi: d.kota_provinsi || '',
+      kpp: d.kpp || '',
+      tanggalTerdaftar: d.tanggal_terdaftar || '',
+    };
+    const next = {...formData};
+    let filled = 0;
+    (Object.keys(scanned) as (keyof typeof scanned)[]).forEach(k => {
+      if (!formData[k] && scanned[k]) {
+        next[k] = scanned[k];
+        filled++;
+      }
+    });
+    setFormData(next);
+    notify?.(filled ? `✓ ${filled} empty fields filled from the saved file` : 'No new data found in the saved file.');
+  };
   const filledCount = Object.values(formData).filter(v => Boolean(v && v.trim())).length;
+
+  const labelStyle = {
+    fontSize: '0.78rem',
+    fontWeight: 700,
+    color: '#334155',
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  } as const;
+  const inputStyle = (filled: boolean) =>
+    ({
+      width: '100%',
+      padding: '7px 10px',
+      fontSize: '0.84rem',
+      borderRadius: 6,
+      border: '1px solid #cbd5e1',
+      fontWeight: 700,
+      background: filled ? '#f0f7ff' : '#ffffff',
+    }) as const;
+  const iconBtn = {
+    background: '#334155',
+    border: 'none',
+    color: '#f8fafc',
+    padding: '5px 9px',
+    borderRadius: 5,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+  } as const;
+
+  /** A label with its copy button, above one field. */
+  const fieldHead = (key: keyof typeof formData, icon: ReactNode, text: string) => (
+    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4}}>
+      <label htmlFor={`ocr-npwp-${key}`} style={labelStyle}>
+        {icon} {text}
+      </label>
+      {formData[key] && (
+        <button
+          type="button"
+          onClick={() => copyToClipboard(key, formData[key])}
+          style={{
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '0.72rem',
+            color: '#2563eb',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 3,
+          }}
+        >
+          {copiedKey === key ? <Check size={11} /> : <Copy size={11} />}
+          {copiedKey === key ? 'Copied' : 'Copy'}
+        </button>
+      )}
+    </div>
+  );
+  const setField = (key: keyof typeof formData) => (e: {target: {value: string}}) =>
+    setFormData(p => ({...p, [key]: e.target.value}));
 
   return (
     <div
@@ -342,10 +500,10 @@ export function NpwpOcrModal({
         className="modal nib-ocr-modal"
         onClick={e => e.stopPropagation()}
         style={{
-          width: 'min(1480px, 98vw)',
+          width: 'min(1820px, 98vw)',
           maxWidth: '98vw',
           maxHeight: '94vh',
-          height: 'min(920px, 94vh)',
+          height: 'min(960px, 94vh)',
           display: 'flex',
           flexDirection: 'column',
           padding: 0,
@@ -386,10 +544,11 @@ export function NpwpOcrModal({
             </div>
             <div>
               <h3 style={{margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a'}}>
-                Upload &amp; Scan Dokumen NPWP - Auto-Fill OCR
+                Upload &amp; Scan NPWP Document - Auto-Fill OCR
               </h3>
               <p style={{margin: '2px 0 0 0', fontSize: '0.82rem', color: '#64748b'}}>
-                Ekstrak nomor NPWP perusahaan otomatis dari file PDF atau foto dokumen NPWP/SKT, serta simpan ke Document Checklist.
+                Automatically extract the NPWP number, taxpayer name, registered address, tax office, and registration
+                date.
               </p>
             </div>
           </div>
@@ -398,79 +557,56 @@ export function NpwpOcrModal({
             onClick={onClose}
             className="icon-button"
             aria-label="Close"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#64748b',
-              padding: 6,
-              borderRadius: 6,
-            }}
+            style={{background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748b', padding: 6}}
           >
-            <X size={20} />
+            <X size={22} />
           </button>
         </div>
 
         {/* STATUS BAR */}
-        <div
-          style={{
-            padding: '8px 24px',
-            background: ocrLoading ? '#eff6ff' : errorMessage ? '#fef2f2' : ocrSuccess ? '#f0fdf4' : '#f8fafc',
-            borderBottom: '1px solid #e2e8f0',
-            fontSize: '0.84rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            minHeight: 38,
-            boxSizing: 'border-box',
-          }}
-        >
-          <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+        <div style={{padding: '12px 24px 0 24px', flexShrink: 0}}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '9px 16px',
+              borderRadius: 8,
+              fontSize: '0.82rem',
+              fontWeight: 500,
+              background: ocrLoading ? '#eff6ff' : errorMessage ? '#fef2f2' : hasData ? '#f0fdf4' : '#f1f5f9',
+              border: `1px solid ${ocrLoading ? '#bfdbfe' : errorMessage ? '#fecaca' : hasData ? '#bbf7d0' : '#e2e8f0'}`,
+              color: ocrLoading ? '#2563eb' : errorMessage ? '#b91c1c' : hasData ? '#166534' : '#64748b',
+            }}
+          >
             {ocrLoading ? (
               <>
-                <Loader2 size={16} className="text-primary spin" />
-                <span style={{color: '#1d4ed8', fontWeight: 700}}>
-                  Sedang memproses OCR dokumen NPWP...
-                </span>
+                <Loader2 size={16} className="spin" />
+                <span>Scanning and reading NPWP document via OCR Engine...</span>
               </>
             ) : errorMessage ? (
               <>
-                <AlertCircle size={16} style={{color: '#dc2626'}} />
-                <span style={{color: '#b91c1c', fontWeight: 500}}>{errorMessage}</span>
+                <AlertCircle size={16} color="#dc2626" />
+                <span>{errorMessage}</span>
               </>
-            ) : ocrSuccess ? (
+            ) : hasData ? (
               <>
-                <CheckCircle2 size={16} style={{color: '#16a34a'}} />
-                <span style={{color: '#15803d', fontWeight: 700}}>
-                  ✓ Berhasil mengekstrak {filledCount} data dari dokumen {fileName}
-                </span>
+                <CheckCircle2 size={16} color="#16a34a" />
+                <span>{filledCount} fields detected and ready to sync to form</span>
               </>
             ) : (
-              <span style={{color: '#64748b'}}>
-                Silakan upload file dokumen kartu NPWP atau Surat Keterangan Terdaftar ({npwpAcceptLabel}).
-              </span>
+              <>
+                <FileSearch size={16} />
+                <span>Please upload or drop an NPWP document to start OCR processing</span>
+              </>
             )}
           </div>
-          {hasData && !ocrLoading && (
-            <span
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                color: '#15803d',
-                background: '#dcfce7',
-                padding: '2px 8px',
-                borderRadius: 4,
-              }}
-            >
-              NPWP Terdeteksi
-            </span>
-          )}
         </div>
 
-        {/* MODAL BODY (50% LEFT VIEWER, 50% RIGHT FORM) */}
+        {/* MODAL BODY (LEFT VIEWER, RIGHT FORM) */}
         <div
           style={{
-            padding: '16px 24px 20px 24px',
+            padding: '12px 24px 18px 24px',
             overflow: 'hidden',
             display: 'grid',
             gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)',
@@ -480,16 +616,7 @@ export function NpwpOcrModal({
           }}
         >
           {/* LEFT: UPLOAD & VIEWER ZONE */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              height: '100%',
-              minHeight: 0,
-              minWidth: 0,
-            }}
-          >
+          <div style={{display: 'flex', flexDirection: 'column', gap: 12, height: '100%', minHeight: 0, minWidth: 0}}>
             {fileUrl ? (
               <div
                 style={{
@@ -506,74 +633,99 @@ export function NpwpOcrModal({
                 {/* TOOLBAR */}
                 <div
                   style={{
-                    padding: '8px 12px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '8px 14px',
                     background: '#1e293b',
                     borderBottom: '1px solid #334155',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
+                    flexShrink: 0,
                   }}
                 >
-                  <span
-                    style={{
-                      color: '#cbd5e1',
-                      fontSize: '0.8rem',
-                      fontWeight: 700,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      maxWidth: '220px',
-                    }}
-                    title={fileName}
-                  >
-                    {fileName}
-                  </span>
+                  <div style={{display: 'flex', alignItems: 'center', gap: 8, maxWidth: '50%'}}>
+                    <FileText size={16} color="#60a5fa" />
+                    <span
+                      style={{
+                        fontSize: '0.8rem',
+                        color: '#f8fafc',
+                        fontWeight: 700,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={fileName}
+                    >
+                      {fileName || 'NPWP Document'}
+                    </span>
+                  </div>
                   <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
                     <button
                       type="button"
-                      onClick={() => setZoom(z => Math.max(0.5, z - 0.2))}
-                      className="button icon only ghost"
-                      style={{color: '#cbd5e1', padding: 4}}
+                      onClick={() => setZoom(z => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
                       title="Zoom Out"
+                      style={iconBtn}
                     >
-                      <ZoomOut size={16} />
+                      <ZoomOut size={14} />
                     </button>
-                    <span style={{color: '#94a3b8', fontSize: '0.75rem', minWidth: 36, textAlign: 'center'}}>
+                    <span style={{fontSize: '0.8rem', color: '#94a3b8', minWidth: 44, textAlign: 'center', fontWeight: 700}}>
                       {Math.round(zoom * 100)}%
                     </span>
                     <button
                       type="button"
-                      onClick={() => setZoom(z => Math.min(3, z + 0.2))}
-                      className="button icon only ghost"
-                      style={{color: '#cbd5e1', padding: 4}}
+                      onClick={() => setZoom(z => Math.min(3, Number((z + 0.15).toFixed(2))))}
                       title="Zoom In"
+                      style={iconBtn}
                     >
-                      <ZoomIn size={16} />
+                      <ZoomIn size={14} />
+                    </button>
+                    <button type="button" onClick={() => setRotation(r => (r + 90) % 360)} title="Rotate 90°" style={iconBtn}>
+                      <RotateCw size={14} />
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRotation(r => (r + 90) % 360)}
-                      className="button icon only ghost"
-                      style={{color: '#cbd5e1', padding: 4}}
-                      title="Rotate 90°"
+                      onClick={() => {
+                        setZoom(1);
+                        setRotation(0);
+                      }}
+                      title="Reset Zoom"
+                      style={iconBtn}
                     >
-                      <RotateCw size={16} />
+                      <Maximize2 size={14} />
                     </button>
+                    {canRescan && (
+                      <button
+                        type="button"
+                        onClick={rescanSaved}
+                        disabled={ocrLoading}
+                        title="Read the saved file again and fill the empty fields"
+                        style={{
+                          ...iconBtn,
+                          padding: '5px 10px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          gap: 4,
+                          cursor: ocrLoading ? 'default' : 'pointer',
+                          opacity: ocrLoading ? 0.6 : 1,
+                        }}
+                      >
+                        <ScanLine size={12} /> Re-scan
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="button small"
+                      title="Replace Document"
                       style={{
-                        background: '#334155',
-                        borderColor: '#475569',
-                        color: '#f8fafc',
-                        fontSize: '0.75rem',
-                        padding: '3px 8px',
+                        ...iconBtn,
+                        background: '#2563eb',
+                        color: '#ffffff',
+                        padding: '5px 10px',
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        gap: 4,
                       }}
-                      title="Ganti Dokumen"
                     >
-                      <RefreshCw size={12} style={{marginRight: 4}} /> Ganti File
+                      <RefreshCw size={12} /> Replace
                     </button>
                   </div>
                 </div>
@@ -583,102 +735,176 @@ export function NpwpOcrModal({
                   style={{
                     flex: '1 1 0',
                     minHeight: 0,
-                    overflow: 'auto',
+                    height: '100%',
+                    overflow: fileType === 'pdf' ? 'hidden' : 'auto',
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 16,
+                    alignItems: 'stretch',
+                    justifyContent: 'stretch',
+                    background: '#090d16',
+                    position: 'relative',
                   }}
                 >
                   {fileType === 'pdf' ? (
                     <iframe
-                      src={`${fileUrl}#toolbar=0`}
+                      key={`${fileUrl}-${Math.round(zoom * 100)}`}
+                      src={`${fileUrl}#toolbar=0&navpanes=0&zoom=${Math.round(zoom * 100)}`}
                       title="NPWP PDF Preview"
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        border: 'none',
-                        borderRadius: 6,
-                        background: '#ffffff',
-                      }}
+                      style={{width: '100%', height: '100%', border: 'none', background: '#ffffff', minHeight: '100%', display: 'block'}}
                     />
                   ) : fileType === 'doc' ? (
-                    <div style={{textAlign: 'center', color: '#e2e8f0', padding: 24}}>
-                      <strong style={{display: 'block', fontSize: 14, marginBottom: 6}}>
-                        {fileName || 'Dokumen NPWP'}
-                      </strong>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '100%',
+                        height: '100%',
+                        color: '#e2e8f0',
+                        padding: 24,
+                        textAlign: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <strong style={{fontSize: 14}}>{fileName || 'Uploaded NPWP file'}</strong>
                       <span style={{fontSize: 12, color: '#94a3b8'}}>
-                        Preview tidak tersedia untuk format ini. Silakan lengkapi data di panel kanan lalu simpan.
+                        Preview is not available for this file format. Complete the fields on the right to save.
                       </span>
                     </div>
                   ) : (
-                    <img
-                      src={fileUrl}
-                      alt="NPWP Preview"
+                    <div
                       style={{
-                        maxWidth: '100%',
-                        maxHeight: '100%',
-                        objectFit: 'contain',
-                        transform: `scale(${zoom}) rotate(${rotation}deg)`,
-                        transformOrigin: 'center center',
-                        transition: 'transform 0.15s ease',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        minWidth: '100%',
+                        minHeight: '100%',
+                        margin: 'auto',
                       }}
-                    />
+                    >
+                      <img
+                        src={fileUrl}
+                        alt="NPWP Preview"
+                        style={{
+                          maxWidth: zoom <= 1 ? '100%' : 'none',
+                          maxHeight: zoom <= 1 ? '100%' : 'none',
+                          width: zoom > 1 ? `${Math.round(zoom * 100)}%` : 'auto',
+                          objectFit: 'contain',
+                          transform: `rotate(${rotation}deg)`,
+                          transition: 'width 0.15s ease, transform 0.15s ease',
+                        }}
+                      />
+                    </div>
                   )}
+                </div>
+
+                {/* BOTTOM ACTION */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '8px 14px',
+                    background: '#1e293b',
+                    borderTop: '1px solid #334155',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span style={{fontSize: '0.75rem', color: '#94a3b8'}}>
+                    Previewing {fileType?.toUpperCase()}, Zoom: {Math.round(zoom * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // Removing the file clears what was read from it too
+                      picked.current = true;
+                      setFileUrl(null);
+                      setFileName('');
+                      setFileType(null);
+                      setTempKey(null);
+                      setErrorMessage(null);
+                      setFormData(EMPTY_FORM);
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    style={{background: 'none', border: 'none', color: '#f87171', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 700}}
+                  >
+                    Remove Document
+                  </button>
                 </div>
               </div>
             ) : (
               <div
                 onDragOver={e => {
                   e.preventDefault();
+                  e.stopPropagation();
                   setIsDragging(true);
                 }}
-                onDragLeave={() => setIsDragging(false)}
+                onDragEnter={e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(true);
+                }}
+                onDragLeave={e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                }}
                 onDrop={e => {
                   e.preventDefault();
+                  e.stopPropagation();
                   setIsDragging(false);
                   if (e.dataTransfer.files?.[0]) triggerProcessFile(e.dataTransfer.files[0]);
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 style={{
-                  flex: '1 1 0',
-                  minHeight: 0,
-                  border: isDragging ? '2px dashed #2563eb' : '2px dashed #cbd5e1',
+                  border: isDragging ? '2px dashed #2563eb' : '2px dashed #94a3b8',
+                  borderRadius: 12,
+                  padding: '40px 24px',
+                  textAlign: 'center',
                   background: isDragging ? '#eff6ff' : '#f8fafc',
-                  borderRadius: 10,
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'all 0.2s ease',
+                  flex: '1 1 0',
+                  minHeight: '380px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: 'pointer',
-                  padding: 24,
-                  textAlign: 'center',
-                  transition: 'all 0.15s ease',
+                  gap: 16,
                 }}
               >
                 <div
                   style={{
-                    width: 56,
-                    height: 56,
+                    width: 64,
+                    height: 64,
                     borderRadius: '50%',
-                    background: '#e0e7ff',
-                    color: '#3730a3',
+                    background: isDragging ? '#dbeafe' : '#e0f2fe',
+                    color: '#2563eb',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    marginBottom: 14,
+                    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.12)',
                   }}
                 >
-                  <UploadCloud size={28} />
+                  <Upload size={32} />
                 </div>
-                <h4 style={{margin: '0 0 6px 0', fontSize: '1rem', color: '#1e293b'}}>
-                  Pilih atau Drag &amp; Drop Dokumen NPWP
-                </h4>
-                <p style={{margin: '0 0 16px 0', fontSize: '0.82rem', color: '#64748b', maxWidth: 360}}>
-                  Mendukung file scan kartu NPWP, e-NPWP, atau SKT dalam format {npwpAcceptLabel}.
-                </p>
-                <button type="button" className="button primary small" style={{pointerEvents: 'none'}}>
-                  Browse File
+                <div>
+                  <b style={{fontSize: '1.05rem', color: '#0f172a', display: 'block', marginBottom: 4}}>
+                    {isDragging ? 'Drop NPWP Document Here' : 'Click or Drag NPWP File Here'}
+                  </b>
+                  <span style={{fontSize: '0.84rem', color: '#64748b'}}>Supported formats: {npwpAcceptLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  className="button primary small"
+                  onClick={e => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                  style={{marginTop: 8}}
+                >
+                  <Upload size={14} style={{marginRight: 6}} /> Browse File
                 </button>
               </div>
             )}
@@ -708,260 +934,112 @@ export function NpwpOcrModal({
               minHeight: 0,
             }}
           >
-            {/* FIELDS HEADER */}
             <div
               style={{
+                flex: '1 1 0',
+                overflowY: 'auto',
+                paddingRight: '8px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 16,
-                paddingBottom: 10,
-                borderBottom: '1px solid #f1f5f9',
+                flexDirection: 'column',
+                gap: 12,
+                minHeight: 0,
               }}
             >
               <div>
-                <h4 style={{margin: 0, fontSize: '0.96rem', fontWeight: 700, color: '#0f172a'}}>
-                  Hasil Ekstraksi OCR NPWP
-                </h4>
-                <span style={{fontSize: '0.76rem', color: '#64748b'}}>
-                  Data dapat diedit atau diperiksa sebelum diterapkan ke form aplikasi.
-                </span>
-              </div>
-              <span
-                style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  color: filledCount > 0 ? '#1d4ed8' : '#94a3b8',
-                  background: filledCount > 0 ? '#eff6ff' : '#f1f5f9',
-                  padding: '3px 8px',
-                  borderRadius: 6,
-                }}
-              >
-                {filledCount} Terisi
-              </span>
-            </div>
-
-            {/* SCROLLABLE FIELDS */}
-            <div style={{flex: '1 1 auto', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14}}>
-              {/* NOMOR NPWP (HERO FIELD) */}
-              <div
-                style={{
-                  padding: 14,
-                  background: '#f8fafc',
-                  border: '1.5px solid #93c5fd',
-                  borderRadius: 8,
-                }}
-              >
-                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6}}>
-                  <label
-                    htmlFor="ocr-npwp-number"
-                    style={{fontSize: '0.84rem', fontWeight: 700, color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: 6}}
-                  >
-                    Nomor NPWP <span style={{color: '#dc2626'}}>*</span>
-                  </label>
-                  {formData.npwp && (
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('npwp', formData.npwp)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: copiedKey === 'npwp' ? '#16a34a' : '#2563eb',
-                        fontSize: '0.74rem',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 3,
-                      }}
-                    >
-                      {copiedKey === 'npwp' ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedKey === 'npwp' ? 'Copied' : 'Copy'}
-                    </button>
-                  )}
-                </div>
+                {fieldHead('npwp', <Hash size={13} color="#2563eb" />, 'NPWP Number')}
                 <input
-                  id="ocr-npwp-number"
+                  id="ocr-npwp-npwp"
                   type="text"
-                  className="field-input"
-                  style={{
-                    fontSize: '1.05rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.04em',
-                    fontFamily: 'monospace',
-                    color: '#0f172a',
-                    background: '#ffffff',
-                    border: '1px solid #bfdbfe',
-                  }}
-                  placeholder="Contoh: 01.234.567.8-901.000"
                   value={formData.npwp}
-                  onChange={e => setFormData(p => ({...p, npwp: e.target.value}))}
+                  placeholder=""
+                  onChange={setField('npwp')}
+                  style={inputStyle(!!formData.npwp)}
                 />
               </div>
 
-              {/* NAMA WAJIB PAJAK */}
               <div>
-                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4}}>
-                  <label htmlFor="ocr-npwp-nama" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>
-                    Nama Wajib Pajak / Badan Usaha
-                  </label>
-                  {formData.nama && (
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('nama', formData.nama)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: copiedKey === 'nama' ? '#16a34a' : '#64748b',
-                        fontSize: '0.72rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 2,
-                      }}
-                    >
-                      {copiedKey === 'nama' ? <Check size={11} /> : <Copy size={11} />}
-                    </button>
-                  )}
-                </div>
+                {fieldHead('nama', <Building2 size={13} color="#2563eb" />, 'Taxpayer / Company Name')}
                 <input
                   id="ocr-npwp-nama"
                   type="text"
-                  className="field-input"
-                  placeholder="Nama perusahaan sesuai NPWP"
                   value={formData.nama}
-                  onChange={e => setFormData(p => ({...p, nama: e.target.value}))}
+                  placeholder=""
+                  onChange={setField('nama')}
+                  style={inputStyle(!!formData.nama)}
                 />
               </div>
 
-              {/* ALAMAT */}
               <div>
-                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4}}>
-                  <label htmlFor="ocr-npwp-alamat" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>
-                    Alamat Terdaftar
-                  </label>
-                  {formData.alamat && (
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('alamat', formData.alamat)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: copiedKey === 'alamat' ? '#16a34a' : '#64748b',
-                        fontSize: '0.72rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 2,
-                      }}
-                    >
-                      {copiedKey === 'alamat' ? <Check size={11} /> : <Copy size={11} />}
-                    </button>
-                  )}
-                </div>
+                {fieldHead('alamat', <MapPin size={13} color="#2563eb" />, 'Registered Address')}
                 <textarea
                   id="ocr-npwp-alamat"
-                  className="field-input"
-                  rows={2}
-                  placeholder="Alamat domisili terdaftar pada NPWP"
+                  rows={3}
                   value={formData.alamat}
-                  onChange={e => setFormData(p => ({...p, alamat: e.target.value}))}
+                  placeholder=""
+                  onChange={setField('alamat')}
+                  style={{...inputStyle(!!formData.alamat), resize: 'vertical', fontFamily: 'inherit'}}
                 />
               </div>
 
-              {/* KELURAHAN / KECAMATAN & KOTA / PROVINSI */}
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
-                  <label htmlFor="ocr-npwp-kel-kec" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
-                    Kelurahan / Kecamatan
-                  </label>
+                  {fieldHead('kelurahanKecamatan', <MapPin size={13} color="#2563eb" />, 'Sub-District / District')}
                   <input
-                    id="ocr-npwp-kel-kec"
+                    id="ocr-npwp-kelurahanKecamatan"
                     type="text"
-                    className="field-input"
-                    placeholder="Kelurahan, Kecamatan"
                     value={formData.kelurahanKecamatan}
-                    onChange={e => setFormData(p => ({...p, kelurahanKecamatan: e.target.value}))}
+                    placeholder="Kelurahan, Kecamatan"
+                    onChange={setField('kelurahanKecamatan')}
+                    style={inputStyle(!!formData.kelurahanKecamatan)}
                   />
                 </div>
                 <div>
-                  <label htmlFor="ocr-npwp-kota-prov" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
-                    Kota / Provinsi
-                  </label>
+                  {fieldHead('kotaProvinsi', <MapPin size={13} color="#2563eb" />, 'City / Province')}
                   <input
-                    id="ocr-npwp-kota-prov"
+                    id="ocr-npwp-kotaProvinsi"
                     type="text"
-                    className="field-input"
-                    placeholder="Kota / Kabupaten / Provinsi"
                     value={formData.kotaProvinsi}
-                    onChange={e => setFormData(p => ({...p, kotaProvinsi: e.target.value}))}
+                    placeholder="Kota / Provinsi"
+                    onChange={setField('kotaProvinsi')}
+                    style={inputStyle(!!formData.kotaProvinsi)}
                   />
                 </div>
               </div>
 
-              {/* KPP, TANGGAL TERDAFTAR & NIK */}
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
-                  <label htmlFor="ocr-npwp-kpp" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
-                    KPP Terdaftar
-                  </label>
+                  {fieldHead('kpp', <Landmark size={13} color="#2563eb" />, 'Registered Tax Office (KPP)')}
                   <input
                     id="ocr-npwp-kpp"
                     type="text"
-                    className="field-input"
-                    placeholder="Kode / Kantor Pajak"
                     value={formData.kpp}
-                    onChange={e => setFormData(p => ({...p, kpp: e.target.value}))}
+                    placeholder=""
+                    onChange={setField('kpp')}
+                    style={inputStyle(!!formData.kpp)}
                   />
                 </div>
                 <div>
-                  <label htmlFor="ocr-npwp-tgl" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
-                    Tanggal Terdaftar
-                  </label>
+                  {fieldHead('tanggalTerdaftar', <Calendar size={13} color="#2563eb" />, 'Registration Date')}
                   <input
-                    id="ocr-npwp-tgl"
+                    id="ocr-npwp-tanggalTerdaftar"
                     type="text"
-                    className="field-input"
-                    placeholder="DD-MM-YYYY"
                     value={formData.tanggalTerdaftar}
-                    onChange={e => setFormData(p => ({...p, tanggalTerdaftar: e.target.value}))}
+                    placeholder="DD-MM-YYYY"
+                    onChange={setField('tanggalTerdaftar')}
+                    style={inputStyle(!!formData.tanggalTerdaftar)}
                   />
                 </div>
               </div>
-
               <div>
-                <label htmlFor="ocr-npwp-nik" style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4}}>
-                  NIK (Jika Tercantum pada Kartu)
-                </label>
+                {fieldHead('nik', <Hash size={13} color="#2563eb" />, 'NIK (If Listed on Card)')}
                 <input
                   id="ocr-npwp-nik"
                   type="text"
-                  className="field-input"
-                  placeholder="NIK 16 digit (opsional)"
                   value={formData.nik}
-                  onChange={e => setFormData(p => ({...p, nik: e.target.value}))}
+                  placeholder="16-digit NIK (optional)"
+                  onChange={setField('nik')}
+                  style={inputStyle(!!formData.nik)}
                 />
-              </div>
-
-              {/* CHECKLIST SYNC INFO CARD */}
-              <div
-                style={{
-                  marginTop: 6,
-                  padding: '10px 14px',
-                  background: '#f0f9ff',
-                  border: '1px solid #bae6fd',
-                  borderRadius: 8,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                }}
-              >
-                <Layers size={18} style={{color: '#0284c7', flexShrink: 0, marginTop: 1}} />
-                <div style={{fontSize: '0.78rem', color: '#0369a1', lineHeight: 1.45}}>
-                  <strong>Document Checklist Auto-Sync:</strong>
-                  <br />
-                  File dokumen NPWP yang di-upload akan otomatis tersimpan ke baris <strong>NPWP Badan Usaha</strong> pada checklist aplikasi pembiayaan ini (jika tersedia dalam workflow tahap FAP).
-                </div>
               </div>
             </div>
           </div>
@@ -979,14 +1057,12 @@ export function NpwpOcrModal({
             flexShrink: 0,
           }}
         >
-          <button
-            type="button"
-            className="button"
-            onClick={onClose}
-            style={{background: '#ffffff', borderColor: '#cbd5e1'}}
-          >
-            Batal / Cancel
+          <button type="button" className="button" onClick={onClose} style={{background: '#ffffff', borderColor: '#cbd5e1'}}>
+            Cancel
           </button>
+          <span style={{flex: 1, textAlign: 'right', marginRight: 16, fontSize: '0.78rem', color: '#64748b'}}>
+            Review &amp; edit before applying
+          </span>
           <button
             type="button"
             className="button primary"
@@ -1003,7 +1079,7 @@ export function NpwpOcrModal({
             }}
           >
             <Check size={16} />
-            Terapkan NPWP ke Form / Apply ({filledCount} Field)
+            Apply to Form / Auto-Fill ({filledCount} Fields)
           </button>
         </div>
 

@@ -24,16 +24,32 @@ const fmtPct = (v: any) => {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
 };
 
-const roleLabel = (r: any) => String(r?.position || r?.role || '').trim();
+export function DeedComparison({
+  legal,
+  deed,
+  hasDeedFile = false,
+  onOpenSideBySide,
+}: {
+  legal: any;
+  deed: any;
+  hasDeedFile?: boolean;
+  onOpenSideBySide?: () => void;
+}) {
+  const master = useMasterData();
+  const posField = stakeholderFields.find(f => f.key === 'positions');
+  const resolveRole = (r: any) => {
+    if (!r) return '';
+    const fromMaster =
+      posField && r.positions ? formatFieldDisplayValue(posField, r.positions, master) : '';
+    return String(fromMaster || r.position || r.role || '').trim();
+  };
 
-export function DeedComparison({legal, deed}: {legal: any; deed: any}) {
-  const master = useMasterData(),
-    before = Object.prototype.hasOwnProperty.call(deed.approval || {}, 'comparisonBefore')
-      ? deed.approval.comparisonBefore
-      : deedBaseline(legal, deed),
-    oldRows: any[] = before?.stakeholders || [],
-    newRows: any[] = deed.stakeholders || [],
-    keys = [...new Set([...oldRows, ...newRows].map(personKey))];
+  const before = Object.prototype.hasOwnProperty.call(deed.approval || {}, 'comparisonBefore')
+    ? deed.approval.comparisonBefore
+    : deedBaseline(legal, deed);
+  const oldRows: any[] = before?.stakeholders || [];
+  const newRows: any[] = deed.stakeholders || [];
+  const keys = [...new Set([...oldRows, ...newRows].map(personKey))];
 
   const category = (item: any) => {
     const ids =
@@ -41,64 +57,26 @@ export function DeedComparison({legal, deed}: {legal: any; deed: any}) {
         ? item.remarkCategoryIds
         : [item?.remarkCategoryId].filter(Boolean);
     if (!ids.length) return '—';
-    return ids
-      .map(
-        (id: string) =>
-          master.remarkCategoryId.find(x => x.value === id)?.name || id,
-      )
-      .join(', ');
+    return ids.map((id: string) => master.remarkCategoryId.find(x => x.value === id)?.name || id).join(', ');
   };
 
-  // Concise stakeholder & role summary matching "What changed vs deed No. XX"
-  const summaryRows: Array<{subject: string; kind: string; change: string}> = [];
-  if (before) {
-    for (const key of keys) {
-      const old = oldRows.find((r: any) => personKey(r) === key);
-      const next = newRows.find((r: any) => personKey(r) === key);
-      const name = personName(next || old);
-      if (!old && next) {
-        const nextPct = Number(next.sharePercentage || 0);
-        const nextRole = roleLabel(next);
-        if (nextPct > 0) summaryRows.push({subject: name, kind: 'Shares', change: `0% → ${fmtPct(nextPct)}%`});
-        if (nextRole) summaryRows.push({subject: name, kind: 'Role', change: `New ${nextRole}`});
-        if (nextPct <= 0 && !nextRole) summaryRows.push({subject: name, kind: 'Stakeholder', change: 'Added'});
-      } else if (old && !next) {
-        const oldPct = Number(old.sharePercentage || 0);
-        const oldRole = roleLabel(old);
-        if (oldPct > 0) summaryRows.push({subject: name, kind: 'Shares', change: `${fmtPct(oldPct)}% → 0%`});
-        else summaryRows.push({subject: name, kind: 'Stakeholder', change: oldRole ? `Removed (${oldRole})` : 'Removed'});
-      } else if (old && next) {
-        const oldPct = Number(old.sharePercentage || 0);
-        const nextPct = Number(next.sharePercentage || 0);
-        if (Math.abs(oldPct - nextPct) >= 0.01) {
-          summaryRows.push({subject: name, kind: 'Shares', change: `${fmtPct(oldPct)}% → ${fmtPct(nextPct)}%`});
-        }
-        const oldRole = roleLabel(old);
-        const nextRole = roleLabel(next);
-        if (oldRole !== nextRole) {
-          summaryRows.push({
-            subject: name,
-            kind: 'Role',
-            change: oldRole ? (nextRole ? `${oldRole} → ${nextRole}` : `Removed (${oldRole})`) : `New ${nextRole}`,
-          });
-        }
-      }
-    }
-    if (summaryRows.length === 0) {
-      const catBefore = category(before);
-      const catAfter = category(deed);
-      if (!equal(catBefore, catAfter)) {
-        summaryRows.push({subject: 'Categories', kind: 'Deed', change: catAfter});
-      }
-      if (!equal(before.ministerialDecreeNumber, deed.ministerialDecreeNumber)) {
-        summaryRows.push({
-          subject: 'Ministerial decree',
-          kind: 'SK',
-          change: String(deed.ministerialDecreeNumber || '—'),
-        });
-      }
-    }
-  }
+  const formatCellSummary = (r: any) => {
+    if (!r) return '—';
+    const pct = Number(r.sharePercentage || 0);
+    const role = resolveRole(r);
+    const parts = [pct > 0 ? `${fmtPct(pct)}%` : '', role].filter(Boolean);
+    return parts.join(', ') || '0%';
+  };
+
+  const oldTotal = Math.round(oldRows.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0) * 100) / 100;
+  const newTotal = Math.round(newRows.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0) * 100) / 100;
+  const boardSummary = newRows
+    .map(r => {
+      const role = resolveRole(r);
+      return role ? `${role} ${personName(r)}` : '';
+    })
+    .filter(Boolean)
+    .join(', ');
 
   const data = [
     ['Deed number', before?.deedNumber, deed.deedNumber],
@@ -106,171 +84,116 @@ export function DeedComparison({legal, deed}: {legal: any; deed: any}) {
     ['Ministerial decree (SK)', before?.ministerialDecreeNumber, deed.ministerialDecreeNumber],
     ['SK date', date(before?.ministerialDecreeDate), date(deed.ministerialDecreeDate)],
     ['What changed category', category(before), category(deed)],
-    ['Remarks', before?.remarks, deed.remarks],
   ];
   const display = (v: any) => String(v ?? '').trim() || '—';
 
-  const title = before?.deedNumber ? `What changed vs deed No. ${before.deedNumber}` : 'What changed';
+  const title = before?.deedNumber
+    ? `What this deed changes vs No. ${before.deedNumber} (current)`
+    : 'What this deed changes';
 
   return (
     <section className="deed-drawer-section">
       <div className="deed-drawer-section-label">{title}</div>
       {before ? (
-        summaryRows.length > 0 ? (
-          <div className="deed-diff-list">
-            {summaryRows.map((row, idx) => (
-              <div className="deed-diff-row" key={`${row.subject}-${row.kind}-${idx}`}>
-                <span className="deed-diff-name">{row.subject}</span>
-                <span className="deed-diff-kind">{row.kind}</span>
-                <strong className="deed-diff-val">{row.change}</strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="deed-drawer-muted">No changes recorded vs deed No. {before.deedNumber || '—'}.</p>
-        )
-      ) : (
-        <p className="deed-drawer-muted">No earlier approved deed available for comparison.</p>
-      )}
-
-      <details className="deed-drawer-compare-details">
-        <summary>View full before &amp; after comparison</summary>
-        <div className="deed-comparison">
-          <div className="deed-comparison-columns">
-            <div>
-              <small>BEFORE (PREVIOUS DEED)</small>
-              <b>{before?.deedNumber || 'Not available'}</b>
-              <span>{date(before?.deedDate)}</span>
-            </div>
-            <div>
-              <small>AFTER (CURRENT DEED)</small>
-              <b>{deed.deedNumber || '—'}</b>
-              <span>{date(deed.deedDate)}</span>
-            </div>
-          </div>
-          <div className="deed-compare-scroll">
-            <table className="deed-compare-table">
+        <>
+          <div className="deed-r3-diff-wrap">
+            <table className="deed-r3-diff-table">
               <thead>
                 <tr>
-                  <th>Deed data</th>
-                  <th>Before</th>
-                  <th>After</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map(([name, oldValue, newValue]) => (
-                  <tr key={name} className={before && !equal(oldValue, newValue) ? 'changed' : ''}>
-                    <th>{name}</th>
-                    <td>{before ? display(oldValue) : '—'}</td>
-                    <td>
-                      {display(newValue)}
-                      {before && !equal(oldValue, newValue) && <small>Changed</small>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <h4>Stakeholder / shareholder changes</h4>
-          <div className="deed-compare-scroll">
-            <table className="deed-compare-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Shares before</th>
-                  <th>Shares after</th>
-                  <th>Change</th>
+                  <th>PERSON</th>
+                  <th>BEFORE</th>
+                  <th>AFTER</th>
                 </tr>
               </thead>
               <tbody>
                 {keys.map(key => {
-                  const old = oldRows.find((r: any) => personKey(r) === key),
-                    next = newRows.find((r: any) => personKey(r) === key),
-                    changed = old && next && stakeholderFields.some(f => !equal(old[f.key], next[f.key])),
-                    status = !before
-                      ? 'No baseline available'
-                      : !old
-                        ? 'Added'
-                        : !next
-                          ? 'Removed'
-                          : changed
-                            ? 'Changed'
-                            : 'Unchanged';
+                  const old = oldRows.find((r: any) => personKey(r) === key);
+                  const next = newRows.find((r: any) => personKey(r) === key);
+                  const name = personName(next || old);
+                  const oldPct = Number(old?.sharePercentage || 0);
+                  const nextPct = Number(next?.sharePercentage || 0);
+                  const oldRole = resolveRole(old);
+                  const nextRole = resolveRole(next);
+                  const isAdded = !old && Boolean(next);
+                  const isRemoved = Boolean(old) && !next;
+                  const isChanged =
+                    Boolean(old && next) && (Math.abs(oldPct - nextPct) >= 0.01 || oldRole !== nextRole);
+
                   return (
-                    <tr key={key} className={before && status !== 'Unchanged' ? 'changed' : ''}>
-                      <th>{personName(next || old)}</th>
-                      <td>{old ? `${fmtPct(old.sharePercentage)}%` : '—'}</td>
-                      <td>{next ? `${fmtPct(next.sharePercentage)}%` : '—'}</td>
-                      <td>
-                        {status}
-                        {old && next && !equal(old.sharePercentage, next.sharePercentage) && (
-                          <small>
-                            {Number(next.sharePercentage) - Number(old.sharePercentage) > 0 ? '+' : ''}
-                            {(Number(next.sharePercentage) - Number(old.sharePercentage)).toFixed(2)}%
-                          </small>
+                    <tr key={key}>
+                      <td className="diff-person">{name}</td>
+                      <td className="diff-before">{old ? formatCellSummary(old) : '—'}</td>
+                      <td className="diff-after">
+                        {isAdded ? (
+                          <span className="diff-added">{formatCellSummary(next)} (new)</span>
+                        ) : isRemoved ? (
+                          <span className="diff-removed">Removed</span>
+                        ) : isChanged ? (
+                          <span className="diff-changed">{formatCellSummary(next)}</span>
+                        ) : (
+                          <span className="diff-same">No change</span>
                         )}
                       </td>
                     </tr>
                   );
                 })}
+              </tbody>
+              <tfoot>
                 <tr>
                   <th>Total shares</th>
+                  <td>{fmtPct(oldTotal)}%</td>
                   <td>
-                    {before
-                      ? `${oldRows.reduce((sum: number, r: any) => sum + Number(r.sharePercentage || 0), 0).toFixed(2)}%`
-                      : '—'}
+                    <span className={Math.abs(newTotal - 100) < 0.01 ? 'diff-added' : 'diff-changed'}>
+                      {fmtPct(newTotal)}%{Math.abs(newTotal - 100) < 0.01 ? ' ✓' : ''}
+                    </span>
                   </td>
-                  <td>
-                    {newRows.reduce((sum: number, r: any) => sum + Number(r.sharePercentage || 0), 0).toFixed(2)}%
-                  </td>
-                  <td />
                 </tr>
-              </tbody>
+              </tfoot>
             </table>
           </div>
-          {keys.map(key => {
-            const old = oldRows.find((r: any) => personKey(r) === key),
-              next = newRows.find((r: any) => personKey(r) === key);
-            return (
-              <details className="deed-person-comparison" key={key}>
-                <summary>Detail data: {personName(next || old)}</summary>
-                <div className="deed-compare-scroll">
-                  <table className="deed-compare-table">
-                    <thead>
-                      <tr>
-                        <th>Field stakeholder</th>
-                        <th>Before</th>
-                        <th>After</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stakeholderFields
-                        .filter(f => String(old?.[f.key] ?? '') !== '' || String(next?.[f.key] ?? '') !== '')
-                        .map(f => {
-                          const show = (r: any) => {
-                            if (!r) return '—';
-                            const raw = r[f.key] ?? (f.key === 'cityRegency' ? r.city : undefined);
-                            return formatFieldDisplayValue(f, raw, master) || '—';
-                          };
-                          return (
-                            <tr
-                              key={f.key}
-                              className={before && !equal(old?.[f.key], next?.[f.key]) ? 'changed' : ''}
-                            >
-                              <th>{f.label}</th>
-                              <td>{show(old)}</td>
-                              <td>{show(next)}</td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            );
-          })}
-        </div>
-      </details>
+          {boardSummary && (
+            <p className="deed-r3-board-summary">Board after this deed: {boardSummary}</p>
+          )}
+          {hasDeedFile && onOpenSideBySide && (
+            <button type="button" className="deed-open-sbs-link" onClick={onOpenSideBySide}>
+              Open side by side with the deed file &rsaquo;
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="deed-drawer-muted">No earlier approved deed available for comparison.</p>
+      )}
+
+      {before && (
+        <details className="deed-drawer-compare-details">
+          <summary>View full field comparison</summary>
+          <div className="deed-comparison">
+            <div className="deed-compare-scroll">
+              <table className="deed-compare-table">
+                <thead>
+                  <tr>
+                    <th>Deed data</th>
+                    <th>Before</th>
+                    <th>After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.map(([name, oldValue, newValue]) => (
+                    <tr key={name} className={!equal(oldValue, newValue) ? 'changed' : ''}>
+                      <th>{name}</th>
+                      <td>{display(oldValue)}</td>
+                      <td>
+                        {display(newValue)}
+                        {!equal(oldValue, newValue) && <small>Changed</small>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      )}
     </section>
   );
 }

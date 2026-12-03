@@ -1,22 +1,40 @@
-import {api} from '@/shared/lib/api';
 import {DeedApprovalActions} from '@/features/legal/components/deed-approval/DeedApprovalActions';
-import {DeedApprovalHistory} from '@/features/legal/components/deed-approval/DeedApprovalHistory';
-import {DeedApprovalComments} from '@/features/legal/components/deed-approval/DeedApprovalComments';
-import {DeedApprovalShareholders} from '@/features/legal/components/deed-approval/DeedApprovalShareholders';
 import {DeedApprovalDocument} from '@/features/legal/components/deed-approval/DeedApprovalDocument';
+import {DeedApprovalHeader, getDrawerDeedStatusInfo} from '@/features/legal/components/deed-approval/DeedApprovalHeader';
+import {DeedApprovalHistory} from '@/features/legal/components/deed-approval/DeedApprovalHistory';
+import {DeedApprovalPersonView} from '@/features/legal/components/deed-approval/DeedApprovalPersonView';
+import {DeedApprovalShareholders} from '@/features/legal/components/deed-approval/DeedApprovalShareholders';
 import {DeedApprovalSummary} from '@/features/legal/components/deed-approval/DeedApprovalSummary';
-import {DeedApprovalHeader} from '@/features/legal/components/deed-approval/DeedApprovalHeader';
-import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
+import {DeedRejectModal} from '@/features/legal/components/deed-approval/DeedRejectModal';
+import {DeedSideBySideModal} from '@/features/legal/components/deed-approval/DeedSideBySideModal';
+import {getDeedRejectionDetails, isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
+import {api} from '@/shared/lib/api';
+import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {useMasterData} from '@/shared/master-data';
 import {
   DEED_EDIT_AUTHORITY,
   DEED_SECTION,
   deedApprovalStatus,
-  stakeholderFields,
+  deedBaseline,
 } from '@liugong/shared';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
 import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DeedComparison} from './DeedComparison';
+
+function fmtSubmittedAt(raw: any): string {
+  if (!raw) return '';
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Bangkok',
+  });
+}
+
 export function DeedApprovalDialog({
   application,
   user,
@@ -37,65 +55,94 @@ export function DeedApprovalDialog({
   onUpdated: (a: any) => void;
 }) {
   const master = useMasterData();
-  const deed = application.legal?.deeds?.find((d: any) => d.id === deedId),
-    status = deedApprovalStatus(deed),
-    checklist = application.documentChecks.find((d: any) => d.documentCode === 'DEED'),
-    files = checklist?.files || [];
-  const [documentId, setDocumentId] = useState(deed?.approval?.documentId || ''),
-    [url, setUrl] = useState(''),
-    [error, setError] = useState(''),
-    [comments, setComments] = useState(''),
-    [openRows, setOpenRows] = useState<Record<number, boolean>>({}),
-    [busy, setBusy] = useState(false);
+  const deed = application.legal?.deeds?.find((d: any) => d.id === deedId);
+  const status = deedApprovalStatus(deed);
+  const reopened = isDeedReopened(application, deed);
+  const checklist = (application.documentChecks || []).find((d: any) => d.documentCode === 'DEED');
+  const files: any[] = checklist?.files || [];
+
+  const resolvedInitialDocId =
+    deed?.documentId ||
+    deed?.approval?.documentId ||
+    (files.length === 1 ? files[0].id : '');
+
+  const [documentId, setDocumentId] = useState<string>(resolvedInitialDocId);
+  const [selectedPersonIdx, setSelectedPersonIdx] = useState<number | null>(null);
+  const [sideBySideOpen, setSideBySideOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setDocumentId(
+      deed?.documentId ||
+        deed?.approval?.documentId ||
+        (files.length === 1 ? files[0].id : ''),
+    );
+    setSelectedPersonIdx(null);
+    setSideBySideOpen(false);
+    setRejectModalOpen(false);
+    setError('');
+  }, [deedId, deed?.documentId, deed?.approval?.documentId, files.length]);
+
   const holders: any[] = deed?.stakeholders || [];
-  // Every stored field of a stakeholder that has a value, labelled the way the stakeholder form labels it.
-  const detailRows = (r: any) =>
-    stakeholderFields
-      .map(f => {
-        const raw = r[f.key] ?? (f.key === 'cityRegency' ? r.city : undefined);
-        const shown = formatFieldDisplayValue(f, raw, master);
-        return shown ? ([f.label, shown] as const) : null;
-      })
-      .filter(Boolean) as (readonly [string, string])[];
-  // Who approves a deed is only the approval of the deed section in the workflow; without it the deed is just submitted here.
-  const masterApproves = ((application.approvalPlaces || []) as any[]).some(p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION);
+  const selectedPerson = selectedPersonIdx !== null ? holders[selectedPersonIdx] || null : null;
+  const selectedPersonName = selectedPerson
+    ? [selectedPerson.firstName, selectedPerson.middleName, selectedPerson.lastName].filter(Boolean).join(' ') ||
+      selectedPerson.name ||
+      'Stakeholder'
+    : null;
+
+  const masterApproves = ((application.approvalPlaces || []) as any[]).some(
+    p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION,
+  );
+  const isDraftOrRejected = ['NOT_STARTED', 'REJECTED'].includes(status) || reopened;
+  const canEdit =
+    !application.fapStageApproved &&
+    (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) &&
+    isDraftOrRejected;
   const canSubmit =
-    (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) && ['NOT_STARTED', 'REJECTED'].includes(status);
-  // The approval of this deed in the workflow is decided right here: the steps of its round that this person may decide (the same ones the Legal tab offered a "Review & decide" button for)
-  const round = ((application.approval?.current || []) as any[]).find(c => c.scope === 'SECTION' && c.sectionCode === DEED_SECTION && c.subjectId === deedId);
+    !application.fapStageApproved &&
+    isDraftOrRejected &&
+    (masterApproves
+      ? checkIsAdmin(user) || hasAuthority(user, 'CRM_WORKFLOW_SUBMIT')
+      : checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY));
+
+  const round = ((application.approval?.current || []) as any[]).find(
+    c => c.scope === 'SECTION' && c.sectionCode === DEED_SECTION && c.subjectId === deedId,
+  );
   const actable: any[] = masterApproves ? (round?.steps || []).filter((s: any) => s.canAct) : [];
   const canDecide = actable.length > 0;
-  useEffect(() => {
-    let live = true;
-    setUrl('');
-    if (documentId)
-      api(`/files/${documentId}/url`)
-        .then(v => {
-          if (live) setUrl(v.url);
-        })
-        .catch(e => {
-          if (live) setError(e.message);
-        });
-    return () => {
-      live = false;
-    };
-  }, [documentId]);
+
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape' && !busy && !sideBySideOpen && !rejectModalOpen) {
+        if (selectedPersonIdx !== null) {
+          setSelectedPersonIdx(null);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [busy, onClose]);
+  }, [busy, sideBySideOpen, rejectModalOpen, selectedPersonIdx, onClose]);
+
   async function submit() {
     setBusy(true);
     setError('');
     try {
-      const a = await api(`/applications/${application.id}/deeds/${deedId}/approval`, 'POST', {
-        action: 'SUBMIT',
-        revision: deed?.approval?.revision || 1,
-      });
-      onUpdated(a);
+      const updated = masterApproves
+        ? await api(
+            `/applications/${application.id}/sections/${encodeURIComponent(DEED_SECTION)}/rows/${encodeURIComponent(deedId)}/submit-approval`,
+            'POST',
+            {},
+          )
+        : await api(`/applications/${application.id}/deeds/${deedId}/approval`, 'POST', {
+            action: 'SUBMIT',
+            revision: deed?.approval?.revision || 1,
+          });
+      onUpdated(updated);
       onClose();
     } catch (e: any) {
       setError(e.message);
@@ -103,13 +150,20 @@ export function DeedApprovalDialog({
       setBusy(false);
     }
   }
-  // One decision per click, on one step (as on the Approvals tab): a rejection ends the round, so a second step could not be decided anyway.
-  async function decide(decision: 'APPROVED' | 'REJECTED') {
+
+  async function decide(decision: 'APPROVED' | 'REJECTED', remarks?: string) {
+    if (!actable[0]) return;
     setBusy(true);
     setError('');
     try {
-      await api(`/applications/${application.id}/approvals/${actable[0].id}/decision`, 'POST', {decision, remarks: comments.trim() || undefined});
-      onUpdated(await api(`/applications/${application.id}`));
+      await api(`/applications/${application.id}/approvals/${actable[0].id}/decision`, 'POST', {
+        decision,
+        remarks: remarks?.trim() || undefined,
+      });
+      const updated = await api(`/applications/${application.id}`);
+      onUpdated(updated);
+      setRejectModalOpen(false);
+      setSideBySideOpen(false);
       onClose();
     } catch (e: any) {
       setError(e.message);
@@ -117,85 +171,199 @@ export function DeedApprovalDialog({
       setBusy(false);
     }
   }
-  // The editor opened from here borrows this dialog's backdrop (see .deed-edit-over-approval in the CSS)
+
   useEffect(() => {
     if (!hidden) return;
     document.body.classList.add('deed-edit-over-approval');
     return () => document.body.classList.remove('deed-edit-over-approval');
   }, [hidden]);
+
   if (!deed) return null;
+
+  const statusInfo = getDrawerDeedStatusInfo(application, deed);
+  const rejectDetails = getDeedRejectionDetails(application, deed);
+  const fileObj = documentId ? files.find((f: any) => f.id === documentId) : null;
+  const baseline = deed.type === 'amendment' ? deedBaseline(application.legal, deed) : null;
+  const submittedBy = round?.startedBy || deed.approval?.submittedBy || '';
+  const submittedAtText = fmtSubmittedAt(deed.approval?.submittedAt || deed.updatedAt);
+
   return createPortal(
-    <div
-      className={'modal-scrim deed-approval-scrim deed-drawer-scrim' + (hidden ? ' is-hidden' : '')}
-      onClick={() => {
-        if (!busy) onClose();
-      }}
-    >
-      <aside
-        className="deed-approval-modal deed-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Deed detail"
-        onClick={e => e.stopPropagation()}
+    <>
+      <div
+        className={'modal-scrim deed-approval-scrim deed-drawer-scrim' + (hidden ? ' is-hidden' : '')}
+        onClick={() => {
+          if (!busy) onClose();
+        }}
       >
-        <DeedApprovalHeader application={application} deed={deed} busy={busy} onClose={onClose} />
-        <div className="deed-drawer-body">
-          {status === 'REJECTED' && deed.approval?.remarks && (
-            <div className="error">
-              <b>Rejected: </b>
-              {deed.approval.remarks}
-            </div>
-          )}
-          <DeedApprovalSummary deed={deed} master={master} />
-          {deed.type === 'amendment' && <DeedComparison legal={application.legal} deed={deed} />}
-          <DeedApprovalDocument
+        <aside
+          className="deed-approval-modal deed-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Deed detail"
+          onClick={e => e.stopPropagation()}
+        >
+          <DeedApprovalHeader
             application={application}
-            canSubmit={canSubmit}
-            busy={busy}
-            documentId={documentId}
-            setDocumentId={setDocumentId}
-            url={url}
-            files={files}
-            setError={setError}
-            setBusy={setBusy}
-            checklist={checklist}
-            onUpdated={onUpdated}
-          />
-          <DeedApprovalShareholders
-            openRows={openRows}
-            setOpenRows={setOpenRows}
-            detailRows={detailRows}
-            holders={holders}
-          />
-          {status === 'APPROVED' && (
-            <div className="deed-drawer-locked-box">
-              <strong>Approved deeds are locked</strong>
-              <p>To change owners or board, add an amendment deed — people are copied over.</p>
-            </div>
-          )}
-          <DeedApprovalComments
+            deed={deed}
             canDecide={canDecide}
-            error={error}
-            comments={comments}
-            setComments={setComments}
+            personName={selectedPersonName}
+            busy={busy}
+            onClose={onClose}
           />
-          <DeedApprovalHistory deed={deed} />
-        </div>
-        <DeedApprovalActions
-          status={status}
-          canSubmit={canSubmit}
+          <div className="deed-drawer-body">
+            {selectedPerson ? (
+              <DeedApprovalPersonView
+                person={selectedPerson}
+                isApprovedLocked={status === 'APPROVED' && !reopened}
+                onBack={() => setSelectedPersonIdx(null)}
+              />
+            ) : (
+              <>
+                {(status === 'IN_APPROVAL' || canDecide) && !reopened && (
+                  <div className="deed-review-submitted-banner" role="status">
+                    <strong>
+                      Submitted{submittedBy ? ` by ${submittedBy}` : ''}
+                      {submittedAtText ? `, ${submittedAtText}` : ''}
+                    </strong>
+                    <span>
+                      {deed.type === 'amendment' && baseline?.deedNumber
+                        ? `Only the changes vs the current deed (No. ${baseline.deedNumber}) are shown.`
+                        : 'Check the details against the deed file.'}
+                    </span>
+                  </div>
+                )}
+
+                {rejectDetails && (
+                  <div className="deed-rejected-banner" role="alert">
+                    <strong>{rejectDetails.headline}</strong>
+                    {rejectDetails.remarks && <p className="deed-rejected-reason">&ldquo;{rejectDetails.remarks}&rdquo;</p>}
+                    <span>Fix the deed in Drafts and send again.</span>
+                  </div>
+                )}
+
+                {error && !rejectModalOpen && (
+                  <div className="error" role="alert">
+                    {error}
+                  </div>
+                )}
+
+                <DeedApprovalSummary deed={deed} master={master} />
+
+                {canDecide && deed.type === 'amendment' && baseline ? (
+                  <>
+                    <DeedComparison
+                      legal={application.legal}
+                      deed={deed}
+                      hasDeedFile={Boolean(documentId)}
+                      onOpenSideBySide={() => setSideBySideOpen(true)}
+                    />
+                    {holders.length > 0 && (
+                      <details className="deed-drawer-compare-details">
+                        <summary>View all {holders.length} people on this deed</summary>
+                        <div style={{marginTop: 10}}>
+                          <DeedApprovalShareholders
+                            holders={holders}
+                            onSelectPerson={idx => setSelectedPersonIdx(idx)}
+                          />
+                        </div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <DeedApprovalDocument
+                      deed={deed}
+                      canDecide={canDecide}
+                      documentId={documentId}
+                      files={files}
+                      onOpenSideBySide={() => setSideBySideOpen(true)}
+                    />
+
+                    <DeedApprovalShareholders
+                      holders={holders}
+                      onSelectPerson={idx => setSelectedPersonIdx(idx)}
+                    />
+
+                    {status === 'APPROVED' && !reopened && (
+                      <div className="deed-drawer-locked-box">
+                        <strong>Approved deeds are locked</strong>
+                        <p>To change owners or board, add an amendment deed - people are copied over.</p>
+                      </div>
+                    )}
+
+                    {deed.type === 'amendment' && baseline && (
+                      <details className="deed-drawer-compare-details">
+                        <summary>
+                          What this deed changed vs No. {baseline.deedNumber || 'earlier deed'}
+                        </summary>
+                        <div style={{marginTop: 10}}>
+                          <DeedComparison
+                            legal={application.legal}
+                            deed={deed}
+                            hasDeedFile={false}
+                          />
+                        </div>
+                      </details>
+                    )}
+                  </>
+                )}
+
+                <DeedApprovalHistory deed={deed} />
+              </>
+            )}
+          </div>
+          <DeedApprovalActions
+            status={status}
+            personSelected={Boolean(selectedPerson)}
+            canEdit={canEdit}
+            canSubmit={canSubmit}
+            canDecide={canDecide}
+            masterApproves={masterApproves}
+            stepName={actable.length > 1 ? actable[0].name : undefined}
+            onApprove={() => decide('APPROVED')}
+            onOpenReject={() => {
+              setError('');
+              setRejectModalOpen(true);
+            }}
+            busy={busy}
+            onClose={onClose}
+            onEdit={onEdit}
+            onSubmit={submit}
+          />
+        </aside>
+      </div>
+
+      {sideBySideOpen && documentId && (
+        <DeedSideBySideModal
+          deed={deed}
+          statusInfo={statusInfo}
+          documentId={documentId}
+          fileObj={fileObj}
           canDecide={canDecide}
-          stepName={actable.length > 1 ? actable[0].name : undefined}
-          onDecide={decide}
-          submitHere={!masterApproves}
           busy={busy}
-          comments={comments}
-          onClose={onClose}
-          onEdit={onEdit}
-          onSubmit={submit}
+          onApprove={() => decide('APPROVED')}
+          onOpenReject={() => {
+            setError('');
+            setRejectModalOpen(true);
+          }}
+          onClose={() => setSideBySideOpen(false)}
         />
-      </aside>
-    </div>,
+      )}
+
+      {rejectModalOpen && (
+        <DeedRejectModal
+          application={application}
+          deed={{
+            ...deed,
+            approval: {...(deed.approval || {}), submittedBy},
+          }}
+          busy={busy}
+          error={error}
+          onConfirm={remarks => decide('REJECTED', remarks)}
+          onClose={() => setRejectModalOpen(false)}
+        />
+      )}
+    </>,
     document.body,
   );
 }
