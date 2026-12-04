@@ -29,8 +29,8 @@ type CatalogData = {catalog: MasterCatalog; revision: number};
 const REVISION_TABLES = [
   CRM.masterBranches,
   CRM.masterBusinessCategories,
-  CRM.masterIndustrySegments,
-  CRM.masterBusinessRoles,
+  CRM.masterSegmentation,
+  CRM.masterMainBusiness,
   CRM.masterPicPositions,
   CRM.masterPremiseStatuses,
   CRM.masterCountries,

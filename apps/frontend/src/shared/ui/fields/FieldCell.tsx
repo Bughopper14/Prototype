@@ -34,6 +34,7 @@ export function FieldCell({
   onSelectOption,
   onFieldFocus,
   activeFieldKey,
+  mandatoryHighlightKey,
   onNibOcr,
   onNpwpOcr,
   customErrors,
@@ -52,6 +53,7 @@ export function FieldCell({
   onSelectOption?: (k: string, v: string) => void;
   onFieldFocus?: (k: string, section?: string) => void;
   activeFieldKey?: string | null;
+  mandatoryHighlightKey?: string | null;
   onNibOcr?: () => void;
   onNpwpOcr?: () => void;
   customErrors?: Record<string, string>;
@@ -145,7 +147,7 @@ export function FieldCell({
   };
   return (
     <label
-      className={`${f.wide ? 'field-wide' : ''} ${activeFieldKey === f.key ? 'field-active-sync' : ''}`.trim()}
+      className={`${f.wide ? 'field-wide' : ''} ${activeFieldKey === f.key ? 'field-active-sync' : ''} ${mandatoryHighlightKey === f.key ? 'field-mandatory-highlight' : ''}`.trim()}
       data-field={f.key}
       onClick={e => {
         e.stopPropagation();
@@ -214,6 +216,7 @@ export function FieldCell({
           record={value || {}}
           disabled={disabled || !!f.locked}
           required={isRequired}
+          ariaInvalid={!!fieldError}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
           }}
@@ -223,6 +226,7 @@ export function FieldCell({
         <ClearableSelect
           dataField={f.key}
           required={isRequired}
+          ariaInvalid={!!fieldError}
           disabled={disabled || !!f.locked}
           value={value?.[f.key] ?? ''}
           options={[...f.options].sort(compareLabels).map(o => ({
@@ -241,6 +245,7 @@ export function FieldCell({
         <textarea
           aria-label={toTitleCase(f.label)}
           required={isRequired}
+          aria-invalid={!!fieldError}
           disabled={disabled || !!f.locked}
           rows={3}
           value={fieldValue}

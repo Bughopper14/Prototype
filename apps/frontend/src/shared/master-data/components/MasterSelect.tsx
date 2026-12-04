@@ -11,6 +11,7 @@ export function MasterSelect({
   record,
   disabled,
   required,
+  ariaInvalid,
   onChange,
   onFocus,
 }: {
@@ -19,6 +20,7 @@ export function MasterSelect({
   record: any;
   disabled: boolean;
   required?: boolean;
+  ariaInvalid?: boolean;
   onChange: (v: string) => void;
   onFocus?: () => void;
 }) {
@@ -44,6 +46,7 @@ export function MasterSelect({
     <ClearableSelect
       dataField={fieldKey}
       required={required}
+      ariaInvalid={ariaInvalid}
       disabled={disabled}
       value={selectedValue}
       options={options}

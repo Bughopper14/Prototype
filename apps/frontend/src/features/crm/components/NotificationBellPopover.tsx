@@ -5,7 +5,7 @@ import {
   formatNotificationSubtitle,
   getNotificationVisual,
   groupNotificationsByDay,
-  resolveNotificationTab,
+  resolveNotificationInboxTarget,
 } from '@/features/activity/lib/notification-meta';
 import type {SystemNotificationItem} from '@/features/activity/lib/types';
 import {useCrm} from '@/features/crm/components/CrmProvider';
@@ -19,7 +19,7 @@ export function NotificationBellPopover() {
     notifications,
     readNotificationIds,
     unreadNotifications,
-    openApplication,
+    openInbox,
     markNotificationRead,
     markAllNotificationsRead,
   } = useCrm();
@@ -55,9 +55,8 @@ export function NotificationBellPopover() {
   const openItem = (item: SystemNotificationItem) => {
     setOpen(false);
     void markNotificationRead(item.id);
-    const targetTab = item.tabIndex ?? resolveNotificationTab(item);
     if (item.applicationId) {
-      openApplication(item.applicationId, targetTab);
+      openInbox(resolveNotificationInboxTarget(item));
     } else {
       navigate(`${CRM_BASE}/notifications`);
     }

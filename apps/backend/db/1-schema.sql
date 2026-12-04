@@ -319,11 +319,11 @@ CREATE TABLE IF NOT EXISTS `crm_fap_application_profiles` (
   KEY `fk_fap_prof_biz_role` (`business_role_id`),
   CONSTRAINT `fk_fap_prof_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_biz_cat` FOREIGN KEY (`business_category_id`) REFERENCES `crm_master_business_categories` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_fap_prof_biz_role` FOREIGN KEY (`business_role_id`) REFERENCES `crm_master_business_roles` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_fap_prof_biz_role` FOREIGN KEY (`business_role_id`) REFERENCES `crm_master_main_business` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_country` FOREIGN KEY (`country_id`) REFERENCES `crm_master_countries` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_district` FOREIGN KEY (`district_id`) REFERENCES `crm_master_districts` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_fap_prof_industry` FOREIGN KEY (`industry_segment_id`) REFERENCES `crm_master_industry_segments` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_fap_prof_industry` FOREIGN KEY (`industry_segment_id`) REFERENCES `crm_master_segmentation` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_postal` FOREIGN KEY (`postal_code_id`) REFERENCES `crm_master_postal_codes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_premise` FOREIGN KEY (`premise_status_id`) REFERENCES `crm_master_premise_statuses` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_fap_prof_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -1384,29 +1384,32 @@ CREATE TABLE IF NOT EXISTS `crm_master_business_partners` (
   KEY `fk_mbp_industry` (`industry_segment_id`),
   KEY `fk_mbp_biz_role` (`business_role_id`),
   CONSTRAINT `fk_mbp_biz_cat` FOREIGN KEY (`business_category_id`) REFERENCES `crm_master_business_categories` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_mbp_biz_role` FOREIGN KEY (`business_role_id`) REFERENCES `crm_master_business_roles` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_mbp_biz_role` FOREIGN KEY (`business_role_id`) REFERENCES `crm_master_main_business` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_branch` FOREIGN KEY (`branch_id`) REFERENCES `crm_master_branches` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_country` FOREIGN KEY (`country_id`) REFERENCES `crm_master_countries` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_district` FOREIGN KEY (`district_id`) REFERENCES `crm_master_districts` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_mbp_industry` FOREIGN KEY (`industry_segment_id`) REFERENCES `crm_master_industry_segments` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_mbp_industry` FOREIGN KEY (`industry_segment_id`) REFERENCES `crm_master_segmentation` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_postal` FOREIGN KEY (`postal_code_id`) REFERENCES `crm_master_postal_codes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_premise` FOREIGN KEY (`premise_status_id`) REFERENCES `crm_master_premise_statuses` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_master_business_roles` (
+CREATE TABLE IF NOT EXISTS `crm_master_main_business` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `param_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `sort_order` int NOT NULL DEFAULT '0',
+  `is_visible` tinyint(1) NOT NULL DEFAULT '1',
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_master_biz_role_code` (`code`)
+  UNIQUE KEY `uk_master_main_biz_code` (`code`),
+  UNIQUE KEY `uk_master_main_biz_param` (`param_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_cities` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1692,18 +1695,21 @@ CREATE TABLE IF NOT EXISTS `crm_master_forms` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_master_form_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_master_industry_segments` (
+CREATE TABLE IF NOT EXISTS `crm_master_segmentation` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `param_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `sort_order` int NOT NULL DEFAULT '0',
+  `is_visible` tinyint(1) NOT NULL DEFAULT '1',
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_master_ind_seg_code` (`code`)
+  UNIQUE KEY `uk_master_seg_code` (`code`),
+  UNIQUE KEY `uk_master_seg_param` (`param_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_legal_designations` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

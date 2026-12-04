@@ -8,7 +8,7 @@ export default function NotificationsPage() {
     user,
     notifications,
     readNotificationIds,
-    openApplication,
+    openInbox,
     markNotificationRead,
     markAllNotificationsRead,
   } = useCrm();
@@ -18,7 +18,7 @@ export default function NotificationsPage() {
         notifications={notifications}
         readNotificationIds={readNotificationIds}
         isAdmin={checkIsAdmin(user)}
-        onOpen={openApplication}
+        onOpen={openInbox}
         onMarkRead={markNotificationRead}
         onMarkAllRead={markAllNotificationsRead}
       />

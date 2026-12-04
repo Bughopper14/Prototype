@@ -10,13 +10,14 @@ import {NotificationsHeader} from '@/features/activity/components/notifications/
 import {filterNotifications} from '@/features/activity/lib/activity-format';
 import {groupNotificationsByDay} from '@/features/activity/lib/notification-meta';
 import {type SystemNotificationItem} from '@/features/activity/lib/types';
+import type {InboxTarget} from '@/shared/lib/routes';
 import {useMemo, useState} from 'react';
 
 interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
   readNotificationIds: Set<string>;
   isAdmin?: boolean;
-  onOpen: (applicationId: string, tabIndex?: number) => void;
+  onOpen: (target: InboxTarget) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
 }

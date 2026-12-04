@@ -78,8 +78,8 @@ export class FapFreezeRepository {
        FROM ${CRM.fapApplicationProfiles} p
        LEFT JOIN ${CRM.masterBusinessCategories} bc ON bc.id=p.business_category_id
        LEFT JOIN ${CRM.masterPremiseStatuses} ps ON ps.id=p.premise_status_id
-       LEFT JOIN ${CRM.masterIndustrySegments} ind ON ind.id=p.industry_segment_id
-       LEFT JOIN ${CRM.masterBusinessRoles} ro ON ro.id=p.business_role_id
+       LEFT JOIN ${CRM.masterSegmentation} ind ON ind.id=p.industry_segment_id
+       LEFT JOIN ${CRM.masterMainBusiness} ro ON ro.id=p.business_role_id
        ${LOCATION_JOINS('p')}
        WHERE p.application_id=?`,
       [applicationId],
@@ -725,6 +725,8 @@ export class FapFreezeRepository {
       statements: await rows(CRM.frozenFapFinancialStatements, 'fiscal_year'),
       purposeOptions: await q(`SELECT param_key,label FROM ${CRM.masterFinancingPurposeOptions} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order`, []),
       requirementOptions: await q(`SELECT param_key,label FROM ${CRM.masterFapDocumentRequirements} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order`, []),
+      segmentationOptions: await q(`SELECT code,param_key,name AS label FROM ${CRM.masterSegmentation} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order,created_at,id`, []),
+      mainBusinessOptions: await q(`SELECT code,param_key,name AS label FROM ${CRM.masterMainBusiness} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order,created_at,id`, []),
     });
     return {
       sheet,
@@ -768,6 +770,17 @@ export class FapFreezeRepository {
       },
       stakeholders: people.map((x: any) => ({...x, sharePercentage: amount(x.sharePercentage)})),
     };
+  }
+
+  /** Active segmentation and main business checkboxes from Master Data for OCR cell extraction. */
+  async masterCheckboxOptions(): Promise<{param_key: string; label: string}[]> {
+    const [segRows] = await this.db.pool.query<any[]>(
+      `SELECT param_key, name AS label FROM ${CRM.masterSegmentation} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order, created_at, id`,
+    );
+    const [bizRows] = await this.db.pool.query<any[]>(
+      `SELECT param_key, name AS label FROM ${CRM.masterMainBusiness} WHERE is_active=1 AND is_visible=1 AND param_key IS NOT NULL ORDER BY sort_order, created_at, id`,
+    );
+    return [...segRows, ...bizRows].map(r => ({param_key: String(r.param_key), label: String(r.label || '')}));
   }
 
   /** Removes the snapshots made when a signed FAP file was uploaded (UPLOADED), for a file thrown away before it was submitted. */

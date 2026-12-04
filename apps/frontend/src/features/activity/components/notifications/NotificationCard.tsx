@@ -4,9 +4,10 @@ import {
   formatNotificationClock,
   formatNotificationSubtitle,
   getNotificationVisual,
-  resolveNotificationTab,
+  resolveNotificationInboxTarget,
 } from '@/features/activity/lib/notification-meta';
 import type {SystemNotificationItem} from '@/features/activity/lib/types';
+import type {InboxTarget} from '@/shared/lib/routes';
 
 export function NotificationCard({
   onOpen,
@@ -15,7 +16,7 @@ export function NotificationCard({
   isUnread,
   isLast = false,
 }: {
-  onOpen: (applicationId: string, tabIndex?: number) => void;
+  onOpen: (target: InboxTarget) => void;
   onMarkRead: (id: string) => void;
   item: SystemNotificationItem;
   isUnread: boolean;
@@ -24,11 +25,10 @@ export function NotificationCard({
   const visual = getNotificationVisual(item);
   const subtitle = formatNotificationSubtitle(item);
   const clock = formatNotificationClock(item.createdAt);
-  const targetTab = item.tabIndex ?? resolveNotificationTab(item);
 
   const handleOpen = () => {
     if (isUnread && !item.isLiveAction) onMarkRead(item.id);
-    if (item.applicationId) onOpen(item.applicationId, targetTab);
+    if (item.applicationId) onOpen(resolveNotificationInboxTarget(item));
   };
 
   return (

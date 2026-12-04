@@ -2,7 +2,7 @@
 import {DocumentPreviewPanel} from '@/features/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
 import {mergeExtractedDoc} from '@/features/legal/lib/stakeholder-doc-ocr';
-import {stakeholderSaveError} from '@/features/legal/lib/stakeholder-validation';
+import {isStakeholderValueEmpty, stakeholderMissingFields} from '@/features/legal/lib/stakeholder-validation';
 import {
   applyForeignAddress,
   FOREIGN_REGION_KEYS,
@@ -209,7 +209,7 @@ export function DeedEditorStepPersonDetail({
   onCancel: () => void;
   footerHost?: HTMLElement | null;
 }) {
-  const {application, editorLocked, formError, setFormError, notify} = useLegalEditorContext();
+  const {application, editorLocked, setFormError, notify} = useLegalEditorContext();
   const mandatoryRules = useMandatoryRules();
   const master = useMasterData();
 
@@ -221,6 +221,7 @@ export function DeedEditorStepPersonDetail({
       application?.documentChecks,
     ).allowedTypes;
 
+  const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
   const scanRunIdsRef = useRef<Partial<Record<StakeholderDocType, number>>>({});
   const latestPersonRef = useRef<any>(person);
@@ -232,6 +233,7 @@ export function DeedEditorStepPersonDetail({
   const [scanErrors, setScanErrors] = useState<Partial<Record<StakeholderDocType, ScanErrorState>>>({});
   const [previewDoc, setPreviewDoc] = useState<StakeholderDocType | null>(null);
   const [saving, setSaving] = useState(false);
+  const [missingPrompt, setMissingPrompt] = useState<{key: string; label: string; seq: number} | null>(null);
 
   const rawIdType = String(curVal.idType || '')
     .toUpperCase()
@@ -302,11 +304,14 @@ export function DeedEditorStepPersonDetail({
   const maxAvailable = Math.max(0, Math.round((100 - roundedOther) * 100) / 100);
   const shareExceeded = roundedTotal > 100 || currentShare > 100;
 
-  const customErrors: Record<string, string> = shareExceeded
-    ? {
-        sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
-      }
-    : {};
+  const fieldCustomErrors: Record<string, string> = {
+    ...(shareExceeded
+      ? {
+          sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
+        }
+      : {}),
+    ...(missingPrompt ? {[missingPrompt.key]: `${missingPrompt.label} must be filled`} : {}),
+  };
 
   const foreign = activeIdGroup === 'PASSPORT_KITAS' && curVal.citizenship === 'FOREIGN';
 
@@ -474,20 +479,69 @@ export function DeedEditorStepPersonDetail({
     });
   };
 
+  const orderedFields = [...roleFields, ...identityFields];
+
+  useEffect(() => {
+    setMissingPrompt(null);
+  }, [personIndex, person?.id]);
+
+  useEffect(() => {
+    if (missingPrompt && !isStakeholderValueEmpty(missingPrompt.key, curVal?.[missingPrompt.key])) {
+      setMissingPrompt(null);
+    }
+  }, [missingPrompt, curVal]);
+
+  useEffect(() => {
+    if (!missingPrompt?.key) return;
+    const labelEl = stepRootRef.current?.querySelector<HTMLElement>(
+      `[data-field="${CSS.escape(missingPrompt.key)}"]`,
+    );
+    if (!labelEl) return;
+    labelEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+    const control = labelEl.querySelector<HTMLElement>(
+      'input:not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled]), button.crm-clearable-select:not([disabled])',
+    );
+    const raf = window.requestAnimationFrame(() => {
+      control?.focus({preventScroll: true});
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [missingPrompt?.key, missingPrompt?.seq]);
+
   const handleDoneClick = async () => {
     if (saving || hasAnyScanning) return;
     setFormError('');
     const prepared = prepareStakeholderRecord(curVal);
-    const err = stakeholderSaveError({
-      valToSave: prepared,
-      rows: allPeople,
-      index: personIndex,
-      mandatoryRules,
-    });
-    if (err) {
-      setFormError(err);
+    if (shareExceeded) {
+      stepRootRef.current
+        ?.querySelector<HTMLElement>('[data-field="sharePercentage"]')
+        ?.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
       return;
     }
+    const missing = stakeholderMissingFields({
+      valToSave: prepared,
+      fields: orderedFields,
+      mandatoryRules,
+    });
+    if (missing.length > 0) {
+      const orderIdx = new Map(orderedFields.map((f, idx) => [f.key, idx]));
+      const sorted = [...missing].sort((a, b) => {
+        const elA = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(a.key)}"]`);
+        const elB = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(b.key)}"]`);
+        if (elA && elB) {
+          const rA = elA.getBoundingClientRect();
+          const rB = elB.getBoundingClientRect();
+          const topDiff = Math.round(rA.top - rB.top);
+          if (Math.abs(topDiff) > 4) return topDiff;
+          const leftDiff = Math.round(rA.left - rB.left);
+          if (Math.abs(leftDiff) > 4) return leftDiff;
+        }
+        return (orderIdx.get(a.key) ?? 0) - (orderIdx.get(b.key) ?? 0);
+      });
+      const first = sorted[0];
+      setMissingPrompt(prev => ({key: first.key, label: first.label, seq: (prev?.seq || 0) + 1}));
+      return;
+    }
+    setMissingPrompt(null);
     onChangePerson(prepared);
     setSaving(true);
     try {
@@ -528,7 +582,7 @@ export function DeedEditorStepPersonDetail({
   };
 
   return (
-    <div className="deed-editor-step deed-person-detail-step">
+    <div ref={stepRootRef} className="deed-editor-step deed-person-detail-step">
       <div className="deed-person-subbar">
         <button type="button" className="deed-back-link" onClick={onCancel}>
           <ChevronLeft size={14} />
@@ -537,12 +591,6 @@ export function DeedEditorStepPersonDetail({
         <strong>{displayName}</strong>
         <span className="deed-person-share-pill">{fmtPct(curVal.sharePercentage)}% shares</span>
       </div>
-
-      {formError && (
-        <div className="error" role="alert">
-          {formError}
-        </div>
-      )}
 
       {/* ROLE ON THIS DEED */}
       <div className="deed-editor-block">
@@ -557,7 +605,8 @@ export function DeedEditorStepPersonDetail({
             ruleSection={FORM_SECTION.STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
-            customErrors={customErrors}
+            customErrors={fieldCustomErrors}
+            mandatoryHighlightKey={missingPrompt?.key || null}
           />
         </div>
       </div>
@@ -764,7 +813,8 @@ export function DeedEditorStepPersonDetail({
             ruleSection={FORM_SECTION.STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
-            customErrors={customErrors}
+            customErrors={fieldCustomErrors}
+            mandatoryHighlightKey={missingPrompt?.key || null}
           />
         </div>
       </div>

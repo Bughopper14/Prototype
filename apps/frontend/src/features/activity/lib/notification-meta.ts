@@ -1,5 +1,6 @@
 /** Shared formatting, day grouping, semantic icon mapping, and routing helpers for notifications. */
 import type {SystemNotificationItem} from '@/features/activity/lib/types';
+import type {InboxTabKind, InboxTarget} from '@/shared/lib/routes';
 
 export type NotificationIconKind = 'rejected' | 'waiting' | 'deed-approved' | 'approved' | 'overdue' | 'assigned';
 
@@ -42,6 +43,102 @@ export function resolveNotificationTab(raw: {
   return undefined;
 }
 
+/** Extracts clean subject text from a notification title to help match old notifications without explicit doc/deed params. */
+function subjectHintFromTitle(title: string): string | undefined {
+  const cleaned = title
+    .replace(/^Waiting for (?:your )?approval:\s*/i, '')
+    .replace(/^Legal approved\s+/i, '')
+    .replace(/\s*·\s*level\s+\d+.*$/i, '')
+    .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
+    .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
+    .replace(/\s+stage$/i, '')
+    .trim();
+  return cleaned.length >= 2 ? cleaned : undefined;
+}
+
+/** Maps any notification item to its target Inbox tab, applicationId, and specific document/deed/stage/step highlight params. */
+export function resolveNotificationInboxTarget(item: SystemNotificationItem): InboxTarget {
+  const rawUrl = item.actionUrl ? String(item.actionUrl) : '';
+  const qIndex = rawUrl.indexOf('?');
+  const params = new URLSearchParams(qIndex >= 0 ? rawUrl.slice(qIndex + 1) : rawUrl.replace(/^\?/, ''));
+
+  const urlInboxTab = params.get('inboxTab');
+  const urlDoc = params.get('doc') || undefined;
+  const urlChecklistId = params.get('checklistId') || undefined;
+  const urlDeedId = params.get('deedId') || undefined;
+  const urlStage = params.get('stage') || undefined;
+  const urlStepId = params.get('stepId') || undefined;
+
+  const appTab = item.tabIndex ?? resolveNotificationTab(item);
+  const type = String(item.type || '').toUpperCase();
+  const title = String(item.title || '');
+  const lowerTitle = title.toLowerCase();
+
+  const deedId = urlDeedId || item.deedId || undefined;
+  const checklistId = urlChecklistId || undefined;
+  const stage = urlStage || item.stageCode || undefined;
+
+  const isPendingApproval =
+    type === 'WORKFLOW_ACTION' ||
+    lowerTitle.includes('waiting for your approval') ||
+    lowerTitle.includes('waiting for approval') ||
+    lowerTitle.includes('needs your approval');
+
+  const isLegalDeed =
+    Boolean(deedId) ||
+    type === 'DEED_REJECTED' ||
+    type === 'DEED_APPROVED' ||
+    type === 'DEED_APPROVAL' ||
+    appTab === 5 ||
+    /\b(deed|akta)\b/i.test(title);
+
+  const isComparisonDoc =
+    appTab === 6 ||
+    /document comparison/i.test(title) ||
+    (urlDoc?.toUpperCase() === 'FAP') ||
+    (/\bfap\b/i.test(title) && !/\bfap\s+stage\b/i.test(title));
+
+  const doc =
+    urlDoc ||
+    item.documentCode ||
+    (isLegalDeed ? 'DEED' : isComparisonDoc ? 'FAP' : undefined);
+
+  const stepId =
+    urlStepId ||
+    (String(item.id || '').startsWith('approval:') ? String(item.id).slice('approval:'.length) : undefined);
+
+  let tab: InboxTabKind = 'documents';
+  if (isPendingApproval || urlInboxTab === 'approvals') {
+    tab = 'approvals';
+  } else if (
+    type === 'DOCUMENT_REJECTED' ||
+    isLegalDeed ||
+    isComparisonDoc ||
+    Boolean(doc) ||
+    Boolean(checklistId) ||
+    appTab === 9 ||
+    urlInboxTab === 'documents'
+  ) {
+    tab = 'documents';
+  } else if (type === 'WORKFLOW_REJECTED' || urlInboxTab === 'submit') {
+    tab = 'submit';
+  }
+
+  const hint = !doc && !checklistId && !deedId && !stepId ? subjectHintFromTitle(title) : undefined;
+
+  return {
+    tab,
+    appId: item.applicationId || undefined,
+    doc,
+    checklistId,
+    deedId,
+    stage,
+    stepId,
+    hint,
+    appTab: appTab ?? (isLegalDeed ? 5 : isComparisonDoc ? 6 : undefined),
+  };
+}
+
 /** Maps a notification item to its circular badge style and primary CTA label (matching the redesigned notification cards). */
 export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' | 'title' | 'tabIndex' | 'actionUrl'>): NotificationVisual {
   const type = String(item.type || '').toUpperCase();
@@ -52,13 +149,11 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
     const actionLabel =
       type === 'DOCUMENT_REJECTED' || tab === 9
         ? 'Re-upload'
-        : type === 'DEED_REJECTED' || tab === 5
-          ? 'Open Legal'
-          : 'Open';
+        : 'Open';
     return {kind: 'rejected', bg: '#fee2e2', color: '#dc2626', actionLabel};
   }
 
-  if (type === 'WORKFLOW_ACTION' || title.includes('waiting for your approval') || title.includes('needs your approval')) {
+  if (type === 'WORKFLOW_ACTION' || title.includes('waiting for your approval') || title.includes('waiting for approval') || title.includes('needs your approval')) {
     return {
       kind: 'waiting',
       bg: '#fef3c7',
@@ -72,7 +167,7 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
       kind: 'deed-approved',
       bg: '#dbeafe',
       color: '#2563eb',
-      actionLabel: 'Open Legal',
+      actionLabel: 'Open',
     };
   }
 

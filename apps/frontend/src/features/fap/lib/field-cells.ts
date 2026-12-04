@@ -1,5 +1,5 @@
 /** Form field key → FAP sheet cell id, used to highlight the cell being edited. */
-import {resolveFinancingMethodGroup} from '@liugong/shared';
+import {resolveFinancingMethodGroup, type MasterCatalog} from '@liugong/shared';
 
 function getTermsPrefix(extraData?: any): 'fl' | 'slb' | 'if' {
   const method =
@@ -12,23 +12,8 @@ function getTermsPrefix(extraData?: any): 'fl' | 'slb' | 'if' {
   return 'if';
 }
 
-/** Checkbox cell of each master code, per field. A code without a cell (e.g. business category MAKRO) ticks nothing. */
+/** Checkbox cell of each master code, per field. Segmentation and Business Role are read dynamically from Master Data (paramKey). */
 export const CHECKBOX_CELLS: Record<string, Record<string, string>> = {
-  industrySegment: {
-    MINING: 'fap-cell-seg-mining',
-    AGRICULTURE: 'fap-cell-seg-agriculture',
-    FORESTRY: 'fap-cell-seg-forestry',
-    CONSTRUCTION: 'fap-cell-seg-construction',
-    'OIL-AND-GAS': 'fap-cell-seg-oilgas',
-    OTHER: 'fap-cell-seg-other',
-  },
-  businessRole: {
-    'CONS-OWNER': 'fap-cell-role-consowner',
-    CONTRACTORS: 'fap-cell-role-contractors',
-    'SUB-CONT': 'fap-cell-role-subcont',
-    RENTAL: 'fap-cell-role-rental',
-    OTHER: 'fap-cell-role-other',
-  },
   companyType: {
     CORPORATE: 'fap-cell-corporate',
     COMMERCIAL: 'fap-cell-commercial',
@@ -38,6 +23,20 @@ export const CHECKBOX_CELLS: Record<string, Record<string, string>> = {
   customerCategory: {NEW: 'fap-cell-custNew', EXISTING: 'fap-cell-custExisting'},
 };
 
+/** Maps active/visible master codes to their sheet paramKey cell ids for Segmentation and Business Role. */
+export function resolveMasterCheckboxCells(
+  master: MasterCatalog | undefined,
+  field: 'industrySegment' | 'businessRole',
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of master?.[field] || []) {
+    if (item.active !== false && item.visible !== false && item.paramKey) {
+      out[item.value] = item.paramKey;
+    }
+  }
+  return out;
+}
+
 export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
   // Application / Header
   applicationDate: 'fap-cell-applicationDate',
@@ -45,8 +44,6 @@ export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
   fapNumber: 'fap-cell-fapNumber',
   customerStatus: 'fap-cell-custNew',
   companyType: 'fap-cell-corporate',
-  industrySegment: 'fap-cell-seg-mining',
-  businessRole: 'fap-cell-role-consowner',
 
   // Company Information
   companyName: 'fap-cell-companyName',
@@ -180,27 +177,34 @@ export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
 };
 
 /** Returns every sheet cell id belonging to a field (e.g. both New and Existing boxes for customerStatus). */
-export function resolveFieldCellIds(fieldKey: string, section?: string | null, extraData?: any): string[] {
+export function resolveFieldCellIds(
+  fieldKey: string,
+  section?: string | null,
+  extraData?: any,
+  master?: MasterCatalog,
+): string[] {
   if (fieldKey === 'customerStatus' || fieldKey === 'customerCategory') {
     return Object.values(CHECKBOX_CELLS.customerCategory);
   }
   if (fieldKey === 'companyType') {
     return Object.values(CHECKBOX_CELLS.companyType);
   }
-  if (fieldKey === 'industrySegment') {
-    return Object.values(CHECKBOX_CELLS.industrySegment);
-  }
-  if (fieldKey === 'businessRole') {
-    return Object.values(CHECKBOX_CELLS.businessRole);
+  if (fieldKey === 'industrySegment' || fieldKey === 'businessRole') {
+    return Object.values(resolveMasterCheckboxCells(master, fieldKey));
   }
   if (fieldKey === 'stakeholders' || fieldKey === 'shareholders') {
     return ['fap-cell-sh-0-name', 'fap-cell-sh-0-pos', 'fap-cell-sh-0-shares', 'fap-cell-sh-0-pct'];
   }
-  const single = resolveFieldToCellId(fieldKey, section, extraData) || FIELD_TO_CELL_ID_MAP[fieldKey];
+  const single = resolveFieldToCellId(fieldKey, section, extraData, master) || FIELD_TO_CELL_ID_MAP[fieldKey];
   return single ? [single] : [];
 }
 
-export function resolveFieldToCellId(fieldKey: string, section?: string | null, extraData?: any): string {
+export function resolveFieldToCellId(
+  fieldKey: string,
+  section?: string | null,
+  extraData?: any,
+  master?: MasterCatalog,
+): string {
   // Master-driven checklists (document requirements, financing purposes) pass the sheet cell (param_key) itself.
   if (fieldKey.startsWith('fap-cell-')) return fieldKey;
   const shMatch = fieldKey.match(/^stakeholder_(\d+)_(name|pos|position|pct|share|shares|amount)$/i);
@@ -385,6 +389,15 @@ export function resolveFieldToCellId(fieldKey: string, section?: string | null, 
 
   // Checkbox cells are chosen by the master code stored on the application (industry segment, business role, business category, customer status)
   const rawCheckboxVal = String(extraData?.[fieldKey] ?? '').trim();
+  if (fieldKey === 'industrySegment' || fieldKey === 'businessRole') {
+    const map = resolveMasterCheckboxCells(master, fieldKey);
+    if (extraData && fieldKey in extraData && !rawCheckboxVal) return '';
+    if (rawCheckboxVal) {
+      const hit = map[rawCheckboxVal] || map[rawCheckboxVal.toUpperCase()];
+      if (hit) return hit;
+    }
+    return Object.values(map)[0] || '';
+  }
   if (extraData && fieldKey in extraData && !rawCheckboxVal && fieldKey in CHECKBOX_CELLS) {
     return '';
   }

@@ -112,7 +112,8 @@ export function DeedEditorStepDetails() {
   const deedFiles: any[] = deedChecklist?.files || [];
   const attachedId = editing.documentId || editing.approval?.documentId || '';
   const attachedFile = editing.uploadedDeedFile || deedFiles.find((f: any) => f.id === attachedId) || null;
-  const canUploadFile = !editorLocked && Boolean(application?.id) && !application?.isNew && Boolean(deedChecklist);
+  const isUnsavedApp = !application?.id || Boolean(application?.isNew);
+  const canUploadFile = !editorLocked && !isUnsavedApp && !deedChecklist?.addLocked;
 
   const handleDeedFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -127,7 +128,8 @@ export function DeedEditorStepDetails() {
     setFormError('');
     try {
       const fd = new FormData();
-      fd.append('checklistId', deedChecklist.id);
+      if (deedChecklist?.id) fd.append('checklistId', deedChecklist.id);
+      else fd.append('documentCode', 'DEED');
       fd.append('file', f);
       const saved = await api(`/applications/${application.id}/deed-document/upload`, 'POST', fd);
       const updatedApp = await api(`/applications/${application.id}`);
@@ -327,11 +329,13 @@ export function DeedEditorStepDetails() {
             <div>
               <strong>Upload deed file ({formatDocumentFileTypes(deedAllowedTypes)})</strong>
               <small>
-                {application?.isNew || !deedChecklist
+                {isUnsavedApp
                   ? 'Save the application first to upload deed documents.'
-                  : deedChecklist.isMandatory
-                    ? 'Required by the workflow — a deed file must be uploaded before the stage is submitted.'
-                    : 'Optional — you can also upload or attach files before submitting.'}
+                  : deedChecklist?.addLocked
+                    ? 'This deed document is locked and cannot accept new files.'
+                    : deedChecklist?.isMandatory
+                      ? 'Required by the workflow — a deed file must be uploaded before the stage is submitted.'
+                      : 'Optional — you can also upload or attach files before submitting.'}
               </small>
             </div>
             <button

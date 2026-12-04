@@ -32,6 +32,21 @@ export type Hooks = {
   afterApproved?: (conn: Conn, step: AppStep) => Promise<void>;
 };
 
+const pendingActionUrl = (s: AppStep) => {
+  const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
+  const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
+  const params = new URLSearchParams();
+  params.set('tab', isDeed ? '5' : isComparison ? '6' : s.scope === 'DOCUMENT' ? '9' : '10');
+  params.set('inboxTab', 'approvals');
+  params.set('stepId', s.id);
+  if (s.stageCode) params.set('stage', s.stageCode);
+  if (isDeed && s.subjectId) params.set('deedId', s.subjectId);
+  if (isComparison) params.set('doc', 'FAP');
+  else if (s.documentCode) params.set('doc', s.documentCode);
+  if (s.checklistId) params.set('checklistId', s.checklistId);
+  return `?${params.toString()}`;
+};
+
 const isAdmin = (actor: Actor) => !!actor.isAdmin || actor.role === 'ADMIN';
 type Asked = {isPicMarketing: boolean; approverUserId: number | null; authorityName: string};
 /** Is this person one the step asks: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. */
@@ -300,7 +315,7 @@ export class ApprovalsService {
         type: 'WORKFLOW_ACTION',
         title: `Waiting for your approval: ${subject} · level ${s.sortOrder}`,
         message: `${text.company ? `${text.company} · ` : ''}${subject} · level ${s.sortOrder} needs your approval (${authorityLabel}) · submitted by ${submittedBy}`,
-        actionUrl: isDeed ? '?tab=5' : '?tab=9',
+        actionUrl: pendingActionUrl(s),
       };
       if (s.isPicMarketing) {
         if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
@@ -596,7 +611,7 @@ export class ApprovalsService {
       const authorityLabel = s.isPicMarketing ? 'PIC Marketing' : s.authorityName;
       const submittedBy = s.createdBy !== null ? names.get(s.createdBy) ?? null : null;
       const companyName = String(app.company_name || '');
-      const actionUrl = isDeed ? '?tab=5' : '?tab=9';
+      const actionUrl = pendingActionUrl(s);
       const detailParts = [
         companyName,
         `Level ${s.sortOrder}`,

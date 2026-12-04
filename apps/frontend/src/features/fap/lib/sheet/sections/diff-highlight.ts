@@ -1,8 +1,17 @@
 /** Marks the cells that differ in a comparison. */
+import type {MasterCatalog} from '@liugong/shared';
 import type {FapSheetPreviewProps} from '@/features/fap/lib/types';
 import {resolveFieldCellIds} from '@/features/fap/lib/field-cells';
 
-export function highlightDiffCells({doc, props}: {doc: Document; props: FapSheetPreviewProps}) {
+export function highlightDiffCells({
+  doc,
+  props,
+  master,
+}: {
+  doc: Document;
+  props: FapSheetPreviewProps;
+  master?: MasterCatalog;
+}) {
   // Highlight cells that have differences
   doc.querySelectorAll('.fap-diff-warning-cell').forEach(c => {
     c.classList.remove('fap-diff-warning-cell');
@@ -25,7 +34,7 @@ export function highlightDiffCells({doc, props}: {doc: Document; props: FapSheet
     };
 
     props.diffs.forEach((item: any) => {
-      const cids = resolveFieldCellIds(item.field, item.section, extraData);
+      const cids = resolveFieldCellIds(item.field, item.section, extraData, master);
       for (const cid of cids) {
         const el = doc.getElementById(cid);
         if (el) {

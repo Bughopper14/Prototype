@@ -9,7 +9,7 @@ import {type SystemActivity, type SystemNotificationItem} from '@/features/activ
 import {type CreatedApplicationInfo} from '@/features/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {applicationHref, CRM_BASE, CRM_PAGES, pageHref} from '@/shared/lib/routes';
+import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
 import {refreshMasterData, setMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/features/workflow/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
@@ -54,6 +54,7 @@ type CrmContextValue = {
   toast: ToastState | null;
   confirm: (ask: ConfirmAsk) => Promise<boolean>;
   openApplication: (id: string, tab?: number, stage?: string) => void;
+  openInbox: (target?: InboxTarget) => void;
   startNewApplication: (customerId?: string) => void;
   newAppModal: {open: boolean; customerId?: string};
   closeNewApplication: () => void;
@@ -377,6 +378,10 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     openApplication: (id, tab, stage) => {
       setCreatedAppBanner(null);
       navigate(applicationHref(id, tab, stage), {state: {from: currentUrl}});
+    },
+    openInbox: target => {
+      setCreatedAppBanner(null);
+      navigate(inboxHref(target), {state: {from: currentUrl}});
     },
     startNewApplication,
     newAppModal,

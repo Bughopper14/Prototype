@@ -1,24 +1,30 @@
 /** Makes every data cell clickable so the form can jump to the matching field. */
+import type {MasterCatalog} from '@liugong/shared';
 import type {FapSheetPreviewProps} from '@/features/fap/lib/types';
-import {CHECKBOX_CELLS, FIELD_TO_CELL_ID_MAP} from '@/features/fap/lib/field-cells';
+import {FIELD_TO_CELL_ID_MAP, resolveMasterCheckboxCells} from '@/features/fap/lib/field-cells';
 import {CELL_ID_TO_SECTION_MAP} from '@/features/fap/lib/section-cells';
 
 export function attachCellClickListeners({
   doc,
   props,
+  master,
 }: {
   doc: Document;
   props: FapSheetPreviewProps;
+  master?: MasterCatalog;
 }) {
-  // Attach click listeners to all data cells
-  const cells = doc.querySelectorAll('[id^="fap-cell-"]');
+  // Attach click listeners to all data cells (including dynamic master-driven checkbox cells)
+  const cells = doc.querySelectorAll('[id^="fap-cell-"], [data-master-group]');
 
   cells.forEach(cell => {
-    (cell as HTMLElement).style.cursor = 'pointer';
-    (cell as HTMLElement).title = 'Click to focus this field in form';
-    (cell as HTMLElement).onclick = e => {
+    const el = cell as HTMLElement;
+    el.style.cursor = 'pointer';
+    el.title = 'Click to focus this field in form';
+    el.onclick = e => {
       e.stopPropagation();
-      const id = (cell as HTMLElement).id;
+      const id = el.id;
+      const masterGroup = el.dataset.masterGroup;
+      const masterCode = el.dataset.masterCode;
       let matchedField = Object.entries(FIELD_TO_CELL_ID_MAP).find(([_, v]) => v === id)?.[0] || '';
       let matchedSection = CELL_ID_TO_SECTION_MAP[id] || '';
       let extraMeta: any = {};
@@ -165,17 +171,21 @@ export function attachCellClickListeners({
       }
 
       const normalizedChoiceId = id.replace(/^fap-cell-lbl-/, 'fap-cell-');
-      if (normalizedChoiceId.startsWith('fap-cell-seg-')) {
-        const code = Object.entries(CHECKBOX_CELLS.industrySegment).find(
-          ([, cid]) => cid === normalizedChoiceId,
-        )?.[0];
+      if (masterGroup === 'industrySegment' || normalizedChoiceId.startsWith('fap-cell-seg-')) {
+        const code =
+          masterCode ||
+          Object.entries(resolveMasterCheckboxCells(master, 'industrySegment')).find(
+            ([, cid]) => cid === normalizedChoiceId,
+          )?.[0];
         matchedSection = 'fap-preview-sec-projects';
         matchedField = 'industrySegment';
         extraMeta = {sectionContext: 'projects', ...(code ? {industrySegment: code} : {})};
-      } else if (normalizedChoiceId.startsWith('fap-cell-role-')) {
-        const code = Object.entries(CHECKBOX_CELLS.businessRole).find(
-          ([, cid]) => cid === normalizedChoiceId,
-        )?.[0];
+      } else if (masterGroup === 'businessRole' || normalizedChoiceId.startsWith('fap-cell-role-')) {
+        const code =
+          masterCode ||
+          Object.entries(resolveMasterCheckboxCells(master, 'businessRole')).find(
+            ([, cid]) => cid === normalizedChoiceId,
+          )?.[0];
         matchedSection = 'fap-preview-sec-projects';
         matchedField = 'businessRole';
         extraMeta = {sectionContext: 'projects', ...(code ? {businessRole: code} : {})};

@@ -4,7 +4,6 @@ import {api} from '@/shared/lib/api';
 import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
 import {classifyDeeds} from '@/features/legal/lib/classify-deeds';
 import {isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
-import {stakeholderSaveError} from '@/features/legal/lib/stakeholder-validation';
 import {saveStakeholderScans} from '@/features/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/features/legal/lib/stakeholder-values';
 import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
@@ -384,7 +383,9 @@ export function useLegalEditor({
         }
       } catch (e: any) {
         console.error('Save legal deed error:', e);
-        setFormError(e.message || 'Failed to save deed to database.');
+        const msg = e.message || 'Failed to save deed to database.';
+        setFormError(msg);
+        if (!closeEditor) notify?.(msg);
         return {ok: false};
       }
     } else {

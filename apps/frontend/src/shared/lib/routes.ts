@@ -2,6 +2,20 @@
 
 export const CRM_BASE = '/crm-dashboard';
 
+export type InboxTabKind = 'documents' | 'submit' | 'approvals';
+
+export interface InboxTarget {
+  tab?: InboxTabKind;
+  appId?: string;
+  doc?: string;
+  checklistId?: string;
+  deedId?: string;
+  stage?: string;
+  stepId?: string;
+  hint?: string;
+  appTab?: number;
+}
+
 export type CrmPageName =
   | 'Overview'
   | 'Applications'
@@ -42,3 +56,18 @@ export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
 
 export const workflowHref = (workflowId?: string) =>
   workflowId ? `${CRM_BASE}/workflows/${encodeURIComponent(workflowId)}` : `${CRM_BASE}/workflows`;
+
+export const inboxHref = (target?: InboxTarget) => {
+  const params = new URLSearchParams();
+  if (target?.tab) params.set('tab', target.tab);
+  if (target?.appId) params.set('appId', target.appId);
+  if (target?.doc) params.set('doc', target.doc);
+  if (target?.checklistId) params.set('checklistId', target.checklistId);
+  if (target?.deedId) params.set('deedId', target.deedId);
+  if (target?.stage) params.set('stage', target.stage);
+  if (target?.stepId) params.set('stepId', target.stepId);
+  if (target?.hint) params.set('hint', target.hint);
+  if (target?.appTab !== undefined) params.set('appTab', String(target.appTab));
+  const qs = params.toString();
+  return `${CRM_BASE}/inbox${qs ? `?${qs}` : ''}`;
+};

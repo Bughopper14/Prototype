@@ -212,6 +212,14 @@ export function validateMasterGroupItems(
             acceptedFileTypes,
           }
         : {}),
+      ...(groupKey === 'industrySegment' || groupKey === 'businessRole'
+        ? {
+            ...(typeof row.paramKey === 'string' && row.paramKey.trim()
+              ? {paramKey: row.paramKey.trim().slice(0, 100)}
+              : {}),
+            ...(typeof row.visible === 'boolean' ? {visible: row.visible} : {}),
+          }
+        : {}),
     };
   });
 

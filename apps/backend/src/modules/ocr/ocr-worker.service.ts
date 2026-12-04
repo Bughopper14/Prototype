@@ -160,11 +160,11 @@ class OcrWorker {
   }
 
   /** Queues one request on this worker. */
-  enqueue(source: Source, type: string, timeoutMs: number): Promise<any> {
+  enqueue(source: Source, type: string, timeoutMs: number, options?: Record<string, any>): Promise<any> {
     this.load++;
     const job = this.queue.then(async () => {
       await this.start();
-      return this.send(source, type, timeoutMs);
+      return this.send(source, type, timeoutMs, options);
     });
     this.queue = job.catch(() => undefined);
     return job.finally(() => {
@@ -172,7 +172,7 @@ class OcrWorker {
     });
   }
 
-  private send(source: Source, type: string, timeoutMs: number): Promise<any> {
+  private send(source: Source, type: string, timeoutMs: number, options?: Record<string, any>): Promise<any> {
     return new Promise((resolve, reject) => {
       const child = this.process;
       if (!child) return reject(new Error('OCR worker is not running'));
@@ -192,7 +192,7 @@ class OcrWorker {
           reject(error);
         },
       });
-      child.stdin.write(JSON.stringify({id, ...source, type}) + '\n');
+      child.stdin.write(JSON.stringify({id, ...source, type, ...(options ? {options} : {})}) + '\n');
     });
   }
 
@@ -260,23 +260,23 @@ export class OcrWorkerService implements OnModuleDestroy {
   }
 
   /** Runs one stored document (a path) through a worker. */
-  run(file: string, type: string, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<any> {
-    return this.dispatch({file}, type, timeoutMs);
+  run(file: string, type: string, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, options?: Record<string, any>): Promise<any> {
+    return this.dispatch({file}, type, timeoutMs, options);
   }
 
   /** Runs a document that is only in memory (an upload being scanned): nothing is written to disk. */
-  runBuffer(name: string, body: Buffer, type: string, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<any> {
-    return this.dispatch({name, data: body.toString('base64')}, type, timeoutMs);
+  runBuffer(name: string, body: Buffer, type: string, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, options?: Record<string, any>): Promise<any> {
+    return this.dispatch({name, data: body.toString('base64')}, type, timeoutMs, options);
   }
 
-  private dispatch(source: Source, type: string, timeoutMs: number): Promise<any> {
+  private dispatch(source: Source, type: string, timeoutMs: number, options?: Record<string, any>): Promise<any> {
     const waiting = this.workers.reduce((n, w) => n + Math.max(0, w.load - 1), 0);
     if (waiting >= MAX_QUEUE) return Promise.reject(new OcrBusyError());
     const worker = this.workers.reduce((best, w) => (w.load < best.load ? w : best));
     // every OCR job is written to the log with how long it took (waiting for a free worker included)
     const started = Date.now();
     const what = `${type} ${'file' in source ? path.basename(String(source.file)) : String(source.name)}`;
-    return worker.enqueue(source, type, timeoutMs).then(
+    return worker.enqueue(source, type, timeoutMs, options).then(
       result => {
         // one line per scan: who asked (the request), how long it took with the waiting, and where the time of the document went
         const took = Date.now() - started;

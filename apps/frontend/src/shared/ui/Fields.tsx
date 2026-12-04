@@ -13,6 +13,7 @@ export function Fields({
   onSelectOption,
   onFieldFocus,
   activeFieldKey,
+  mandatoryHighlightKey,
   onNibOcr,
   onNpwpOcr,
   customErrors,
@@ -31,6 +32,8 @@ export function Fields({
   onSelectOption?: (k: string, v: string) => void;
   onFieldFocus?: (k: string, section?: string) => void;
   activeFieldKey?: string | null;
+  /** Highlighted empty mandatory field to guide the user directly to what must be filled. */
+  mandatoryHighlightKey?: string | null;
   onNibOcr?: () => void;
   onNpwpOcr?: () => void;
   customErrors?: Record<string, string>;
@@ -56,6 +59,7 @@ export function Fields({
           onSelectOption={onSelectOption}
           onFieldFocus={onFieldFocus}
           activeFieldKey={activeFieldKey}
+          mandatoryHighlightKey={mandatoryHighlightKey}
           onNibOcr={onNibOcr}
           onNpwpOcr={onNpwpOcr}
           customErrors={customErrors}
