@@ -9,7 +9,14 @@ import {findUser, getAuthoritiesForActor, syncCrmUser} from '../users/users.repo
 
 export const SESSION_COOKIE = 'los_session';
 
-const JWT_SECRET = () => process.env.JWT_SECRET || 'dev-jwt-secret-change-in-production';
+const DEV_JWT_SECRET = 'dev-jwt-secret-change-in-production';
+const JWT_SECRET = () => {
+  const secret = process.env.JWT_SECRET;
+  // The fallback is public (it is in the source): in production a missing or default secret would let anyone sign a session.
+  if (process.env.NODE_ENV === 'production' && (!secret || secret === DEV_JWT_SECRET || secret.length < 32))
+    throw new Error('JWT_SECRET must be set to a random value of at least 32 characters in production.');
+  return secret || DEV_JWT_SECRET;
+};
 const INACTIVITY_MINUTES = () => Number(process.env.SESSION_INACTIVITY_MINUTES || 60);
 const MAX_LIFETIME_MINUTES = () => Number(process.env.SESSION_MAX_LIFETIME_MINUTES || 480);
 
@@ -23,11 +30,13 @@ export type Actor = {
   role: string;
   displayRole: string;
   isAdmin: boolean;
+  /** True when the user holds a role on the CRM app. Without it the session is valid for the portal only. */
+  crmAccess: boolean;
   authorities: string[];
   source: 'portal';
 };
 
-export type CrmRole = {role: string; displayRole: string; isAdmin: boolean};
+export type CrmRole = {role: string; displayRole: string; isAdmin: boolean; hasAccess: boolean};
 
 const ROLE_NAME_TO_CODE: Record<string, string> = {
   'Super Admin': 'ADMIN',
@@ -78,8 +87,8 @@ export function readCookie(header: string | null | undefined, name: string) {
   return null;
 }
 
-export async function isAdminUser(userId: number, username?: string) {
-  if (username === 'admin') return true;
+/** Portal level administrator (users_users.is_admin or a Super Admin role on any app). It does NOT grant CRM access. */
+export async function isAdminUser(userId: number) {
   const row = await one<{ok: number}>(
     `SELECT 1 AS ok
      FROM ${USER_TABLES.users} u
@@ -92,10 +101,8 @@ export async function isAdminUser(userId: number, username?: string) {
   return Boolean(row?.ok);
 }
 
-export async function resolveCrmRole(userId: number, username: string): Promise<CrmRole> {
-  if (username === 'admin') {
-    return {role: 'ADMIN', displayRole: 'Super Admin', isAdmin: true};
-  }
+/** CRM access comes only from a role on the CRM app (app_id 2); no role means no CRM access, even for a portal administrator. */
+export async function resolveCrmRole(userId: number): Promise<CrmRole> {
   const row = await one<{role_id: number; role_name: string}>(
     `SELECT r.id AS role_id, r.role_name
      FROM ${USER_TABLES.user_app_roles} uar
@@ -105,11 +112,7 @@ export async function resolveCrmRole(userId: number, username: string): Promise<
      LIMIT 1`,
     [userId],
   );
-  if (!row) {
-    const portalAdmin = await isAdminUser(userId, username);
-    if (portalAdmin) return {role: 'ADMIN', displayRole: 'Super Admin', isAdmin: true};
-    return {role: 'GUEST', displayRole: 'No CRM Role', isAdmin: false};
-  }
+  if (!row) return {role: 'GUEST', displayRole: 'No CRM Role', isAdmin: false, hasAccess: false};
   const code =
     ROLE_NAME_TO_CODE[row.role_name] ||
     row.role_name
@@ -117,7 +120,7 @@ export async function resolveCrmRole(userId: number, username: string): Promise<
       .replace(/[^A-Z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '');
   const isAdmin = row.role_name === 'Super Admin' || row.role_id === 2;
-  return {role: code, displayRole: row.role_name, isAdmin};
+  return {role: code, displayRole: row.role_name, isAdmin, hasAccess: true};
 }
 
 export async function userTimeoutMinutes(userId: number, admin: boolean) {
@@ -181,29 +184,27 @@ const sessionCache = new Map<string, {expiresAt: number; value: SessionCheck}>()
 export const clearSessionCache = () => sessionCache.clear();
 
 export async function authenticate(token: string | null): Promise<SessionCheck> {
-  if (!token) return {ok: false, reason: 'Silakan login terlebih dahulu.'};
+  if (!token) return {ok: false, reason: 'Please sign in first.'};
   let payload: {uid: number; sid: string; iat?: number};
   try {
     payload = jwt.verify(token, JWT_SECRET()) as {uid: number; sid: string; iat?: number};
   } catch {
-    return {ok: false, reason: 'Sesi telah berakhir. Silakan login kembali.'};
+    return {ok: false, reason: 'Your session has ended. Please sign in again.'};
   }
 
   const user = await findUser(String(payload.uid), true);
   if (!user || !user.is_active) {
-    return {ok: false, reason: 'Akun tidak aktif atau tidak ditemukan.'};
+    return {ok: false, reason: 'This account is inactive or was not found.'};
   }
   if (user.force_logout_at && payload.iat) {
     const forced = Math.floor(new Date(user.force_logout_at).getTime() / 1000);
     if (payload.iat <= forced) {
-      return {ok: false, reason: 'Sesi Anda telah diakhiri oleh administrator.'};
+      return {ok: false, reason: 'Your session was ended by an administrator.'};
     }
   }
 
-  const crm = await resolveCrmRole(user.id, user.username);
-  if (crm.role === 'GUEST') {
-    return {ok: false, reason: 'Akun ini belum memiliki akses role pada CRM Dashboard.'};
-  }
+  // A valid session only proves who the user is. CRM routes check `actor.crmAccess` in the SessionGuard.
+  const crm = await resolveCrmRole(user.id);
 
   const s = await one<{
     is_invalidated: number;
@@ -220,10 +221,10 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
     [payload.sid, user.id],
   );
   if (!s || s.is_invalidated || s.logout_time) {
-    return {ok: false, reason: 'Sesi tidak valid atau sudah logout.'};
+    return {ok: false, reason: 'This session is not valid or was signed out.'};
   }
 
-  const timeout = await userTimeoutMinutes(user.id, crm.isAdmin);
+  const timeout = await userTimeoutMinutes(user.id, await isAdminUser(user.id));
   if (timeout > 0) {
     if (Number(s.expired || 0) === 1 || Number(s.idle || 0) > timeout * 60) {
       await pool.query(
@@ -232,7 +233,7 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
       );
       return {
         ok: false,
-        reason: `Sesi telah berakhir karena tidak ada aktivitas selama ${timeout} menit. Silakan login kembali.`,
+        reason: `Your session ended after ${timeout} minutes without activity. Please sign in again.`,
       };
     }
   }
@@ -263,6 +264,7 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
       role: crm.role,
       displayRole: crm.displayRole,
       isAdmin: crm.isAdmin,
+      crmAccess: crm.hasAccess,
       authorities,
       source: 'portal',
     },

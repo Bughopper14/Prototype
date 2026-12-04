@@ -1,7 +1,6 @@
 /** The blank Pre-Analysis form (it also fills any key a saved form does not have) and the signature date of today. */
 import {normalizeBirthDate} from '@/shared/lib/dates';
 import type {PreAnalysisData} from '@/features/pre-analysis/lib/types';
-import {EMPTY_GROUP_STRUCTURE} from '@/features/pre-analysis/lib/group-structure';
 
 /** Today's local date in ISO YYYY-MM-DD (native <input type="date"> format). */
 export const getTodaySignatureDate = (): string => {
@@ -45,16 +44,12 @@ export const defaultInitialData: PreAnalysisData = {
   sourceOfRepayment: '',
 
   // 2. PROJECT INFORMATION
-  holdingGroup: '',
   projectName: '',
   projectLocation: '',
   projectAddress: '',
   currentProjects: [],
   historyProjects: [],
   investmentProjectPlans: [],
-  existingProjects: '',
-  newProjects: '',
-  projectNameLocation: '',
   customerRole: '',
   otherContractors: '',
   projectOwner: '',
@@ -70,12 +65,8 @@ export const defaultInitialData: PreAnalysisData = {
   // 3. CUSTOMER & GROUP BACKGROUND
   uboInfo: [],
   companyBackground: '',
-  businessDevBackground: '',
-  operationalTeamInfo: '',
-  groupStructureImage: '',
   showUboInformation: true,
   uboInformation: '',
-  groupStructure: EMPTY_GROUP_STRUCTURE,
   milestones: [],
   existingFincoBackup: '',
 

@@ -1,4 +1,5 @@
 /** Recommendation. */
+import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function RecommendationField() {
@@ -37,13 +38,13 @@ export function RecommendationField() {
         </span>
       </label>
       <div id="preana-input-recommendation" data-field="recommendation" style={{position: 'relative'}}>
-        <select
+        <ClearableSelect
           id="select-preana-recommendation"
-          name="recommendation"
-          data-field="recommendation"
+          dataField="recommendation"
           value={data.recommendation || ''}
-          onChange={e => {
-            updateField('recommendation', e.target.value);
+          options={recommendationOptions.map(item => ({value: item.value, label: item.name}))}
+          onChange={val => {
+            updateField('recommendation', val);
             scrollToPreviewElement('preana-preview-cell-recommendation');
           }}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-recommendation')}
@@ -54,25 +55,13 @@ export function RecommendationField() {
             fontSize: '0.85rem',
             fontWeight: 700,
             borderRadius: '6px',
-            cursor: 'pointer',
             boxSizing: 'border-box',
             transition: 'all 0.15s ease',
-            border: isNotRecommended
-              ? '2px solid #ef4444'
-              : isRecommended
-                ? '2px solid #16a34a'
-                : '1px solid #cbd5e1',
+            border: isNotRecommended ? '2px solid #ef4444' : isRecommended ? '2px solid #16a34a' : '1px solid #cbd5e1',
             background: isNotRecommended ? '#fef2f2' : isRecommended ? '#f0fdf4' : '#ffffff',
             color: isNotRecommended ? '#991b1b' : isRecommended ? '#166534' : '#1e293b',
           }}
-        >
-          <option value="" hidden></option>
-          {recommendationOptions.map(item => (
-            <option key={item.value} value={item.value}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
     </div>
   );

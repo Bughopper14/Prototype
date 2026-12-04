@@ -17,10 +17,13 @@ export function PreviewToolbar() {
   const {data, zoomLevel, setZoomLevel, handlePrint} = usePreAnalysisContext();
   const chipsRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number>(1);
+  // after a click on a chip the scroll of the document is not followed for a moment, or until the reader scrolls by hand (a section near the end cannot reach the top of the document)
+  const pickedUntil = useRef(0);
 
   const scrollChips = (dir: 'left' | 'right') => chipsRef.current?.scrollBy({left: dir === 'left' ? -180 : 180, behavior: 'smooth'});
 
   const jump = (n: number) => {
+    pickedUntil.current = Date.now() + 1500;
     setActive(n);
     document.getElementById(`preana-preview-sec-${n}`)?.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
@@ -30,16 +33,26 @@ export function PreviewToolbar() {
     const canvas = document.querySelector<HTMLElement>('.pre-analysis-canvas');
     if (!canvas) return;
     const onScroll = () => {
-      const top = canvas.getBoundingClientRect().top + 40;
+      if (Date.now() < pickedUntil.current) return;
+      // the last section that has reached the top of the visible document; at the very end the last section, which can never get that high
+      const line = canvas.getBoundingClientRect().top + 48;
+      const atEnd = canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 4;
       let current = 1;
       for (const chip of SECTION_CHIPS) {
         const el = document.getElementById(`preana-preview-sec-${chip.n}`);
-        if (el && el.getBoundingClientRect().top <= top) current = chip.n;
+        if (el && el.getBoundingClientRect().top <= line) current = chip.n;
       }
-      setActive(current);
+      setActive(atEnd ? SECTION_CHIPS[SECTION_CHIPS.length - 1].n : current);
+    };
+    const byHand = () => {
+      pickedUntil.current = 0;
     };
     canvas.addEventListener('scroll', onScroll, {passive: true});
-    return () => canvas.removeEventListener('scroll', onScroll);
+    for (const ev of ['wheel', 'touchmove', 'mousedown', 'keydown']) canvas.addEventListener(ev, byHand, {passive: true});
+    return () => {
+      canvas.removeEventListener('scroll', onScroll);
+      for (const ev of ['wheel', 'touchmove', 'mousedown', 'keydown']) canvas.removeEventListener(ev, byHand);
+    };
   }, []);
 
   useEffect(() => {

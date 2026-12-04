@@ -122,8 +122,8 @@ export class PreAnalysisRepository {
   /** Every list of the form is replaced as a whole: the form has no row ids, and the history of a form is in its frozen copies. */
   private async replaceLists(conn: Conn, applicationId: string, write: PaWrite, by: UserId) {
     for (const table of [
-      CRM.preanalysisLenderExposures, CRM.preanalysisEntityShareholders, CRM.preanalysisProjects, CRM.preanalysisProjectGroups,
-      CRM.preanalysisSlikReviews, CRM.preanalysisGroupEntities, CRM.preanalysisUbos, CRM.preanalysisMilestones, CRM.preanalysisUnitCompositions,
+      CRM.preanalysisLenderExposures, CRM.preanalysisProjects, CRM.preanalysisProjectGroups,
+      CRM.preanalysisSlikReviews, CRM.preanalysisUbos, CRM.preanalysisMilestones, CRM.preanalysisUnitCompositions,
       CRM.preanalysisSuggestions, CRM.preanalysisCompetitors, CRM.preanalysisSignatories, CRM.preanalysisInvestmentChoices,
     ])
       await conn.execute(`DELETE FROM ${table} WHERE application_id=?`, [applicationId]);
@@ -139,30 +139,18 @@ export class PreAnalysisRepository {
       for (const [position, p] of g.projects.entries())
         await insert(conn, CRM.preanalysisProjects, {id: crypto.randomUUID(), ...base, group_id: groupId, row_position: position, project_name: p.name, location: p.location, scope: p.scope});
     }
-    for (const [index, e] of write.entities.entries()) {
-      const entityId = crypto.randomUUID();
-      await insert(conn, CRM.preanalysisGroupEntities, {
-        id: entityId, ...base, entity_kind: e.kind, row_position: index, name: e.name, subtitle: e.subtitle,
-        authorized_capital: e.authorized, paid_up_capital: e.paidUp, management: e.management,
-      });
-      for (const [position, s] of e.shareholders.entries())
-        await insert(conn, CRM.preanalysisEntityShareholders, {
-          id: crypto.randomUUID(), ...base, entity_id: entityId, row_position: position, name: s.name, position: s.position, role: s.role,
-          share_class: s.shareClass, number_of_shares: s.numberOfShares, percentage: s.percentage, total_value: s.total,
-        });
-    }
     for (const [index, u] of write.ubos.entries())
       await insert(conn, CRM.preanalysisUbos, {id: crypto.randomUUID(), ...base, row_position: index, name: u.name, date_of_birth: u.dateOfBirth});
     for (const [index, m] of write.milestones.entries())
-      await insert(conn, CRM.preanalysisMilestones, {id: crypto.randomUUID(), ...base, row_position: index, year: m.year, milestone: m.milestone, entity: m.entity, description: m.description});
+      await insert(conn, CRM.preanalysisMilestones, {id: crypto.randomUUID(), ...base, row_position: index, year: m.year, milestone: m.milestone});
     for (const [index, u] of write.units.entries())
-      await insert(conn, CRM.preanalysisUnitCompositions, {id: crypto.randomUUID(), ...base, row_position: index, asset_category: u.category, brand: u.brand, unit_type: u.type, qty: u.qty});
+      await insert(conn, CRM.preanalysisUnitCompositions, {id: crypto.randomUUID(), ...base, row_position: index, asset_category: u.category, brand: u.brand, qty: u.qty});
     const lender = async (l: PaWrite['applicantLenders'][number], position: number, reviewId: string | null) =>
-      insert(conn, CRM.preanalysisLenderExposures, {id: crypto.randomUUID(), ...base, slik_review_id: reviewId, row_position: position, lender: l.lender, plafond: l.plafond, rate: l.rate, notes: l.notes});
+      insert(conn, CRM.preanalysisLenderExposures, {id: crypto.randomUUID(), ...base, slik_review_id: reviewId, row_position: position, lender: l.lender, plafond: l.plafond, rate: l.rate});
     for (const [index, r] of write.slik.entries()) {
       const reviewId = crypto.randomUUID();
       await insert(conn, CRM.preanalysisSlikReviews, {
-        id: reviewId, ...base, entity_id: null, entity_name: r.name, entity_key: r.key.slice(0, 100), row_position: index,
+        id: reviewId, ...base, entity_name: r.name, entity_key: r.key.slice(0, 100), row_position: index,
         has_record: r.hasRecord, no_record_remarks: r.noRecordRemarks, pefindo_terms: r.terms, pefindo_notes: r.notes,
       });
       for (const [position, l] of r.lenders.entries()) await lender(l, position, reviewId);
@@ -179,7 +167,7 @@ export class PreAnalysisRepository {
     for (const [index, s] of write.signatories.entries())
       await insert(conn, CRM.preanalysisSignatories, {
         id: crypto.randomUUID(), ...base, role_id: roleId.get(roleKey(s.roleLabel)) ?? null, role_label: s.roleLabel, row_position: index,
-        name: s.name, position: s.position, signed_date: s.date,
+        name: s.name, position: s.position,
       });
   }
 

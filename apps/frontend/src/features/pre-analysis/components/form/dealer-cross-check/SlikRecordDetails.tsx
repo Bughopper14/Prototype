@@ -1,9 +1,9 @@
 /** Lender exposures with the grand total, Pefindo analysis notes and commercial terms (entity has records). */
-import {Trash2} from 'lucide-react';
 import {stripHtmlTags} from '@/features/pre-analysis/lib/text';
 import {PreAnalysisRichEditor} from '@/features/pre-analysis/components/PreAnalysisRichEditor';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 import type {EntitySlikReview} from '@/features/pre-analysis/lib/types';
+import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
 
 export function SlikRecordDetails({
   idx,
@@ -29,25 +29,15 @@ export function SlikRecordDetails({
         <span style={{fontSize: '0.75rem', color: '#64748b', fontStyle: 'italic'}}>
           {stripHtmlTags(data.slikPefindoHighlight)}
         </span>
-        <button
-          type="button"
+        <AddEntryButton
+          variant="compact"
+          label="+ Add Lender"
           onClick={() => {
             const next = [...(review.lenderExposures || []), {lender: '', plafond: '', rate: ''}];
             updateEntityReview(idx, {lenderExposures: next});
           }}
-          style={{
-            fontSize: '0.72rem',
-            padding: '3px 10px',
-            borderRadius: '4px',
-            background: '#eff6ff',
-            color: '#1e40af',
-            border: '1px solid #bfdbfe',
-            cursor: 'pointer',
-            fontWeight: 700,
-          }}
-        >
-          + Add Lender
-        </button>
+          style={{fontSize: '0.72rem', padding: '3px 10px', fontWeight: 700}}
+        />
       </div>
 
       <div
@@ -71,81 +61,31 @@ export function SlikRecordDetails({
             {(review.lenderExposures || []).map((lex, lIdx) => (
               <tr key={lIdx} style={{borderBottom: '1px solid #f1f5f9'}}>
                 <td style={{padding: '4px 6px'}}>
-                  <input
-                    type="text"
-                    value={lex.lender || ''}
-                    onChange={e => {
+                  <EntryInput value={lex.lender || ''} onChange={v => {
                       const copy = [...review.lenderExposures];
-                      copy[lIdx] = {...copy[lIdx], lender: e.target.value};
+                      copy[lIdx] = {...copy[lIdx], lender: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }}
-                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
-                    style={{
-                      width: '100%',
-                      padding: '4px',
-                      fontSize: '0.75rem',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '3px',
-                    }}
-                  />
+                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
-                  <input
-                    type="text"
-                    value={lex.plafond || ''}
-                    onChange={e => {
+                  <EntryInput value={lex.plafond || ''} onChange={v => {
                       const copy = [...review.lenderExposures];
-                      copy[lIdx] = {...copy[lIdx], plafond: e.target.value};
+                      copy[lIdx] = {...copy[lIdx], plafond: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }}
-                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
-                    style={{
-                      width: '100%',
-                      padding: '4px',
-                      fontSize: '0.75rem',
-                      textAlign: 'right',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '3px',
-                      fontFamily: 'monospace',
-                    }}
-                  />
+                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} align="right" style={{fontFamily: 'monospace'}} />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
-                  <input
-                    type="text"
-                    value={lex.rate || ''}
-                    onChange={e => {
+                  <EntryInput value={lex.rate || ''} onChange={v => {
                       const copy = [...review.lenderExposures];
-                      copy[lIdx] = {...copy[lIdx], rate: e.target.value};
+                      copy[lIdx] = {...copy[lIdx], rate: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }}
-                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
-                    style={{
-                      width: '100%',
-                      padding: '4px',
-                      fontSize: '0.75rem',
-                      textAlign: 'right',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '3px',
-                    }}
-                  />
+                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} align="right" />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'center'}}>
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <DeleteEntryButton variant="icon" onClick={() => {
                       const copy = review.lenderExposures.filter((_, i) => i !== lIdx);
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                    }} />
                 </td>
               </tr>
             ))}

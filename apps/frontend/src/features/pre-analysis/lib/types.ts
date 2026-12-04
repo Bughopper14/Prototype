@@ -23,14 +23,11 @@ export interface UboItem {
 export interface MilestoneItem {
   year: string;
   milestone?: string;
-  entity?: string;
-  description?: string;
 }
 
 export interface UnitCompItem {
   kategoriAset?: string;
   brand: string;
-  type?: string;
   qty: number;
 }
 
@@ -38,38 +35,12 @@ export interface LenderExposureItem {
   lender: string;
   plafond: string;
   rate: string;
-  notes?: string;
 }
 
 export interface CompetitionItem {
   finco: string;
   rate: string;
   purpose: string;
-}
-
-export interface GroupShareholder {
-  name: string;
-  percentage?: string;
-  role?: string;
-  position?: string;
-  shareClass?: string;
-  numberOfShares?: string;
-  total?: string;
-}
-
-export interface GroupEntity {
-  name: string;
-  subtitle?: string;
-  authorizedCapital: string;
-  paidUpCapital: string;
-  shareholders: GroupShareholder[];
-  management?: string;
-  borderColor?: string;
-}
-
-export interface GroupStructureData {
-  holding: GroupEntity;
-  subsidiaries: GroupEntity[];
 }
 
 export interface EntitySlikReview {
@@ -100,16 +71,12 @@ export interface PreAnalysisData {
   sourceOfRepayment: string;
 
   // 2. PROJECT INFORMATION
-  holdingGroup?: string;
   projectName?: string;
   projectLocation?: string;
   projectAddress?: string;
-  existingProjects?: string;
-  newProjects?: string;
   currentProjects?: (PreAnalysisProjectGroup | PreAnalysisProjectItem)[];
   historyProjects?: (PreAnalysisProjectGroup | PreAnalysisProjectItem)[];
   investmentProjectPlans?: (PreAnalysisProjectGroup | PreAnalysisProjectItem)[];
-  projectNameLocation?: string;
   customerRole: string;
   otherContractors: string;
   projectOwner: string;
@@ -124,13 +91,8 @@ export interface PreAnalysisData {
   // 3. CUSTOMER & GROUP BACKGROUND
   uboInfo: UboItem[];
   companyBackground: string;
-  starGroupMilestonesNarrative?: string;
-  businessDevBackground?: string;
-  operationalTeamInfo?: string;
   showUboInformation?: boolean;
   uboInformation?: string;
-  groupStructureImage?: string;
-  groupStructure?: GroupStructureData;
   milestones: MilestoneItem[];
   existingFincoBackup: string;
 
@@ -182,7 +144,6 @@ export interface SignatoryItem {
   role: string;
   name: string;
   position: string;
-  date?: string;
 }
 
 export interface PreAnalysisFormProps {

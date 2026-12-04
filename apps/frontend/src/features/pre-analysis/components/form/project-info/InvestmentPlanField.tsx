@@ -1,5 +1,6 @@
 /** Investment plan options (from the master table) and their remarks. */
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
+import {EntryInput} from '@/shared/ui/EntryControls';
 
 export function InvestmentPlanField() {
   const {investmentPlanMasterItems, data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
@@ -92,19 +93,12 @@ export function InvestmentPlanField() {
 
                 {isChecked && (
                   <div style={{marginTop: '3px'}}>
-                    <input
-                      type="text"
+                    <EntryInput
+                      size="row"
                       value={remarkVal}
-                      onChange={e => handleRemarkChange(e.target.value)}
+                      onChange={v => handleRemarkChange(v)}
                       onFocus={() => scrollToPreviewElement('preana-preview-cell-investmentPlan')}
-                      style={{
-                        width: '100%',
-                        padding: '5px 8px',
-                        fontSize: '0.75rem',
-                        borderRadius: '4px',
-                        border: '1px solid #93c5fd',
-                        background: '#ffffff',
-                      }}
+                      style={{border: '1px solid #93c5fd', background: '#ffffff'}}
                     />
                   </div>
                 )}

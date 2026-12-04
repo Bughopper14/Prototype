@@ -4,7 +4,7 @@ import {SESSION_COOKIE, authenticate, readCookie} from '../../modules/auth/sessi
 import {Problem} from '../domain';
 import {ready} from '../ready';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
-import {IS_PUBLIC} from './public.decorator';
+import {IS_PORTAL, IS_PUBLIC} from './public.decorator';
 import {SessionRequired} from './problem';
 
 /**
@@ -44,6 +44,8 @@ export class SessionGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<HttpRequest>();
     const check = await authenticate(readCookie(req.headers.cookie, SESSION_COOKIE));
     if (!check.ok) throw new SessionRequired(check.reason);
+    const isPortal = this.reflector.getAllAndOverride<boolean>(IS_PORTAL, [ctx.getHandler(), ctx.getClass()]);
+    if (!isPortal && !check.actor.crmAccess) throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.');
     req.actor = check.actor;
     return true;
   }

@@ -111,16 +111,13 @@ export class PreAnalysisFreezeRepository {
     await copy(CRM.frozenPreanalysisInvestmentChoices, r.choices, c => ({...c, option_code: options.get(c.option_id)?.code, option_name: options.get(c.option_id)?.name}), ['option_id']);
     await copyParents(CRM.frozenPreanalysisProjectGroups, inOrder(r.groups));
     await copy(CRM.frozenPreanalysisProjects, inOrder(r.projects), p => ({...p, frozen_group_id: frozenId.get(p.group_id)}), ['group_id']);
-    await copyParents(CRM.frozenPreanalysisGroupEntities, inOrder(r.entities));
-    await copy(CRM.frozenPreanalysisEntityShareholders, inOrder(r.shareholders), s => ({...s, frozen_entity_id: frozenId.get(s.entity_id)}), ['entity_id']);
     await copy(CRM.frozenPreanalysisUbos, inOrder(r.ubos));
     await copy(CRM.frozenPreanalysisMilestones, inOrder(r.milestones));
     await copy(CRM.frozenPreanalysisUnitCompositions, inOrder(r.units));
-    // a review is not tied to a group entity on the screen (it is keyed by the project head), so its entity stays empty
     const slikRows = inOrder(r.slik);
     for (const row of slikRows) frozenId.set(row.id, crypto.randomUUID());
     for (const row of slikRows)
-      await insert(conn, CRM.frozenPreanalysisSlikReviews, {id: frozenId.get(row.id), ...base, ...without({...row, frozen_entity_id: row.entity_id ? frozenId.get(row.entity_id) : null}, [...LIVE_ONLY, 'entity_id'])});
+      await insert(conn, CRM.frozenPreanalysisSlikReviews, {id: frozenId.get(row.id), ...base, ...without(row, LIVE_ONLY)});
     await copy(CRM.frozenPreanalysisLenderExposures, inOrder(r.lenders), l => ({...l, frozen_slik_review_id: l.slik_review_id ? frozenId.get(l.slik_review_id) : null}), ['slik_review_id']);
     await copy(CRM.frozenPreanalysisSuggestions, inOrder(r.suggestions));
     await copy(CRM.frozenPreanalysisCompetitors, inOrder(r.competitors));

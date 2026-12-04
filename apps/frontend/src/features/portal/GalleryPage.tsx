@@ -13,7 +13,7 @@ type PortalApp = {
 };
 
 export default function GalleryPage() {
-  usePageTitle('Apps Hub · LiuGong Apps Portal');
+  usePageTitle('Apps Hub - LiuGong Apps Portal');
   const user = useSession();
   const [apps, setApps] = useState<PortalApp[] | null>(null);
 
@@ -30,23 +30,23 @@ export default function GalleryPage() {
         <div className="pt-pill">
           <i className="fas fa-circle" style={{fontSize: 6}} /> Liugong Finance Indonesia
         </div>
-        <h2>Selamat Datang, {user.name}! 👋</h2>
-        <p>Pilih aplikasi di bawah ini untuk mulai bekerja.</p>
+        <h2>Welcome, {user.name}!</h2>
+        <p>Choose an application below to start working.</p>
       </div>
 
       <p className="pt-section-title">
         <i className="fas fa-th-large" style={{marginRight: 8}} />
-        Aplikasi Tersedia
+        Available Applications
       </p>
       <div className="pt-grid">
         {apps === null ? null : apps.length === 0 ? (
           <div className="pt-empty">
             <i className="fas fa-folder-open fa-4x" />
-            <h5>Tidak ada aplikasi tersedia</h5>
+            <h5>No applications available</h5>
             <p style={{fontSize: '0.875rem'}}>
-              Akun Anda belum diberikan akses ke aplikasi manapun.
+              Your account has not been given access to any application.
               <br />
-              Hubungi IT Admin untuk pengaturan akses.
+              Contact the IT admin to set up your access.
             </p>
           </div>
         ) : (

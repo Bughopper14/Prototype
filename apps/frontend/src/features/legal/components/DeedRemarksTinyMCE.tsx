@@ -1,5 +1,5 @@
-/** Rich-text editor for deed remarks (the shared CRM editor, with menubar). */
-import {CrmRichTextEditor} from '@/shared/ui/CrmRichTextEditor';
+/** Rich-text editor for deed remarks (the FAP form editor, with menubar). */
+import {FapRichTextEditor} from '@/features/fap/components/FapRichTextEditor';
 
 export function DeedRemarksTinyMCE({
   initialContent,
@@ -12,7 +12,7 @@ export function DeedRemarksTinyMCE({
 }) {
   return (
     <div className="legal-tinymce-wrapper">
-      <CrmRichTextEditor
+      <FapRichTextEditor
         value={initialContent}
         onChange={onChange}
         disabled={disabled}

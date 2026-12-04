@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {pageHref} from '@/shared/lib/routes';
+import {workflowHref} from '@/shared/lib/routes';
 import {useNavigate} from 'react-router';
 import {AuthorityPicker} from './AuthorityPicker';
 import {
@@ -649,7 +649,7 @@ export function MasterApprovals({
                                   className="master-row-menu-item"
                                   onClick={() => {
                                     setWfMenu(null);
-                                    navigate(`${pageHref('Workflow')}?open=${w.id}`);
+                                    navigate(workflowHref(w.id));
                                   }}
                                 >
                                   <ExternalLink size={13} />

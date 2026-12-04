@@ -16,13 +16,32 @@ import {
 } from './session';
 import {clientIp, currentActor} from './current-actor';
 
+/**
+ * Failed logins, counted twice: per client address (a bot on one machine) and per username (a bot that rotates
+ * addresses against one account). Counts live in memory and fade after LOCK_MS.
+ */
 const attempts = new Map<string, {count: number; until: number}>();
-const MAX_ATTEMPTS = 10;
+const MAX_ATTEMPTS_PER_IP = 10;
+const MAX_ATTEMPTS_PER_USER = 20;
 const LOCK_MS = 15 * 60 * 1000;
+const MAX_TRACKED = 5000;
+
+const locked = (key: string, max: number) => {
+  const e = attempts.get(key);
+  return !!e && e.until > Date.now() && e.count >= max;
+};
+const countFailure = (key: string) => {
+  const e = attempts.get(key);
+  attempts.set(key, {count: (e && e.until > Date.now() ? e.count : 0) + 1, until: Date.now() + LOCK_MS});
+  if (attempts.size > MAX_TRACKED) for (const [k, v] of attempts) if (v.until <= Date.now()) attempts.delete(k);
+};
+
+/** A real hash to check against when the username does not exist, so a missing user costs the same time as a wrong password. */
+const DUMMY_HASH = hashPassword('no-such-user');
 
 /** Only same-site relative paths may be used as a post-login destination. */
 const safeNext = (next?: string | null) =>
-  next && next.startsWith('/') && !next.startsWith('//') ? next : '/gallery';
+  next && /^\/(?![/\x5c])/.test(next) && !/[\r\n]/.test(next) ? next : '/gallery';
 
 /**
  * /api/auth/*: login, logout, change-password. All public: each one answers signed-out users itself
@@ -41,32 +60,35 @@ export class AuthController {
         : res.status(status).json({error: message});
 
     const ip = clientIp(req);
-    const key = ip || 'local';
-    const entry = attempts.get(key);
-    if (entry && entry.count >= MAX_ATTEMPTS && entry.until > Date.now()) {
+    const ipKey = `ip:${ip || 'local'}`;
+    if (locked(ipKey, MAX_ATTEMPTS_PER_IP)) {
       return fail('Too many login attempts. Try again in 15 minutes.', 429);
     }
 
     const parsed = z
-      .object({username: z.string().min(1), password: z.string().min(1), next: z.string().optional()})
+      .object({username: z.string().min(1).max(100), password: z.string().min(1).max(512), next: z.string().max(2048).optional()})
       .safeParse(req.body);
     if (!parsed.success) return fail('Enter username and password', 422);
     const {username, password, next} = parsed.data;
+    const userKey = `user:${username.trim().toLowerCase()}`;
+    if (locked(userKey, MAX_ATTEMPTS_PER_USER)) {
+      return fail('Too many login attempts. Try again in 15 minutes.', 429);
+    }
 
     const [rows] = await pool.query<any[]>(`SELECT * FROM ${USER_TABLES.users} WHERE username = ? AND is_active = 1`, [
       username.trim(),
     ]);
     const user = rows[0];
-    if (!user || !verifyPassword(password, user.password_hash)) {
-      attempts.set(key, {
-        count: (entry && entry.until > Date.now() ? entry.count : 0) + 1,
-        until: Date.now() + LOCK_MS,
-      });
+    const passwordOk = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !passwordOk) {
+      countFailure(ipKey);
+      countFailure(userKey);
       return fail('Invalid username or password', 401);
     }
-    attempts.delete(key);
+    attempts.delete(ipKey);
+    attempts.delete(userKey);
 
-    const admin = await isAdminUser(user.id, user.username);
+    const admin = await isAdminUser(user.id);
     const timeout = await userTimeoutMinutes(user.id, admin);
     const unlimited = timeout === 0 || admin;
     const {sid} = await createSessionRecord(
@@ -90,18 +112,18 @@ export class AuthController {
   async changePassword(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const actor = await currentActor(req);
     if (!actor)
-      return res.status(401).json({success: false, error: 'Sesi tidak valid. Silakan login kembali.'});
+      return res.status(401).json({success: false, error: 'Your session is not valid. Please sign in again.'});
     const {current_password = '', new_password = ''} = (req.body || {}) as {
       current_password?: string;
       new_password?: string;
     };
-    if (!current_password || !new_password) return {success: false, error: 'Semua field wajib diisi.'};
-    if (String(new_password).length < 6) return {success: false, error: 'Password baru minimal 6 karakter.'};
+    if (!current_password || !new_password) return {success: false, error: 'All fields are required.'};
+    if (String(new_password).length < 6) return {success: false, error: 'The new password must be at least 6 characters.'};
 
     const [rows] = await pool.query<any[]>(`SELECT password_hash FROM ${USER_TABLES.users} WHERE id = ? AND is_active = 1`, [
       actor.portalUserId,
     ]);
-    if (!rows[0]) return {success: false, error: 'User tidak ditemukan.'};
+    if (!rows[0]) return {success: false, error: 'User not found.'};
     if (!verifyPassword(current_password, rows[0].password_hash))
       return {success: false, error: 'Password saat ini salah.'};
 
@@ -116,7 +138,7 @@ export class AuthController {
   @Post('heartbeat')
   async heartbeat(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const actor = await currentActor(req);
-    if (!actor) return res.status(401).json({status: 'expired', message: 'Sesi tidak ditemukan'});
+    if (!actor) return res.status(401).json({status: 'expired', message: 'No session found'});
     const timeout = await userTimeoutMinutes(actor.portalUserId, actor.isAdmin);
     return {
       status: 'active',

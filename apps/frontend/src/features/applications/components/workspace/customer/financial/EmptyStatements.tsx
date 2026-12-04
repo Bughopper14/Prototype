@@ -20,7 +20,7 @@ export function EmptyStatements({
       }}
     >
       <div style={{color: '#64748b', fontSize: '0.85rem', marginBottom: 8}}>
-        Belum ada laporan keuangan / No financial statements yet.
+        No financial statements yet.
       </div>
       {canFinance && (
         <button type="button" className="button small primary" onClick={addFiscalYear}>

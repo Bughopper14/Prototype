@@ -11,8 +11,8 @@ import {toWrite, type PaWrite} from './store/form-mapping';
 import {generatePreAnalysisNo} from './store/numbering';
 import {userId} from '../../core/db/user-id';
 
-/** A value the form has not filled in yet (empty, or the "Auto (generated on save)" placeholder). */
-const missing = (v: unknown) => !v || String(v).includes('Auto') || String(v).trim() === '';
+/** A value the form has not filled in yet. */
+const missing = (v: unknown) => !v || String(v).trim() === '';
 const by = (actor: Actor) => userId(actor);
 
 /** The form and its version (the time of its last change, to be sent back when saving). */
@@ -25,11 +25,10 @@ const MIME_EXT: Record<string, string> = {
 const EXT_MIME: Record<string, string> = Object.fromEntries(Object.entries(MIME_EXT).map(([mime, ext]) => [ext, mime]));
 EXT_MIME['.jpeg'] = 'image/jpeg';
 
-/** A file of the form (the QA document and the group chart): the screens send and read it as a data URL, the table keeps its path in the storage. */
-type FileField = {key: 'qaDocumentFile' | 'groupStructureImage'; column: 'qa_document_path' | 'group_structure_image_path'; jenis: string};
+/** A file of the form (the QA document): the screens send and read it as a data URL, the table keeps its path in the storage. */
+type FileField = {key: 'qaDocumentFile'; column: 'qa_document_path'; jenis: string};
 const FILE_FIELDS: FileField[] = [
   {key: 'qaDocumentFile', column: 'qa_document_path', jenis: 'PREANALYSIS_QA'},
-  {key: 'groupStructureImage', column: 'group_structure_image_path', jenis: 'PREANALYSIS_GROUP'},
 ];
 
 /** Loading and saving the Pre-Analysis of an application. */
@@ -138,7 +137,7 @@ export class PreAnalysisService {
     const stored = await this.repo.load(id);
     ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
     // The Pre-Analysis number is never saved from a form (whatever the screen sends is ignored): it is made on request (generateNumber). The company follows the application when empty
-    if (missing(data.customerProjectName) || data.customerProjectName === 'New Applicant')
+    if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
 
     const write = toWrite(data);

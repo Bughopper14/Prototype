@@ -6,6 +6,7 @@ import {CRM} from '../../core/db/crm-tables';
 import {USER_TABLES} from '../../core/db/user-tables';
 import {ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
+import {PortalRoute} from '../../core/http/public.decorator';
 import {hashPassword} from '../auth/password';
 import {logAudit, type Actor} from '../auth/session';
 
@@ -57,6 +58,7 @@ const setRoleAuthorities = async (
 };
 
 /** User management (portal-wide): users, roles, authorities, applications, sessions. */
+@PortalRoute()
 @Controller(`${API_PREFIX}/um`)
 @UseGuards(ManageSystemGuard)
 @UseInterceptors(ClearSessionCacheInterceptor)
@@ -96,10 +98,10 @@ export class UsersController {
   @Post('users')
   async createUser(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const b = userBody.parse(req.body);
-    ensure(b.password && b.password.length >= 6, 'Password minimal 6 karakter.');
+    ensure(b.password && b.password.length >= 6, 'Password must be at least 6 characters.');
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.users} WHERE username = ?`, [b.username])),
-      `Username '${b.username}' sudah digunakan oleh pengguna lain.`,
+      `Username '${b.username}' is already used by another user.`,
       400,
     );
     const result = await exec(
@@ -117,7 +119,7 @@ export class UsersController {
     const id = Number(req.params.id);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.users} WHERE username = ? AND id != ?`, [b.username, id])),
-      `Username '${b.username}' sudah digunakan oleh pengguna lain.`,
+      `Username '${b.username}' is already used by another user.`,
       400,
     );
     if (b.password?.trim()) {
@@ -157,7 +159,7 @@ export class UsersController {
     const b = deptBody.parse(req.body);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.departments} WHERE department_code = ? AND is_active = 1`, [b.department_code])),
-      `Kode departemen '${b.department_code}' sudah terdaftar.`,
+      `Department code '${b.department_code}' is already registered.`,
       400,
     );
     const actorName = req.actor?.username || 'System Admin';
@@ -185,7 +187,7 @@ export class UsersController {
       targetUserIds.push(userId);
     }
 
-    ensure(targetUserIds.length > 0, 'Pilih minimal satu pengguna.');
+    ensure(targetUserIds.length > 0, 'Select at least one user.');
 
     await tx(async conn => {
       for (const uid of targetUserIds) {
@@ -210,7 +212,7 @@ export class UsersController {
     const b = deptBody.parse(req.body);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.departments} WHERE department_code = ? AND dept_id != ? AND is_active = 1`, [b.department_code, id])),
-      `Kode departemen '${b.department_code}' sudah terdaftar.`,
+      `Department code '${b.department_code}' is already registered.`,
       400,
     );
     const actorName = req.actor?.username || 'System Admin';
@@ -284,12 +286,12 @@ export class UsersController {
       minutes,
       id,
     ]);
-    const label = minutes === 0 ? 'Unlimited (tanpa batas)' : `${minutes} menit`;
+    const label = minutes === 0 ? 'Unlimited' : `${minutes} minutes`;
     await audit(req.actor, `Set session timeout user '${user.username}' (ID: ${id}) ke ${label}`);
     return {
       success: true,
       timeout_minutes: minutes,
-      message: `Session timeout user '${user.username}' berhasil diubah ke ${label}.`,
+      message: `Session timeout of user '${user.username}' changed to ${label}.`,
     };
   }
 
@@ -304,7 +306,7 @@ export class UsersController {
       [id],
     );
     await audit(req.actor, `Force Logged Out User: ${user.username} (ID: ${id})`);
-    return {success: true, message: `Berhasil mengeluarkan paksa user ${user.username}.`};
+    return {success: true, message: `User ${user.username} was signed out.`};
   }
 
   @Post('sessions/:sessionId/terminate')
@@ -313,7 +315,7 @@ export class UsersController {
       req.params.sessionId,
     ]);
     await audit(req.actor, `Terminated Active Session: ${req.params.sessionId}`);
-    return {success: true, message: 'Sesi berhasil dihentikan.'};
+    return {success: true, message: 'Session ended.'};
   }
 
   @Post('applications')
@@ -346,7 +348,7 @@ export class UsersController {
   @Post('roles')
   async createRole(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const b = roleBody.parse(req.body);
-    ensure(b.app_id, 'Pilih aplikasi untuk role ini.');
+    ensure(b.app_id, 'Select an application for this role.');
     await tx(async conn => {
       const result = await exec(
         `INSERT INTO ${USER_TABLES.roles} (app_id, role_name, description) VALUES (?, ?, ?)`,
@@ -398,7 +400,7 @@ export class UsersController {
         b.app_id,
         b.authority_name,
       ])),
-      `Authority '${b.authority_name}' sudah ada.`,
+      `Authority '${b.authority_name}' already exists.`,
       409,
     );
     await exec(`INSERT INTO ${USER_TABLES.authorities} (app_id, authority_name, description) VALUES (?, ?, ?)`, [
@@ -418,7 +420,7 @@ export class UsersController {
       `SELECT authority_name FROM ${USER_TABLES.authorities} WHERE id = ?`,
       [id],
     );
-    ensure(existing, 'Authority tidak ditemukan.', 404);
+    ensure(existing, 'Authority not found.', 404);
     await exec(`UPDATE ${USER_TABLES.authorities} SET description = ? WHERE id = ?`, [description, id]);
     await audit(req.actor, `Edited Authority: ${existing.authority_name}`);
     return {success: true};
@@ -431,7 +433,7 @@ export class UsersController {
       `SELECT id, app_id, authority_name FROM ${USER_TABLES.authorities} WHERE id = ?`,
       [id],
     );
-    ensure(existing, 'Authority tidak ditemukan.', 404);
+    ensure(existing, 'Authority not found.', 404);
     const used = await many<{role_name: string}>(
       `SELECT r.role_name FROM ${USER_TABLES.role_authorities} ra JOIN ${USER_TABLES.roles} r ON r.id = ra.role_id WHERE ra.authority_id = ?`,
       [id],

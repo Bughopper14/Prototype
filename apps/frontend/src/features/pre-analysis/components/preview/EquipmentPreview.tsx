@@ -71,7 +71,7 @@ export function EquipmentPreview() {
                   {(data.unitComposition || []).map((u, idx) => (
                     <tr key={idx}>
                       <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
-                        {u.kategoriAset || '-'}
+                        {u.kategoriAset || ''}
                       </td>
                       <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{u.brand}</td>
                       <td style={{padding: '3px 6px', border: '1px solid #e2e8f0', textAlign: 'right'}}>

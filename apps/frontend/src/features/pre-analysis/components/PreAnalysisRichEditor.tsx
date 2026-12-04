@@ -10,7 +10,7 @@ import {
   richEditorCss,
 } from '@/shared/ui/rich-editor/editor-css';
 import {useRef, useMemo} from 'react';
-import {getStaticAssetUrl} from '@/features/pre-analysis/lib/text';
+import {getStaticAssetUrl} from '@/shared/lib/static-asset';
 import {Editor} from '@tinymce/tinymce-react';
 
 export function PreAnalysisRichEditor({

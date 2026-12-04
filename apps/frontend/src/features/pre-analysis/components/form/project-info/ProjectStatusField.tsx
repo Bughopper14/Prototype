@@ -1,4 +1,5 @@
 /** Project status and its remarks. */
+import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function ProjectStatusField() {
@@ -20,29 +21,14 @@ export function ProjectStatusField() {
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#1e3a8a', margin: 0}}>
           Project Status{reqMark('projectStatus')}
         </label>
-        <select
-          name="projectStatus"
-          data-field="projectStatus"
+        <ClearableSelect
+          dataField="projectStatus"
           value={data.projectStatus === 'None' ? '' : data.projectStatus || ''}
-          onChange={e => updateField('projectStatus', e.target.value)}
+          options={projectStatusOptions.map(item => ({value: item.value, label: item.name}))}
+          onChange={val => updateField('projectStatus', val)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-projectStatus')}
-          style={{
-            width: '100%',
-            padding: '7px 10px',
-            fontSize: '0.8rem',
-            borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            background: '#ffffff',
-            cursor: 'pointer',
-          }}
-        >
-          <option value="" hidden></option>
-          {projectStatusOptions.map(item => (
-            <option key={item.value} value={item.value}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          style={{width: '100%', padding: '7px 10px', fontSize: '0.8rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff'}}
+        />
 
         <div>
           <label

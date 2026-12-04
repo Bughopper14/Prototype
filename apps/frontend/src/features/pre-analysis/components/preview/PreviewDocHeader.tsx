@@ -26,12 +26,10 @@ export function PreviewDocHeader() {
         style={{
           fontSize: '10pt',
           cursor: 'pointer',
-          color: data.preAnalysisNo?.includes('Auto') ? '#64748b' : '#000000',
-          fontStyle: data.preAnalysisNo?.includes('Auto') ? 'italic' : 'normal',
           marginTop: '4px',
         }}
       >
-        No. : {data.preAnalysisNo || 'Not generated yet'}
+        No. : {data.preAnalysisNo || ''}
       </div>
     </div>
   );

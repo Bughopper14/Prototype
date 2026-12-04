@@ -8,7 +8,7 @@ export default function ActivityRoute() {
   return (
     <>
       <PageHeading page="Activity" />
-      <AccessGate authority="CRM_ACTIVITY_VIEW" page="Activity">
+      <AccessGate authority="CRM_ACTIVITY_VIEW">
         <ActivityPage activities={activities} onOpen={openApplication} showApplication />
       </AccessGate>
     </>

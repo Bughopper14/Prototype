@@ -15,7 +15,7 @@ export function renderProjectGroupListPreview(groupsOrItems?: any) {
     return hasHead || hasValidProjects;
   });
 
-  if (!validGroups.length) return <span>-</span>;
+  if (!validGroups.length) return null;
 
   return (
     <div style={{display: 'flex', flexDirection: 'column', gap: '6px'}}>
@@ -24,8 +24,8 @@ export function renderProjectGroupListPreview(groupsOrItems?: any) {
         const validProjects = (g.projects || []).filter(
           p => p && (p.projectName?.trim() || p.location?.trim() || p.scope?.trim()),
         );
-        const showHeadName = Boolean(g.headName?.trim()) || validGroups.length > 1;
-        const headLabel = g.headName?.trim() || `Head Project ${letter}`;
+        const showHeadName = Boolean(g.headName?.trim());
+        const headLabel = g.headName?.trim() || '';
 
         return (
           <div key={g.id || gIdx} style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
@@ -51,11 +51,6 @@ export function renderProjectGroupListPreview(groupsOrItems?: any) {
                   </div>
                 );
               })}
-              {validProjects.length === 0 && (
-                <div style={{fontStyle: 'italic', color: '#94a3b8', fontSize: '0.68rem'}}>
-                  (No project items listed)
-                </div>
-              )}
             </div>
           </div>
         );
@@ -72,7 +67,7 @@ export function renderInvestmentPlanPreview(d: PreAnalysisData) {
     if (d.investmentPlan && typeof d.investmentPlan === 'string' && d.investmentPlan.trim()) {
       return renderRichHtml(d.investmentPlan);
     }
-    return <span>-</span>;
+    return null;
   }
   return (
     <div style={{display: 'flex', flexDirection: 'column', gap: '3px'}}>

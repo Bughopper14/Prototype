@@ -26,7 +26,7 @@ export class ClientLogsController {
   @Public()
   @Post('client-logs')
   async receive(@ApiReq() req: ApiRequest) {
-    const ip = req.headers.get('x-forwarded-for') || 'local';
+    const ip = req.ip || 'local';
     const now = Date.now();
     const slot = batches.get(ip);
     if (!slot || now - slot.since > 60_000) batches.set(ip, {since: now, count: 1});

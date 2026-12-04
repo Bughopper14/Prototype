@@ -63,8 +63,6 @@ export function GeneralInfoPreview() {
               width: '74%',
               padding: '4px 6px',
               cursor: 'pointer',
-              color: data.fapNumber?.includes('Auto') ? '#64748b' : '#000000',
-              fontStyle: data.fapNumber?.includes('Auto') ? 'italic' : 'normal',
             }}
           >
             {data.fapNumber || ''}

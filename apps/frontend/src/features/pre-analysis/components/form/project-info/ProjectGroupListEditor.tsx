@@ -1,9 +1,9 @@
 /** Editor of projects grouped by head project (current, history and investment plans). */
 import React from 'react';
 import {ProjectGroupCard} from '@/features/pre-analysis/components/form/project-info/ProjectGroupCard';
-import {Plus} from 'lucide-react';
 import type {PreAnalysisProjectGroup, PreAnalysisProjectItem} from '@/features/pre-analysis/lib/types';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
+import {AddEntryButton} from '@/shared/ui/EntryControls';
 
 export const ProjectGroupListEditor: React.FC<{
   title: string;
@@ -111,28 +111,12 @@ export const ProjectGroupListEditor: React.FC<{
           >
             {currentGroups.length} Head Project{currentGroups.length > 1 ? 's' : ''}
           </span>
-          <button
-            type="button"
+          <AddEntryButton
+            variant="solid"
+            label="Add Head Project"
             onClick={handleAddGroup}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              background: '#2563eb',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '5px',
-              padding: '4px 10px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              marginLeft: '4px',
-            }}
             title="Add a new Head Project group"
-          >
-            <Plus size={13} />
-            <span>Add Head Project ({String.fromCharCode(65 + currentGroups.length)})</span>
-          </button>
+          />
         </div>
       </div>
       {subtitle && <p style={{margin: '-6px 0 0', fontSize: '0.7rem', color: '#64748b'}}>{subtitle}</p>}

@@ -23,7 +23,7 @@ export function RecommendationPreview() {
         cursor: 'pointer',
       }}
     >
-      RECOMMENDATION: {hasSelectedRecommendation ? recommendationName.toUpperCase() : '—'}
+      RECOMMENDATION: {hasSelectedRecommendation ? recommendationName.toUpperCase() : ''}
     </div>
   );
 }

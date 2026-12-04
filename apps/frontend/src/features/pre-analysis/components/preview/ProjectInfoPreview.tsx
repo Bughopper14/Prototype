@@ -23,7 +23,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectName', 'sec2')}
               style={{width: '74%', padding: '4px 6px', fontWeight: 600, cursor: 'pointer'}}
             >
-              {data.projectName || '-'}
+              {data.projectName || ''}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -33,7 +33,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectLocation', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {data.projectLocation || '-'}
+              {data.projectLocation || ''}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -43,7 +43,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectAddress', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {data.projectAddress || '-'}
+              {data.projectAddress || ''}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -113,7 +113,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectOwnerMainBusiness', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {data.projectOwnerMainBusiness || '-'}
+              {data.projectOwnerMainBusiness || ''}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -133,7 +133,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectStatus', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              <span style={{fontWeight: 600}}>{projectStatusName || '-'}</span>
+              <span style={{fontWeight: 600}}>{projectStatusName || ''}</span>
               {data.projectStatusRemarks ? ` - ${data.projectStatusRemarks}` : ''}
             </td>
           </tr>

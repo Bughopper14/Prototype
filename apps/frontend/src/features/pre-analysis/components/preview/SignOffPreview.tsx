@@ -64,7 +64,7 @@ export function SignOffPreview() {
                           cursor: 'pointer',
                         }}
                       >
-                        {sig.role || '-'}
+                        {sig.role || ''}
                       </th>
                     );
                   })}
@@ -141,7 +141,7 @@ export function SignOffPreview() {
                             wordBreak: 'break-word',
                           }}
                         >
-                          {sig.name || '-'}
+                          {sig.name || ''}
                         </div>
                         <div
                           style={{

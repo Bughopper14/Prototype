@@ -23,25 +23,26 @@ export function useSlikReviews(
       groupIndex: number;
     }[] = [];
 
+    // a review is listed for a head project that has a name: no name is made up for the ones left empty
     // 1. Current Project Head Projects
     currentGroups.forEach((g, i) => {
       const letter = String.fromCharCode(65 + i);
-      const name = g.headName?.trim() || `Current Project Head ${letter}`;
-      list.push({name, projectType: 'current', letter, groupIndex: i});
+      const name = g.headName?.trim();
+      if (name) list.push({name, projectType: 'current', letter, groupIndex: i});
     });
 
     // 2. History Project Head Projects
     historyGroups.forEach((g, i) => {
       const letter = String.fromCharCode(65 + i);
-      const name = g.headName?.trim() || `History Project Head ${letter}`;
-      list.push({name, projectType: 'history', letter, groupIndex: i});
+      const name = g.headName?.trim();
+      if (name) list.push({name, projectType: 'history', letter, groupIndex: i});
     });
 
     // 3. Investment Project Plan Head Projects
     investmentGroups.forEach((g, i) => {
       const letter = String.fromCharCode(65 + i);
-      const name = g.headName?.trim() || `Investment Project Plan Head ${letter}`;
-      list.push({name, projectType: 'investment', letter, groupIndex: i});
+      const name = g.headName?.trim();
+      if (name) list.push({name, projectType: 'investment', letter, groupIndex: i});
     });
 
     return list;
@@ -68,7 +69,7 @@ export function useSlikReviews(
     if (existing) {
       return {
         ...existing,
-        entityName: entityName || existing.entityName || `Entity #${idx + 1}`,
+        entityName: entityName || existing.entityName || '',
       };
     }
 
@@ -80,7 +81,7 @@ export function useSlikReviews(
     const hasRecord = initialFields.lenderExposures.length > 0;
     return {
       id: `sub-${idx}`,
-      entityName: entityName || `Entity #${idx + 1}`,
+      entityName: entityName || '',
       hasRecord,
       noRecordRemarks: !hasRecord && idx === slikEntities.length - 1 ? data.applicantPefindoCheck || '' : '',
       ...initialFields,
@@ -106,10 +107,7 @@ export function useSlikReviews(
       updates.pefindoNotes = updated.pefindoNotes;
       updates.pefindoTerms = updated.pefindoTerms;
     } else {
-      if (
-        /applicant|request|htps|harta/i.test(updated.entityName) ||
-        (targetEntity && targetEntity.projectType === 'investment')
-      ) {
+      if (targetEntity && targetEntity.projectType === 'investment') {
         updates.applicantPefindoCheck = updated.noRecordRemarks;
       }
     }

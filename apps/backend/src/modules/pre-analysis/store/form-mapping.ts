@@ -115,11 +115,9 @@ const KINDS = {currentProjects: 'CURRENT', historyProjects: 'HISTORY', investmen
 
 export type WriteProject = {name: string | null; location: string | null; scope: string | null};
 export type WriteGroup = {kind: 'CURRENT' | 'HISTORY' | 'INVESTMENT_PLAN'; head: string | null; projects: WriteProject[]};
-export type WriteShareholder = {name: string | null; position: string | null; role: string | null; shareClass: string | null; numberOfShares: number | null; percentage: number | null; total: number | null};
-export type WriteEntity = {kind: 'HOLDING' | 'SUBSIDIARY'; name: string | null; subtitle: string | null; authorized: number | null; paidUp: number | null; management: string | null; shareholders: WriteShareholder[]};
-export type WriteLender = {lender: string | null; plafond: number | null; rate: number | null; notes: string | null};
+export type WriteLender = {lender: string | null; plafond: number | null; rate: number | null};
 export type WriteSlik = {key: string; name: string; hasRecord: number; noRecordRemarks: string | null; terms: string | null; notes: string | null; lenders: WriteLender[]};
-export type WriteSignatory = {roleLabel: string; name: string | null; position: string | null; date: string | null};
+export type WriteSignatory = {roleLabel: string; name: string | null; position: string | null};
 
 export type PaWrite = {
   header: Record<string, unknown>;
@@ -128,10 +126,9 @@ export type PaWrite = {
   recommendation: string;
   investment: {option: string; remarks: string | null}[];
   groups: WriteGroup[];
-  entities: WriteEntity[];
   ubos: {name: string; dateOfBirth: string | null}[];
-  milestones: {year: string | null; milestone: string | null; entity: string | null; description: string | null}[];
-  units: {category: string | null; brand: string | null; type: string | null; qty: number}[];
+  milestones: {year: string | null; milestone: string | null}[];
+  units: {category: string | null; brand: string | null; qty: number}[];
   slik: WriteSlik[];
   applicantLenders: WriteLender[];
   suggestions: string[];
@@ -143,38 +140,12 @@ const anyFilled = (o: Json) => Object.values(o).some(v => str(v).trim() !== '');
 
 function lenders(list: any, label: string): WriteLender[] {
   return (Array.isArray(list) ? list : [])
-    .filter(x => x && anyFilled({a: x.lender, b: x.plafond, c: x.rate, d: x.notes}))
+    .filter(x => x && anyFilled({a: x.lender, b: x.plafond, c: x.rate}))
     .map(x => ({
       lender: text(x.lender),
       plafond: toNumber(x.plafond, `${label}: plafond`),
       rate: toNumber(x.rate, `${label}: rate`, 9999.99),
-      notes: text(x.notes),
     }));
-}
-
-function entity(e: Json, kind: 'HOLDING' | 'SUBSIDIARY', label: string): WriteEntity | null {
-  if (!e || typeof e !== 'object') return null;
-  const holders: WriteShareholder[] = (Array.isArray(e.shareholders) ? e.shareholders : [])
-    .filter((s: Json) => s && anyFilled({a: s.name, b: s.percentage, c: s.role, d: s.position, e: s.shareClass, f: s.numberOfShares, g: s.total}))
-    .map((s: Json) => ({
-      name: text(s.name),
-      position: text(s.position),
-      role: text(s.role),
-      shareClass: text(s.shareClass),
-      numberOfShares: toNumber(s.numberOfShares, `${label}: number of shares`),
-      percentage: toNumber(s.percentage, `${label}: share percentage`, 99999.99),
-      total: toNumber(s.total, `${label}: total`),
-    }));
-  const out: WriteEntity = {
-    kind,
-    name: text(e.name),
-    subtitle: text(e.subtitle),
-    authorized: toNumber(e.authorizedCapital, `${label}: authorized capital`),
-    paidUp: toNumber(e.paidUpCapital, `${label}: paid-up capital`),
-    management: text(e.management),
-    shareholders: holders,
-  };
-  return out.name || out.subtitle || out.authorized !== null || out.paidUp !== null || out.management || holders.length ? out : null;
 }
 
 /** The form field a signatory role answers, from its master code: PROPOSED-BY answers proposedBy (the fields a workflow can require). */
@@ -204,11 +175,6 @@ export function toWrite(data: Json): PaWrite {
     }
   }
 
-  const gs = data.groupStructure && typeof data.groupStructure === 'object' ? data.groupStructure : {};
-  const entities = [entity(gs.holding, 'HOLDING', 'Holding'), ...(Array.isArray(gs.subsidiaries) ? gs.subsidiaries : []).map((s: Json, i: number) => entity(s, 'SUBSIDIARY', `Subsidiary ${i + 1}`))].filter(
-    (x): x is WriteEntity => !!x,
-  );
-
   // Reviews are kept under two keys on the screen (the project key and the position): the same review is stored once.
   const reviews = data.entitySlikReviews && typeof data.entitySlikReviews === 'object' ? (Object.entries(data.entitySlikReviews) as [string, Json][]) : [];
   const slik: WriteSlik[] = [];
@@ -233,8 +199,8 @@ export function toWrite(data: Json): PaWrite {
 
   // the signatories list (the fields of the roles, proposedBy and the like, are only the screen's copy of it and are not stored)
   const signatories: WriteSignatory[] = (Array.isArray(data.signatories) ? data.signatories : [])
-    .filter((s: Json) => s && anyFilled({a: s.name, b: s.position, c: s.date}))
-    .map((s: Json) => ({roleLabel: str(s.role).slice(0, 150), name: text(s.name), position: text(s.position), date: toDate(s.date, 'Signature date')}));
+    .filter((s: Json) => s && anyFilled({a: s.name, b: s.position}))
+    .map((s: Json) => ({roleLabel: str(s.role).slice(0, 150), name: text(s.name), position: text(s.position)}));
 
   return {
     header,
@@ -245,7 +211,6 @@ export function toWrite(data: Json): PaWrite {
       .filter(Boolean)
       .map((option: string) => ({option, remarks: text(data.investmentPlanRemarks?.[option])})),
     groups,
-    entities,
     // an entry needs a name; a date of birth without a name is refused (it would belong to nobody)
     ubos: (Array.isArray(data.uboInfo) ? data.uboInfo : [])
       .filter((u: Json) => u && anyFilled({a: u.name, b: u.dateOfBirth}))
@@ -254,11 +219,11 @@ export function toWrite(data: Json): PaWrite {
         return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth')};
       }),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
-      .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone, c: m.entity, d: m.description}))
-      .map((m: Json) => ({year: text(m.year), milestone: text(m.milestone), entity: text(m.entity), description: text(m.description)})),
+      .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone}))
+      .map((m: Json) => ({year: text(m.year), milestone: text(m.milestone)})),
     units: (Array.isArray(data.unitComposition) ? data.unitComposition : [])
-      .filter((u: Json) => u && anyFilled({a: u.kategoriAset, b: u.brand, c: u.type}) || Number(u?.qty) > 0)
-      .map((u: Json) => ({category: text(u.kategoriAset), brand: text(u.brand), type: text(u.type), qty: Math.max(0, Math.trunc(Number(u.qty) || 0))})),
+      .filter((u: Json) => u && anyFilled({a: u.kategoriAset, b: u.brand}) || Number(u?.qty) > 0)
+      .map((u: Json) => ({category: text(u.kategoriAset), brand: text(u.brand), qty: Math.max(0, Math.trunc(Number(u.qty) || 0))})),
     slik,
     applicantLenders: lenders(data.lenderExposures, 'Lender exposure'),
     suggestions: (Array.isArray(data.suggestions) ? data.suggestions : []).map((x: unknown) => str(x)).filter((x: string) => x.trim() !== ''),
@@ -276,8 +241,6 @@ export type PaRows = {
   groups: Json[];
   projects: Json[];
   choices: Json[];
-  entities: Json[];
-  shareholders: Json[];
   ubos: Json[];
   milestones: Json[];
   units: Json[];
@@ -302,31 +265,8 @@ const empty = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const byPosition = (a: Json, b: Json) => Number(a.row_position) - Number(b.row_position);
 
 function lenderItems(rows: Json[]) {
-  return rows.sort(byPosition).map(l => ({lender: empty(l.lender), plafond: num(l.plafond), rate: num(l.rate), notes: empty(l.notes)}));
+  return rows.sort(byPosition).map(l => ({lender: empty(l.lender), plafond: num(l.plafond), rate: num(l.rate)}));
 }
-
-function entityObject(row: Json | undefined, holders: Json[], border: string) {
-  return {
-    name: empty(row?.name),
-    subtitle: empty(row?.subtitle),
-    authorizedCapital: num(row?.authorized_capital),
-    paidUpCapital: num(row?.paid_up_capital),
-    borderColor: border,
-    shareholders: holders.sort(byPosition).map(s => ({
-      name: empty(s.name),
-      position: empty(s.position),
-      role: empty(s.role),
-      shareClass: empty(s.share_class),
-      numberOfShares: num(s.number_of_shares),
-      percentage: num(s.percentage),
-      total: num(s.total_value),
-    })),
-    management: empty(row?.management),
-  };
-}
-
-/** Border colours of the subsidiaries on the group chart (screen only, not stored): the holding has its own. */
-const BORDERS = ['#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1'];
 
 export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: string | null; fapNumber?: string | null}): Json {
   const h = rows.header;
@@ -347,10 +287,6 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
   const choices = rows.choices.filter(c => Number(c.is_selected) === 1);
   const selected = choices.map(c => masters.option.get(String(c.option_id))).filter((x): x is string => !!x);
 
-  const holding = rows.entities.find(e => e.entity_kind === 'HOLDING');
-  const subsidiaries = rows.entities.filter(e => e.entity_kind === 'SUBSIDIARY').sort(byPosition);
-  const holdersOf = (id: unknown) => rows.shareholders.filter(s => s.entity_id === id);
-
   const reviews: Json = {};
   for (const r of [...rows.slik].sort(byPosition)) {
     const key = empty(r.entity_key) || String(r.id);
@@ -370,7 +306,6 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
     role: empty(s.role_label) || (role(s.role_id) ? `${role(s.role_id)!.name} :` : ''),
     name: empty(s.name),
     position: empty(s.position),
-    date: empty(s.signed_date),
   }));
   const namesOf = (code: string) =>
     [...rows.signatories]
@@ -418,18 +353,14 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
     companyBackground: empty(h.company_background),
     showUboInformation: Number(h.show_ubo_information) === 1,
     uboInformation: empty(h.ubo_information),
-    groupStructure: {
-      holding: entityObject(holding, holding ? holdersOf(holding.id) : [], '#1e3a8a'),
-      subsidiaries: subsidiaries.map((s, i) => entityObject(s, holdersOf(s.id), BORDERS[i % BORDERS.length])),
-    },
-    milestones: [...rows.milestones].sort(byPosition).map(m => ({year: empty(m.year), milestone: empty(m.milestone), entity: empty(m.entity), description: empty(m.description)})),
+    milestones: [...rows.milestones].sort(byPosition).map(m => ({year: empty(m.year), milestone: empty(m.milestone)})),
     existingFincoBackup: empty(h.existing_finco_backup),
 
     equipmentJobFit: empty(h.equipment_job_fit),
     utilizationDuration: empty(h.utilization_duration),
     priorLiugongExperience: empty(h.prior_liugong_experience),
     serviceAgreementFmc: empty(h.service_agreement_fmc),
-    unitComposition: [...rows.units].sort(byPosition).map(u => ({kategoriAset: empty(u.asset_category), brand: empty(u.brand), type: empty(u.unit_type), qty: Number(u.qty) || 0})),
+    unitComposition: [...rows.units].sort(byPosition).map(u => ({kategoriAset: empty(u.asset_category), brand: empty(u.brand), qty: Number(u.qty) || 0})),
 
     deliveryStatus: empty(h.delivery_status),
     deliveryDate: empty(h.delivery_date),

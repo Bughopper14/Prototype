@@ -224,7 +224,7 @@ export function DealerCrossCheckPreview() {
                           paddingLeft: '8px',
                         }}
                       >
-                        {renderRichHtml(review.noRecordRemarks || 'NO RECORD SINCE ITS NEWLY ESTABLISHED')}
+                        {renderRichHtml(review.noRecordRemarks)}
                       </div>
                     </div>
                   );

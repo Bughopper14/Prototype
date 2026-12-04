@@ -60,7 +60,7 @@ export function usePreAnalysisPersistence(
   }, [props.assignedPreAnalysisNo]);
 
   useEffect(() => {
-    if (props.application?.fapNumber && !props.application.fapNumber.includes('Auto')) {
+    if (props.application?.fapNumber) {
       setData(prev => {
         if (prev.fapNumber !== props.application.fapNumber) {
           return {...prev, fapNumber: props.application.fapNumber};

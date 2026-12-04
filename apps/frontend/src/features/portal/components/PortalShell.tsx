@@ -204,8 +204,8 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const next = String(form.get('new_password') || '');
-    if (next !== form.get('confirm_password')) return setError('Password baru dan konfirmasi tidak cocok.');
-    if (next.length < 6) return setError('Password baru minimal 6 karakter.');
+    if (next !== form.get('confirm_password')) return setError('The new password and its confirmation do not match.');
+    if (next.length < 6) return setError('The new password must be at least 6 characters.');
     setBusy(true);
     setError(null);
     const response = await fetch('/api/auth/change-password', {
@@ -215,8 +215,8 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
     });
     const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (data.success) onDone('✓ Password berhasil diubah!');
-    else setError(data.error || 'Gagal mengubah password.');
+    if (data.success) onDone('Password changed.');
+    else setError(data.error || 'Could not change the password.');
   }
 
   return (
@@ -229,8 +229,8 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
               <i className="fas fa-key" />
             </div>
             <div>
-              <h5>Ganti Password</h5>
-              <small>Perbarui password akun Anda</small>
+              <h5>Change Password</h5>
+              <small>Update the password of your account</small>
             </div>
           </div>
           <button type="button" className="pt-modal-close" aria-label="Close" onClick={onClose}>
@@ -239,33 +239,33 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
         </div>
         <div className="pt-modal-body">
           <label className="pt-form-label" htmlFor="cp_current">
-            Password Saat Ini
+            Current Password
           </label>
           <input id="cp_current" name="current_password" type="password" className="pt-input" required />
           <label className="pt-form-label" htmlFor="cp_new">
-            Password Baru
+            New Password
           </label>
           <input id="cp_new" name="new_password" type="password" className="pt-input" required />
           <label className="pt-form-label" htmlFor="cp_confirm">
-            Konfirmasi Password Baru
+            Confirm New Password
           </label>
           <input id="cp_confirm" name="confirm_password" type="password" className="pt-input" required />
           {error && <div className="pt-alert error">{error}</div>}
         </div>
         <div className="pt-modal-foot">
           <button type="button" className="pt-btn-light" onClick={onClose}>
-            Batal
+            Cancel
           </button>
           <button className="pt-btn-primary" disabled={busy}>
             {busy ? (
               <>
                 <i className="fas fa-spinner fa-spin" style={{marginRight: 8}} />
-                Menyimpan...
+                Saving...
               </>
             ) : (
               <>
                 <i className="fas fa-save" style={{marginRight: 8}} />
-                Simpan Password
+                Save Password
               </>
             )}
           </button>

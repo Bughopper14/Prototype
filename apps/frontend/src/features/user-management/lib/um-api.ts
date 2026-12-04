@@ -13,7 +13,7 @@ export async function call(path: string, method = 'GET', body?: unknown) {
       isUmRedirecting = true;
       const current = window.location.pathname + window.location.search;
       window.location.replace(
-        `/login?reason=${encodeURIComponent('Sesi Anda telah berakhir. Silakan login kembali.')}&next=${encodeURIComponent(current)}`,
+        `/login?reason=${encodeURIComponent('Your session has ended. Please sign in again.')}&next=${encodeURIComponent(current)}`,
       );
     }
     return new Promise(() => {});
@@ -25,7 +25,7 @@ export async function call(path: string, method = 'GET', body?: unknown) {
         isUmRedirecting = true;
         const current = window.location.pathname + window.location.search;
         window.location.replace(
-          `/login?reason=${encodeURIComponent(data.error || 'Sesi Anda telah berakhir. Silakan login kembali.')}&next=${encodeURIComponent(current)}`,
+          `/login?reason=${encodeURIComponent(data.error || 'Your session has ended. Please sign in again.')}&next=${encodeURIComponent(current)}`,
         );
       }
       return new Promise(() => {});
