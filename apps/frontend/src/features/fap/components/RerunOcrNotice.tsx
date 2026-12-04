@@ -1,4 +1,4 @@
-/** Shown while the data was changed after the last OCR scan: new differences are only found by scanning again. */
+/** Shown while the data was changed after the signed FAP was uploaded: the file is compared with the data frozen at the upload, so only a new upload compares with the current data. */
 import {AlertTriangle} from 'lucide-react';
 
 export function RerunOcrNotice() {
@@ -7,8 +7,8 @@ export function RerunOcrNotice() {
       <div className="fap-r2-banner-left">
         <AlertTriangle size={16} style={{flexShrink: 0}} />
         <span>
-          <strong>The form data changed after the last OCR scan.</strong> The results below may be out of date.
-          Click Re-scan OCR to compare again before approving.
+          <strong>The form data changed after this file was uploaded.</strong> The results below compare the file with the data
+          from the upload and may be out of date. Upload the signed FAP again to compare with the current data.
         </span>
       </div>
     </div>

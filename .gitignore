@@ -27,6 +27,9 @@ out/
 *.tsbuildinfo
 apps/backend/ocr/tessdata/
 apps/backend/ocr/.venv/
+ocr-lab/.venv/
+ocr-lab/dataset/
+ocr-lab/reports/
 apps/backend/scripts/dev/fixtures/
 *.zip
 
@@ -110,3 +113,7 @@ storage/mydocuments/
 # Local test builds of the backend or frontend
 .dist-*/
 tsup.config.bundled_*.mjs
+ocr-lab/.venv-vlm/
+ocr-lab/hf-cache/
+ocr-lab/.venv-paddle/
+ocr-lab/samples/

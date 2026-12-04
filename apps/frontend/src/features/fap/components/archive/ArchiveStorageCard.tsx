@@ -31,7 +31,7 @@ export function ArchiveStorageCard({
           }}
         >
           <FolderCheck size={16} />
-          <span>Lokasi Penyimpanan Dokumen (Physical Document Storage Path)</span>
+          <span>Storage path of the signed FAP file</span>
         </div>
         {current.fapFile?.path && (
           <button
@@ -64,11 +64,11 @@ export function ArchiveStorageCard({
         }}
       >
         {current.fapFile?.path ||
-          'Lokasi dokumen fisik: Belum terindeks pada direktori server atau diunggah secara virtual'}
+          'No signed FAP file was uploaded for this snapshot.'}
       </div>
       {current.fapFile?.name && (
         <div style={{marginTop: 6, fontSize: 11, color: '#64748b'}}>
-          Nama File Dokumen: <strong>{current.fapFile?.name}</strong>
+          File name: <strong>{current.fapFile?.name}</strong>
         </div>
       )}
     </div>

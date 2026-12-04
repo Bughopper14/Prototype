@@ -1,7 +1,13 @@
 /** Differences found by the OCR comparison. */
 import {CheckCheck, ScanLine} from 'lucide-react';
 
-export function ArchiveDiscrepancies({discrepancies}: {discrepancies: any[]}) {
+const NOT_DONE: Record<string, string> = {
+  NO_FILE: 'No signed FAP was uploaded for this snapshot, so nothing was compared.',
+  NOT_COMPARED: 'The signed FAP of this snapshot has no OCR comparison result.',
+};
+
+export function ArchiveDiscrepancies({discrepancies, state}: {discrepancies: any[]; state?: string}) {
+  const notDone = state ? NOT_DONE[state] : undefined;
   return (
     <div style={{background: '#ffffff', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0'}}>
       <div
@@ -23,16 +29,18 @@ export function ArchiveDiscrepancies({discrepancies}: {discrepancies: any[]}) {
           }}
         >
           <ScanLine size={16} />
-          <span>Perbandingan System FAP vs Hasil Dokumen OCR ({discrepancies.length} perbedaan)</span>
+          <span>System FAP vs signed document (OCR)</span>
         </div>
         <span className="subtle-chip" style={{fontSize: 11}}>
-          {discrepancies.length === 0
-            ? '✓ Matched / No Discrepancy'
-            : `${discrepancies.length} Field(s) Differ`}
+          {notDone ? 'Not compared' : discrepancies.length === 0 ? '✓ No differences' : `${discrepancies.length} field(s) differ`}
         </span>
       </div>
 
-      {discrepancies.length === 0 ? (
+      {notDone ? (
+        <div style={{padding: '16px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0', color: '#475569', fontSize: 13}}>
+          {notDone}
+        </div>
+      ) : discrepancies.length === 0 ? (
         <div
           style={{
             padding: '16px',
@@ -48,8 +56,7 @@ export function ArchiveDiscrepancies({discrepancies}: {discrepancies: any[]}) {
         >
           <CheckCheck size={18} style={{color: '#059669'}} />
           <span>
-            Semua kolom data sistem FAP yang dibandingkan telah sesuai atau tidak ditemukan perbedaan dengan
-            dokumen fisik OCR.
+            Every field that was compared matches the signed document.
           </span>
         </div>
       ) : (
@@ -82,7 +89,7 @@ export function ArchiveDiscrepancies({discrepancies}: {discrepancies: any[]}) {
                       fontWeight: 500,
                     }}
                   >
-                    {diff.ocrValue || '— (Kosong di dokumen)'}
+                    {diff.ocrValue || '— (empty in the document)'}
                   </td>
                   <td style={{padding: '8px 10px'}}>
                     <span

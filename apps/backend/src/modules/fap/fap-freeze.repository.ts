@@ -838,6 +838,26 @@ export class FapFreezeRepository {
       rows(CRM.frozenFapStageProgress, 'sort_order'),
       rows(CRM.frozenFapApprovalSteps, 'scope_type,round_no,sort_order,step_code'),
     ]);
+    // The snapshot made at the upload is taken before the file is scanned, so its own copy of the differences is always empty:
+    // the differences of that file's stored comparison are its result (the file was compared with exactly this snapshot).
+    let shown = discrepancies.map((x: any) => ({section: x.section_name, field: x.field_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
+    let remarks = head.comparison_remarks;
+    let compared = false;
+    if (head.uploaded_fap_file_id) {
+      const [[stored]] = await this.db.pool.query<any[]>(
+        `SELECT id,remarks FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? ORDER BY created_at DESC LIMIT 1`,
+        [head.uploaded_fap_file_id],
+      );
+      compared = !!stored || shown.length > 0;
+      if (stored && head.status_code_at_freeze === 'UPLOADED') {
+        const [live] = await this.db.pool.query<any[]>(
+          `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key<>? ORDER BY created_at,id`,
+          [stored.id, SHEET_MARKER],
+        );
+        shown = live.map((x: any) => ({section: x.section_name, field: x.field_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
+        remarks = stored.remarks || remarks;
+      }
+    }
     return {
       id: head.id,
       freezeVersion: head.freeze_version,
@@ -847,18 +867,13 @@ export class FapFreezeRepository {
       frozenByRole: head.frozen_by_role,
       stageCode: head.stage_code_at_freeze,
       statusCode: head.status_code_at_freeze,
-      comparisonRemarks: head.comparison_remarks,
+      comparisonRemarks: remarks,
       fapFile: head.uploaded_fap_file_name
         ? {id: head.uploaded_fap_file_id, name: head.uploaded_fap_file_name, path: head.uploaded_fap_file_path}
         : null,
-      discrepancies: discrepancies.map((x: any) => ({
-        section: x.section_name,
-        field: x.field_key,
-        label: x.field_label,
-        systemValue: x.system_value,
-        ocrValue: x.ocr_value,
-        resolution: x.resolution_status,
-      })),
+      // NO_FILE: no signed FAP was uploaded; NOT_COMPARED: a file but no scan result; else what the scan found
+      comparisonState: !head.uploaded_fap_file_id ? 'NO_FILE' : !compared ? 'NOT_COMPARED' : shown.length ? 'HAS_DIFFERENCES' : 'MATCHED',
+      discrepancies: shown,
       snapshot: {
         application: head,
         primaryContacts,

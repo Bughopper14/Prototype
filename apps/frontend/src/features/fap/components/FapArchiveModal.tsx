@@ -64,7 +64,8 @@ export function FapArchiveModal({
               {application.fapNumber || 'FAP Intake'}
             </div>
             <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
-              Permanent snapshots saved when the FAP stage is submitted, and again when its approval is decided.
+              Snapshots saved when a signed FAP is uploaded, when the FAP stage is submitted, and when its approval is decided.
+              A snapshot made at upload is removed if the file is replaced before the stage is submitted.
             </div>
           </div>
           <span
@@ -99,10 +100,10 @@ export function FapArchiveModal({
             }}
           >
             <Archive size={28} style={{color: '#94a3b8', margin: '0 auto 8px'}} />
-            <h4 style={{margin: '0 0 4px', color: '#334155'}}>Belum ada arsip submit untuk aplikasi ini</h4>
+            <h4 style={{margin: '0 0 4px', color: '#334155'}}>No snapshots yet for this application</h4>
             <p style={{margin: 0, fontSize: 13, color: '#64748b'}}>
-              Data snapshot FAP, catatan remarks, perbandingan OCR, dan lokasi penyimpanan dokumen akan
-              otomatis tersimpan secara permanen ketika FAP Stage di-submit dan beralih ke Pre-analysis.
+              A snapshot of the FAP data, the comparison remarks and the OCR comparison is saved when a signed FAP is
+              uploaded, when the FAP stage is submitted, and when its approval is decided.
             </p>
           </div>
         ) : (
@@ -124,7 +125,7 @@ export function FapArchiveModal({
             <ArchiveRemarks current={current} />
 
             {/* OCR Discrepancies / Differences Table */}
-            <ArchiveDiscrepancies discrepancies={discrepancies} />
+            <ArchiveDiscrepancies discrepancies={discrepancies} state={current?.comparisonState} />
 
             {/* System FAP Snapshot Collapsible Viewer */}
             <ArchiveSnapshotViewer
@@ -137,7 +138,7 @@ export function FapArchiveModal({
       </div>
       <div className="modal-actions">
         <button type="button" className="button primary" onClick={onClose}>
-          Tutup Arsip
+          Close
         </button>
       </div>
     </Modal>

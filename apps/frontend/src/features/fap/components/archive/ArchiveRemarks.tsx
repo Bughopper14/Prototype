@@ -16,7 +16,7 @@ export function ArchiveRemarks({current}: {current: any}) {
         }}
       >
         <FileText size={16} />
-        <span>Remarks &amp; Notes Tambahan dari Perbandingan Dokumen</span>
+        <span>Verification remarks of the document comparison</span>
       </div>
       <div
         style={{
@@ -31,7 +31,7 @@ export function ArchiveRemarks({current}: {current: any}) {
         }}
       >
         {current.comparisonRemarks ||
-          'Tidak ada catatan khusus / keterangan remarks tambahan saat verifikasi dokumen FAP.'}
+          'No remarks were written for this snapshot.'}
       </div>
     </div>
   );
