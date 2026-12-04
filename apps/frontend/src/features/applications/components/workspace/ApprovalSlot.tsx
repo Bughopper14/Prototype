@@ -130,7 +130,6 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
           {state === 'REJECTED' || state === 'REOPENED' ? 'Resubmit for approval' : 'Request approval'}
         </button>
       )}
-      {canSubmit && unsaved && <small className="muted">The deed is being stored. Try again in a moment.</small>}
       {actable.length > 0 && (
         <button
           type="button"

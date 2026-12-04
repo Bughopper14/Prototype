@@ -8,7 +8,7 @@ export default function OverviewPage() {
   return (
     <>
       <PageHeading page="Overview" newApplicationButton />
-      <AccessGate authority="CRM_OVERVIEW_VIEW" page="Overview">
+      <AccessGate authority="CRM_OVERVIEW_VIEW">
         <OverviewScreen rows={rows} user={user} open={openApplication} navigate={goTo} />
       </AccessGate>
     </>

@@ -846,7 +846,7 @@
 .detail-heading p.detail-meta .detail-meta-id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; }
 
 /* FAP registration number cell: label, value, then the generate button underneath */
-.intake-system-fields > .intake-fap-number { display: flex !important; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.intake-system-fields > .intake-fap-number { display: flex !important; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 4px; min-width: 0; }
 .intake-fap-number > span, .intake-fap-number > b { text-align: left; }
 .intake-fap-number .intake-fap-number-action { display: block; margin-top: 6px; }
 .intake-fap-number .intake-fap-number-action .button { white-space: nowrap; }

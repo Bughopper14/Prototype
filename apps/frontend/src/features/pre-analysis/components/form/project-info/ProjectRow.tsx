@@ -1,7 +1,7 @@
 /** One project (name, location, scope) under a head project. */
-import {Trash2} from 'lucide-react';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 import type {PreAnalysisProjectItem} from '@/features/pre-analysis/lib/types';
+import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
 
 export function ProjectRow({
   item,
@@ -38,25 +38,7 @@ export function ProjectRow({
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
         <span style={{fontSize: '0.7rem', fontWeight: 700, color: '#475569'}}>#{pIdx + 1}</span>
         {projects.length > 1 && (
-          <button
-            type="button"
-            onClick={() => handleRemoveProject(gIdx, pIdx)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#ef4444',
-              cursor: 'pointer',
-              padding: '2px 4px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '3px',
-              fontSize: '0.68rem',
-            }}
-            title="Delete this project item"
-          >
-            <Trash2 size={12} />
-            <span>Delete</span>
-          </button>
+          <DeleteEntryButton onClick={() => handleRemoveProject(gIdx, pIdx)} title="Delete this project item" />
         )}
       </div>
 
@@ -73,20 +55,7 @@ export function ProjectRow({
           >
             Project Name{dataField ? reqMark(dataField) : null}
           </label>
-          <input
-            type="text"
-            value={item.projectName || ''}
-            onChange={e => handleUpdateProject(gIdx, pIdx, 'projectName', e.target.value)}
-            onFocus={onFocus}
-            onClick={onFocus}
-            style={{
-              width: '100%',
-              padding: '5px 8px',
-              fontSize: '0.75rem',
-              borderRadius: '4px',
-              border: '1px solid #cbd5e1',
-            }}
-          />
+          <EntryInput size="row" value={item.projectName || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'projectName', v)} onFocus={onFocus} onClick={onFocus} />
         </div>
         <div>
           <label
@@ -100,20 +69,7 @@ export function ProjectRow({
           >
             Location
           </label>
-          <input
-            type="text"
-            value={item.location || ''}
-            onChange={e => handleUpdateProject(gIdx, pIdx, 'location', e.target.value)}
-            onFocus={onFocus}
-            onClick={onFocus}
-            style={{
-              width: '100%',
-              padding: '5px 8px',
-              fontSize: '0.75rem',
-              borderRadius: '4px',
-              border: '1px solid #cbd5e1',
-            }}
-          />
+          <EntryInput size="row" value={item.location || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'location', v)} onFocus={onFocus} onClick={onFocus} />
         </div>
       </div>
 
@@ -129,20 +85,7 @@ export function ProjectRow({
         >
           Scope
         </label>
-        <input
-          type="text"
-          value={item.scope || ''}
-          onChange={e => handleUpdateProject(gIdx, pIdx, 'scope', e.target.value)}
-          onFocus={onFocus}
-          onClick={onFocus}
-          style={{
-            width: '100%',
-            padding: '5px 8px',
-            fontSize: '0.75rem',
-            borderRadius: '4px',
-            border: '1px solid #cbd5e1',
-          }}
-        />
+        <EntryInput size="row" value={item.scope || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'scope', v)} onFocus={onFocus} onClick={onFocus} />
       </div>
     </div>
   );

@@ -25,11 +25,9 @@ export async function readRows(q: Queryable, applicationId: string): Promise<Sto
   const header = headers[0];
   if (!header) return null;
   const list = async (table: string) => (await q.query(live(table), [applicationId]))[0] as any[];
-  const [groups, projects, entities, shareholders, ubos, milestones, units, slik, lenders, suggestions, competitors, signatories] = await Promise.all([
+  const [groups, projects, ubos, milestones, units, slik, lenders, suggestions, competitors, signatories] = await Promise.all([
     list(CRM.preanalysisProjectGroups),
     list(CRM.preanalysisProjects),
-    list(CRM.preanalysisGroupEntities),
-    list(CRM.preanalysisEntityShareholders),
     list(CRM.preanalysisUbos),
     list(CRM.preanalysisMilestones),
     list(CRM.preanalysisUnitCompositions),
@@ -41,7 +39,7 @@ export async function readRows(q: Queryable, applicationId: string): Promise<Sto
   ]);
   const [choices] = await q.query(`SELECT * FROM ${CRM.preanalysisInvestmentChoices} WHERE application_id=?`, [applicationId]);
   return {
-    rows: {header, groups, projects, choices, entities, shareholders, ubos, milestones, units, slik, lenders, suggestions, competitors, signatories},
+    rows: {header, groups, projects, choices, ubos, milestones, units, slik, lenders, suggestions, competitors, signatories},
     version: iso(header.updated_at ?? header.created_at),
     changedBy: header.updated_by ?? header.created_by ?? null,
     hasUserSave: header.updated_by !== null && header.updated_by !== undefined,

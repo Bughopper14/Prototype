@@ -82,7 +82,7 @@ function ApplicationDetail() {
 
 export default function ApplicationPage() {
   return (
-    <AccessGate authority="CRM_APPLICATION_VIEW" page="Application">
+    <AccessGate authority="CRM_APPLICATION_VIEW">
       <ApplicationDetail />
     </AccessGate>
   );

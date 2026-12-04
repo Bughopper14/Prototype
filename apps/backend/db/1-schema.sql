@@ -1210,25 +1210,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_competitors` (
   KEY `idx_frz_prean_comp_freeze` (`preanalysis_freeze_id`),
   CONSTRAINT `fk_frozen_preanalysis_competitors_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_entity_shareholders` (
-  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `preanalysis_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `frozen_entity_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `row_position` int NOT NULL DEFAULT '0',
-  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `position` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `role` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `share_class` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `number_of_shares` bigint DEFAULT NULL,
-  `percentage` decimal(7,2) DEFAULT NULL,
-  `total_value` decimal(20,2) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_frz_prean_sh_freeze` (`preanalysis_freeze_id`),
-  KEY `fk_frz_prean_sh_entity` (`frozen_entity_id`),
-  CONSTRAINT `fk_frozen_preanalysis_entity_shareholders_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `fk_frz_prean_sh_entity` FOREIGN KEY (`frozen_entity_id`) REFERENCES `crm_frozen_preanalysis_group_entities` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1240,6 +1221,7 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `stage_code_at_freeze` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `status_code_at_freeze` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `application_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `signed_document_file_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `frozen_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `frozen_by_user_id` int DEFAULT NULL,
   `frozen_by_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -1275,7 +1257,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `show_ubo_information` tinyint(1) NOT NULL DEFAULT '0',
   `ubo_information` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `existing_finco_backup` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `group_structure_image_path` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `equipment_job_fit` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `utilization_duration` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `prior_liugong_experience` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -1307,22 +1288,8 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   UNIQUE KEY `uk_frz_prean_ver` (`source_application_id`,`freeze_version`),
   KEY `idx_frz_prean_app` (`source_application_id`,`is_latest_freeze`),
   KEY `idx_frz_prean_appfreeze` (`application_freeze_id`),
+  KEY `idx_frz_pa_forms_file` (`signed_document_file_id`),
   CONSTRAINT `fk_frz_prean_appfreeze` FOREIGN KEY (`application_freeze_id`) REFERENCES `crm_frozen_applications` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_group_entities` (
-  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `preanalysis_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `entity_kind` enum('HOLDING','SUBSIDIARY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `row_position` int NOT NULL DEFAULT '0',
-  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `subtitle` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `authorized_capital` decimal(20,2) DEFAULT NULL,
-  `paid_up_capital` decimal(20,2) DEFAULT NULL,
-  `management` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  PRIMARY KEY (`id`),
-  KEY `idx_frz_prean_ent_freeze` (`preanalysis_freeze_id`),
-  CONSTRAINT `fk_frozen_preanalysis_group_entities_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_investment_choices` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1345,7 +1312,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_lender_exposures` (
   `lender` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `plafond` decimal(20,2) DEFAULT NULL,
   `rate` decimal(6,2) DEFAULT NULL,
-  `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_lend_freeze` (`preanalysis_freeze_id`),
   KEY `fk_frz_prean_lend_slik_review` (`frozen_slik_review_id`),
@@ -1359,11 +1325,25 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_milestones` (
   `row_position` int NOT NULL DEFAULT '0',
   `year` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `milestone` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `entity` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_ms_freeze` (`preanalysis_freeze_id`),
   CONSTRAINT `fk_frozen_preanalysis_milestones_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_ocr_discrepancies` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `preanalysis_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `section_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `field_key` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `field_label` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `system_value` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `ocr_value` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `similarity` decimal(5,4) DEFAULT NULL,
+  `status_detail` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `resolution_status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_frz_pa_ocr_diff_freeze` (`preanalysis_freeze_id`),
+  CONSTRAINT `fk_frz_pa_ocr_discrepancies_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_project_groups` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1401,7 +1381,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_signatories` (
   `row_position` int NOT NULL DEFAULT '0',
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `position` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `signed_date` date DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_sign_freeze` (`preanalysis_freeze_id`),
   CONSTRAINT `fk_frozen_preanalysis_signatories_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
@@ -1410,7 +1389,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_slik_reviews` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `preanalysis_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `frozen_entity_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `entity_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `entity_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `row_position` int NOT NULL DEFAULT '0',
@@ -1420,9 +1398,7 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_slik_reviews` (
   `pefindo_notes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_slik_freeze` (`preanalysis_freeze_id`),
-  KEY `fk_frz_prean_slik_entity` (`frozen_entity_id`),
-  CONSTRAINT `fk_frozen_preanalysis_slik_reviews_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `fk_frz_prean_slik_entity` FOREIGN KEY (`frozen_entity_id`) REFERENCES `crm_frozen_preanalysis_group_entities` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `fk_frozen_preanalysis_slik_reviews_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_suggestions` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1452,7 +1428,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_unit_compositions` (
   `row_position` int NOT NULL DEFAULT '0',
   `asset_category` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `brand` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `unit_type` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `qty` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_unit_freeze` (`preanalysis_freeze_id`),
@@ -2223,28 +2198,43 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_competitors` (
   KEY `idx_prean_comp_app` (`application_id`,`row_position`),
   CONSTRAINT `fk_prean_comp_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_preanalysis_entity_shareholders` (
+CREATE TABLE IF NOT EXISTS `crm_preanalysis_document_ocr_comparisons` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `entity_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `row_position` int NOT NULL DEFAULT '0',
-  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `position` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `role` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `share_class` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `number_of_shares` bigint DEFAULT NULL,
-  `percentage` decimal(7,2) DEFAULT NULL,
-  `total_value` decimal(20,2) DEFAULT NULL,
+  `document_file_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `comparison_status` enum('PENDING','MATCHED','HAS_DIFFERENCES','APPROVED') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING',
+  `has_differences` tinyint(1) NOT NULL DEFAULT '0',
+  `pages` int DEFAULT NULL,
+  `not_read_count` int NOT NULL DEFAULT '0',
+  `system_chart_text` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `remarks` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `reviewed_by` int DEFAULT NULL,
+  `reviewed_at` timestamp(3) NULL DEFAULT NULL,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
-  `deleted_at` timestamp(3) NULL DEFAULT NULL,
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_prean_sh_app` (`application_id`,`row_position`),
-  KEY `fk_prean_sh_entity` (`entity_id`),
-  CONSTRAINT `fk_prean_sh_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_prean_sh_entity` FOREIGN KEY (`entity_id`) REFERENCES `crm_preanalysis_group_entities` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+  UNIQUE KEY `uk_pa_ocr_cmp_file` (`document_file_id`),
+  KEY `idx_pa_ocr_cmp_app` (`application_id`),
+  CONSTRAINT `fk_pa_ocr_cmp_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_pa_ocr_cmp_file` FOREIGN KEY (`document_file_id`) REFERENCES `crm_application_document_files` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_preanalysis_document_ocr_discrepancies` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `comparison_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `section_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `field_key` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `field_label` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `system_value` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `ocr_value` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `similarity` decimal(5,4) DEFAULT NULL,
+  `status_detail` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `resolution_status` enum('OPEN','ACCEPTED_SYSTEM','OVERRIDDEN_OCR','NOTED') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'OPEN',
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_pa_ocr_diff_cmp` (`comparison_id`),
+  CONSTRAINT `fk_pa_ocr_diff_cmp` FOREIGN KEY (`comparison_id`) REFERENCES `crm_preanalysis_document_ocr_comparisons` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_preanalysis_forms` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2278,7 +2268,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_forms` (
   `show_ubo_information` tinyint(1) NOT NULL DEFAULT '0',
   `ubo_information` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `existing_finco_backup` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `group_structure_image_path` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `equipment_job_fit` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `utilization_duration` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `prior_liugong_experience` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -2318,25 +2307,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_forms` (
   CONSTRAINT `fk_prean_project_status` FOREIGN KEY (`project_status_id`) REFERENCES `crm_master_preanalysis_project_statuses` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_prean_recommendation` FOREIGN KEY (`recommendation_id`) REFERENCES `crm_master_preanalysis_recommendations` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS `crm_preanalysis_group_entities` (
-  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `entity_kind` enum('HOLDING','SUBSIDIARY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `row_position` int NOT NULL DEFAULT '0',
-  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `subtitle` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `authorized_capital` decimal(20,2) DEFAULT NULL,
-  `paid_up_capital` decimal(20,2) DEFAULT NULL,
-  `management` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
-  `deleted_at` timestamp(3) NULL DEFAULT NULL,
-  `created_by` int DEFAULT NULL,
-  `updated_by` int DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_prean_ent_app` (`application_id`,`row_position`),
-  CONSTRAINT `fk_prean_ent_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_preanalysis_investment_choices` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2361,7 +2331,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_lender_exposures` (
   `lender` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `plafond` decimal(20,2) DEFAULT NULL,
   `rate` decimal(6,2) DEFAULT NULL,
-  `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `deleted_at` timestamp(3) NULL DEFAULT NULL,
@@ -2379,8 +2348,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_milestones` (
   `row_position` int NOT NULL DEFAULT '0',
   `year` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `milestone` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `entity` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `deleted_at` timestamp(3) NULL DEFAULT NULL,
@@ -2432,7 +2399,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_signatories` (
   `row_position` int NOT NULL DEFAULT '0',
   `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `position` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `signed_date` date DEFAULT NULL,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `deleted_at` timestamp(3) NULL DEFAULT NULL,
@@ -2447,7 +2413,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_signatories` (
 CREATE TABLE IF NOT EXISTS `crm_preanalysis_slik_reviews` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `entity_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `entity_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `entity_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `row_position` int NOT NULL DEFAULT '0',
@@ -2462,9 +2427,7 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_slik_reviews` (
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_prean_slik_app` (`application_id`,`row_position`),
-  KEY `fk_prean_slik_entity` (`entity_id`),
-  CONSTRAINT `fk_prean_slik_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_prean_slik_entity` FOREIGN KEY (`entity_id`) REFERENCES `crm_preanalysis_group_entities` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_prean_slik_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_preanalysis_suggestions` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2501,7 +2464,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_unit_compositions` (
   `row_position` int NOT NULL DEFAULT '0',
   `asset_category` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `brand` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `unit_type` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `qty` int NOT NULL DEFAULT '0',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),

@@ -41,7 +41,7 @@ export function DeliveryQaPreview() {
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
               <span style={{fontWeight: 600, color: '#0f172a'}}>
-                {data.qaDocumentName || data.qaIlinkComment || '-'}
+                {data.qaDocumentName || data.qaIlinkComment || ''}
               </span>
             </td>
           </tr>

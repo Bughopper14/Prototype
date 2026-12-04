@@ -2,6 +2,7 @@ import {Controller, Get, Res} from '@nestjs/common';
 import {many} from '../../core/db/query';
 import {USER_TABLES} from '../../core/db/user-tables';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
+import {PortalRoute} from '../../core/http/public.decorator';
 import {logAudit} from '../auth/session';
 import {canManageSystem} from '../users/manage-system';
 
@@ -16,6 +17,7 @@ type PortalApp = {
   role_name: string;
 };
 
+@PortalRoute()
 @Controller(API_PREFIX)
 export class PortalController {
   @Get('portal/apps')

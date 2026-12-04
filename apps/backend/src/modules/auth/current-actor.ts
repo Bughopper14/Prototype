@@ -10,6 +10,5 @@ export async function currentActor(request: WithHeaders): Promise<Actor | null> 
   return check.ok ? check.actor : null;
 }
 
-export const clientIp = (request: WithHeaders) =>
-  (request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for') || '').split(',')[0].trim() ||
-  null;
+/** The client address Express resolved (it only believes X-Forwarded-For from a trusted proxy, see TRUST_PROXY in main.ts). */
+export const clientIp = (request: {ip?: string}) => request.ip || null;

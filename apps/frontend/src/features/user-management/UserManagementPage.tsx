@@ -6,7 +6,7 @@ import {useEffect, useState} from 'react';
 import {Navigate} from 'react-router';
 
 export default function UserManagementPage() {
-  usePageTitle('User Management · LiuGong Apps Portal');
+  usePageTitle('User Management - LiuGong Apps Portal');
   const user = useSession();
   const [allowed, setAllowed] = useState<boolean | null>(null);
 

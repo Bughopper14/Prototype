@@ -26,7 +26,7 @@ export async function canManageSystem(actor: Actor) {
 
 export async function requireManageSystem(actor: Actor) {
   if (!(await canManageSystem(actor)))
-    throw new Problem(403, 'Anda tidak memiliki akses ke User Management.');
+    throw new Problem(403, 'You do not have access to User Management.');
 }
 
 /** Every /um route needs the portal-wide `manage_system` authority. */

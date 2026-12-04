@@ -13,7 +13,7 @@ export default function NotificationsPage() {
     markAllNotificationsRead,
   } = useCrm();
   return (
-    <AccessGate authority="CRM_NOTIFICATION_VIEW" page="Notifications">
+    <AccessGate authority="CRM_NOTIFICATION_VIEW">
       <EnhancedNotificationsPage
         notifications={notifications}
         readNotificationIds={readNotificationIds}

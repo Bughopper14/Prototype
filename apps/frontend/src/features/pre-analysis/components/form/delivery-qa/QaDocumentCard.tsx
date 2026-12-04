@@ -1,6 +1,7 @@
 /** The attached QA document, with rename and remove. */
-import {FileText, CheckCircle2, Upload, Trash2} from 'lucide-react';
+import {FileText, CheckCircle2, Upload} from 'lucide-react';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
+import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
 
 export function QaDocumentCard() {
   const {data, setData, scrollToPreviewElement} = usePreAnalysisContext();
@@ -44,11 +45,9 @@ export function QaDocumentCard() {
           <FileText size={20} />
         </div>
         <div style={{minWidth: 0, flex: 1}}>
-          <input
-            type="text"
+          <EntryInput
             value={data.qaDocumentName || data.qaIlinkComment || ''}
-            onChange={e => {
-              const val = e.target.value;
+            onChange={val => {
               setData(prev => ({
                 ...prev,
                 qaDocumentName: val,
@@ -56,16 +55,7 @@ export function QaDocumentCard() {
               }));
             }}
             onFocus={() => scrollToPreviewElement('preana-preview-cell-qaIlinkComment')}
-            style={{
-              width: '100%',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              color: '#0f172a',
-              border: '1px solid #cbd5e1',
-              borderRadius: '4px',
-              padding: '3px 6px',
-              background: '#ffffff',
-            }}
+            style={{fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', padding: '3px 6px', background: '#ffffff', borderRadius: '4px'}}
             title="Edit document name"
           />
           <div
@@ -126,9 +116,12 @@ export function QaDocumentCard() {
             }}
           />
         </label>
-        <button
-          type="button"
+        <DeleteEntryButton
+          variant="bordered"
           id="btn-remove-qa-doc"
+          label="Remove"
+          title="Remove attached document"
+          style={{fontSize: '0.72rem', padding: '5px 10px', color: '#b91c1c', gap: '4px'}}
           onClick={() => {
             setData(prev => ({
               ...prev,
@@ -138,24 +131,7 @@ export function QaDocumentCard() {
             }));
             scrollToPreviewElement('preana-preview-cell-qaIlinkComment');
           }}
-          style={{
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            padding: '5px 10px',
-            borderRadius: '4px',
-            background: '#fef2f2',
-            color: '#b91c1c',
-            border: '1px solid #fecaca',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-          }}
-          title="Remove attached document"
-        >
-          <Trash2 size={12} />
-          <span>Remove</span>
-        </button>
+        />
       </div>
     </div>
   );

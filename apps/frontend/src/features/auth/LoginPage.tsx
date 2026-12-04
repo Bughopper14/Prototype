@@ -4,10 +4,10 @@ import {LoginForm} from './components/LoginForm';
 import './login.css';
 
 export default function LoginPage() {
-  usePageTitle('Login · LiuGong Apps Portal');
+  usePageTitle('Sign in - LiuGong Apps Portal');
   const [params] = useSearchParams();
   const reason = params.get('reason');
   const notice =
-    reason || (params.get('timeout') ? 'Sesi Anda telah berakhir. Silakan login kembali.' : null);
+    reason || (params.get('timeout') ? 'Your session has ended. Please sign in again.' : null);
   return <LoginForm next={params.get('next') || undefined} notice={notice} />;
 }

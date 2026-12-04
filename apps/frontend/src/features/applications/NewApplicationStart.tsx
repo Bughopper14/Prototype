@@ -817,6 +817,3 @@ export function NewApplicationModal({
     </div>
   );
 }
-
-/** Backwards-compatible alias in case anything imports NewApplicationStart. */
-export const NewApplicationStart = NewApplicationModal;

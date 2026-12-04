@@ -6,6 +6,7 @@ import {Fields} from './Fields';
 
 export function Repeater({
   title,
+  titleExtra,
   fields,
   rows,
   onChange,
@@ -20,6 +21,8 @@ export function Repeater({
   onRowChange,
 }: {
   title: string;
+  /** Shown right after the title (the required mark of a form that looks its rules up itself). */
+  titleExtra?: React.ReactNode;
   fields: Field[];
   rows: any[];
   onChange: (v: any[]) => void;
@@ -73,7 +76,10 @@ export function Repeater({
     <>
       <div className="section-title">
         <div>
-          <h3>{toTitleCase(title)}</h3>
+          <h3>
+            {toTitleCase(title)}
+            {titleExtra}
+          </h3>
           {description && <p className="muted repeater-description">{description}</p>}
         </div>
         {!disabled && (

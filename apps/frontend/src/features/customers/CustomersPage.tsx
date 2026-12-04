@@ -6,7 +6,7 @@ import {CustomerDirectory} from './components/CustomerDirectory';
 export default function CustomersPage() {
   const {customers, rows, user, activities, openApplication, startNewApplication, notify} = useCrm();
   return (
-    <AccessGate authority="CRM_CUSTOMER_VIEW" page="Customers">
+    <AccessGate authority="CRM_CUSTOMER_VIEW">
       <CustomerDirectory
         customers={customers}
         rows={rows}

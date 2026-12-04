@@ -52,7 +52,6 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
   );
 
   // 2. Project Information
-  check('Project Information', 'Holding Group', 'holdingGroup', oldData?.holdingGroup, newData?.holdingGroup);
   check('Project Information', 'Project Name', 'projectName', oldData?.projectName, newData?.projectName);
   check(
     'Project Information',
@@ -118,13 +117,6 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
     'companyBackground',
     oldData?.companyBackground,
     newData?.companyBackground,
-  );
-  check(
-    'Customer & Group Background',
-    'Group Structure Graph',
-    'groupStructureImage',
-    oldData?.groupStructureImage ? 'Graph image attached' : 'None',
-    newData?.groupStructureImage ? 'Graph image attached' : 'None',
   );
   check(
     'Customer & Group Background',

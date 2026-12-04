@@ -1,6 +1,7 @@
 /** Full name and position / department of a signatory. */
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/features/pre-analysis/lib/types';
+import {EntryInput} from '@/shared/ui/EntryControls';
 
 export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number}) {
   const {handleUpdateSignatory, triggerSignatorySync, reqMark} = usePreAnalysisContext();
@@ -32,24 +33,15 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
         >
           Full Name :{roleKey ? reqMark(roleKey) : null}
         </label>
-        <input
-          type="text"
+        <EntryInput
           value={sig.name}
-          onChange={e => handleUpdateSignatory(idx, {name: e.target.value})}
+          onChange={v => handleUpdateSignatory(idx, {name: v})}
           onFocus={() => triggerSignatorySync(idx)}
           onClick={e => {
             e.stopPropagation();
             triggerSignatorySync(idx);
           }}
-          style={{
-            width: '100%',
-            padding: '6px 10px',
-            fontSize: '0.8rem',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            fontWeight: 700,
-            color: '#0f172a',
-          }}
+          style={{padding: '6px 10px', fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', borderRadius: '4px'}}
         />
       </div>
       <div>
@@ -64,23 +56,15 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
         >
           Position / Department :
         </label>
-        <input
-          type="text"
+        <EntryInput
           value={sig.position}
-          onChange={e => handleUpdateSignatory(idx, {position: e.target.value})}
+          onChange={v => handleUpdateSignatory(idx, {position: v})}
           onFocus={() => triggerSignatorySync(idx)}
           onClick={e => {
             e.stopPropagation();
             triggerSignatorySync(idx);
           }}
-          style={{
-            width: '100%',
-            padding: '6px 10px',
-            fontSize: '0.8rem',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            color: '#334155',
-          }}
+          style={{padding: '6px 10px', fontSize: '0.8rem', color: '#334155', borderRadius: '4px'}}
         />
       </div>
     </div>

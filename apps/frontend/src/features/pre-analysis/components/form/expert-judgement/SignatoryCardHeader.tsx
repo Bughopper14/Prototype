@@ -1,5 +1,5 @@
 /** Role of a signatory and its delete button. */
-import {Trash2} from 'lucide-react';
+import {DeleteEntryButton} from '@/shared/ui/EntryControls';
 import {useMasterData} from '@/shared/master-data';
 import {roleFieldKey, roleLabel} from '@/features/pre-analysis/lib/signatory-roles';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
@@ -113,27 +113,7 @@ export function SignatoryCardHeader({
 
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
         {currentSignatories.length > 1 && (
-          <button
-            type="button"
-            onClick={() => handleRemoveSignatory(idx)}
-            title="Delete this signatory"
-            style={{
-              border: '1px solid #fecaca',
-              background: '#fef2f2',
-              color: '#ef4444',
-              borderRadius: '4px',
-              padding: '3px 8px',
-              cursor: 'pointer',
-              fontSize: '0.7rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontWeight: 700,
-            }}
-          >
-            <Trash2 size={12} />
-            Delete
-          </button>
+          <DeleteEntryButton variant="bordered" onClick={() => handleRemoveSignatory(idx)} title="Delete this signatory" />
         )}
       </div>
     </div>

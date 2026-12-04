@@ -1,9 +1,4 @@
-/** Small text helpers: static asset url, strip HTML, plafon number parse / format. */
-
-/** Static files are served from /public at the site root. */
-export function getStaticAssetUrl(relativePath: string): string {
-  return relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
-}
+/** Small text helpers: strip HTML, plafon number parse / format. */
 
 export function stripHtmlTags(val: any): string {
   if (typeof val !== 'string') return val ?? '';

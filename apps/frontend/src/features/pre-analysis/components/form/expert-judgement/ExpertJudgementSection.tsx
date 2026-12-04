@@ -12,7 +12,6 @@ export function ExpertJudgementSection() {
       id="sec7"
       step="07"
       title="7. PRELIMINARY ASSESSMENT"
-      highlight
       contentStyle={{padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px'}}
     >
       <GoodProjectCustomerToggles />

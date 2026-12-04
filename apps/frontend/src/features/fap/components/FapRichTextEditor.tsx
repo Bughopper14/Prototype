@@ -1,5 +1,5 @@
-/** TinyMCE editor for the FAP form (reference comments, proposal notes). */
-import {getStaticAssetUrl} from '@/features/pre-analysis/lib/text';
+/** TinyMCE editor of the FAP form (reference comments, proposal notes, and the deed remarks of Legal): it can limit the text to the lines the FAP preview cell has room for. */
+import {getStaticAssetUrl} from '@/shared/lib/static-asset';
 import {safeHtml} from '@/shared/lib/sanitize-html';
 import {
   CRM_EDITOR_TOOLBAR,
@@ -9,7 +9,7 @@ import {
 import {Editor} from '@tinymce/tinymce-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
-export interface RichEditorLineLimitSpec {
+export interface FapLineLimitSpec {
   maxLines: number;
   /** Live cell ID inside the FAP preview iframe for exact runtime layout/font measurement. */
   previewCellId?: string;
@@ -22,7 +22,7 @@ export interface RichEditorLineLimitSpec {
   previewParagraphMarginBottomPx?: number;
 }
 
-export interface CrmRichTextEditorProps {
+export interface FapRichTextEditorProps {
   value?: string;
   onChange: (val: string) => void;
   onFocus?: () => void;
@@ -37,7 +37,7 @@ export interface CrmRichTextEditorProps {
   /** Optional maximum plain-text character limit (including spaces, matching TinyMCE wordcount). */
   maxLength?: number;
   /** Optional rendered line limit measured against the target FAP preview cell geometry. */
-  lineLimit?: RichEditorLineLimitSpec;
+  lineLimit?: FapLineLimitSpec;
 }
 
 function countVisibleCharacters(text: string): number {
@@ -115,7 +115,7 @@ function truncateTextToHtmlLimit(rawText: string, maxChars: number): string {
   return result;
 }
 
-export function CrmRichTextEditor({
+export function FapRichTextEditor({
   value = '',
   onChange,
   onFocus,
@@ -129,12 +129,12 @@ export function CrmRichTextEditor({
   id,
   maxLength,
   lineLimit,
-}: CrmRichTextEditorProps) {
+}: FapRichTextEditorProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<any>(null);
   const maxLengthRef = useRef<number | undefined>(maxLength);
   maxLengthRef.current = maxLength;
-  const lineLimitRef = useRef<RichEditorLineLimitSpec | undefined>(lineLimit);
+  const lineLimitRef = useRef<FapLineLimitSpec | undefined>(lineLimit);
   lineLimitRef.current = lineLimit;
   const measurerRef = useRef<HTMLDivElement | null>(null);
   const isRestoringRef = useRef(false);
@@ -147,7 +147,7 @@ export function CrmRichTextEditor({
 
   const measureHtmlLines = (
     html: string,
-    spec: RichEditorLineLimitSpec | undefined = lineLimitRef.current,
+    spec: FapLineLimitSpec | undefined = lineLimitRef.current,
   ): number => {
     if (!spec || typeof document === 'undefined') return 0;
     const trimmed = (html || '').trim();

@@ -12,6 +12,8 @@ export type SessionUser = {
   role: string;
   displayRole: string;
   isAdmin: boolean;
+  /** False when the account has no role on the CRM app (portal only). */
+  crmAccess: boolean;
   authorities: string[];
   source: 'portal';
 };
@@ -88,7 +90,7 @@ export function RequireSession({children}: {children: ReactNode}) {
             marginBottom: '16px',
           }}
         />
-        <p style={{fontSize: '14px', fontWeight: 500}}>Menghubungkan ke server...</p>
+        <p style={{fontSize: '14px', fontWeight: 500}}>Connecting to the server...</p>
         <style>{`@keyframes sessionSpin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );

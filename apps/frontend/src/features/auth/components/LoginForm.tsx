@@ -17,10 +17,10 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
         body: JSON.stringify({username: form.get('username'), password: form.get('password'), next}),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Login gagal');
+      if (!response.ok) throw new Error(data.error || 'Sign in failed');
       window.location.assign(data.redirect || '/gallery');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Login gagal');
+      setError(e instanceof Error ? e.message : 'Sign in failed');
       setBusy(false);
     }
   }
@@ -49,8 +49,8 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
                 <ShieldCheck size={20} />
               </div>
               <div>
-                <h1>Selamat Datang</h1>
-                <span>Masuk ke portal dengan akun Anda</span>
+                <h1>Welcome</h1>
+                <span>Sign in to the portal with your account</span>
               </div>
             </div>
             <hr className="lp-divider" />
@@ -107,12 +107,12 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
                 {busy ? (
                   <>
                     <Loader2 size={18} className="lp-spin" />
-                    Memverifikasi...
+                    Verifying...
                   </>
                 ) : (
                   <>
                     <LogIn size={18} />
-                    Masuk ke Portal
+                    Sign in to the Portal
                   </>
                 )}
               </button>
@@ -121,12 +121,12 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
 
           <div className="lp-accent">
             <Lock size={12} />
-            <span>Koneksi Aman &bull; Liugong Finance Indonesia &copy; {new Date().getFullYear()}</span>
+            <span>Secure connection, Liugong Finance Indonesia &copy; {new Date().getFullYear()}</span>
           </div>
         </div>
 
         <p className="lp-footer">
-          Hanya untuk pengguna yang <b>berwenang</b>. Jika ada masalah, hubungi IT Admin.
+          For <b>authorized</b> users only. If you have a problem, contact the IT admin.
         </p>
       </div>
     </main>

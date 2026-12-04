@@ -7,7 +7,7 @@ import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
 import {ChevronRight, Layers, Lock, Pencil, Plus, Power, Trash2, Zap, History} from 'lucide-react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import {useNavigate, useParams, useSearchParams} from 'react-router';
+import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
 import {workflowApi, type Catalog, type WorkflowHeader, type WorkflowLogRow} from './api';
@@ -366,20 +366,11 @@ function WorkflowSetup() {
   const {notify} = useCrm();
   const navigate = useNavigate();
   const {workflowId} = useParams<{workflowId?: string}>();
-  const [params] = useSearchParams();
-  const legacyOpenId = params.get('open');
   const [rows, setRows] = useState<WorkflowHeader[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // Normalize legacy /workflows?open=<id> links into /workflows/<id>
-  useEffect(() => {
-    if (!workflowId && legacyOpenId) {
-      navigate(workflowHref(legacyOpenId), {replace: true});
-    }
-  }, [workflowId, legacyOpenId, navigate]);
-
-  const openId = workflowId ? decodeURIComponent(workflowId) : legacyOpenId;
+  const openId = workflowId ? decodeURIComponent(workflowId) : null;
 
   const reload = useCallback(
     () =>
@@ -449,7 +440,7 @@ export default function WorkflowRoute() {
   return (
     <>
       <PageHeading page="Workflow" />
-      <AccessGate authority="CRM_WORKFLOW_VIEW" page="Workflow">
+      <AccessGate authority="CRM_WORKFLOW_VIEW">
         <WorkflowSetup />
       </AccessGate>
     </>

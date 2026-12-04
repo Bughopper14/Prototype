@@ -116,8 +116,7 @@ export function useLegalEditor({
   // appear, so the database always has the deed that is shown (approval works on the stored deed). Each one is tried once per application.
   const storedAuto = useRef(new Set<string>());
   useEffect(() => {
-    // after the FAP stage is submitted a deed is only added by the user, never by this automatic save
-    if (!application?.id || application.isNew || application.fapFormLocked || disabled) return;
+    if (!application?.id || application.isNew || disabled) return;
     const pending = deeds.filter(
       d =>
         String(d.id).startsWith('system-') &&

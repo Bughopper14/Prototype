@@ -23,8 +23,6 @@ export function AccordionSection({
   id: string;
   step: string;
   title: string;
-  /** kept for the callers: the last section used to be drawn darker, the FAP form has no such variant */
-  highlight?: boolean;
   contentStyle: CSSProperties;
   children: ReactNode;
 }) {

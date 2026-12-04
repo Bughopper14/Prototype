@@ -1,8 +1,8 @@
 /** One head project: its title bar with add / delete, and the list of its projects. */
 import {ProjectRow} from '@/features/pre-analysis/components/form/project-info/ProjectRow';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
-import {Plus, Trash2} from 'lucide-react';
 import type {PreAnalysisProjectGroup, PreAnalysisProjectItem} from '@/features/pre-analysis/lib/types';
+import {AddEntryButton, DeleteEntryButton} from '@/shared/ui/EntryControls';
 
 export function ProjectGroupCard({
   group,
@@ -28,7 +28,6 @@ export function ProjectGroupCard({
   handleUpdateProject: (gIdx: number, pIdx: number, key: keyof PreAnalysisProjectItem, val: string) => void;
 }) {
   const {reqMark} = usePreAnalysisContext();
-  const letter = String.fromCharCode(65 + gIdx);
 
   const projects =
     group.projects && group.projects.length > 0
@@ -76,57 +75,28 @@ export function ProjectGroupCard({
                 flexShrink: 0,
               }}
             >
-              {letter}
+              {gIdx + 1}
             </span>
             <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#0f172a', margin: 0}}>
-              Head Project {letter}
+              Head Project Name
               {dataField ? reqMark(dataField) : null}
             </label>
           </div>
 
           <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
-            <button
-              type="button"
+            <AddEntryButton
+              variant="light"
+              label="Add Project"
               onClick={() => handleAddProject(gIdx)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: '#eff6ff',
-                color: '#1d4ed8',
-                border: '1px solid #bfdbfe',
-                borderRadius: '5px',
-                padding: '3px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-              title={`Add Project Item to Head ${letter}`}
-            >
-              <Plus size={12} />
-              <span>Add Project to Head {letter}</span>
-            </button>
+              title="Add a project to this head project"
+            />
             {currentGroups.length > 1 && (
-              <button
-                type="button"
+              <DeleteEntryButton
+                size="md"
+                label="Delete Head Project"
                 onClick={() => handleRemoveGroup(gIdx)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#ef4444',
-                  cursor: 'pointer',
-                  padding: '2px 6px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '0.7rem',
-                  fontWeight: 700,
-                }}
-                title={`Delete Head Project ${letter}`}
-              >
-                <Trash2 size={13} />
-                <span>Delete Head Project</span>
-              </button>
+                title="Delete this head project"
+              />
             )}
           </div>
         </div>
@@ -137,7 +107,7 @@ export function ProjectGroupCard({
           onChange={e => handleUpdateHeadName(gIdx, e.target.value)}
           onFocus={onFocus}
           onClick={onFocus}
-          aria-label={'Head Project ' + letter + ' Name'}
+          aria-label="Head project name"
           style={{
             width: '100%',
             padding: '7px 10px',
@@ -153,17 +123,6 @@ export function ProjectGroupCard({
 
       {/* PROJECT ITEMS UNDER THIS HEAD PROJECT */}
       <div style={{display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '6px'}}>
-        <span
-          style={{
-            fontSize: '0.68rem',
-            fontWeight: 700,
-            color: '#64748b',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px',
-          }}
-        >
-          Project List ({letter})
-        </span>
         {projects.map((item, pIdx) => (
           <ProjectRow
             key={item.id || pIdx}

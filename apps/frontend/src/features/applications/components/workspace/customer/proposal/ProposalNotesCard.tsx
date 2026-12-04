@@ -2,7 +2,7 @@
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
 import {highlightFormElement} from '@/features/applications/hooks/useFapPreviewSync';
-import {CrmRichTextEditor} from '@/shared/ui/CrmRichTextEditor';
+import {FapRichTextEditor} from '@/features/fap/components/FapRichTextEditor';
 import {FileText} from 'lucide-react';
 import {FORM_SECTION} from '@liugong/shared';
 
@@ -50,7 +50,7 @@ export function ProposalNotesCard() {
         Additional notes or specific terms for this financing application proposal
       </p>
       <div>
-        <CrmRichTextEditor
+        <FapRichTextEditor
           id="fap-form-proposalNotes"
           dataField="proposalNotes"
           value={draft.financingProposal?.notes || ''}

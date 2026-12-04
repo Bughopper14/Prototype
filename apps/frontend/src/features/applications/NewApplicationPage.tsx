@@ -18,5 +18,5 @@ export default function NewApplicationPage() {
     navigate(CRM_PAGES[1].href, {replace: true});
   }, [customerId, navigate, startNewApplication]);
 
-  return <AccessGate authority="CRM_APPLICATION_CREATE" page="New application">{null}</AccessGate>;
+  return <AccessGate authority="CRM_APPLICATION_CREATE">{null}</AccessGate>;
 }

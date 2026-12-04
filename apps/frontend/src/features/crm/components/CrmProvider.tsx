@@ -148,7 +148,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   const notify = useCallback((message: string, tone?: 'info' | 'error') => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    const resolvedTone = tone ?? (/^(failed|could not|error|cannot|gagal)/i.test(message.trim()) ? 'error' : 'info');
+    const resolvedTone = tone ?? (/^(failed|could not|error|cannot)/i.test(message.trim()) ? 'error' : 'info');
     setToast({message, tone: resolvedTone});
     toastTimer.current = window.setTimeout(() => {
       toastTimer.current = null;
@@ -179,8 +179,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       }
       setError('');
     } catch (e: any) {
-      if (!e?.message?.toLowerCase().includes('session') && !e?.message?.toLowerCase().includes('sesi')) {
-        setError(e?.message || 'Gagal memuat data');
+      if (!e?.message?.toLowerCase().includes('session')) {
+        setError(e?.message || 'Could not load the data');
       }
     } finally {
       setLoading(false);

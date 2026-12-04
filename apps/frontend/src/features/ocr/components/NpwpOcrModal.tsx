@@ -368,7 +368,7 @@ export function NpwpOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => notify?.(e.message || 'Data NPWP perusahaan gagal disimpan ke database.'));
+        .catch(e => notify?.(e.message || 'The company NPWP data could not be saved.'));
     } else if (tempKey) {
       api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}).catch(e =>
         notify?.(e.message || 'The NPWP scan was not added to the document checklist.'),

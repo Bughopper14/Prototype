@@ -129,7 +129,6 @@ export function useSignatories(
       role: defaultRole,
       name: '',
       position: '',
-      date: '',
     };
     const updated = [...currentSignatories, newSig];
     updateSignatories(updated);

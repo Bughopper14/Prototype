@@ -27,9 +27,7 @@ export function syncCustomerAndPicIntoPreAnalysis(
 
   return {
     ...prevData,
-    preAnalysisNo: isAppNew
-      ? 'Auto (Generated on save)'
-      : prevData.preAnalysisNo || 'Auto (Generated on save)',
+    preAnalysisNo: isAppNew ? '' : prevData.preAnalysisNo || '',
     customerProjectName: companyName || (isAppNew ? '' : prevData.customerProjectName),
     taxId: npwp || (isAppNew ? '' : prevData.taxId),
     fapNumber: isAppNew ? '' : fapNumber || prevData.fapNumber || '',

@@ -6,6 +6,8 @@ import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnaly
 
 export function CustomerGroupPreview() {
   const {handlePreviewCellClick, data} = usePreAnalysisContext();
+  // the UBOs that have something filled in, one line each: name (date of birth)
+  const ubos = (Array.isArray(data.uboInfo) ? data.uboInfo : []).filter(u => u.name || u.dateOfBirth);
   return (
     <>
       <PreviewSectionTitle n={3} field="uboInfo">
@@ -22,20 +24,14 @@ export function CustomerGroupPreview() {
               onClick={() => handlePreviewCellClick('uboInfo', 'sec3')}
               style={{width: '74%', padding: '4px 6px', cursor: 'pointer'}}
             >
-              {Array.isArray(data.uboInfo) && data.uboInfo.some(u => u.name || u.dateOfBirth) ? (
-                <div style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
-                  {data.uboInfo
-                    .filter(u => u.name || u.dateOfBirth)
-                    .map((u, i) => (
-                      <div key={u.id || i}>
-                        {u.name || '-'}
-                        {u.dateOfBirth ? ` (Date of Birth: ${formatPreviewDate(u.dateOfBirth)})` : ''}
-                      </div>
-                    ))}
-                </div>
-              ) : (
-                <span>-</span>
-              )}
+              <div style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
+                {ubos.map((u, i) => (
+                  <div key={u.id || i}>
+                    {u.name || '-'}
+                    {u.dateOfBirth ? ` (${formatPreviewDate(u.dateOfBirth)})` : ''}
+                  </div>
+                ))}
+              </div>
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -77,50 +73,6 @@ export function CustomerGroupPreview() {
                   </div>
                 )}
 
-                {/* Manual Uploaded Group Shareholding Structure Graph (Optional) */}
-                {Boolean(data.groupStructureImage) && (
-                  <div
-                    id="preana-preview-cell-groupStructureImage"
-                    onClick={e => {
-                      e.stopPropagation();
-                      handlePreviewCellClick('groupStructureImage', 'sec3');
-                    }}
-                    style={{
-                      marginTop: '10px',
-                      marginBottom: '6px',
-                      textAlign: 'center',
-                      background: '#f8fafc',
-                      padding: '8px',
-                      borderRadius: '4px',
-                      border: '1px solid #cbd5e1',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: '7.5pt',
-                        fontWeight: 600,
-                        color: '#64748b',
-                        marginBottom: '6px',
-                        textAlign: 'left',
-                      }}
-                    >
-                      Group Shareholding Structure Chart:
-                    </div>
-                    <img
-                      src={data.groupStructureImage}
-                      alt="Group Shareholding Structure Chart"
-                      style={{
-                        maxWidth: '100%',
-                        maxHeight: '440px',
-                        objectFit: 'contain',
-                        borderRadius: '4px',
-                        display: 'inline-block',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                      }}
-                    />
-                  </div>
-                )}
               </td>
             </tr>
           )}
@@ -156,7 +108,7 @@ export function CustomerGroupPreview() {
                         {m.year}
                       </td>
                       <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
-                        {m.milestone || m.description}
+                        {m.milestone}
                       </td>
                     </tr>
                   ))}

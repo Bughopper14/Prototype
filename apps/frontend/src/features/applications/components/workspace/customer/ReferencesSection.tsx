@@ -1,6 +1,6 @@
 /** Customer section 07: bank and leasing references, total monthly installment and comments. */
 import {useWorkspace} from '@/features/applications/components/workspace/WorkspaceContext';
-import {CrmRichTextEditor} from '@/shared/ui/CrmRichTextEditor';
+import {FapRichTextEditor} from '@/features/fap/components/FapRichTextEditor';
 import {Repeater} from '@/shared/ui/Repeater';
 import {money} from '@/shared/lib/format';
 import {bankFields, FORM_SECTION} from '@liugong/shared';
@@ -122,7 +122,7 @@ export function ReferencesSection() {
               Comments
               <RequiredStar field="referenceComments" section={FORM_SECTION.BANKS} />
             </label>
-            <CrmRichTextEditor
+            <FapRichTextEditor
               id="fap-form-referenceComments"
               dataField="referenceComments"
               value={draft.referenceComments || ''}
