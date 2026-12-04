@@ -1,4 +1,0 @@
-{"preanRecommendations":[{"value":"RECOMMENDED-TO-FULL-DOCUMENTATION","name":"Recommended to Full Documentation","active":true,"negative":false},{"value":"NOT-RECOMMENDED-FULL-DOCUMENTATION","name":"Not Recommend to Full Documentation","active":true,"negative":true}],
-"preanProjectStatuses":[{"value":"NOT-YET-STARTED","name":"Not Yet Started","active":true},{"value":"OTHERS","name":"Others","active":true,"requiresRemarks":true}],
-"preanSignatoryRoles":[{"value":"PROPOSED-BY","name":"Propose by","active":true},{"value":"REVIEWED-BY","name":"Reviewed by","active":true},{"value":"APPROVED-BY","name":"Approved by","active":true}],
-"preanInvestmentPlanOptions":[{"value":"TENOR","name":"Tenor","active":true},{"value":"RATE","name":"Rate","active":true},{"value":"DOWN-PAYMENT","name":"Down Payment","active":true}]}
