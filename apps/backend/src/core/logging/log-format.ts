@@ -1,8 +1,8 @@
 /**
  * The one line format of every log file, backend and frontend alike (the backend writes both):
  *
- *   TIMESTAMP               | LEVEL | SERVICE | TOOK     | STATUS | METHOD | ENDPOINT                      | USER   | REQ-ID   | MESSAGE
- *   2026-12-02 16:31:04.512 | INFO  | API     |     12ms | 200    | GET    | /applications/A-021-26-00032  | angel  | a1b2c3d4 | ok
+ *   TIMESTAMP               | LEVEL | SERVICE | MODULE | TOOK     | STATUS | METHOD | ENDPOINT                      | USER   | REQ-ID   | MESSAGE
+ *   2026-12-02 16:31:04.512 | INFO  | API     | CRM    |     12ms | 200    | GET    | /applications/A-021-26-00032  | angel  | a1b2c3d4 | ok
  *
  * One event is one line. The columns are padded and separated by " | " (a value longer than its column pushes the rest right, the
  * bars still mark the columns), so the files read as a table and can be searched with grep (for example `grep ERROR`, or `grep a1b2c3d4` to follow one request from the browser to the API).
@@ -18,11 +18,29 @@ export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
  */
 export type LogService = 'API' | 'APP' | 'OCR' | 'JS' | 'NAV' | 'CONS';
 
+/**
+ * The app of the Apps Hub the event belongs to: HUB = the hub itself (login, gallery, access), USERS = User Management, CRM = the CRM Dashboard.
+ * "-" when the event belongs to none (the backend starting, a request for /health).
+ */
+export type LogModule = 'HUB' | 'USERS' | 'CRM' | '-';
+
+/** The module of an API path (/um/users) or a page path (/crm-dashboard/applications). A leading /api/v1 is ignored. */
+export function moduleOf(endpoint?: string): LogModule {
+  const path = (endpoint ?? '').replace(/^\/api(\/v1)?(?=\/)/, '').split('?')[0];
+  if (!path || path === '/') return '-';
+  if (/^\/(um|user-management)(\/|$)/.test(path)) return 'USERS';
+  if (/^\/(auth|portal|login|gallery)(\/|$)/.test(path)) return 'HUB';
+  if (/^\/(health|mysql|client-logs)(\/|$)/.test(path)) return '-';
+  return 'CRM';
+}
+
 export type LogEvent = {
   /** milliseconds since the epoch; now when left out */
   time?: number;
   level: LogLevel;
   service: LogService;
+  /** the app it belongs to; worked out from the endpoint when left out (OCR is always CRM) */
+  module?: LogModule;
   /** how long it took, in milliseconds */
   tookMs?: number;
   /** HTTP status, 0 when the request never got an answer */
@@ -43,6 +61,7 @@ const COLUMNS: [name: string, width: number, right?: boolean][] = [
   ['TIMESTAMP', 23],
   ['LEVEL', 5],
   ['SERVICE', 7],
+  ['MODULE', 6],
   ['TOOK', 8, true],
   ['STATUS', 6],
   ['METHOD', 6],
@@ -92,6 +111,7 @@ export function formatLogLine(event: LogEvent) {
     formatTimestamp(event.time ?? Date.now()),
     event.level,
     event.service,
+    event.module ?? (event.service === 'OCR' ? 'CRM' : moduleOf(event.endpoint)),
     took,
     event.status === undefined ? '-' : String(event.status),
     word(event.method, 6),
