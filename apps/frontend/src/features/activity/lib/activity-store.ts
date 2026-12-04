@@ -7,33 +7,8 @@ import {api} from '@/shared/lib/api';
 import {resolveSubSectionName} from './sub-section';
 import {ActivityChangeItem, SystemActivity} from './types';
 
-const NOTIFICATION_READ_KEY = 'crm_notification_read_ids_v2';
-
 /** Fired after the feed changed (an activity was recorded). */
 export const ACTIVITY_EVENT = 'crm-activity-state-change';
-
-const readStorageKey = (userId?: number | string | null) =>
-  userId !== undefined && userId !== null && String(userId).trim() !== ''
-    ? `${NOTIFICATION_READ_KEY}:${userId}`
-    : NOTIFICATION_READ_KEY;
-
-export function getReadNotificationIds(userId?: number | string | null): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  try {
-    const raw = localStorage.getItem(readStorageKey(userId));
-    return new Set(raw ? JSON.parse(raw) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function saveReadNotificationIds(ids: Set<string>, userId?: number | string | null) {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(readStorageKey(userId), JSON.stringify(Array.from(ids)));
-    window.dispatchEvent(new CustomEvent('crm-notification-state-change'));
-  } catch {}
-}
 
 /** Every change row names its section and sub section, so the cards can show Bagian › Sub Section › Kolom. */
 function normalize(a: SystemActivity): SystemActivity {

@@ -23,30 +23,28 @@ export type WorkflowStage = {code: string; name: string; groupCode: string; form
 /** The screen a workflow stage opens, decided by the form of the stage (see screenOfStage). The code or name of the stage never decides it. */
 export const screenOf = (stage: {code: string; formCode?: string | null}): string => screenOfStage(stage);
 
-/** Resolves the initial workspace screen and stage code when opening with an explicit tab (e.g. FAP tab 0 vs Pre-analysis tab 8). */
+/** Resolves the initial workspace screen and stage code when opening with an explicit tab and/or preferred stage. */
 export const stageForTab = (a: any, tab?: number, preferredStageCode?: string): {screen: string; code: string} => {
   const wfStages: WorkflowStage[] = a?.workflow?.stages || [];
+  const preferred = preferredStageCode ? wfStages.find(s => s.code === preferredStageCode) : undefined;
   const findCode = (scr: string) => wfStages.find(s => screenOf(s) === scr)?.code;
   if (tab === 8) {
     return {
       screen: SCREEN.PRE_ANALYSIS,
-      code: findCode(SCREEN.PRE_ANALYSIS) || a?.stage || firstStageCode() || '',
+      code: (preferred && screenOf(preferred) === SCREEN.PRE_ANALYSIS ? preferred.code : undefined) || findCode(SCREEN.PRE_ANALYSIS) || a?.stage || firstStageCode() || '',
     };
   }
   if (tab !== undefined && [0, 1, 5].includes(tab)) {
     return {
       screen: SCREEN.FAP,
-      code: findCode(SCREEN.FAP) || a?.stage || firstStageCode() || '',
+      code: (preferred && screenOf(preferred) === SCREEN.FAP ? preferred.code : undefined) || findCode(SCREEN.FAP) || a?.stage || firstStageCode() || '',
     };
   }
-  if (preferredStageCode) {
-    const matched = wfStages.find(s => s.code === preferredStageCode);
-    if (matched) {
-      return {
-        screen: screenOf(matched),
-        code: matched.code,
-      };
-    }
+  if (preferred) {
+    return {
+      screen: screenOf(preferred),
+      code: preferred.code,
+    };
   }
   const screen = initialScreen(a);
   return {

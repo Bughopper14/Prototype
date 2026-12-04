@@ -15,6 +15,10 @@ export const AUTHORITY_CATALOG: AuthorityDef[] = [
   {name: 'CRM_MASTER-DATA_VIEW', description: 'Melihat tab dan daftar Customize Master Data'},
   {name: 'CRM_MASTER-DATA_MANAGE', description: 'Menambah, mengedit, dan mengaktifkan/menonaktifkan Customize Master Data'},
   {name: 'CRM_NOTIFICATION_VIEW', description: 'Melihat menu dan daftar Notifikasi sistem CRM'},
+  {
+    name: 'CRM_NOTIFICATION_ADMIN',
+    description: 'Melihat semua notifikasi sistem CRM lintas pengguna (Admin View)',
+  },
   {name: 'CRM_ACTIVITY_VIEW', description: 'Melihat menu riwayat aktivitas (Activity Audit Trail) CRM'},
   {name: 'CRM_MASTER-DATA_QUICK-ADD', description: 'Menambah opsi baru langsung ke master data via tombol \'+ Tambah Pilihan\''},
   {name: 'CRM_CUSTOMER-PIC_VIEW', description: 'Melihat seksi 1 (Customer & PIC) pada aplikasi pembiayaan'},

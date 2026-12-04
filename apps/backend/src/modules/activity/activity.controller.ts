@@ -1,11 +1,18 @@
 import {Controller, Get, Patch, Res} from '@nestjs/common';
 import {ensure} from '../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
-import {requireAuthority} from '../auth/session';
+import {actorHasAuthority, requireAuthority} from '../auth/session';
 import {activityFeed} from './activity-log';
-import {markAllNotificationsRead, markNotificationRead, notificationsOf, notificationsOfAll} from './notifications';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  markNotificationsRead,
+  notificationsOf,
+  notificationsOfAll,
+} from './notifications';
 
-const isAdminActor = (actor: ApiRequest['actor']) => Boolean(actor?.isAdmin || actor?.role === 'ADMIN');
+const hasNotificationAdmin = (actor: ApiRequest['actor']) =>
+  actorHasAuthority(actor, 'CRM_NOTIFICATION_ADMIN');
 
 @Controller(API_PREFIX)
 export class ActivityController {
@@ -18,22 +25,31 @@ export class ActivityController {
 
   @Get('notifications')
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
-    return isAdminActor(req.actor) ? notificationsOfAll() : notificationsOf(req.actor.portalUserId);
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    return hasNotificationAdmin(req.actor) ? notificationsOfAll() : notificationsOf(req.actor.portalUserId);
   }
 
   @Patch('notifications/read-all')
   async markAllRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
     await markAllNotificationsRead(req.actor.portalUserId);
+    return {ok: true};
+  }
+
+  @Patch('notifications/read-batch')
+  async markBatchRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    const raw = (req.body as any)?.ids;
+    const ids = Array.isArray(raw) ? raw.map((x: any) => String(x || '')).filter(Boolean) : [];
+    await markNotificationsRead(ids, req.actor.portalUserId);
     return {ok: true};
   }
 
   @Patch('notifications/:id/read')
   async markNotificationRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW');
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
     ensure(
-      await markNotificationRead(req.params.id, req.actor.portalUserId, isAdminActor(req.actor)),
+      await markNotificationRead(req.params.id, req.actor.portalUserId, hasNotificationAdmin(req.actor)),
       'Notification not found.',
       404,
     );

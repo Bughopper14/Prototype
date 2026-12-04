@@ -29,12 +29,9 @@ type DeedActor = {
   isAdmin?: boolean;
   authorities?: string[];
 };
-const isAdminActor = (actor: DeedActor | null | undefined) =>
-  Boolean(actor?.isAdmin || actor?.role === 'ADMIN');
-/** True when the actor holds the authority (from the DB roles); administrators hold every authority. */
+/** True when the actor holds the authority (from their DB roles). */
 export const actorCan = (actor: DeedActor | null | undefined, authority: string) => {
   if (!actor) return false;
-  if (isAdminActor(actor)) return true;
   const target = authority.toLowerCase();
   return (actor.authorities || []).some(a => String(a).toLowerCase() === target);
 };
@@ -226,7 +223,7 @@ export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: num
 export function canEditLegal(actor: any, application: any) {
   if (!actor) return false;
   if (application?.fapStageApproved) return false;
-  return isAdminActor(actor) || actorCan(actor, DEED_EDIT_AUTHORITY);
+  return actorCan(actor, DEED_EDIT_AUTHORITY);
 }
 
 export function saveSingleDeed(previous: any, deedId: string, input: any) {

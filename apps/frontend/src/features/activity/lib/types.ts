@@ -39,18 +39,22 @@ export interface SystemNotificationItem {
   id: string;
   applicationId?: string;
   applicationNumber?: string | null;
-  deedId?: string | null;
-  type?: string;
+  stageId?: string | null;
+  stageCode?: string | null;
+  stageName?: string | null;
+  type?: string | null;
+  action?: string | null;
   companyName: string;
   section?: string;
   tabIndex?: number;
-  actionUrl?: string | null;
+  inboxTab?: 'documents' | 'submit' | 'approvals';
   authorityName?: string | null;
   recipientUserId?: number | null;
   targetRecipient?: string | null;
   scopeType?: string | null;
-  stageCode?: string | null;
   documentCode?: string | null;
+  checklistId?: string | null;
+  stepId?: string | null;
   levelNo?: number | null;
   isLiveAction?: boolean;
   title: string;
@@ -58,5 +62,6 @@ export interface SystemNotificationItem {
   priority?: 'high' | 'normal';
   taskType?: string;
   createdAt: string;
+  isRead?: boolean;
   readAt?: string | null;
 }

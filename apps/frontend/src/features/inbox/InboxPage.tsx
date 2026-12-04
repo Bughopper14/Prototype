@@ -127,7 +127,6 @@ export default function InboxPage() {
       appId: searchParams.get('appId') || null,
       doc: searchParams.get('doc') || null,
       checklistId: searchParams.get('checklistId') || null,
-      deedId: searchParams.get('deedId') || null,
       stage: searchParams.get('stage') || null,
       stepId: searchParams.get('stepId') || null,
       hint: searchParams.get('hint') || null,
@@ -167,10 +166,10 @@ export default function InboxPage() {
     const inApprovals = data.approvalApps.some(a => a.id === deepLink.appId);
 
     let nextTab: InboxTab = deepLink.tab ?? 'documents';
-    if (nextTab === 'documents' && !inDocs && !deepLink.doc && !deepLink.checklistId && !deepLink.deedId) {
+    if (nextTab === 'documents' && !inDocs && !deepLink.doc && !deepLink.checklistId) {
       if (inApprovals) nextTab = 'approvals';
       else if (inSubmit) nextTab = 'submit';
-    } else if (nextTab === 'submit' && !inSubmit && inDocs && (deepLink.doc || deepLink.checklistId || deepLink.deedId)) {
+    } else if (nextTab === 'submit' && !inSubmit && inDocs && (deepLink.doc || deepLink.checklistId)) {
       nextTab = 'documents';
     }
 
@@ -246,7 +245,7 @@ export default function InboxPage() {
       appId: deepLink.appId,
       label,
       otherTab,
-      isLegal: deepLink.appTab === 5 || Boolean(deepLink.deedId) || deepLink.doc?.toUpperCase() === 'DEED',
+      isLegal: deepLink.appTab === 5 || deepLink.doc?.toUpperCase() === 'DEED',
     };
   }, [loading, deepLink, currentList, allAppRows, tab, data.documentChecklist, data.submitApps, data.approvalApps]);
 
@@ -255,7 +254,6 @@ export default function InboxPage() {
   const matchesDeed = useCallback(
     (deed: any) => {
       if (!isTargetApp) return false;
-      if (deepLink.deedId) return deed.id === deepLink.deedId;
       if (deepLink.doc?.toUpperCase() === 'DEED') return true;
       if (deepLink.hint) return String(deed.title || '').toLowerCase().includes(deepLink.hint.toLowerCase());
       return false;
@@ -297,7 +295,6 @@ export default function InboxPage() {
     (step: any) => {
       if (!isTargetApp) return false;
       if (deepLink.stepId && step.stepId === deepLink.stepId) return true;
-      if (deepLink.deedId && step.subjectId === deepLink.deedId) return true;
       if (deepLink.checklistId && step.checklistId === deepLink.checklistId) return true;
       if (deepLink.doc) {
         const code = deepLink.doc.toUpperCase();
@@ -339,7 +336,7 @@ export default function InboxPage() {
       <button
         type="button"
         className="inbox-btn inbox-btn--primary"
-        onClick={() => openApplication(appId, target.tab)}
+        onClick={() => openApplication(appId, target.tab, doc.stageCode || deepLink.stage || undefined)}
       >
         <ExternalLink size={13} />
         <span>{target.label}</span>
@@ -358,7 +355,7 @@ export default function InboxPage() {
             : null;
     if (!target) return null;
     return (
-      <button type="button" className="inbox-btn" onClick={() => openApplication(appId, target.tab)}>
+      <button type="button" className="inbox-btn" onClick={() => openApplication(appId, target.tab, step.stageCode || deepLink.stage || undefined)}>
         <ExternalLink size={13} />
         <span>{target.label}</span>
       </button>
@@ -610,7 +607,7 @@ export default function InboxPage() {
                 type="button"
                 className="inbox-btn inbox-btn--primary"
                 onClick={() =>
-                  openApplication(deepLinkMissing.appId, deepLinkMissing.isLegal ? 5 : deepLink.appTab)
+                  openApplication(deepLinkMissing.appId, deepLinkMissing.isLegal ? 5 : deepLink.appTab, deepLink.stage || undefined)
                 }
               >
                 <ExternalLink size={13} />
@@ -837,7 +834,7 @@ export default function InboxPage() {
                       <button
                         type="button"
                         className="inbox-open-link"
-                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : tab === 'approvals' ? 10 : 0)}
+                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : tab === 'approvals' ? 10 : 0, deepLink.appId === selectedApp.id ? deepLink.stage || undefined : undefined)}
                       >
                         <span>Open application</span>
                         <ChevronRight size={14} />
@@ -891,7 +888,7 @@ export default function InboxPage() {
                                       <button
                                         type="button"
                                         className="inbox-btn inbox-btn--primary"
-                                        onClick={() => openApplication(selectedApp.id, 5)}
+                                        onClick={() => openApplication(selectedApp.id, 5, deepLink.stage || undefined)}
                                       >
                                         <ExternalLink size={13} />
                                         <span>Open Legal Deeds</span>

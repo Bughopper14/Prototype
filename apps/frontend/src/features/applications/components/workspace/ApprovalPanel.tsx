@@ -236,7 +236,6 @@ export function ApprovalPanel() {
   const {
     a,
     user,
-    isAdminUser,
     setSubmitStageCode,
     activeStage,
     activeStageCode,
@@ -247,7 +246,7 @@ export function ApprovalPanel() {
     progressByStage,
     checkingMissing: checking,
   } = useWorkspace();
-  const canSubmitRole = isAdminUser || hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
+  const canSubmitRole = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const stages: StageProgressItem[] = a.stageProgress || [];
   const workflowStages: any[] = a.workflow?.stages || [];
 

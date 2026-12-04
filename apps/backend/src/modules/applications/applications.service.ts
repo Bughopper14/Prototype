@@ -1069,10 +1069,10 @@ export class ApplicationsService {
         try {
           await newNotification([mktPicId], {
             applicationId: app.id,
-            type: 'PIC_ASSIGNED',
+            type: 'PIC',
+            action: 'ASSIGNED',
             title: 'You were made PIC Marketing',
             message: `${app.company_name || app.application_number} · by ${actor.name || actor.username}`,
-            actionUrl: '?tab=0&inboxTab=documents',
           });
         } catch (e) {
           console.error('Notification failed:', (e as Error).message);
@@ -1518,10 +1518,10 @@ export class ApplicationsService {
     if (Number.isInteger(assignedPicId) && assignedPicId > 0 && assignedPicId !== Number(actor.portalUserId)) {
       await newNotification([assignedPicId], {
         applicationId: id,
-        type: 'PIC_ASSIGNED',
+        type: 'PIC',
+        action: 'ASSIGNED',
         title: 'You were made PIC Marketing',
         message: `${company || applicationNumber} · by ${actor.name || actor.username}`,
-        actionUrl: '?tab=0',
       }).catch(e => console.error('Notification failed:', (e as Error).message));
     }
     const categoryName = category === 'EXISTING' ? 'Existing Customer' : 'New Customer';
@@ -1813,9 +1813,8 @@ export class ApplicationsService {
     });
   }
 
-  /** Financial statements can be edited until the application is approved (administrators always can). */
+  /** Financial statements can be edited while the application is not yet APPROVED by users holding `CRM_FINANCIAL_EDIT`. */
   private async canEditStatements(app: any, actor: Actor, conn?: any) {
-    if (actor.isAdmin || actor.role === 'ADMIN') return true;
     if (!(actor.authorities || []).includes('CRM_FINANCIAL_EDIT')) return false;
     return (await this.approvals.stateFor(app.id, app.workflow_freeze_id, conn)) !== 'APPROVED';
   }
@@ -2680,26 +2679,18 @@ export class ApplicationsService {
     const step = result.step;
     const isDeed = step.scope === 'SECTION' && step.sectionCode === DEED_SECTION;
     const isComparison = step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION;
-    const actionParams = new URLSearchParams();
-    actionParams.set('tab', step.scope === 'DOCUMENT' ? '9' : isDeed ? '5' : isComparison ? '6' : '10');
-    actionParams.set('inboxTab', step.scope === 'DOCUMENT' || isDeed || isComparison ? 'documents' : 'submit');
-    if (step.stageCode) actionParams.set('stage', step.stageCode);
-    if (isDeed && step.subjectId) actionParams.set('deedId', step.subjectId);
-    if (isComparison) actionParams.set('doc', 'FAP');
-    else if (step.documentCode) actionParams.set('doc', step.documentCode);
-    if (step.checklistId) actionParams.set('checklistId', step.checklistId);
-    const actionUrl = `?${actionParams.toString()}`;
+    const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : step.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
+    const stageCode = step.stageCode ?? null;
 
     if (result.rejected) {
-      const type = step.scope === 'DOCUMENT' ? 'DOCUMENT_REJECTED' : isDeed ? 'DEED_REJECTED' : 'WORKFLOW_REJECTED';
       const detail = note ? `${approverLabel}: "${note}"` : `rejected by ${approverLabel}`;
       await notifyUsers(recipients, actor, {
         applicationId,
-        deedId: isDeed ? step.subjectId : null,
+        stageCode,
         type,
+        action: 'REJECTED',
         title: `${decided.displayName} · level ${decided.level} was rejected`,
         message: `${company ? `${company} · ` : ''}${detail}`,
-        actionUrl,
       });
       return;
     }
@@ -2709,13 +2700,13 @@ export class ApplicationsService {
     if (isDeed) {
       await notifyUsers(recipients, actor, {
         applicationId,
-        deedId: step.subjectId,
-        type: 'DEED_APPROVED',
+        stageCode,
+        type: 'DEED',
+        action: 'APPROVED',
         title: result.scopeApproved
           ? `Legal approved ${decided.displayName}`
           : `${decided.displayName} · level ${decided.level} approved`,
         message: `${company ? `${company} · ` : ''}${approveDetail}`,
-        actionUrl,
       });
       return;
     }
@@ -2728,10 +2719,11 @@ export class ApplicationsService {
         : `${decided.displayName} approved`;
     await notifyUsers(recipients, actor, {
       applicationId,
-      type: 'WORKFLOW_APPROVED',
+      stageCode,
+      type,
+      action: 'APPROVED',
       title,
       message: `${company ? `${company} · ` : ''}${approveDetail}`,
-      actionUrl,
     });
   }
 

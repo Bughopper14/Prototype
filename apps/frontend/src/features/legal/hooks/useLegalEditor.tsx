@@ -1,7 +1,7 @@
 /** All state, derived values and handlers of LegalEditor; shared with its sections through LegalEditorContext. */
 import {legalDeedList} from '@/features/legal/components/DeedViews';
 import {api} from '@/shared/lib/api';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {classifyDeeds} from '@/features/legal/lib/classify-deeds';
 import {isDeedReopened} from '@/features/legal/lib/deed-approver-labels';
 import {saveStakeholderScans} from '@/features/legal/lib/stakeholder-scans';
@@ -84,7 +84,7 @@ export function useLegalEditor({
   const locked = (d: any) =>
     disabled ||
     (!isDeedReopened(application, d) && (!!d?.frozen || deedInApproval(d) || deedApprovalStatus(d) === 'APPROVED')) ||
-    (!checkIsAdmin(user) && !hasAuthority(user, DEED_EDIT_AUTHORITY));
+    !hasAuthority(user, DEED_EDIT_AUTHORITY);
   const [returnToReview, setReturnToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!editRequest) return;

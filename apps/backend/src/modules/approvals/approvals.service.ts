@@ -5,7 +5,7 @@ import {CrmDatabase} from '../../core/db/crm-database';
 import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
 import {notifyHolders, notifyUsers} from '../activity/notifications';
-import type {Actor} from '../auth/session';
+import {actorHasAuthority, type Actor} from '../auth/session';
 import {ApprovalsRepository, type AppStep, type Decision, type ScopeRef, type StepStatus, type TemplateStep} from './approvals.repository';
 import {UsersNamesLookup} from './users-names.lookup';
 import {userId} from '../../core/db/user-id';
@@ -32,28 +32,12 @@ export type Hooks = {
   afterApproved?: (conn: Conn, step: AppStep) => Promise<void>;
 };
 
-const pendingActionUrl = (s: AppStep) => {
-  const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
-  const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
-  const params = new URLSearchParams();
-  params.set('tab', isDeed ? '5' : isComparison ? '6' : s.scope === 'DOCUMENT' ? '9' : '10');
-  params.set('inboxTab', 'approvals');
-  params.set('stepId', s.id);
-  if (s.stageCode) params.set('stage', s.stageCode);
-  if (isDeed && s.subjectId) params.set('deedId', s.subjectId);
-  if (isComparison) params.set('doc', 'FAP');
-  else if (s.documentCode) params.set('doc', s.documentCode);
-  if (s.checklistId) params.set('checklistId', s.checklistId);
-  return `?${params.toString()}`;
-};
-
-const isAdmin = (actor: Actor) => !!actor.isAdmin || actor.role === 'ADMIN';
 type Asked = {isPicMarketing: boolean; approverUserId: number | null; authorityName: string};
 /** Is this person one the step asks: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. */
 const isAsked = (actor: Actor, s: Asked) =>
   s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName);
-/** May this person act on the step: the people it asks; administrators always. */
-const canActOn = (actor: Actor, s: Asked) => isAdmin(actor) || isAsked(actor, s);
+/** May this person act on the step: strictly those who hold the step's authority (or the assigned PIC Marketing). */
+const canActOn = (actor: Actor, s: Asked) => isAsked(actor, s);
 const by = (actor: Actor) => userId(actor);
 
 const scopeOf = (s: AppStep): ScopeRef => ({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId});
@@ -308,14 +292,16 @@ export class ApprovalsService {
           ? `${baseSubject} stage`
           : baseSubject;
       const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
+      const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
+      const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : s.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
       const authorityLabel = s.isPicMarketing ? 'PIC Marketing' : s.authorityName;
       const payload = {
         applicationId: text.applicationId,
-        deedId: isDeed ? s.subjectId : null,
-        type: 'WORKFLOW_ACTION',
+        stageCode: s.stageCode ?? null,
+        type,
+        action: 'ACTION',
         title: `Waiting for your approval: ${subject} · level ${s.sortOrder}`,
         message: `${text.company ? `${text.company} · ` : ''}${subject} · level ${s.sortOrder} needs your approval (${authorityLabel}) · submitted by ${submittedBy}`,
-        actionUrl: pendingActionUrl(s),
       };
       if (s.isPicMarketing) {
         if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
@@ -478,35 +464,27 @@ export class ApprovalsService {
       history: [...old.values()].map(l => scopeView(l)),
       /** True when the signed-in person has something to approve or reject on this application. */
       actionable: current.some(c => c.steps.some(s => s.canAct)),
-      /** True when a step waits for this person themself (not only because an administrator may decide it). */
-      myTurn: current.some(c => c.steps.some(s => s.canAct && !s.asAdmin)),
-      /** True for the administrator and for whoever holds the authority of a step of this application (any round): they get the Approvals tab. The screen never compares authority names itself. */
-      involved: !!actor && (isAdmin(actor) || steps.some(s => canActOn(actor, s))),
+      /** True when a step waits for this person's authority or PIC assignment. */
+      myTurn: current.some(c => c.steps.some(s => s.canAct)),
+      /** True for whoever holds the authority of a step of this application (any round): they get the Approvals tab. */
+      involved: !!actor && steps.some(s => canActOn(actor, s)),
     };
   }
 
-  /** What waits for this person: PENDING steps of the authorities they hold (administrators: every pending step). */
+  /** What waits for this person: PENDING steps of the authorities they hold (or assigned via PIC Marketing). */
   async inbox(actor: Actor) {
-    if (isAdmin(actor)) {
-      const [rows] = await this.db.pool.query<any[]>(
-        `SELECT s.application_id,s.id,s.name,s.authority_name FROM ${CRM.applicationApprovalSteps} s
-         JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
-         WHERE s.status='PENDING' ORDER BY s.started_at`,
-      );
-      return rows.map(r => ({applicationId: r.application_id, stepId: r.id, name: r.name, authorityName: r.authority_name}));
-    }
     return this.repo.pendingFor(actor.authorities || [], Number.isInteger(actor.portalUserId) ? Number(actor.portalUserId) : null);
   }
 
   /**
    * Live approval notifications linked to the actor's authorities (or PIC Marketing assignment).
-   * When `includeAllForAdmin` is true for Super Admin, returns all unlocked PENDING steps across all applications
+   * When `includeAllForAdmin` is true and the actor holds `CRM_NOTIFICATION_ADMIN`, returns all unlocked PENDING steps across all applications
    * annotated with `targetRecipient` (who the approval is currently aimed at).
    */
   async liveApprovalNotifications(actor: Actor, authorities: string[], opts: {includeAllForAdmin?: boolean} = {}) {
     const userId = Number.isInteger(actor?.portalUserId) ? Number(actor.portalUserId) : null;
     if (!userId) return [];
-    const adminView = Boolean(opts.includeAllForAdmin && isAdmin(actor));
+    const adminView = Boolean(opts.includeAllForAdmin && actorHasAuthority(actor, 'CRM_NOTIFICATION_ADMIN'));
     const candidates = adminView ? await this.repo.allPendingSteps() : await this.repo.pendingStepsFor(authorities, userId);
     if (!candidates.length) return [];
 
@@ -536,7 +514,7 @@ export class ApprovalsService {
       ),
       freezeIds.length
         ? this.db.pool.query<any[]>(
-            `SELECT workflow_freeze_id, code, group_code, name FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${marks(freezeIds.length)})`,
+            `SELECT id, workflow_freeze_id, code, group_code, name FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${marks(freezeIds.length)})`,
             freezeIds,
           )
         : Promise.resolve([[]] as any[]),
@@ -570,9 +548,11 @@ export class ApprovalsService {
     for (const s of allSteps) stepsByApp.set(s.applicationId, [...(stepsByApp.get(s.applicationId) ?? []), s]);
 
     const appById = new Map<string, any>(appRows.map((r: any) => [r.id, r]));
+    const stageIdMap = new Map<string, string>();
     const stageNameMap = new Map<string, string>();
     const groupStagesMap = new Map<string, string[]>();
     for (const r of stageRows as any[]) {
+      if (r.id) stageIdMap.set(`${r.workflow_freeze_id}:${r.code}`, r.id);
       stageNameMap.set(`${r.workflow_freeze_id}:${r.code}`, r.name);
       if (r.group_code) {
         const gk = `${r.workflow_freeze_id}:${r.group_code}`;
@@ -594,6 +574,9 @@ export class ApprovalsService {
       if (lowerOpen(stepsByApp.get(s.applicationId) ?? [], s, groupStages) > 0) continue;
 
       const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
+      const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
+      const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : s.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
+      const stageId = s.stageCode ? stageIdMap.get(`${s.workflowFreezeId}:${s.stageCode}`) ?? null : null;
       let subject = s.name.replace(/,\s*level\s+\d+$/i, '').replace(/\s*·\s*level\s+\d+$/i, '').trim();
       if (s.scope === 'GROUP' && s.groupCode) {
         subject = groupNameMap.get(`${s.workflowFreezeId}:${s.groupCode}`) || subject || s.groupCode;
@@ -611,7 +594,6 @@ export class ApprovalsService {
       const authorityLabel = s.isPicMarketing ? 'PIC Marketing' : s.authorityName;
       const submittedBy = s.createdBy !== null ? names.get(s.createdBy) ?? null : null;
       const companyName = String(app.company_name || '');
-      const actionUrl = pendingActionUrl(s);
       const detailParts = [
         companyName,
         `Level ${s.sortOrder}`,
@@ -640,8 +622,9 @@ export class ApprovalsService {
         id: `approval:${s.id}`,
         applicationId: s.applicationId,
         applicationNumber: app.application_number ?? null,
-        deedId: isDeed ? s.subjectId : null,
-        type: 'WORKFLOW_ACTION',
+        stageId,
+        type,
+        action: 'ACTION',
         companyName,
         authorityName: authorityLabel,
         targetRecipient,
@@ -652,7 +635,6 @@ export class ApprovalsService {
         isLiveAction: true,
         title: `${subject} · level ${s.sortOrder} is waiting for ${isPersonalTurn ? 'your approval' : 'approval'}`,
         message: detailParts.join(' · '),
-        actionUrl,
         isRead: false,
         readAt: null,
         createdAt: s.startedAt ?? s.updatedAt ?? app.updated_at ?? app.created_at,

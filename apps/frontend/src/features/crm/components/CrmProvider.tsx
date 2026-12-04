@@ -1,14 +1,22 @@
+import {ACTIVITY_EVENT, fetchActivities} from '@/features/activity/lib/activity-store';
 import {
-  ACTIVITY_EVENT,
-  fetchActivities,
-  getReadNotificationIds,
-  saveReadNotificationIds,
-} from '@/features/activity/lib/activity-store';
-import {resolveNotificationTab} from '@/features/activity/lib/notification-meta';
+  isNotificationUnread,
+  isOwnNotification,
+  normalizeNotificationItem,
+  resolveNotificationDestination,
+} from '@/features/activity/lib/notification-meta';
+import {
+  loadBubblePosition,
+  loadBubbleVariant,
+  saveBubblePosition,
+  saveBubbleVariant,
+  type BubblePosition,
+  type BubbleVariant,
+} from '@/features/activity/components/notifications/bubble-config';
 import {type SystemActivity, type SystemNotificationItem} from '@/features/activity/lib/types';
 import {type CreatedApplicationInfo} from '@/features/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
-import {hasAuthority} from '@/shared/lib/auth';
+import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
 import {refreshMasterData, setMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/features/workflow/ConfirmDialog';
@@ -16,7 +24,6 @@ import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useS
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
 
 const NOTIFICATION_POLL_MS = 15_000;
-const TOAST_MS = 4_500;
 const CREATED_APP_MS = 8_000;
 const ROUTE_HISTORY_KEY = 'crm.routeHistory';
 const MAX_ROUTE_HISTORY = 25;
@@ -39,8 +46,6 @@ function saveRouteHistory(entries: string[]) {
   }
 }
 
-export type ToastState = {message: string; tone: 'info' | 'error'};
-
 type CrmContextValue = {
   user: any;
   rows: any[];
@@ -50,8 +55,6 @@ type CrmContextValue = {
   error: string;
   reload: () => Promise<void>;
   notify: (message: string, tone?: 'info' | 'error') => void;
-  dismissToast: () => void;
-  toast: ToastState | null;
   confirm: (ask: ConfirmAsk) => Promise<boolean>;
   openApplication: (id: string, tab?: number, stage?: string) => void;
   openInbox: (target?: InboxTarget) => void;
@@ -59,17 +62,23 @@ type CrmContextValue = {
   newAppModal: {open: boolean; customerId?: string};
   closeNewApplication: () => void;
   completeNewApplication: (created: CreatedApplicationInfo) => Promise<void>;
-  createdAppBanner: CreatedApplicationInfo | null;
-  dismissCreatedAppBanner: () => void;
   recentlyCreatedAppId: string | null;
   goTo: (pageName: string) => void;
   goBack: (fallback?: string) => void;
   inboxCount: number;
   refreshInboxCount: () => Promise<void>;
   notifications: SystemNotificationItem[];
-  readNotificationIds: Set<string>;
   unreadNotifications: number;
+  liveBubbles: SystemNotificationItem[];
+  dismissBubble: (id: string) => void;
+  pushTestBubble: (item: SystemNotificationItem) => void;
+  bubbleVariant: BubbleVariant;
+  setBubbleVariant: (variant: BubbleVariant) => void;
+  bubblePosition: BubblePosition;
+  setBubblePosition: (position: BubblePosition) => void;
+  openNotification: (item: SystemNotificationItem) => void;
   markNotificationRead: (id: string) => Promise<void>;
+  markNotificationsRead: (ids: string[]) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   activities: SystemActivity[];
 };
@@ -109,25 +118,81 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   }, [currentUrl, pathname, navigationType]);
   const [rows, setRows] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
-  const [serverNotifications, setServerNotifications] = useState<any[]>([]);
+  const [serverNotifications, setServerNotifications] = useState<SystemNotificationItem[]>([]);
+  const [liveBubbles, setLiveBubbles] = useState<SystemNotificationItem[]>([]);
+  const [bubbleVariant, setBubbleVariantState] = useState<BubbleVariant>(() => loadBubbleVariant());
+  const [bubblePosition, setBubblePositionState] = useState<BubblePosition>(() => loadBubblePosition());
+  const seenNotifUserRef = useRef<number | string | null>(null);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const [activities, setActivities] = useState<SystemActivity[]>([]);
-  const [readNotificationIds, setReadNotificationIds] = useState(() => getReadNotificationIds(user?.portalUserId));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const toastTimer = useRef<number | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [newAppModal, setNewAppModal] = useState<{open: boolean; customerId?: string}>({open: false});
-  const [createdAppBanner, setCreatedAppBanner] = useState<CreatedApplicationInfo | null>(null);
   const [recentlyCreatedAppId, setRecentlyCreatedAppId] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState<number>(0);
 
+  const setBubbleVariant = useCallback((variant: BubbleVariant) => {
+    setBubbleVariantState(variant);
+    saveBubbleVariant(variant);
+  }, []);
+
+  const setBubblePosition = useCallback((position: BubblePosition) => {
+    setBubblePositionState(position);
+    saveBubblePosition(position);
+  }, []);
+
+  const dismissBubble = useCallback((id: string) => {
+    setLiveBubbles(prev => prev.filter(item => item.id !== id));
+  }, []);
+
+  const pushTestBubble = useCallback((item: SystemNotificationItem) => {
+    setLiveBubbles(prev => [item, ...prev.filter(x => x.id !== item.id)].slice(0, 6));
+  }, []);
+
+  const applyFetchedNotifications = useCallback(
+    (rawList: any) => {
+      const normalized = (Array.isArray(rawList) ? rawList : []).map(normalizeNotificationItem);
+      setServerNotifications(normalized);
+
+      const currentUserId = user?.portalUserId ?? null;
+      if (currentUserId == null || currentUserId === '') {
+        seenNotifUserRef.current = null;
+        seenNotifIdsRef.current = new Set();
+        return;
+      }
+
+      if (seenNotifUserRef.current !== currentUserId) {
+        seenNotifUserRef.current = currentUserId;
+        seenNotifIdsRef.current = new Set(normalized.map(n => n.id));
+        return;
+      }
+
+      const newlyArrived = normalized.filter(
+        n =>
+          !seenNotifIdsRef.current.has(n.id) &&
+          isOwnNotification(n, currentUserId) &&
+          isNotificationUnread(n),
+      );
+      for (const n of normalized) seenNotifIdsRef.current.add(n.id);
+
+      if (newlyArrived.length) {
+        setLiveBubbles(prev => {
+          const existingIds = new Set(prev.map(x => x.id));
+          const fresh = newlyArrived.filter(n => !existingIds.has(n.id));
+          return fresh.length ? [...fresh, ...prev].slice(0, 6) : prev;
+        });
+      }
+    },
+    [user?.portalUserId],
+  );
+
   const refreshNotifications = useCallback(() => {
-    if (!hasAuthority(user, 'CRM_NOTIFICATION_VIEW')) return Promise.resolve();
+    if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')) return Promise.resolve();
     return api('/notifications')
-      .then(list => setServerNotifications(Array.isArray(list) ? list : []))
+      .then(list => applyFetchedNotifications(list))
       .catch(() => {});
-  }, [user]);
+  }, [user, applyFetchedNotifications]);
 
   const refreshInboxCount = useCallback(async () => {
     if (hasAuthority(user, 'CRM_APPLICATION_VIEW')) {
@@ -141,20 +206,22 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     void refreshNotifications();
   }, [user, refreshNotifications]);
 
-  const dismissToast = useCallback(() => {
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = null;
-    setToast(null);
-  }, []);
-
   const notify = useCallback((message: string, tone?: 'info' | 'error') => {
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
     const resolvedTone = tone ?? (/^(failed|could not|error|cannot|gagal)/i.test(message.trim()) ? 'error' : 'info');
-    setToast({message, tone: resolvedTone});
-    toastTimer.current = window.setTimeout(() => {
-      toastTimer.current = null;
-      setToast(null);
-    }, resolvedTone === 'error' ? 6_000 : TOAST_MS);
+    const item: SystemNotificationItem = {
+      id: `toast:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+      companyName: '',
+      type: resolvedTone === 'error' ? 'ALERT' : 'SYSTEM',
+      action: resolvedTone === 'error' ? 'ERROR' : 'SAVED',
+      title: message,
+      message: '',
+      priority: resolvedTone === 'error' ? 'high' : 'normal',
+      createdAt: new Date().toISOString(),
+      isLiveAction: true,
+      isRead: false,
+      readAt: null,
+    };
+    setLiveBubbles(prev => [item, ...prev].slice(0, 6));
   }, []);
 
   const reload = useCallback(async () => {
@@ -166,9 +233,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         can('CRM_APPLICATION_VIEW') ? api('/applications') : [],
         can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
         api('/master-data'),
-        can('CRM_NOTIFICATION_VIEW') ? api('/notifications') : [],
+        hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') ? api('/notifications') : [],
       ]);
-      setServerNotifications(notifications);
+      applyFetchedNotifications(notifications);
       setMasterData(masterData);
       setRows(applications);
       setCustomers(customerList);
@@ -211,92 +278,119 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     api('/ocr/warmup', 'POST', {}).catch(() => {});
   }, []);
 
-  // Keep the notification badge fresh.
+  // Keep the notification badge and live bubble queue fresh.
   useEffect(() => {
     let live = true;
-    const refresh = () =>
-      (hasAuthority(user, 'CRM_NOTIFICATION_VIEW') ? api('/notifications') : Promise.resolve([]))
-        .then(list => live && setServerNotifications(Array.isArray(list) ? list : []))
+    const refresh = () => {
+      if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')) return;
+      void api('/notifications')
+        .then(list => live && applyFetchedNotifications(list))
         .catch(() => {});
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
     const timer = setInterval(refresh, NOTIFICATION_POLL_MS);
     window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       live = false;
       clearInterval(timer);
       window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [user]);
+  }, [user, applyFetchedNotifications]);
 
-  // New activity and the read-state of notifications are announced through browser events (see activity-store.ts).
   useEffect(() => {
-    setReadNotificationIds(getReadNotificationIds(user?.portalUserId));
     const sync = () => {
       if (hasAuthority(user, 'CRM_ACTIVITY_VIEW')) fetchActivities().then(setActivities).catch(() => {});
       void refreshNotifications();
-      setReadNotificationIds(getReadNotificationIds(user?.portalUserId));
     };
     window.addEventListener(ACTIVITY_EVENT, sync);
-    window.addEventListener('crm-notification-state-change', sync);
     return () => {
       window.removeEventListener(ACTIVITY_EVENT, sync);
-      window.removeEventListener('crm-notification-state-change', sync);
     };
   }, [user, refreshNotifications]);
 
-  const notifications = useMemo<SystemNotificationItem[]>(() => {
-    const list: SystemNotificationItem[] = serverNotifications.map((n: any) => {
-      const deed = n.type === 'DEED_APPROVAL' || n.type === 'DEED_APPROVED' || n.type === 'DEED_REJECTED';
-      return {
-        id: n.id,
-        applicationId: n.applicationId,
-        applicationNumber: n.applicationNumber,
-        deedId: n.deedId ?? null,
-        type: n.type,
-        companyName: n.companyName || '',
-        section: deed ? 'Legal' : 'Workflow',
-        tabIndex: resolveNotificationTab({type: n.type, actionUrl: n.actionUrl, title: n.title, deedId: n.deedId}),
-        actionUrl: n.actionUrl ?? null,
-        authorityName: n.authorityName ?? null,
-        recipientUserId: n.recipientUserId ?? null,
-        targetRecipient: n.targetRecipient ?? null,
-        scopeType: n.scopeType ?? null,
-        stageCode: n.stageCode ?? null,
-        documentCode: n.documentCode ?? null,
-        levelNo: n.levelNo ?? null,
-        isLiveAction: false,
-        title: n.title,
-        message: n.message,
-        priority: String(n.type || '').includes('REJECTED') ? 'high' : 'normal',
-        taskType: deed ? 'Deed Review' : 'Workflow',
-        createdAt: n.createdAt,
-        readAt: n.readAt,
-      };
-    });
-    return list.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
-  }, [serverNotifications]);
+  const notifications = useMemo<SystemNotificationItem[]>(
+    () =>
+      [...serverNotifications].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      ),
+    [serverNotifications],
+  );
 
   const markNotificationRead = async (id: string) => {
-    const next = new Set(readNotificationIds).add(id);
-    setReadNotificationIds(next);
-    saveReadNotificationIds(next, user?.portalUserId);
+    setLiveBubbles(prev => prev.filter(n => n.id !== id));
+    const target = serverNotifications.find(n => n.id === id);
+    if (!target || !isOwnNotification(target, user?.portalUserId)) return;
+    if (!isNotificationUnread(target)) return;
+    const now = new Date().toISOString();
     setServerNotifications(prev =>
-      prev.map(n => (n.id === id && !n.readAt ? {...n, isRead: true, readAt: new Date().toISOString()} : n)),
+      prev.map(n => (n.id === id && isNotificationUnread(n) ? {...n, isRead: true, readAt: now} : n)),
     );
     await api(`/notifications/${id}/read`, 'PATCH', {}).catch(() => {});
   };
 
-  const markAllNotificationsRead = async () => {
-    const all = new Set(notifications.map(n => n.id));
-    setReadNotificationIds(all);
-    saveReadNotificationIds(all, user?.portalUserId);
+  const markNotificationsRead = async (ids: string[]) => {
+    const idSet = new Set(ids.filter(Boolean));
+    setLiveBubbles(prev => prev.filter(n => !idSet.has(n.id)));
+    const ownIds = serverNotifications
+      .filter(n => idSet.has(n.id) && isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n))
+      .map(n => n.id);
+    if (!ownIds.length) return;
+    const ownSet = new Set(ownIds);
     const now = new Date().toISOString();
     setServerNotifications(prev =>
-      prev.map(n => (n.readAt ? n : {...n, isRead: true, readAt: now})),
+      prev.map(n => (ownSet.has(n.id) ? {...n, isRead: true, readAt: now} : n)),
+    );
+    await api('/notifications/read-batch', 'PATCH', {ids: ownIds}).catch(() => {});
+  };
+
+  const markAllNotificationsRead = async () => {
+    setLiveBubbles(prev => prev.filter(n => !isOwnNotification(n, user?.portalUserId)));
+    const hasOwnUnread = serverNotifications.some(
+      n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+    );
+    if (!hasOwnUnread) return;
+    const now = new Date().toISOString();
+    setServerNotifications(prev =>
+      prev.map(n =>
+        isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n)
+          ? {...n, isRead: true, readAt: now}
+          : n,
+      ),
     );
     await api('/notifications/read-all', 'PATCH', {}).catch(() => {});
   };
+
+  const openNotification = useCallback(
+    (item: SystemNotificationItem) => {
+      if (isNotificationUnread(item) && !item.isLiveAction) {
+        void markNotificationRead(item.id);
+      } else {
+        dismissBubble(item.id);
+      }
+      if (!item.applicationId && (item.type === 'SYSTEM' || item.type === 'ALERT')) return;
+      const dest = resolveNotificationDestination(item, user?.portalUserId);
+      if (dest.kind === 'inbox') {
+        navigate(inboxHref(dest.target), {state: {from: currentUrl}});
+      } else if (dest.kind === 'application') {
+        navigate(applicationHref(dest.appId), {
+          state: {
+            from: currentUrl,
+            ...(dest.tab !== undefined ? {tab: dest.tab} : {}),
+            ...(dest.stage ? {stage: dest.stage} : {}),
+          },
+        });
+      } else {
+        navigate(`${CRM_BASE}/notifications`);
+      }
+    },
+    [user?.portalUserId, navigate, currentUrl, dismissBubble],
+  );
 
   const startNewApplication = useCallback(
     (customerId?: string) => {
@@ -318,22 +412,32 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       setNewAppModal({open: false});
       await reload();
       setRecentlyCreatedAppId(created.id);
-      setCreatedAppBanner(created);
+      const item: SystemNotificationItem = {
+        id: `created:${created.id}:${Date.now()}`,
+        applicationId: created.id,
+        applicationNumber: created.applicationNumber,
+        companyName: created.companyName,
+        tabIndex: 0,
+        type: 'APPLICATION',
+        action: 'CREATED',
+        title: 'Application created',
+        message: 'Choose FAP or Pre-analysis',
+        createdAt: new Date().toISOString(),
+        isLiveAction: true,
+        isRead: false,
+        readAt: null,
+      };
+      setLiveBubbles(prev => [item, ...prev.filter(x => x.id !== item.id)].slice(0, 6));
       // Ensure the user lands on All Applications without pre-selecting any stage
       if (pathname !== CRM_PAGES[1].href) {
         navigate(CRM_PAGES[1].href);
       }
       setTimeout(() => {
-        setCreatedAppBanner(prev => (prev?.id === created.id ? null : prev));
         setRecentlyCreatedAppId(prev => (prev === created.id ? null : prev));
       }, CREATED_APP_MS);
     },
     [reload, pathname, navigate],
   );
-
-  const dismissCreatedAppBanner = useCallback(() => {
-    setCreatedAppBanner(null);
-  }, []);
 
   const goBack = useCallback(
     (fallback = CRM_PAGES[1].href) => {
@@ -372,32 +476,42 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     error,
     reload,
     notify,
-    dismissToast,
-    toast,
     confirm,
     openApplication: (id, tab, stage) => {
-      setCreatedAppBanner(null);
-      navigate(applicationHref(id, tab, stage), {state: {from: currentUrl}});
+      navigate(applicationHref(id), {
+        state: {
+          from: currentUrl,
+          ...(tab !== undefined ? {tab} : {}),
+          ...(stage ? {stage} : {}),
+        },
+      });
     },
     openInbox: target => {
-      setCreatedAppBanner(null);
       navigate(inboxHref(target), {state: {from: currentUrl}});
     },
     startNewApplication,
     newAppModal,
     closeNewApplication,
     completeNewApplication,
-    createdAppBanner,
-    dismissCreatedAppBanner,
     recentlyCreatedAppId,
     goTo: name => navigate(pageHref(name)),
     goBack,
     inboxCount,
     refreshInboxCount,
     notifications,
-    readNotificationIds,
-    unreadNotifications: notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id)).length,
+    unreadNotifications: notifications.filter(
+      n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+    ).length,
+    liveBubbles,
+    dismissBubble,
+    pushTestBubble,
+    bubbleVariant,
+    setBubbleVariant,
+    bubblePosition,
+    setBubblePosition,
+    openNotification,
     markNotificationRead,
+    markNotificationsRead,
     markAllNotificationsRead,
     activities,
   };

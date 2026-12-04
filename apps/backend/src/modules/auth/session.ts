@@ -93,9 +93,6 @@ export async function isAdminUser(userId: number, username?: string) {
 }
 
 export async function resolveCrmRole(userId: number, username: string): Promise<CrmRole> {
-  if (username === 'admin') {
-    return {role: 'ADMIN', displayRole: 'Super Admin', isAdmin: true};
-  }
   const row = await one<{role_id: number; role_name: string}>(
     `SELECT r.id AS role_id, r.role_name
      FROM ${USER_TABLES.user_app_roles} uar
@@ -106,8 +103,9 @@ export async function resolveCrmRole(userId: number, username: string): Promise<
     [userId],
   );
   if (!row) {
-    const portalAdmin = await isAdminUser(userId, username);
-    if (portalAdmin) return {role: 'ADMIN', displayRole: 'Super Admin', isAdmin: true};
+    if (username === 'admin' || (await isAdminUser(userId, username))) {
+      return {role: 'ADMIN', displayRole: 'Super Admin', isAdmin: true};
+    }
     return {role: 'GUEST', displayRole: 'No CRM Role', isAdmin: false};
   }
   const code =
@@ -273,9 +271,14 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
 export const withActor = <T>(actor: Actor | null, fn: () => Promise<T>) =>
   mysqlActor.run(actor?.id ?? null, fn);
 
-/** Allows the action when the actor's DB roles grant any of the authorities (administrators always pass). */
+/** True when the actor holds any of the listed authorities from their DB roles. */
+export function actorHasAuthority(actor: Actor | null | undefined, ...authorities: string[]) {
+  if (!actor) return false;
+  return authorities.some(a => (actor.authorities || []).includes(a));
+}
+
+/** Allows the action when the actor's DB roles grant any of the authorities. */
 export function requireAuthority(actor: Actor, ...authorities: string[]) {
-  if (actor.isAdmin || actor.role === 'ADMIN') return;
-  if (!authorities.some(a => (actor.authorities || []).includes(a)))
-    throw new Problem(403, 'Your role cannot perform this action');
+  if (actorHasAuthority(actor, ...authorities)) return;
+  throw new Problem(403, 'Your role cannot perform this action');
 }

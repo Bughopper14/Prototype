@@ -5,7 +5,7 @@ import {api} from '@/shared/lib/api';
 import {CRM_PAGES} from '@/shared/lib/routes';
 import {blank, projectFields} from '@liugong/shared';
 import {useEffect, useState} from 'react';
-import {useLocation, useNavigate, useParams, useSearchParams} from 'react-router';
+import {useLocation, useNavigate, useParams} from 'react-router';
 import {ApplicationWorkspace} from './components/ApplicationWorkspace';
 import {refreshMasterData, SCREEN, screenOfStageCode} from '@/shared/master-data';
 
@@ -15,16 +15,29 @@ const APPROVALS_TAB = 10;
 
 function ApplicationDetail() {
   const {id = ''} = useParams<{id: string}>();
-  const [searchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab');
-  const stageParam = searchParams.get('stage') || undefined;
   const navigate = useNavigate();
   const location = useLocation();
+  const navState = (location.state ?? null) as {tab?: unknown; stage?: unknown} | null;
+  const asked =
+    typeof navState?.tab === 'number' && Number.isInteger(navState.tab) && navState.tab >= 0
+      ? navState.tab
+      : null;
+  const stageParam =
+    typeof navState?.stage === 'string' && navState.stage.trim()
+      ? navState.stage.trim()
+      : undefined;
   const {user, customers, addCustomer, reload, notify, goBack} = useCrm();
   const [application, setApplication] = useState<any>(null);
   const [error, setError] = useState('');
   // had something to decide when the application was opened (kept as it was then: deciding does not move the person to another tab)
   const [toDecide, setToDecide] = useState(false);
+
+  // Strip any query string from the application URL to avoid URL parameter injection
+  useEffect(() => {
+    if (location.search) {
+      navigate(location.pathname, {replace: true, state: location.state});
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     let live = true;
@@ -38,7 +51,7 @@ function ApplicationDetail() {
         setToDecide(!!record.approval?.myTurn);
         // an old link with the uuid becomes the link with the application number
         if (record.applicationNumber && id !== record.applicationNumber)
-          navigate(`${window.location.pathname.replace(/[^/]+$/, record.applicationNumber)}${window.location.search}`, {
+          navigate(location.pathname.replace(/[^/]+$/, record.applicationNumber), {
             replace: true,
             state: location.state,
           });
@@ -56,7 +69,6 @@ function ApplicationDetail() {
   // Someone with a decision to make opens on Approvals instead, unless the link asks for a particular tab (0 is what the lists ask for).
   const screen = screenOfStageCode(application, application.stage);
   const stageTab = screen === SCREEN.PRE_ANALYSIS ? PRE_ANALYSIS_TAB : screen === SCREEN.DOCUMENTS ? DOCUMENTS_TAB : 0;
-  const asked = tabParam !== null ? Number(tabParam) : null;
   const initialTab = toDecide && !asked ? APPROVALS_TAB : (asked ?? stageTab);
 
   return (

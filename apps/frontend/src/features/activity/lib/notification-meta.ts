@@ -4,6 +4,69 @@ import type {InboxTabKind, InboxTarget} from '@/shared/lib/routes';
 
 export type NotificationIconKind = 'rejected' | 'waiting' | 'deed-approved' | 'approved' | 'overdue' | 'assigned';
 
+/** Normalizes a raw backend notification record into `SystemNotificationItem`. */
+export function normalizeNotificationItem(n: any): SystemNotificationItem {
+  const upperType = String(n.type || '').toUpperCase();
+  const upperAction = String(n.action || '').toUpperCase();
+  const deed =
+    upperType === 'DEED' ||
+    upperType === 'DEED_APPROVAL' ||
+    upperType === 'DEED_APPROVED' ||
+    upperType === 'DEED_REJECTED';
+  return {
+    id: n.id,
+    applicationId: n.applicationId,
+    applicationNumber: n.applicationNumber,
+    stageId: n.stageId ?? null,
+    stageCode: n.stageCode ?? null,
+    stageName: n.stageName ?? null,
+    type: n.type ?? null,
+    action: n.action ?? null,
+    companyName: n.companyName || '',
+    section: deed ? 'Legal' : upperType === 'DOCUMENT' ? 'Documents' : upperType === 'COMPARISON' ? 'Comparison' : 'Workflow',
+    tabIndex: n.tabIndex ?? resolveNotificationTab({
+      type: n.type,
+      action: n.action,
+      title: n.title,
+      scopeType: n.scopeType,
+      documentCode: n.documentCode,
+    }),
+    inboxTab: n.inboxTab,
+    authorityName: n.authorityName ?? null,
+    recipientUserId: n.recipientUserId ?? null,
+    targetRecipient: n.targetRecipient ?? null,
+    scopeType: n.scopeType ?? null,
+    documentCode: n.documentCode ?? null,
+    checklistId: n.checklistId ?? null,
+    stepId: n.stepId ?? null,
+    levelNo: n.levelNo ?? null,
+    isLiveAction: Boolean(n.isLiveAction),
+    title: n.title,
+    message: n.message,
+    priority: upperAction === 'REJECTED' || upperType.includes('REJECTED') ? 'high' : 'normal',
+    taskType: deed ? 'Deed Review' : 'Workflow',
+    createdAt: n.createdAt,
+    isRead: Boolean(n.isRead || n.readAt),
+    readAt: n.readAt ?? null,
+  };
+}
+
+/** Database-backed unread state: only notifications with isRead/readAt unset are unread. */
+export function isNotificationUnread(item: Pick<SystemNotificationItem, 'isRead' | 'readAt'>): boolean {
+  return !item.isRead && !item.readAt;
+}
+
+/** By-user ownership check: a user can only mutate read state on notifications addressed to their own user ID. */
+export function isOwnNotification(
+  item: Pick<SystemNotificationItem, 'recipientUserId'> | null | undefined,
+  currentUserId?: number | string | null,
+): boolean {
+  if (!item) return false;
+  if (item.recipientUserId === undefined || item.recipientUserId === null) return false;
+  if (currentUserId === undefined || currentUserId === null || currentUserId === '') return false;
+  return Number(item.recipientUserId) === Number(currentUserId);
+}
+
 export interface NotificationVisual {
   kind: NotificationIconKind;
   bg: string;
@@ -11,35 +74,57 @@ export interface NotificationVisual {
   actionLabel: string;
 }
 
-/** Extracts the target workspace tab index: Legal notifications open tab 5 (in FAP stage); Review actions open Document Checklist (tab 9). */
+/** Extracts the target workspace tab index from `type`, `action`, structured metadata, and fallback hints. */
 export function resolveNotificationTab(raw: {
-  type?: string;
-  actionUrl?: string | null;
+  type?: string | null;
+  action?: string | null;
+  tabIndex?: number;
   title?: string;
-  deedId?: string | null;
+  scopeType?: string | null;
+  documentCode?: string | null;
 }): number | undefined {
-  const m = raw.actionUrl ? String(raw.actionUrl).match(/[?&]tab=(\d+)/) : null;
-  const urlTab = m ? Number(m[1]) : undefined;
-  const type = String(raw.type || '').toUpperCase();
-  const t = String(raw.title || '').toLowerCase();
-  const isLegal =
-    Boolean(raw.deedId) ||
-    urlTab === 5 ||
-    type === 'DEED_APPROVAL' ||
-    type === 'DEED_APPROVED' ||
-    type === 'DEED_REJECTED' ||
-    /\b(deed|akta)\b/i.test(t);
-  if (isLegal) return 5;
+  if (raw.tabIndex !== undefined) return raw.tabIndex;
 
-  const isReview =
+  const type = String(raw.type || '').toUpperCase();
+  const action = String(raw.action || '').toUpperCase();
+  const t = String(raw.title || '').toLowerCase();
+  const scope = String(raw.scopeType || '').toUpperCase();
+  const docCode = String(raw.documentCode || '').toUpperCase();
+
+  if (type === 'PIC' || type === 'PIC_ASSIGNED') return 0;
+
+  if (
+    type === 'DEED' ||
+    docCode === 'DEED' ||
+    type.startsWith('DEED_') ||
+    /\b(deed|akta)\b/i.test(t)
+  ) {
+    return 5;
+  }
+
+  if (type === 'COMPARISON' || (type !== 'DOCUMENT' && docCode === 'FAP') || /document comparison/i.test(t)) {
+    return 6;
+  }
+
+  if (
+    type === 'DOCUMENT' ||
+    type === 'DOCUMENT_REJECTED' ||
+    (docCode && docCode !== 'DEED' && docCode !== 'FAP')
+  ) {
+    return 9;
+  }
+
+  if (type === 'WORKFLOW' || scope === 'STAGE' || scope === 'GROUP') return 10;
+
+  if (
+    action === 'ACTION' ||
     type === 'WORKFLOW_ACTION' ||
     t.includes('waiting for your approval') ||
-    t.includes('needs your approval');
-  if (isReview) return 9;
+    t.includes('needs your approval')
+  ) {
+    return /\b(stage|committee|group|pre-analysis|iclf|fap)\b/i.test(t) ? 10 : 9;
+  }
 
-  if (urlTab !== undefined) return urlTab;
-  if (type === 'DOCUMENT_REJECTED') return 9;
-  if (type === 'PIC_ASSIGNED') return 0;
   return undefined;
 }
 
@@ -56,82 +141,80 @@ function subjectHintFromTitle(title: string): string | undefined {
   return cleaned.length >= 2 ? cleaned : undefined;
 }
 
+export type NotificationDestination =
+  | {kind: 'inbox'; target: InboxTarget}
+  | {kind: 'application'; appId: string; tab?: number; stage?: string}
+  | {kind: 'notifications'};
+
 /** Maps any notification item to its target Inbox tab, applicationId, and specific document/deed/stage/step highlight params. */
 export function resolveNotificationInboxTarget(item: SystemNotificationItem): InboxTarget {
-  const rawUrl = item.actionUrl ? String(item.actionUrl) : '';
-  const qIndex = rawUrl.indexOf('?');
-  const params = new URLSearchParams(qIndex >= 0 ? rawUrl.slice(qIndex + 1) : rawUrl.replace(/^\?/, ''));
-
-  const urlInboxTab = params.get('inboxTab');
-  const urlDoc = params.get('doc') || undefined;
-  const urlChecklistId = params.get('checklistId') || undefined;
-  const urlDeedId = params.get('deedId') || undefined;
-  const urlStage = params.get('stage') || undefined;
-  const urlStepId = params.get('stepId') || undefined;
-
   const appTab = item.tabIndex ?? resolveNotificationTab(item);
   const type = String(item.type || '').toUpperCase();
+  const action = String(item.action || '').toUpperCase();
   const title = String(item.title || '');
   const lowerTitle = title.toLowerCase();
 
-  const deedId = urlDeedId || item.deedId || undefined;
-  const checklistId = urlChecklistId || undefined;
-  const stage = urlStage || item.stageCode || undefined;
+  const checklistId = item.checklistId || undefined;
+  const stage = item.stageCode || undefined;
 
   const isPendingApproval =
+    action === 'ACTION' ||
     type === 'WORKFLOW_ACTION' ||
     lowerTitle.includes('waiting for your approval') ||
     lowerTitle.includes('waiting for approval') ||
     lowerTitle.includes('needs your approval');
 
+  const isRejected =
+    action === 'REJECTED' ||
+    type.includes('REJECTED') ||
+    lowerTitle.includes('rejected');
+
   const isLegalDeed =
-    Boolean(deedId) ||
-    type === 'DEED_REJECTED' ||
-    type === 'DEED_APPROVED' ||
-    type === 'DEED_APPROVAL' ||
+    type === 'DEED' ||
+    type.startsWith('DEED_') ||
     appTab === 5 ||
     /\b(deed|akta)\b/i.test(title);
 
   const isComparisonDoc =
+    type === 'COMPARISON' ||
     appTab === 6 ||
     /document comparison/i.test(title) ||
-    (urlDoc?.toUpperCase() === 'FAP') ||
-    (/\bfap\b/i.test(title) && !/\bfap\s+stage\b/i.test(title));
+    (type !== 'DOCUMENT' && String(item.documentCode || '').toUpperCase() === 'FAP') ||
+    (type !== 'DOCUMENT' && /\bfap\b/i.test(title) && !/\bfap\s+stage\b/i.test(title));
 
   const doc =
-    urlDoc ||
     item.documentCode ||
     (isLegalDeed ? 'DEED' : isComparisonDoc ? 'FAP' : undefined);
 
   const stepId =
-    urlStepId ||
+    item.stepId ||
     (String(item.id || '').startsWith('approval:') ? String(item.id).slice('approval:'.length) : undefined);
 
   let tab: InboxTabKind = 'documents';
-  if (isPendingApproval || urlInboxTab === 'approvals') {
+  if (isPendingApproval || item.inboxTab === 'approvals') {
     tab = 'approvals';
+  } else if (item.inboxTab === 'submit' || (type === 'WORKFLOW' && isRejected) || type === 'WORKFLOW_REJECTED') {
+    tab = 'submit';
   } else if (
+    type === 'DOCUMENT' ||
     type === 'DOCUMENT_REJECTED' ||
     isLegalDeed ||
     isComparisonDoc ||
     Boolean(doc) ||
     Boolean(checklistId) ||
     appTab === 9 ||
-    urlInboxTab === 'documents'
+    item.inboxTab === 'documents'
   ) {
     tab = 'documents';
-  } else if (type === 'WORKFLOW_REJECTED' || urlInboxTab === 'submit') {
-    tab = 'submit';
   }
 
-  const hint = !doc && !checklistId && !deedId && !stepId ? subjectHintFromTitle(title) : undefined;
+  const hint = !doc && !checklistId && !stepId ? subjectHintFromTitle(title) : undefined;
 
   return {
     tab,
     appId: item.applicationId || undefined,
     doc,
     checklistId,
-    deedId,
     stage,
     stepId,
     hint,
@@ -139,21 +222,76 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
   };
 }
 
-/** Maps a notification item to its circular badge style and primary CTA label (matching the redesigned notification cards). */
-export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' | 'title' | 'tabIndex' | 'actionUrl'>): NotificationVisual {
+/**
+ * Resolves where clicking a notification should navigate based on `type`, `action`, `stageCode`, and ownership:
+ * - Actionable items (`ACTION` / `REJECTED`) belonging to the signed-in user open Inbox deep-linked to the item.
+ * - Approved items (`APPROVED`), PIC assignments (`PIC` / `ASSIGNED`), or admin-inspected notifications for other users
+ *   open the exact Application Workspace tab (`tabIndex`) and workflow stage (`stageCode`).
+ */
+export function resolveNotificationDestination(
+  item: SystemNotificationItem,
+  currentUserId?: number | string | null,
+): NotificationDestination {
+  const appId = item.applicationId || undefined;
+  if (!appId) return {kind: 'notifications'};
+
   const type = String(item.type || '').toUpperCase();
+  const action = String(item.action || '').toUpperCase();
+  const lowerTitle = String(item.title || '').toLowerCase();
+  const appTab = item.tabIndex ?? resolveNotificationTab(item);
+  const stage = item.stageCode || undefined;
+
+  const isActionable =
+    action === 'ACTION' ||
+    action === 'REJECTED' ||
+    type === 'WORKFLOW_ACTION' ||
+    type.includes('REJECTED') ||
+    lowerTitle.includes('waiting for your approval') ||
+    lowerTitle.includes('needs your approval');
+
+  const isOwn = isOwnNotification(item, currentUserId);
+  if (isActionable && (isOwn || Boolean(item.isLiveAction))) {
+    return {kind: 'inbox', target: resolveNotificationInboxTarget(item)};
+  }
+
+  return {
+    kind: 'application',
+    appId,
+    tab: appTab,
+    stage,
+  };
+}
+
+/** Maps a notification item to its circular badge style and primary CTA label (matching the redesigned notification cards). */
+export function getNotificationVisual(
+  item: Pick<SystemNotificationItem, 'type' | 'action' | 'title' | 'tabIndex' | 'scopeType' | 'documentCode'>,
+): NotificationVisual {
+  const type = String(item.type || '').toUpperCase();
+  const action = String(item.action || '').toUpperCase();
   const title = String(item.title || '').toLowerCase();
   const tab = item.tabIndex ?? resolveNotificationTab(item);
 
-  if (type.includes('REJECTED') || title.includes('rejected')) {
+  if (
+    type === 'ALERT' ||
+    action === 'ERROR' ||
+    action === 'REJECTED' ||
+    type.includes('REJECTED') ||
+    title.includes('rejected')
+  ) {
     const actionLabel =
-      type === 'DOCUMENT_REJECTED' || tab === 9
+      type === 'DOCUMENT' || type === 'DOCUMENT_REJECTED' || tab === 9
         ? 'Re-upload'
         : 'Open';
     return {kind: 'rejected', bg: '#fee2e2', color: '#dc2626', actionLabel};
   }
 
-  if (type === 'WORKFLOW_ACTION' || title.includes('waiting for your approval') || title.includes('waiting for approval') || title.includes('needs your approval')) {
+  if (
+    action === 'ACTION' ||
+    type === 'WORKFLOW_ACTION' ||
+    title.includes('waiting for your approval') ||
+    title.includes('waiting for approval') ||
+    title.includes('needs your approval')
+  ) {
     return {
       kind: 'waiting',
       bg: '#fef3c7',
@@ -162,7 +300,12 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
     };
   }
 
-  if (type === 'DEED_APPROVED' || type === 'DEED_APPROVAL' || (title.includes('deed') && title.includes('approved'))) {
+  if (
+    (type === 'DEED' && (action === 'APPROVED' || title.includes('approved'))) ||
+    type === 'DEED_APPROVED' ||
+    type === 'DEED_APPROVAL' ||
+    (title.includes('deed') && title.includes('approved'))
+  ) {
     return {
       kind: 'deed-approved',
       bg: '#dbeafe',
@@ -171,7 +314,17 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
     };
   }
 
-  if (type === 'WORKFLOW_APPROVED' || type === 'APPLICATION_APPROVED' || title.includes('approved')) {
+  if (
+    type === 'SYSTEM' ||
+    type === 'APPLICATION' ||
+    action === 'SAVED' ||
+    action === 'INFO' ||
+    action === 'CREATED' ||
+    action === 'APPROVED' ||
+    type === 'WORKFLOW_APPROVED' ||
+    type === 'APPLICATION_APPROVED' ||
+    title.includes('approved')
+  ) {
     return {
       kind: 'approved',
       bg: '#dcfce7',
@@ -189,7 +342,7 @@ export function getNotificationVisual(item: Pick<SystemNotificationItem, 'type' 
     };
   }
 
-  if (type === 'PIC_ASSIGNED' || title.includes('pic marketing')) {
+  if (type === 'PIC' || action === 'ASSIGNED' || type === 'PIC_ASSIGNED' || title.includes('pic marketing')) {
     return {
       kind: 'assigned',
       bg: '#e0e7ff',
