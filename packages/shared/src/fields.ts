@@ -248,7 +248,7 @@ export const bankFields = [
   f('yearStarted', 'Year Started', 'number'),
   f('interestRate', 'Interest Rate (%)', 'number'),
   f('paymentRecord', 'Payment Record'),
-  f('facilityStatus', 'Facility Status', 'select', ['ACTIVE', 'SETTLED']),
+  {...f('facilityStatus', 'Facility Status', 'select', ['ACTIVE', 'SETTLED']), defaultValue: ''},
   f('comments', 'Comments'),
 ];
 

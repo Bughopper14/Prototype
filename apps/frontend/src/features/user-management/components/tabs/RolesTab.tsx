@@ -4,8 +4,9 @@ import {call} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
 import {AddButton} from '@/features/user-management/components/ui/AddButton';
 import {usePortalConfirm} from '@/features/user-management/components/ui/ConfirmDialog';
-import type {ReactNode} from 'react';
-import type {Overview} from '@/features/user-management/lib/types';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
+import type {Overview, Row} from '@/features/user-management/lib/types';
 
 export function RolesTab({
   data,
@@ -18,16 +19,47 @@ export function RolesTab({
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
   setDialog: (dialog: ReactNode) => void;
   authoritiesByRole: Map<number, number[]>;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
   const [askConfirm, confirmModal] = usePortalConfirm();
+  const [search, setSearch] = useState('');
+
+  const authorityById = useMemo(() => {
+    const map = new Map<number, Row>();
+    data.authorities.forEach(a => map.set(a.id, a));
+    return map;
+  }, [data.authorities]);
+
+  const filteredRoles = useMemo(
+    () =>
+      filterRows(data.roles, search, r => {
+        const ids = authoritiesByRole.get(r.id) || [];
+        return [
+          r.role_name,
+          r.description,
+          r.app_name,
+          ...ids.map(id => authorityById.get(id)?.authority_name),
+        ];
+      }),
+    [data.roles, search, authoritiesByRole, authorityById],
+  );
+
   return (
     <>
       <SectionHead
         icon="fa-user-tag"
         color="#198754"
         title="Manage Roles"
-        extra={<span className="um-pill success">{data.roles.length} Roles</span>}
+        extra={
+          <span className="um-pill success">
+            {search.trim() ? `${filteredRoles.length} / ${data.roles.length} Roles` : `${data.roles.length} Roles`}
+          </span>
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search role, app, or authority...',
+        }}
         action={
           <AddButton
             label="Add Role"
@@ -54,8 +86,9 @@ export function RolesTab({
             </tr>
           </thead>
           <tbody>
-            {data.roles.length === 0 && empty(4)}
-            {data.roles.map(r => {
+            {filteredRoles.length === 0 &&
+              empty(4, search.trim() ? `No roles matching "${search.trim()}".` : undefined)}
+            {filteredRoles.map(r => {
               const ids = authoritiesByRole.get(r.id) || [];
               return (
                 <tr key={r.id}>
@@ -77,7 +110,7 @@ export function RolesTab({
                       {ids.length} active authorities:
                     </div>
                     {ids.map(id => {
-                      const auth = data.authorities.find(x => x.id === id);
+                      const auth = authorityById.get(id);
                       return auth ? (
                         <span key={id} className="badge-auth">
                           {auth.authority_name}

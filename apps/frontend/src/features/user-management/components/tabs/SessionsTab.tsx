@@ -2,7 +2,8 @@
 import {call} from '@/features/user-management/lib/um-api';
 import {fmt} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview} from '@/features/user-management/lib/types';
 
 export function SessionsTab({
@@ -12,11 +13,41 @@ export function SessionsTab({
 }: {
   data: Overview;
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
+  const [search, setSearch] = useState('');
+
+  const filteredSessions = useMemo(
+    () =>
+      filterRows(data.sessions, search, s => [
+        s.session_id,
+        s.username,
+        s.app_name || 'Portal Apps',
+        s.is_invalidated ? 'Force Logged Out' : s.logout_time ? fmt(s.logout_time) : 'Active',
+        fmt(s.login_time),
+      ]),
+    [data.sessions, search],
+  );
+
   return (
     <>
-      <SectionHead icon="fa-sign-in-alt" color="#002c5f" title="Session Logs" />
+      <SectionHead
+        icon="fa-sign-in-alt"
+        color="#002c5f"
+        title="Session Logs"
+        extra={
+          search.trim() ? (
+            <span className="um-pill primary">
+              {filteredSessions.length} / {data.sessions.length} Sessions
+            </span>
+          ) : undefined
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search session ID, user, app, status...',
+        }}
+      />
       <div className="um-table-wrap">
         <table className="um-table">
           <thead>
@@ -31,8 +62,9 @@ export function SessionsTab({
             </tr>
           </thead>
           <tbody>
-            {data.sessions.length === 0 && empty(7)}
-            {data.sessions.map(s => {
+            {filteredSessions.length === 0 &&
+              empty(7, search.trim() ? `No sessions matching "${search.trim()}".` : undefined)}
+            {filteredSessions.map(s => {
               const active = !s.logout_time && !s.is_invalidated;
               return (
                 <tr key={s.id}>

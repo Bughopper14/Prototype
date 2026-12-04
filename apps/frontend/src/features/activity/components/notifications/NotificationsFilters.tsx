@@ -1,21 +1,42 @@
-/** All / unread tabs and the search box. */
-import type {SystemNotificationItem} from '@/features/activity/lib/types';
+/** Segmented All / Unread tabs, optional admin recipient filter, and search input matching the redesigned notifications bar. */
+import {Search, UserCheck} from 'lucide-react';
+
+export type NotificationFilter = 'all' | 'unread';
+
+export interface NotificationRecipientOption {
+  key: string;
+  label: string;
+  count: number;
+}
 
 export function NotificationsFilters({
   filter,
   setFilter,
   search,
   setSearch,
-  unreadList,
-  notifications,
+  unreadCount,
+  totalCount,
+  isAdmin = false,
+  recipient = 'ALL',
+  setRecipient,
+  recipientOptions = [],
 }: {
-  filter: 'all' | 'unread';
-  setFilter: (v: 'all' | 'unread') => void;
+  filter: NotificationFilter;
+  setFilter: (v: NotificationFilter) => void;
   search: string;
   setSearch: (v: string) => void;
-  unreadList: SystemNotificationItem[];
-  notifications: SystemNotificationItem[];
+  unreadCount: number;
+  totalCount: number;
+  isAdmin?: boolean;
+  recipient?: string;
+  setRecipient?: (v: string) => void;
+  recipientOptions?: NotificationRecipientOption[];
 }) {
+  const tabs: {key: NotificationFilter; label: string; count: number; accent: string}[] = [
+    {key: 'all', label: 'All', count: totalCount, accent: '#334155'},
+    {key: 'unread', label: 'Unread', count: unreadCount, accent: '#2563eb'},
+  ];
+
   return (
     <div
       style={{
@@ -27,91 +48,117 @@ export function NotificationsFilters({
         marginBottom: 20,
       }}
     >
-      <div style={{display: 'flex', gap: 8}}>
-        <button
-          type="button"
-          onClick={() => setFilter('all')}
-          style={{
-            padding: '6px 14px',
-            fontSize: 13,
-            fontWeight: 700,
-            borderRadius: 20,
-            border: '1px solid',
-            borderColor: filter === 'all' ? '#002c5f' : '#cbd5e1',
-            background: filter === 'all' ? '#002c5f' : '#ffffff',
-            color: filter === 'all' ? '#ffffff' : '#475569',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <span>All Notifications</span>
-          <span
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 2,
+          padding: 3,
+          background: '#f1f5f9',
+          border: '1px solid #e2e8f0',
+          borderRadius: 9,
+        }}
+      >
+        {tabs.map(t => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setFilter(t.key)}
             style={{
-              background: filter === 'all' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
-              color: filter === 'all' ? '#ffffff' : '#334155',
-              padding: '1px 7px',
-              borderRadius: 999,
-              fontSize: 11,
-              fontWeight: 700,
+              padding: '5px 12px',
+              fontSize: 13,
+              fontWeight: 600,
+              borderRadius: 6,
+              border: 'none',
+              background: filter === t.key ? '#ffffff' : 'transparent',
+              color: filter === t.key ? '#0f172a' : '#64748b',
+              boxShadow: filter === t.key ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
             }}
           >
-            {notifications.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilter('unread')}
-          style={{
-            padding: '6px 14px',
-            fontSize: 13,
-            fontWeight: 700,
-            borderRadius: 20,
-            border: '1px solid',
-            borderColor: filter === 'unread' ? '#002c5f' : '#cbd5e1',
-            background: filter === 'unread' ? '#002c5f' : '#ffffff',
-            color: filter === 'unread' ? '#ffffff' : '#475569',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <span>Unread Notifications</span>
-          {unreadList.length > 0 && (
-            <span
-              style={{
-                background: filter === 'unread' ? '#ff9900' : '#e2e8f0',
-                color: filter === 'unread' ? '#ffffff' : '#334155',
-                padding: '1px 7px',
-                borderRadius: 999,
-                fontSize: 11,
-                fontWeight: 700,
-              }}
-            >
-              {unreadList.length}
+            <span>{t.label}</span>
+            <span style={{fontSize: 12.5, fontWeight: 600, color: filter === t.key ? t.accent : '#94a3b8'}}>
+              {t.count}
             </span>
-          )}
-        </button>
+          </button>
+        ))}
       </div>
 
-      <div>
-        <input
-          type="text"
-          placeholder="Search notifications..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          style={{
-            padding: '6px 12px',
-            fontSize: 13,
-            borderRadius: 6,
-            border: '1px solid #cbd5e1',
-            width: 220,
-            outline: 'none',
-          }}
-        />
+      <div style={{display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap'}}>
+        {isAdmin && recipientOptions.length > 0 && setRecipient && (
+          <div style={{position: 'relative', display: 'inline-flex', alignItems: 'center'}}>
+            <UserCheck
+              size={15}
+              style={{
+                position: 'absolute',
+                left: 11,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#1e40af',
+                pointerEvents: 'none',
+              }}
+            />
+            <select
+              aria-label="Filter notifications by recipient"
+              value={recipient}
+              onChange={e => setRecipient(e.target.value)}
+              style={{
+                padding: '7px 12px 7px 32px',
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 8,
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                minWidth: 200,
+                maxWidth: 280,
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              <option value="ALL">All recipients</option>
+              {recipientOptions.map(opt => (
+                <option key={opt.key} value={opt.key}>
+                  To: {opt.label} ({opt.count})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div style={{position: 'relative', minWidth: 230}}>
+          <Search
+            size={15}
+            style={{
+              position: 'absolute',
+              left: 11,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: '#94a3b8',
+              pointerEvents: 'none',
+            }}
+          />
+          <input
+            type="text"
+            placeholder="Search notifications"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{
+              padding: '7px 12px 7px 32px',
+              fontSize: 13,
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              width: 280,
+              maxWidth: '100%',
+              outline: 'none',
+            }}
+          />
+        </div>
       </div>
     </div>
   );

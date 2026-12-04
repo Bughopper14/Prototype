@@ -6,7 +6,8 @@ import {call} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
 import {AddButton} from '@/features/user-management/components/ui/AddButton';
 import {usePortalConfirm} from '@/features/user-management/components/ui/ConfirmDialog';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview, Row} from '@/features/user-management/lib/types';
 
 export function DepartmentsTab({
@@ -18,21 +19,39 @@ export function DepartmentsTab({
   data: Overview;
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
   setDialog: (dialog: ReactNode) => void;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
   const [askConfirm, confirmModal] = usePortalConfirm();
+  const [search, setSearch] = useState('');
   const departments = data.departments || [];
   const unassignedUsers = (data.users || []).filter(u => !u.dept_id);
 
   // Group active users by department
-  const usersByDept = new Map<number, Row[]>();
-  (data.users || []).forEach(u => {
-    if (u.dept_id) {
-      const list = usersByDept.get(u.dept_id) || [];
-      list.push(u);
-      usersByDept.set(u.dept_id, list);
-    }
-  });
+  const usersByDept = useMemo(() => {
+    const map = new Map<number, Row[]>();
+    (data.users || []).forEach(u => {
+      if (u.dept_id) {
+        const list = map.get(u.dept_id) || [];
+        list.push(u);
+        map.set(u.dept_id, list);
+      }
+    });
+    return map;
+  }, [data.users]);
+
+  const filteredDepartments = useMemo(
+    () =>
+      filterRows(departments, search, d => {
+        const members = usersByDept.get(d.dept_id) || [];
+        return [
+          d.department_code,
+          d.department_name,
+          d.description,
+          ...members.flatMap(u => [u.full_name, u.username]),
+        ];
+      }),
+    [departments, search, usersByDept],
+  );
 
   // Handler to open Manage Department Members dialog (add / remove users)
   const openManageUsersDialog = (dept: Row) => {
@@ -114,11 +133,23 @@ export function DepartmentsTab({
         </div>
       )}
 
-      {/* Section Head: clean header with only + Add Department */}
+      {/* Section Head: clean header with search and + Add Department */}
       <SectionHead
         icon="fa-building"
         color="#002c5f"
         title="Manage Departments"
+        extra={
+          search.trim() ? (
+            <span className="um-pill primary">
+              {filteredDepartments.length} / {departments.length} Departments
+            </span>
+          ) : undefined
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search department, code, or member...',
+        }}
         action={
           <AddButton
             label="Add Department"
@@ -147,8 +178,9 @@ export function DepartmentsTab({
             </tr>
           </thead>
           <tbody>
-            {departments.length === 0 && empty(5)}
-            {departments.map(d => {
+            {filteredDepartments.length === 0 &&
+              empty(5, search.trim() ? `No departments matching "${search.trim()}".` : undefined)}
+            {filteredDepartments.map(d => {
               const assigned = usersByDept.get(d.dept_id) || [];
               return (
                 <tr key={d.dept_id}>

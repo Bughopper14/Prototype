@@ -7,7 +7,8 @@ import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
 import {ChevronRight, Layers, Lock, Pencil, Plus, Power, Trash2, Zap, History} from 'lucide-react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {useNavigate, useParams, useSearchParams} from 'react-router';
+import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
 import {workflowApi, type Catalog, type WorkflowHeader, type WorkflowLogRow} from './api';
 import {WorkflowHistory} from './WorkflowHistory';
@@ -363,15 +364,22 @@ function WorkflowList({
 
 function WorkflowSetup() {
   const {notify} = useCrm();
+  const navigate = useNavigate();
+  const {workflowId} = useParams<{workflowId?: string}>();
+  const [params] = useSearchParams();
+  const legacyOpenId = params.get('open');
   const [rows, setRows] = useState<WorkflowHeader[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  // a link from another page (Master Approval) opens a workflow right away: /workflows?open=<id>
-  const [params, setParams] = useSearchParams();
-  const [openId, setOpenId] = useState<string | null>(params.get('open'));
-  useEffect(() => {
-    if (params.get('open')) setParams({}, {replace: true});
-  }, [params, setParams]);
   const [creating, setCreating] = useState(false);
+
+  // Normalize legacy /workflows?open=<id> links into /workflows/<id>
+  useEffect(() => {
+    if (!workflowId && legacyOpenId) {
+      navigate(workflowHref(legacyOpenId), {replace: true});
+    }
+  }, [workflowId, legacyOpenId, navigate]);
+
+  const openId = workflowId ? decodeURIComponent(workflowId) : legacyOpenId;
 
   const reload = useCallback(
     () =>
@@ -382,12 +390,23 @@ function WorkflowSetup() {
     [notify],
   );
   useEffect(() => {
-    void reload();
     workflowApi
       .catalog()
       .then(setCatalog)
       .catch(e => notify(e.message));
-  }, [reload, notify]);
+  }, [notify]);
+
+  useEffect(() => {
+    if (!openId) void reload();
+  }, [openId, reload]);
+
+  if (openId && !catalog) {
+    return (
+      <div className="wf-page">
+        <div className="loading-strip" />
+      </div>
+    );
+  }
 
   if (openId && catalog)
     return (
@@ -396,10 +415,7 @@ function WorkflowSetup() {
           id={openId}
           catalog={catalog}
           notify={notify}
-          onBack={() => {
-            setOpenId(null);
-            void reload();
-          }}
+          onBack={() => navigate(workflowHref())}
         />
       </div>
     );
@@ -408,7 +424,7 @@ function WorkflowSetup() {
     <div className="wf-page">
       <WorkflowList
         rows={rows}
-        onOpen={setOpenId}
+        onOpen={id => navigate(workflowHref(id))}
         onNew={() => setCreating(true)}
         onChanged={reload}
         notify={notify}
@@ -421,7 +437,7 @@ function WorkflowSetup() {
           onCreated={id => {
             setCreating(false);
             void reload();
-            setOpenId(id);
+            navigate(workflowHref(id));
           }}
         />
       )}

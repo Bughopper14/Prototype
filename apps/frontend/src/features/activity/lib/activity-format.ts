@@ -47,7 +47,14 @@ export const formatClock = (isoString: string) => asDate(isoString)?.toLocaleTim
 
 /** Notifications that match the search text (title, message or company). */
 export function filterNotifications<
-  T extends {title: string; message: string; companyName?: string | null},
+  T extends {
+    title: string;
+    message: string;
+    companyName?: string | null;
+    applicationNumber?: string | null;
+    authorityName?: string | null;
+    targetRecipient?: string | null;
+  },
 >(list: T[], search: string) {
   return list.filter(n => {
     if (!search.trim()) return true;
@@ -55,7 +62,10 @@ export function filterNotifications<
     return (
       n.title.toLowerCase().includes(term) ||
       n.message.toLowerCase().includes(term) ||
-      (n.companyName && n.companyName.toLowerCase().includes(term))
+      (n.companyName && n.companyName.toLowerCase().includes(term)) ||
+      (n.applicationNumber && n.applicationNumber.toLowerCase().includes(term)) ||
+      (n.authorityName && n.authorityName.toLowerCase().includes(term)) ||
+      (n.targetRecipient && n.targetRecipient.toLowerCase().includes(term))
     );
   });
 }

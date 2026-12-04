@@ -4,7 +4,8 @@ import {call} from '@/features/user-management/lib/um-api';
 import {SectionHead} from '@/features/user-management/components/ui/SectionHead';
 import {AddButton} from '@/features/user-management/components/ui/AddButton';
 import {usePortalConfirm} from '@/features/user-management/components/ui/ConfirmDialog';
-import type {ReactNode} from 'react';
+import {filterRows} from '@/features/user-management/lib/search';
+import {useMemo, useState, type ReactNode} from 'react';
 import type {Overview} from '@/features/user-management/lib/types';
 
 export function ApplicationsTab({
@@ -16,15 +17,34 @@ export function ApplicationsTab({
   data: Overview;
   act: (work: () => Promise<{message?: string} | void>) => Promise<void>;
   setDialog: (dialog: ReactNode) => void;
-  empty: (cols: number) => ReactNode;
+  empty: (cols: number, message?: string) => ReactNode;
 }) {
   const [askConfirm, confirmModal] = usePortalConfirm();
+  const [search, setSearch] = useState('');
+
+  const filteredApps = useMemo(
+    () => filterRows(data.applications, search, a => [a.app_name, a.url_path, a.description]),
+    [data.applications, search],
+  );
+
   return (
     <>
       <SectionHead
         icon="fa-layer-group"
         color="#0dcaf0"
         title="Manage Applications"
+        extra={
+          search.trim() ? (
+            <span className="um-pill primary">
+              {filteredApps.length} / {data.applications.length} Apps
+            </span>
+          ) : undefined
+        }
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search app name, URL path, description...',
+        }}
         action={
           <AddButton
             label="Add Application"
@@ -50,8 +70,9 @@ export function ApplicationsTab({
             </tr>
           </thead>
           <tbody>
-            {data.applications.length === 0 && empty(4)}
-            {data.applications.map(a => (
+            {filteredApps.length === 0 &&
+              empty(4, search.trim() ? `No applications matching "${search.trim()}".` : undefined)}
+            {filteredApps.map(a => (
               <tr key={a.id}>
                 <td>
                   <i

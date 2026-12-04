@@ -21,25 +21,28 @@ export function applyReferences({
 
   for (let i = 0; i < 5; i++) {
     const item = refList[i];
-    if (item) {
+    const bank = (item?.bankOrFinInstitution || '').trim();
+    const curr = (item?.currency || '').trim();
+    const credit = Number(item?.creditFacility) || 0;
+    const instVal = Number(item?.monthlyInstallment) || 0;
+    const year = Number(item?.yearStarted) || 0;
+    const rate = Number(item?.interestRate) || 0;
+    const record = (item?.paymentRecord || '').trim();
+    const facStatusRaw = (item?.facilityStatus || item?.status || '').trim();
+    const facStatus = isNoneVal(facStatusRaw) ? '' : facStatusRaw;
+    const hasContent = Boolean(bank || curr || credit > 0 || instVal > 0 || year > 0 || rate > 0 || record || facStatus);
+
+    if (item && hasContent) {
       setText(`fap-cell-ref-${i}-no`, String(i + 1));
-      setText(`fap-cell-ref-${i}-bank`, item.bankOrFinInstitution || '');
-      setText(`fap-cell-ref-${i}-currency`, item.currency || '');
-      setText(
-        `fap-cell-ref-${i}-credit`,
-        item.creditFacility ? Number(item.creditFacility).toLocaleString('id-ID') : '',
-      );
-      const instVal = Number(item.monthlyInstallment) || 0;
+      setText(`fap-cell-ref-${i}-bank`, bank);
+      setText(`fap-cell-ref-${i}-currency`, curr);
+      setText(`fap-cell-ref-${i}-credit`, credit > 0 ? credit.toLocaleString('id-ID') : '');
       totalMonthlyInstallment += instVal;
-      setText(`fap-cell-ref-${i}-installment`, instVal ? instVal.toLocaleString('id-ID') : '');
-      setText(`fap-cell-ref-${i}-year`, item.yearStarted ? String(item.yearStarted) : '');
-      setText(
-        `fap-cell-ref-${i}-rate`,
-        item.interestRate !== undefined && item.interestRate !== '' ? `${item.interestRate}%` : '',
-      );
-      setText(`fap-cell-ref-${i}-record`, item.paymentRecord || '');
-      const facStatus = (item.facilityStatus || item.status || '').trim();
-      setText(`fap-cell-ref-${i}-status`, isNoneVal(facStatus) ? '' : facStatus);
+      setText(`fap-cell-ref-${i}-installment`, instVal > 0 ? instVal.toLocaleString('id-ID') : '');
+      setText(`fap-cell-ref-${i}-year`, year > 0 ? String(year) : '');
+      setText(`fap-cell-ref-${i}-rate`, rate > 0 ? `${item.interestRate}%` : '');
+      setText(`fap-cell-ref-${i}-record`, record);
+      setText(`fap-cell-ref-${i}-status`, facStatus);
     } else {
       setText(`fap-cell-ref-${i}-no`, '');
       setText(`fap-cell-ref-${i}-bank`, '');

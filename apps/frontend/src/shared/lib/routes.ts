@@ -39,3 +39,6 @@ export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
   if (levelSlug) return `${CRM_BASE}/master-data/${encodeURIComponent(categorySlug)}/${encodeURIComponent(levelSlug)}`;
   return `${CRM_BASE}/master-data/${encodeURIComponent(categorySlug)}`;
 };
+
+export const workflowHref = (workflowId?: string) =>
+  workflowId ? `${CRM_BASE}/workflows/${encodeURIComponent(workflowId)}` : `${CRM_BASE}/workflows`;
