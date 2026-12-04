@@ -6,6 +6,8 @@ import {ApprovalsModule} from '../approvals/approvals.module';
 import {CustomersModule} from '../customers/customers.module';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
+import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
+import {PreAnalysisFreezeRepository} from '../pre-analysis/pre-analysis-freeze.repository';
 import {FapOcrRepository} from '../fap/fap-ocr.repository';
 import {LegalRepository} from '../legal/legal.repository';
 import {ApplicationsController} from './applications.controller';
@@ -36,7 +38,9 @@ import {WorkflowConfigRepository} from './workflow/workflow-config.repository';
     DocumentsRepository,
     FapOcrRepository,
     FapFreezeRepository,
+    ApplicationFreezeRepository,
+    PreAnalysisFreezeRepository,
   ],
-  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, NpwpPerusahaanRepository, LegalRepository, DocumentsRepository, FapOcrRepository, FapFreezeRepository, ActivityModule, ApprovalsModule],
+  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, NpwpPerusahaanRepository, LegalRepository, DocumentsRepository, FapOcrRepository, FapFreezeRepository, ApplicationFreezeRepository, PreAnalysisFreezeRepository, ActivityModule, ApprovalsModule],
 })
 export class ApplicationsModule {}

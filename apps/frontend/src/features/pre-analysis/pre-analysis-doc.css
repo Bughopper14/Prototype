@@ -1,0 +1,47 @@
+/*
+ * The Pre-Analysis document on screen (Digital Twin) follows the original PDF: Arial, small dense rows with thin black lines, thin navy bands.
+ * The app forces its own font on every element (`*` in crm/styles/01-base.css), so the document needs this scoped override to get its own font.
+ * The same DOM is what is printed, so the printout follows it too.
+ */
+.pre-analysis-digital-twin-doc,
+.pre-analysis-digital-twin-doc * {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+
+.pre-analysis-digital-twin-doc table {
+  font-size: 8.5pt !important;
+  line-height: 1.2;
+}
+
+.pre-analysis-digital-twin-doc td,
+.pre-analysis-digital-twin-doc th {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+
+/* thin dark lines between the rows, as in the PDF */
+.pre-analysis-digital-twin-doc tr {
+  border-bottom-color: #8a8f98 !important;
+}
+
+/* navy section bands: thin, small white bold text */
+.pre-analysis-digital-twin-doc [id^='preana-preview-sec-'] {
+  font-size: 8pt !important;
+  padding: 2px 6px !important;
+  margin-top: 8px !important;
+  margin-bottom: 3px !important;
+}
+
+/* the app styles h1 to h3 with its own size and a negative letter spacing: not in the document */
+.pre-analysis-digital-twin-doc h1,
+.pre-analysis-digital-twin-doc h2,
+.pre-analysis-digital-twin-doc h3 {
+  letter-spacing: 0 !important;
+}
+
+/* a row of the document goes to its field in the form when it is clicked (only the pointer, no hover colour) */
+.pre-analysis-digital-twin-doc tr:has([id^='preana-preview-cell-']) {
+  cursor: pointer;
+}

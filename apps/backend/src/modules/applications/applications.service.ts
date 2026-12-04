@@ -13,6 +13,9 @@ import {comparisonState} from '../documents/comparison-state';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {FapOcrRepository} from '../fap/fap-ocr.repository';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
+import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
+import {PreAnalysisFreezeRepository} from '../pre-analysis/pre-analysis-freeze.repository';
+import {readPreAnalysisForm} from '../pre-analysis/store/form-reader';
 import {LegalRepository} from '../legal/legal.repository';
 import {FapSectionsRepository} from './repositories/fap-sections.repository';
 import {FinancialStatementsRepository} from './repositories/financial-statements.repository';
@@ -131,6 +134,8 @@ export class ApplicationsService {
     private readonly documents: DocumentsRepository,
     private readonly fapOcr: FapOcrRepository,
     private readonly freezes: FapFreezeRepository,
+    private readonly appFreeze: ApplicationFreezeRepository,
+    private readonly paFreeze: PreAnalysisFreezeRepository,
     private readonly mktPics: MktPicLookup,
     private readonly npwpPerusahaan: NpwpPerusahaanRepository,
   ) {}
@@ -245,7 +250,7 @@ export class ApplicationsService {
             [...appIds, ...appIds, ...appIds, ...appIds, ...appIds, ...appIds],
           ),
           this.apps.pool.query<any[]>(
-            `SELECT DISTINCT application_id FROM ${CRM.prototypePreanalysis} WHERE updated_by IS NOT NULL AND application_id IN (${marks})`,
+            `SELECT DISTINCT application_id FROM ${CRM.preanalysisForms} WHERE updated_by IS NOT NULL AND application_id IN (${marks})`,
             appIds,
           ),
         ])
@@ -797,7 +802,7 @@ export class ApplicationsService {
       this.statements.read(id),
       this.npwpPerusahaan.getByApplicationId(id),
       this.apps.pool.query<any[]>(
-        `SELECT updated_by FROM ${CRM.prototypePreanalysis} WHERE application_id=? LIMIT 1`,
+        `SELECT updated_by FROM ${CRM.preanalysisForms} WHERE application_id=? LIMIT 1`,
         [id],
       ),
       this.apps.pool.query<any[]>(
@@ -1804,6 +1809,7 @@ export class ApplicationsService {
       if (shows(stage)) await this.closeFapReview(conn, id, remarks, actor);
       await this.apps.saveStageProgress(conn, id, stage.code, {isLocked: true, submitted: true, clearCompleted: true}, actor);
       if (shows(stage)) await this.apps.updateFap(conn, id, {is_fap_form_locked: 1}, by(actor));
+      if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.setLocked(conn, id, true);
       const scope: ScopeRef = {type: 'STAGE', stageCode: stage.code};
       const started = await this.startIfIdle(conn, app, scope, actor);
       pending = pending.concat(started);
@@ -1818,8 +1824,11 @@ export class ApplicationsService {
         const groupPending = await this.advanceGroupWhenStagesDone(conn, app, cfg, stage.groupCode, actor);
         pending = pending.concat(groupPending);
       }
-      // The submitted FAP is frozen in the same transaction: a submitted stage always has its snapshot. After the loop, so it holds the approval that just started.
-      if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, remarks);
+      // The submitted stage is frozen in the same transaction: a submitted stage always has its snapshot (the application with its approvals and documents, and the form of the stage: FAP or
+      // Pre-Analysis). After the loop, so it holds the approval that just started.
+      const snapshot = await this.appFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED');
+      if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, remarks, 'SUBMITTED', snapshot.freezeId);
+      if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
       await this.assertReadyIfFinished(conn, id, app, finalGaps);
     });
     const label = await this.label(id);
@@ -2429,10 +2438,15 @@ export class ApplicationsService {
       ensure(chosen.length > 0 && chosen.every(code => inGroup.includes(code)), 'Choose at least one stage of this group to open again.', 422);
       return [...new Set(chosen)];
     };
-    // When the approval of a stage that shows the FAP form is decided (by its own steps or by its group), the outcome is frozen too: one new version per decision.
+    // When the approval of a stage is decided (by its own steps or by its group), the outcome is frozen too: one new application snapshot per decision, and the form snapshot of
+    // every FAP or Pre-Analysis stage it decided. A decision on a document or a deed alone decides no stage and makes no version.
     const freezeDecision = async (conn: any, stageCodes: string[], outcome: 'APPROVED' | 'REJECTED') => {
-      const stageCode = stageCodes.find(code => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode ?? null) === 'FAP');
-      if (stageCode) await this.freezes.freeze(conn, id, stageCode, actor, null, outcome);
+      if (!stageCodes.length) return;
+      const screenOf = (code: string) => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode ?? null);
+      const snapshot = await this.appFreeze.freeze(conn, id, stageCodes[0], actor, outcome);
+      const fapStage = stageCodes.find(code => screenOf(code) === 'FAP');
+      if (fapStage) await this.freezes.freeze(conn, id, fapStage, actor, null, outcome, snapshot.freezeId);
+      for (const code of stageCodes) if (screenOf(code) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, code, actor, outcome, snapshot.freezeId);
     };
     // read before the transaction (see assertReadyIfFinished): the state of the deed about to be approved, and what a final approval still lacks
     const approving = input.decision === 'APPROVED';
@@ -2454,6 +2468,7 @@ export class ApplicationsService {
           await this.apps.setStageApproval(conn, id, stageCode, 'REJECTED', by(actor), why);
           await this.apps.saveStageProgress(conn, id, stageCode, {isLocked: false, clearSubmitted: true, clearCompleted: true}, actor);
           if (screenOfForm(cfg.stages.find(s => s.code === stageCode)?.formCode) === 'FAP') await this.apps.updateFap(conn, id, {is_fap_form_locked: 0}, by(actor));
+          if (screenOfForm(cfg.stages.find(s => s.code === stageCode)?.formCode) === 'PRE_ANALYSIS') await this.paFreeze.setLocked(conn, id, false);
         }
         // deeds only submitted (no approval for them in the workflow) open again with the rejected stage of the FAP form, like the signed FAP without one
         if (stageCodes.some(code => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode) === 'FAP'))
@@ -2763,12 +2778,7 @@ export class ApplicationsService {
   private async collectStageCheckData(id: string, app: any, onlyStage?: string) {
     const detail: any = await this.detailOr404(id);
     // The Pre-Analysis form is a document of its own: its required fields are checked against it
-    const [paRows] = await this.apps.pool.query<any[]>(`SELECT form_data FROM ${CRM.prototypePreanalysis} WHERE application_id=?`, [id]);
-    try {
-      detail.preAnalysis = paRows[0] ? JSON.parse(paRows[0].form_data) : {};
-    } catch {
-      detail.preAnalysis = {};
-    }
+    detail.preAnalysis = (await readPreAnalysisForm(this.apps.pool, id)) ?? {};
     const cfg = await this.config.load(app.workflow_freeze_id);
     const [rules] = await this.apps.pool.query<any[]>(
       `SELECT st.code AS stage_code,ff.form_code,fs.code AS section_code,fs.name AS section_name,ff.code,ff.field_key,ff.label,ff.is_enforceable

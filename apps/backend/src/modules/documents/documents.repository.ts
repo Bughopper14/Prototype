@@ -544,10 +544,10 @@ export class DocumentsRepository {
       }
 
       for (const old of existingRows) {
-        // submitted before, also when the rejection of its stage opened it again: it is in a submitted FAP snapshot, or it is a
+        // submitted before, also when the rejection of its stage opened it again: it is in a submitted application snapshot (the snapshot made at an upload is not a submit), or it is a
         // signed FAP whose review was closed (workflows without an approval for the deeds or the FAP leave no other trace)
         const [[past]] = await conn.execute<any[]>(
-          `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenFapDocumentFiles} WHERE source_file_id=?)
+          `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenApplicationDocumentFiles} x JOIN ${CRM.frozenApplications} fa ON fa.id=x.application_freeze_id WHERE x.source_file_id=? AND fa.status_code_at_freeze<>'UPLOADED')
                OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
           [old.id, old.id],
         );

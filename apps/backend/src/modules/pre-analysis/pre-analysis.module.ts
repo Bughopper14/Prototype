@@ -4,7 +4,7 @@ import {PreAnalysisController} from './pre-analysis.controller';
 import {PreAnalysisRepository} from './pre-analysis.repository';
 import {PreAnalysisService} from './pre-analysis.service';
 
-/** The Pre-Analysis form of an application (crm_prototype_preanalysis). */
+/** The Pre-Analysis form of an application (crm_preanalysis_* tables). */
 @Module({
   imports: [ApplicationsModule],
   controllers: [PreAnalysisController],

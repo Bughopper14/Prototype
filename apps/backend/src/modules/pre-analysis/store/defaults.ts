@@ -30,8 +30,9 @@ export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: stri
         if (!isNaN(val)) totalDeposited += val;
       });
     });
+    // plain digits: the amount is a number in the table, the screens add the currency
     if (totalDeposited > 0) {
-      paidUpCapital = `IDR ${totalDeposited.toLocaleString('id-ID')}`;
+      paidUpCapital = String(totalDeposited);
       equity = paidUpCapital;
     }
   }
@@ -56,13 +57,8 @@ export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: stri
     sourceOfRepayment,
 
     // Discrete Project & Background fields
-    holdingGroup: '',
     projectName: '',
     projectLocation: '',
-    hasExistingProjects: true,
-    existingProjects: '',
-    newProjects: '',
-    projectNameLocation: '',
     customerRole: '',
     otherContractors: '',
     projectOwner: '',
@@ -71,24 +67,10 @@ export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: stri
     investmentPlan: '',
     financingSchemeRequested: '',
 
-    ubo: '',
     uboInfo: '',
     uboInformation: '',
-    hasGroupStructure: true,
-    groupStructure: {
-      holding: {
-        name: '',
-        authorizedCapital: '',
-        paidUpCapital: '',
-        shareholders: [{name: '', percentage: '', role: ''}],
-        management: '',
-      },
-      subsidiaries: [],
-    },
+    showUboInformation: true,
     companyBackground: '',
-    starGroupMilestonesNarrative: '',
-    businessDevBackground: '',
-    operationalTeamInfo: '',
     milestones: [],
     existingFincoBackup: '',
 

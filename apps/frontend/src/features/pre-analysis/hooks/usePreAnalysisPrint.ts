@@ -66,7 +66,7 @@ export function usePreAnalysisPrint({viewMode}: PreAnalysisViewState, {data}: Pr
               margin: 0 !important;
               padding: 0 !important;
               background: #ffffff !important;
-              font-family: Calibri, 'Segoe UI', Arial, sans-serif !important;
+              font-family: Arial, Helvetica, sans-serif !important;
               color: #000000 !important;
               font-size: 9pt;
             }

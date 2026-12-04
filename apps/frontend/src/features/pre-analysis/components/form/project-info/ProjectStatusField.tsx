@@ -2,7 +2,7 @@
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function ProjectStatusField() {
-  const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
+  const {data, updateField, scrollToPreviewElement, reqMark, projectStatusOptions, projectStatusNeedsRemarks} = usePreAnalysisContext();
   return (
     <>
       {/* PROJECT STATUS: DROPDOWN + REMARKS */}
@@ -37,9 +37,11 @@ export function ProjectStatusField() {
           }}
         >
           <option value="" hidden></option>
-          <option value="Ongoing">Ongoing</option>
-          <option value="Not Yet Started">Not Yet Started</option>
-          <option value="Others">Others</option>
+          {projectStatusOptions.map(item => (
+            <option key={item.value} value={item.value}>
+              {item.name}
+            </option>
+          ))}
         </select>
 
         <div>
@@ -53,6 +55,7 @@ export function ProjectStatusField() {
             }}
           >
             Project Status Remarks{reqMark('projectStatusRemarks')}
+            {projectStatusNeedsRemarks && <span style={{color: '#b91c1c'}}> * (required for this status)</span>}
           </label>
           <input
             type="text"

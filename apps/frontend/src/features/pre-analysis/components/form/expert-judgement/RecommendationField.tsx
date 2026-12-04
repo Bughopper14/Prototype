@@ -6,8 +6,8 @@ export function RecommendationField() {
     reqMark,
     isNotRecommended,
     isRecommended,
-    isProcessWithAr,
-    isFullDoc,
+    recommendationName,
+    recommendationOptions,
     data,
     updateField,
     scrollToPreviewElement,
@@ -33,13 +33,7 @@ export function RecommendationField() {
             color: isNotRecommended ? '#b91c1c' : isRecommended ? '#15803d' : '#64748b',
           }}
         >
-          {isNotRecommended
-            ? '✕ NOT RECOMMENDED TO FULL DOCUMENTATION'
-            : isProcessWithAr
-              ? '✓ RECOMMENDED PROCESS WITH AR MANAGEMENT'
-              : isFullDoc
-                ? '✓ RECOMMENDED TO FULL DOCUMENTATION'
-                : '—'}
+          {isNotRecommended ? `✕ ${recommendationName}` : isRecommended ? `✓ ${recommendationName}` : '—'}
         </span>
       </label>
       <div id="preana-input-recommendation" data-field="recommendation" style={{position: 'relative'}}>
@@ -47,7 +41,7 @@ export function RecommendationField() {
           id="select-preana-recommendation"
           name="recommendation"
           data-field="recommendation"
-          value={data.recommendation ? data.recommendation.toUpperCase() : ''}
+          value={data.recommendation || ''}
           onChange={e => {
             updateField('recommendation', e.target.value);
             scrollToPreviewElement('preana-preview-cell-recommendation');
@@ -73,11 +67,11 @@ export function RecommendationField() {
           }}
         >
           <option value="" hidden></option>
-          <option value="RECOMMENDED TO FULL DOCUMENTATION">RECOMMENDED TO FULL DOCUMENTATION</option>
-          <option value="RECOMMENDED PROCESS WITH AR MANAGEMENT">
-            RECOMMENDED PROCESS WITH AR MANAGEMENT
-          </option>
-          <option value="NOT RECOMMENDED TO FULL DOCUMENTATION">NOT RECOMMENDED TO FULL DOCUMENTATION</option>
+          {recommendationOptions.map(item => (
+            <option key={item.value} value={item.value}>
+              {item.name}
+            </option>
+          ))}
         </select>
       </div>
     </div>

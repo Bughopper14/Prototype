@@ -64,7 +64,7 @@ export function SignOffPreview() {
                           cursor: 'pointer',
                         }}
                       >
-                        {sig.role || 'Reviewed by :'}
+                        {sig.role || '-'}
                       </th>
                     );
                   })}

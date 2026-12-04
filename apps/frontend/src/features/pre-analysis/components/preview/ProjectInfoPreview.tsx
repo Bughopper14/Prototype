@@ -8,7 +8,7 @@ import {PreviewSectionTitle} from '@/features/pre-analysis/components/preview/Pr
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function ProjectInfoPreview() {
-  const {handlePreviewCellClick, data} = usePreAnalysisContext();
+  const {handlePreviewCellClick, data, projectStatusName} = usePreAnalysisContext();
   return (
     <>
       <PreviewSectionTitle n={2} field="projectNameLocation">
@@ -37,7 +37,7 @@ export function ProjectInfoPreview() {
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
-            <td style={{padding: '4px 6px', fontWeight: 700}}>Current Project</td>
+            <td style={{padding: '4px 6px', fontWeight: 700}}>Existing Project</td>
             <td
               id="preana-preview-cell-currentProjects"
               onClick={() => handlePreviewCellClick('currentProjects', 'sec2')}
@@ -57,7 +57,7 @@ export function ProjectInfoPreview() {
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
-            <td style={{padding: '4px 6px', fontWeight: 700}}>Investment Project Plan</td>
+            <td style={{padding: '4px 6px', fontWeight: 700}}>New Project</td>
             <td
               id="preana-preview-cell-investmentProjectPlans"
               onClick={() => handlePreviewCellClick('investmentProjectPlans', 'sec2')}
@@ -113,7 +113,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('projectStatus', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              <span style={{fontWeight: 600}}>{data.projectStatus || '-'}</span>
+              <span style={{fontWeight: 600}}>{projectStatusName || '-'}</span>
               {data.projectStatusRemarks ? ` - ${data.projectStatusRemarks}` : ''}
             </td>
           </tr>

@@ -117,9 +117,6 @@ export const defaultInitialData: PreAnalysisData = {
   proposedBy: '',
   reviewedBy: '',
   approvedBy: '',
-  signatories: [
-    {id: 'sig-1', role: 'Propose by :', name: '', position: ''},
-    {id: 'sig-2', role: 'Reviewed by :', name: '', position: ''},
-    {id: 'sig-3', role: 'Approved by :', name: '', position: ''},
-  ],
+  // empty: a form without signatories starts with the first roles of Master Data (see useSignatories)
+  signatories: [],
 };

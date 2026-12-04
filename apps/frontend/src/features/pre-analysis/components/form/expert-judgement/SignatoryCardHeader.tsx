@@ -1,5 +1,7 @@
 /** Role of a signatory and its delete button. */
 import {Trash2} from 'lucide-react';
+import {useMasterData} from '@/shared/master-data';
+import {roleFieldKey, roleLabel} from '@/features/pre-analysis/lib/signatory-roles';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/features/pre-analysis/lib/types';
 
@@ -14,6 +16,8 @@ export function SignatoryCardHeader({
 }) {
   const {handleUpdateSignatory, triggerSignatorySync, currentSignatories, handleRemoveSignatory, reqMark} =
     usePreAnalysisContext();
+  // the roles that can be picked with one click come from Master Data (Signatory Roles); the header can still be typed
+  const roles = (useMasterData().preanSignatoryRoles || []).filter(x => x.active);
   return (
     <div
       style={{
@@ -81,9 +85,11 @@ export function SignatoryCardHeader({
             }}
           />
           <div style={{display: 'flex', gap: '3px'}}>
-            {['Propose by :', 'Reviewed by :', 'Approved by :'].map(r => (
+            {roles.map(role => {
+              const r = roleLabel(role);
+              return (
               <button
-                key={r}
+                key={role.value}
                 type="button"
                 onClick={() => handleUpdateSignatory(idx, {role: r})}
                 style={{
@@ -98,10 +104,11 @@ export function SignatoryCardHeader({
                   fontWeight: sig.role === r ? 700 : 500,
                 }}
               >
-                {r.replace(' by :', '')}
-                {reqMark({'Propose by :': 'proposedBy', 'Reviewed by :': 'reviewedBy', 'Approved by :': 'approvedBy'}[r] as string)}
+                {role.name.replace(/ by$/i, '')}
+                {reqMark(roleFieldKey(role.value))}
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

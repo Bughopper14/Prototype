@@ -2,7 +2,7 @@
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function RecommendationPreview() {
-  const {handlePreviewCellClick, hasSelectedRecommendation, isNotRecommended, data} = usePreAnalysisContext();
+  const {handlePreviewCellClick, hasSelectedRecommendation, isNotRecommended, recommendationName} = usePreAnalysisContext();
   return (
     <div
       id="preana-preview-cell-recommendation"
@@ -23,7 +23,7 @@ export function RecommendationPreview() {
         cursor: 'pointer',
       }}
     >
-      RECOMMENDATION: {hasSelectedRecommendation ? data.recommendation.toUpperCase() : '—'}
+      RECOMMENDATION: {hasSelectedRecommendation ? recommendationName.toUpperCase() : '—'}
     </div>
   );
 }

@@ -13,6 +13,12 @@ function formatPreviewDate(raw?: string): string {
     .replace(/ /g, '-');
 }
 
+/** Plain digits get thousand separators as in the PDF (130.000.000.000); anything else is shown as typed. */
+function formatAmount(raw?: string): string {
+  const v = (raw || '').trim();
+  return /^\d{4,}$/.test(v) ? v.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : v;
+}
+
 export function GeneralInfoPreview() {
   const {handlePreviewCellClick, data} = usePreAnalysisContext();
   return (
@@ -140,7 +146,7 @@ export function GeneralInfoPreview() {
             onClick={() => handlePreviewCellClick('equity', 'sec1')}
             style={{width: '74%', padding: '4px 6px', cursor: 'pointer'}}
           >
-            {data.equity}
+            {formatAmount(data.equity)}
           </td>
         </tr>
         <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -150,7 +156,7 @@ export function GeneralInfoPreview() {
             onClick={() => handlePreviewCellClick('paidUpCapital', 'sec1')}
             style={{width: '74%', padding: '4px 6px', cursor: 'pointer'}}
           >
-            {data.paidUpCapital}
+            {formatAmount(data.paidUpCapital)}
           </td>
         </tr>
         <tr>

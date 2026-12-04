@@ -1,5 +1,7 @@
 /** The sign-off list (propose / review / approve by): editing it and highlighting it in the document. */
 import {useMemo} from 'react';
+import {useMasterData} from '@/shared/master-data';
+import {roleFieldKey, roleKey, roleLabel} from '@/features/pre-analysis/lib/signatory-roles';
 import type {SignatoryItem, PreAnalysisData} from '@/features/pre-analysis/lib/types';
 import type {PreAnalysisViewState} from '@/features/pre-analysis/hooks/usePreAnalysisView';
 import type {PreviewSyncState} from '@/features/pre-analysis/hooks/usePreviewSync';
@@ -81,46 +83,30 @@ export function useSignatories(
     }
   };
 
+  // the roles come from Master Data (Signatory Roles)
+  const masterRoles = (useMasterData().preanSignatoryRoles || []).filter(x => x.active);
+
   const currentSignatories = useMemo<SignatoryItem[]>(() => {
     if (data.signatories && Array.isArray(data.signatories) && data.signatories.length > 0) {
       return data.signatories;
     }
-    const splitProp = (data.proposedBy || '').split('\n');
-    const splitRev = (data.reviewedBy || '').split('\n');
-    const splitApp = (data.approvedBy || '').split('\n');
-
-    return [
-      {
-        id: 'sig-1',
-        role: 'Propose by :',
-        name: splitProp[0] || '',
-        position: splitProp.slice(1).join('\n'),
-        date: '',
-      },
-      {
-        id: 'sig-2',
-        role: 'Reviewed by :',
-        name: splitRev[0] || '',
-        position: splitRev.slice(1).join('\n'),
-        date: '',
-      },
-      {
-        id: 'sig-3',
-        role: 'Approved by :',
-        name: splitApp[0] || '',
-        position: splitApp.slice(1).join('\n'),
-        date: '',
-      },
-    ];
-  }, [data.signatories, data.proposedBy, data.reviewedBy, data.approvedBy]);
+    // a form without signatories starts with the first three active roles of Master Data
+    return masterRoles.slice(0, 3).map((role, i) => {
+      const typed = String((data as unknown as Record<string, unknown>)[roleFieldKey(role.value)] || '').split('\n');
+      return {id: `sig-${i + 1}`, role: roleLabel(role), name: typed[0] || '', position: typed.slice(1).join('\n'), date: ''};
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.signatories, data.proposedBy, data.reviewedBy, data.approvedBy, masterRoles.length]);
 
   const updateSignatories = (newList: SignatoryItem[]) => {
     const patch: Partial<PreAnalysisData> = {
       signatories: newList,
     };
-    if (newList[0]) patch.proposedBy = `${newList[0].name}\n${newList[0].position}`.trim();
-    if (newList[1]) patch.reviewedBy = `${newList[1].name}\n${newList[1].position}`.trim();
-    if (newList[2]) patch.approvedBy = `${newList[2].name}\n${newList[2].position}`.trim();
+    // the field of each master role (proposedBy, reviewedBy, approvedBy: the ones a workflow can require) holds the people who sign in that role
+    for (const role of masterRoles) {
+      const signers = newList.filter(sig => roleKey(sig.role) === roleKey(role.name));
+      (patch as Record<string, unknown>)[roleFieldKey(role.value)] = signers.map(sig => `${sig.name}\n${sig.position}`.trim()).join('\n');
+    }
 
     setData(prev => ({
       ...prev,
@@ -134,12 +120,10 @@ export function useSignatories(
   };
 
   const handleAddSignatory = () => {
-    const defaultRole =
-      currentSignatories.length === 0
-        ? 'Propose by :'
-        : currentSignatories.length === 1
-          ? 'Reviewed by :'
-          : 'Approved by :';
+    // the next role nobody signs in yet, else the first one
+    const used = new Set(currentSignatories.map(sig => roleKey(sig.role)));
+    const next = masterRoles.find(role => !used.has(roleKey(role.name))) ?? masterRoles[0];
+    const defaultRole = next ? roleLabel(next) : '';
     const newSig: SignatoryItem = {
       id: 'sig-' + Date.now(),
       role: defaultRole,

@@ -38,6 +38,7 @@ export function FormColumn() {
         overflowY: 'auto',
         overflowX: 'hidden',
         paddingRight: '8px',
+        fontFamily: "'Outfit', sans-serif", // the app font
       }}
     >
       {/* Sticky Action Header */}

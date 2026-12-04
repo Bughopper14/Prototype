@@ -60,6 +60,9 @@ const REVISION_TABLES = [
   CRM.masterDocumentTypes,
   CRM.workflowStages,
   CRM.masterPreanalysisInvestmentOptions,
+  CRM.masterPreanalysisRecommendations,
+  CRM.masterPreanalysisProjectStatuses,
+  CRM.masterPreanalysisSignatoryRoles,
 ];
 
 /** One master-data save at a time: a MySQL named lock held by one connection while the save runs. */

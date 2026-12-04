@@ -1,4 +1,4 @@
-/** Pre-Analysis number and date, customer / project, tax ID and FAP number. */
+/** Section 1 in the order of the document: customer / project and tax ID (then the lead and contact fields), and later the Pre-Analysis date. The numbers are in the identity box above. */
 import {TextField} from '@/features/pre-analysis/components/form/fields/TextField';
 import {INPUT_BASE_WHITE, LABEL_BLOCK} from '@/features/pre-analysis/components/form/fields/field-styles';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
@@ -8,21 +8,6 @@ export function DocumentIdentityFields() {
   return (
     <>
       <TextField
-        name="preAnalysisNo"
-        label="Pre-Analysis No"
-        labelStyle={LABEL_BLOCK}
-        inputStyle={INPUT_BASE_WHITE}
-        emptyIfMissing
-      />
-      <TextField
-        name="preAnalysisDate"
-        label="Pre-Analysis Date"
-        type="date"
-        labelStyle={LABEL_BLOCK}
-        inputStyle={INPUT_BASE_WHITE}
-        emptyIfMissing
-      />
-      <TextField
         name="customerProjectName"
         label="Customer / Project"
         labelStyle={LABEL_BLOCK}
@@ -30,34 +15,20 @@ export function DocumentIdentityFields() {
         emptyIfMissing
         wrapperStyle={{gridColumn: 'span 2'}}
       />
-      <TextField
-        name="taxId"
-        label="Tax ID (NPWP)"
-        labelStyle={LABEL_BLOCK}
-        inputStyle={INPUT_BASE_WHITE}
-        emptyIfMissing
-      />
-      <div>
-        <label
-          style={{
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            color: '#475569',
-            display: 'block',
-            marginBottom: '4px',
-          }}
-        >
-          FAP No{reqMark('fapNumber')}
+      {/* the NPWP is the one of the application (it is not stored in the Pre-Analysis), so it is only shown */}
+      <div style={{gridColumn: 'span 2'}}>
+        <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px'}}>
+          Tax ID (NPWP){reqMark('taxId')}
         </label>
         <input
           type="text"
-          name="fapNumber"
-          data-field="fapNumber"
+          name="taxId"
+          data-field="taxId"
           className="preana-input-greyed-out"
-          value={data.fapNumber}
+          value={data.taxId || ''}
           readOnly
           tabIndex={-1}
-          onFocus={() => scrollToPreviewElement('preana-preview-cell-fapNumber')}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-taxId')}
           style={{
             width: '100%',
             padding: '6px 10px',
@@ -73,5 +44,20 @@ export function DocumentIdentityFields() {
         />
       </div>
     </>
+  );
+}
+
+/** The document has the Pre-Analysis date after the PICs and before the equity. */
+export function PreAnalysisDateField() {
+  return (
+    <TextField
+      name="preAnalysisDate"
+      label="Pre-Analysis Date"
+      type="date"
+      labelStyle={LABEL_BLOCK}
+      inputStyle={INPUT_BASE_WHITE}
+      emptyIfMissing
+      wrapperStyle={{gridColumn: 'span 2'}}
+    />
   );
 }

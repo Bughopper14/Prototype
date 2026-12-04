@@ -104,6 +104,9 @@ const OVERVIEW_CHANGE_TABLES = [
   CRM.masterStakeholderPositions,
   CRM.masterDocumentTypes,
   CRM.masterPreanalysisInvestmentOptions,
+  CRM.masterPreanalysisRecommendations,
+  CRM.masterPreanalysisProjectStatuses,
+  CRM.masterPreanalysisSignatoryRoles,
   CRM.masterApprovals,
 ] as const;
 
@@ -292,8 +295,25 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterPreanalysisInvestmentOptions,
     keyColumn: 'code',
     hasActiveToggle: true,
-    customUsage: async db => countInvestmentPlanOptions(db),
-    customAppIds: async (q, _masterId, value) => findInvestmentPlanAppIds(q, value),
+    refs: [{table: CRM.preanalysisInvestmentChoices, fkColumn: 'option_id', extraWhere: 'r.is_selected = 1'}],
+  },
+  preanRecommendations: {
+    table: CRM.masterPreanalysisRecommendations,
+    keyColumn: 'code',
+    hasActiveToggle: true,
+    refs: [{table: CRM.preanalysisForms, fkColumn: 'recommendation_id'}],
+  },
+  preanProjectStatuses: {
+    table: CRM.masterPreanalysisProjectStatuses,
+    keyColumn: 'code',
+    hasActiveToggle: true,
+    refs: [{table: CRM.preanalysisForms, fkColumn: 'project_status_id'}],
+  },
+  preanSignatoryRoles: {
+    table: CRM.masterPreanalysisSignatoryRoles,
+    keyColumn: 'code',
+    hasActiveToggle: true,
+    refs: [{table: CRM.preanalysisSignatories, fkColumn: 'role_id', extraWhere: 'r.deleted_at IS NULL'}],
   },
   country: {
     table: CRM.masterCountries,
@@ -457,55 +477,6 @@ async function countDocuments(db: CrmDatabase | Queryable): Promise<Map<string, 
      GROUP BY k`,
   );
   return rowsToUsageMap(rows);
-}
-
-function parsePreanalysisCodes(formData: unknown): string[] {
-  if (!formData) return [];
-  try {
-    const parsed = typeof formData === 'string' ? JSON.parse(formData) : formData;
-    return Array.isArray((parsed as any)?.investmentPlanSelected) ? (parsed as any).investmentPlanSelected : [];
-  } catch {
-    return [];
-  }
-}
-
-async function countInvestmentPlanOptions(db: CrmDatabase | Queryable): Promise<Map<string, number>> {
-  const [rows] = await dbOf(db).query<any[]>(
-    `SELECT pp.application_id, pp.form_data
-     FROM ${CRM.prototypePreanalysis} pp
-     JOIN ${CRM.applications} a ON a.id = pp.application_id AND a.deleted_at IS NULL`,
-  );
-  const perCodeApps = new Map<string, Set<string>>();
-  for (const row of rows) {
-    const appId = String(row.application_id);
-    for (const code of parsePreanalysisCodes(row.form_data)) {
-      const k = String(code || '').trim();
-      if (!k) continue;
-      let set = perCodeApps.get(k);
-      if (!set) {
-        set = new Set();
-        perCodeApps.set(k, set);
-      }
-      set.add(appId);
-    }
-  }
-  const counts = new Map<string, number>();
-  for (const [k, set] of perCodeApps.entries()) counts.set(k, set.size);
-  return counts;
-}
-
-async function findInvestmentPlanAppIds(q: Queryable, value: string): Promise<string[]> {
-  const [rows] = await q.query<any[]>(
-    `SELECT pp.application_id, pp.form_data
-     FROM ${CRM.prototypePreanalysis} pp
-     JOIN ${CRM.applications} a ON a.id = pp.application_id AND a.deleted_at IS NULL`,
-  );
-  const out: string[] = [];
-  for (const row of rows) {
-    const codes = parsePreanalysisCodes(row.form_data).map(c => String(c || '').trim());
-    if (codes.includes(value)) out.push(String(row.application_id));
-  }
-  return out;
 }
 
 /**

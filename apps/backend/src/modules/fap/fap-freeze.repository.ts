@@ -7,15 +7,12 @@ import {CRM} from '../../core/db/crm-tables';
 import {ensure} from '../../core/domain';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
 import {userNames} from '../../core/db/user-names';
+import {ApplicationFreezeRepository, type FreezeActor, type FreezeResult} from '../freeze/application-freeze.repository';
+
+export type {FreezeActor, FreezeResult};
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
 type Row = Record<string, unknown>;
-
-/** The user who freezes (frozen_by_user_id refers to users_users.id, without a foreign key). */
-export type FreezeActor = {portalUserId?: number; name?: string; username?: string; role?: string; displayRole?: string};
-
-/** Why a freeze was made: a signed FAP file was uploaded (the data it is compared with), the stage was submitted, or its approval was decided. */
-export type FreezeResult = 'UPLOADED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
 
 const num = (v: unknown) => Number(v) || 0;
 const pct = (part: number, total: number) => (total ? Math.round((part * 10000) / total) / 100 : 0);
@@ -41,24 +38,35 @@ const LOCATION_COLUMNS = (x: string) =>
    ${x}di.name AS district_name,${x}vi.name AS village_name,${x}pc.postal_code AS postal_code`;
 
 /**
- * FAP freeze: an immutable copy of the FAP (crm_frozen_fap_*), made when its stage is submitted and again when the
- * approval of that stage is decided. It holds the form, the checklist with every file it has, and the approval state of
- * the groups, stages, documents and deeds with the steps behind it. Master values are stored as literal codes and
+ * FAP freeze: an immutable copy of the FAP form (crm_frozen_fap_*), made when a signed FAP is uploaded, when its stage is
+ * submitted and again when the approval of that stage is decided. It holds the form, the legal deeds and the OCR differences.
+ * The approvals, stages, groups, document checklists and files of the same moment are in the application snapshot
+ * (ApplicationFreezeRepository) it points to through application_freeze_id. Master values are stored as literal codes and
  * names, so later Master Data changes do not alter the snapshot. Every freeze is a new version; the previous one stays
- * and loses is_latest_freeze. The file paths are the ones at the moment of the freeze: a file deleted later moves to bin/.
+ * and loses is_latest_freeze.
  */
 @Injectable()
 export class FapFreezeRepository {
   constructor(
     private readonly db: CrmDatabase,
     private readonly users: UsersNamesLookup,
+    private readonly applicationFreeze: ApplicationFreezeRepository,
   ) {}
 
   /**
-   * Freezes the application inside the caller's transaction. `stageCode` is the stage being submitted or decided,
-   * `result` says which of the two happened. Returns the new freeze id and version.
+   * Freezes the FAP form inside the caller's transaction. `stageCode` is the stage being submitted or decided, `result` says which of
+   * the two happened. `applicationFreezeId` is the application snapshot of the same moment when the caller made it (one per event, shared
+   * with the other form snapshots); without it one is made here. Returns the new freeze id and version.
    */
-  async freeze(conn: Conn, applicationId: string, stageCode: string, actor: FreezeActor, remarks?: string | null, result: FreezeResult = 'SUBMITTED') {
+  async freeze(
+    conn: Conn,
+    applicationId: string,
+    stageCode: string,
+    actor: FreezeActor,
+    remarks?: string | null,
+    result: FreezeResult = 'SUBMITTED',
+    applicationFreezeId?: string,
+  ) {
     const [[app]] = await conn.query<any[]>(
       `SELECT a.*,fp.latest_freeze_version,br.code AS branch_code,br.name AS branch_name
        FROM ${CRM.applications} a
@@ -71,6 +79,7 @@ export class FapFreezeRepository {
     const version = num(app.latest_freeze_version) + 1;
     const freezeId = crypto.randomUUID();
     const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
+    const appFreezeId = applicationFreezeId ?? (await this.applicationFreeze.freeze(conn, applicationId, stageCode, actor, result)).freezeId;
 
     const [[p = {}]] = await conn.query<any[]>(
       `SELECT p.*,bc.code AS bc_code,bc.name AS bc_name,ps.code AS ps_code,ps.name AS ps_name,
@@ -122,6 +131,7 @@ export class FapFreezeRepository {
       source_business_partner_id: app.business_partner_id,
       application_number: app.application_number,
       workflow_freeze_id: app.workflow_freeze_id,
+      application_freeze_id: appFreezeId,
       freeze_version: version,
       is_latest_freeze: 1,
       fap_registration_number: p.fap_registration_number ?? '',
@@ -402,11 +412,8 @@ export class FapFreezeRepository {
       `SELECT * FROM ${CRM.fapLegalDeeds} WHERE application_id=? AND deleted_at IS NULL ORDER BY deed_date,created_at`,
       [applicationId],
     );
-    // live deed id -> frozen deed id and name, for the approval steps below
-    const frozenDeeds = new Map<string, {id: string; name: string}>();
     for (const d of deeds) {
       const frozenDeedId = crypto.randomUUID();
-      frozenDeeds.set(d.id, {id: frozenDeedId, name: `Deed ${d.deed_number ?? ''}`.trim()});
       const [holders] = await conn.query<any[]>(
         `SELECT s.*,rt.code AS rt_code,rt.name AS rt_name,po.code AS po_code,po.name AS po_name,
                 de.code AS de_code,de.name AS de_name,${LOCATION_COLUMNS('s')}
@@ -505,67 +512,6 @@ export class FapFreezeRepository {
         });
     }
 
-    /* Documents: checklist state and approval of each row, with every file the row has */
-    const [checklist] = await conn.query<any[]>(
-      // every row of the checklist is frozen, also a document typed by name for this application (it has no master type)
-      `SELECT c.*,COALESCE(t.code,c.document_code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS code,COALESCE(t.name,o.custom_name) AS name,
-              COALESCE(o.is_mandatory,sd.is_mandatory,0) AS is_mandatory
-       FROM ${CRM.applicationDocumentChecklists} c
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
-       LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
-       LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id=c.workflow_freeze_id AND sd.stage_code=c.stage_code AND sd.document_code=c.document_code
-       WHERE c.application_id=? ORDER BY COALESCE(t.sort_order,100000),c.created_at`,
-      [applicationId],
-    );
-    // live checklist id -> frozen checklist id and name
-    const frozenRows = new Map<string, {id: string; name: string}>();
-    for (const c of checklist) {
-      const frozenChecklistId = crypto.randomUUID();
-      frozenRows.set(c.id, {id: frozenChecklistId, name: c.name});
-      await insert(conn, CRM.frozenFapDocumentChecklists, {
-        id: frozenChecklistId,
-        ...base,
-        stage_code: c.stage_code,
-        document_code: c.code ?? '',
-        document_name: String(c.name ?? c.code ?? '').slice(0, 150),
-        source_type: c.source_type,
-        assigned_role: c.assigned_role ?? '',
-        is_mandatory: c.is_mandatory ? 1 : 0,
-        status: c.status ?? 'PENDING',
-        approval_status: c.approval_status,
-        approval_remarks: c.approval_remarks,
-        decided_by: c.decided_by,
-        decided_at: c.decided_at,
-      });
-    }
-    const [files] = await conn.query<any[]>(
-      `SELECT f.*,TRIM(CONCAT_WS(' ',NULLIF(s.first_name,''),NULLIF(s.middle_name,''),NULLIF(s.last_name,''))) AS stakeholder_name
-       FROM ${CRM.applicationDocumentFiles} f
-       LEFT JOIN ${CRM.fapLegalStakeholders} s ON s.id=f.stakeholder_id
-       WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 ORDER BY f.uploaded_at,f.created_at,f.id`,
-      [applicationId],
-    );
-    for (const f of files) {
-      const row = frozenRows.get(f.checklist_id);
-      if (!row) continue;
-      await insert(conn, CRM.frozenFapDocumentFiles, {
-        id: crypto.randomUUID(),
-        ...base,
-        frozen_checklist_id: row.id,
-        source_file_id: f.id,
-        file_name: f.file_name,
-        original_file_name: f.original_file_name,
-        file_path: f.storage_path,
-        file_size: f.file_size,
-        mime_type: f.mime_type,
-        stakeholder_name: f.stakeholder_name || null,
-        uploaded_by: f.uploaded_by,
-        uploaded_at: f.uploaded_at,
-      });
-    }
-
-    await this.freezeApprovals(conn, app, base, frozenRows, frozenDeeds);
-
     /* OCR: every difference of the latest comparison (open or noted) */
     if (comparison) {
       const [diffs] = await conn.query<any[]>(
@@ -587,108 +533,6 @@ export class FapFreezeRepository {
 
     await conn.execute(`UPDATE ${CRM.fapApplicationProfiles} SET latest_freeze_version=? WHERE application_id=?`, [version, applicationId]);
     return {freezeId, version};
-  }
-
-  /** The approval state of every group and stage of the application's workflow, and every approval step so far (all rounds). */
-  private async freezeApprovals(
-    conn: Conn,
-    app: any,
-    base: Row,
-    frozenRows: Map<string, {id: string; name: string}>,
-    frozenDeeds: Map<string, {id: string; name: string}>,
-  ) {
-    const [groups] = await conn.query<any[]>(
-      `SELECT g.code,g.name,g.sort_order,p.approval_status,p.approval_remarks,p.decided_by,p.decided_at
-       FROM ${CRM.frozenWorkflowStageGroups} g
-       LEFT JOIN ${CRM.applicationGroupProgress} p ON p.application_id=? AND p.group_code=g.code
-       WHERE g.workflow_freeze_id=? ORDER BY g.sort_order,g.name`,
-      [app.id, app.workflow_freeze_id],
-    );
-    for (const [index, g] of groups.entries())
-      await insert(conn, CRM.frozenFapGroupProgress, {
-        id: crypto.randomUUID(),
-        ...base,
-        group_code: g.code,
-        group_name: g.name,
-        sort_order: index + 1,
-        approval_status: g.approval_status ?? 'NOT_STARTED',
-        approval_remarks: g.approval_remarks,
-        decided_by: g.decided_by,
-        decided_at: g.decided_at,
-      });
-
-    const [stages] = await conn.query<any[]>(
-      `SELECT s.group_code,s.code,s.name,p.approval_status,p.approval_remarks,p.decided_by,p.decided_at,p.submitted_at,p.completed_at
-       FROM ${CRM.frozenWorkflowStages} s
-       JOIN ${CRM.frozenWorkflowStageGroups} g ON g.workflow_freeze_id=s.workflow_freeze_id AND g.code=s.group_code
-       LEFT JOIN ${CRM.applicationStageProgress} p ON p.application_id=? AND p.stage_code=s.code
-       WHERE s.workflow_freeze_id=? ORDER BY g.sort_order,g.name,s.sort_order,s.name`,
-      [app.id, app.workflow_freeze_id],
-    );
-    for (const [index, s] of stages.entries())
-      await insert(conn, CRM.frozenFapStageProgress, {
-        id: crypto.randomUUID(),
-        ...base,
-        group_code: s.group_code,
-        stage_code: s.code,
-        stage_name: s.name,
-        // the order in the whole workflow (stage numbers start again in every group)
-        sort_order: index + 1,
-        approval_status: s.approval_status ?? 'NOT_STARTED',
-        approval_remarks: s.approval_remarks,
-        decided_by: s.decided_by,
-        decided_at: s.decided_at,
-        submitted_at: s.submitted_at,
-        completed_at: s.completed_at,
-      });
-
-    const [steps] = await conn.query<any[]>(
-      `SELECT * FROM ${CRM.applicationApprovalSteps} WHERE application_id=? ORDER BY scope_type,round_no,sort_order,code`,
-      [app.id],
-    );
-    // who decided, and who a PIC Marketing level waits for
-    const names = await this.users.names(steps.flatMap(s => [s.decided_by_user_id, s.approver_user_id]).filter(id => id !== null).map(Number), conn);
-    const nameOf = (id: unknown) => (id === null ? null : (names.get(Number(id)) ?? `User ${id}`).slice(0, 150));
-    for (const s of steps) {
-      const row = s.document_checklist_id ? frozenRows.get(s.document_checklist_id) : undefined;
-      const deed = s.subject_id ? frozenDeeds.get(s.subject_id) : undefined;
-      const subject =
-        s.scope_type === 'GROUP'
-          ? groups.find(g => g.code === s.group_code)?.name
-          : s.scope_type === 'STAGE'
-            ? stages.find(x => x.code === s.stage_code)?.name
-            : (row?.name ?? deed?.name);
-      await insert(conn, CRM.frozenFapApprovalSteps, {
-        id: crypto.randomUUID(),
-        ...base,
-        source_step_id: s.id,
-        scope_type: s.scope_type,
-        group_code: s.group_code,
-        stage_code: s.stage_code,
-        section_code: s.section_code,
-        document_code: s.document_code,
-        frozen_checklist_id: row?.id,
-        frozen_deed_id: deed?.id,
-        subject_name: subject?.slice(0, 200),
-        round_no: s.round_no,
-        step_code: s.code,
-        step_name: s.name,
-        sort_order: s.sort_order,
-        authority_name: s.authority_name,
-        is_pic_marketing: s.is_pic_marketing ? 1 : 0,
-        approver_user_id: s.approver_user_id,
-        approver_name: nameOf(s.approver_user_id),
-        status: s.status,
-        decision: s.decision,
-        decided_by_user_id: s.decided_by_user_id,
-        decided_by_name: nameOf(s.decided_by_user_id),
-        decided_at: s.decided_at,
-        decided_via: s.decided_via,
-        decision_remarks: s.decision_remarks,
-        started_at: s.started_at,
-        completed_at: s.completed_at,
-      });
-    }
   }
 
   /**
@@ -774,21 +618,23 @@ export class FapFreezeRepository {
   async dropUploaded(fileId: string) {
     await this.db.transaction(async conn => {
       const [heads] = await conn.query<any[]>(
-        `SELECT id,source_application_id FROM ${CRM.frozenFapApplications} WHERE uploaded_fap_file_id=? AND status_code_at_freeze='UPLOADED'`,
+        `SELECT id,source_application_id,application_freeze_id FROM ${CRM.frozenFapApplications} WHERE uploaded_fap_file_id=? AND status_code_at_freeze='UPLOADED'`,
         [fileId],
       );
       if (!heads.length) return;
       const ids = heads.map(h => h.id);
-      // children first (some point at the frozen checklists and deeds)
+      // children first (the stakeholders and remark categories point at the frozen deeds)
       for (const table of [
-        CRM.frozenFapApprovalSteps, CRM.frozenFapDocumentFiles, CRM.frozenFapLegalDeedRemarkCategories, CRM.frozenFapLegalStakeholders,
+        CRM.frozenFapLegalDeedRemarkCategories, CRM.frozenFapLegalStakeholders,
         CRM.frozenFapOcrDiscrepancies, CRM.frozenFapBankFacilities, CRM.frozenFapDocRequirements, CRM.frozenFapEquipmentUnits,
-        CRM.frozenFapFinancialStatements, CRM.frozenFapFinancingProposals, CRM.frozenFapFinancingPurposes, CRM.frozenFapGroupProgress,
-        CRM.frozenFapPrimaryContacts, CRM.frozenFapProjectContracts, CRM.frozenFapStageProgress, CRM.frozenFapLegalDeeds, CRM.frozenFapDocumentChecklists,
+        CRM.frozenFapFinancialStatements, CRM.frozenFapFinancingProposals, CRM.frozenFapFinancingPurposes,
+        CRM.frozenFapPrimaryContacts, CRM.frozenFapProjectContracts, CRM.frozenFapLegalDeeds,
       ])
         await conn.query(`DELETE FROM ${table} WHERE fap_freeze_id IN (?)`, [ids]);
       await conn.query(`DELETE FROM ${CRM.frozenFapApplications} WHERE id IN (?)`, [ids]);
       const app = heads[0].source_application_id;
+      // the application snapshot made with the upload goes too (nothing else points to it: it is the FAP freeze's own)
+      await this.applicationFreeze.remove(conn, app, heads.map(h => h.application_freeze_id).filter(Boolean));
       await conn.query(
         `UPDATE ${CRM.frozenFapApplications} f JOIN (SELECT MAX(freeze_version) v FROM ${CRM.frozenFapApplications} WHERE source_application_id=?) m
          SET f.is_latest_freeze=(f.freeze_version=m.v) WHERE f.source_application_id=?`,
@@ -815,6 +661,11 @@ export class FapFreezeRepository {
         Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k.endsWith('_by') ? who(v) : v])),
       ) as any[];
     };
+    // what belongs to the whole application (approvals, stages, groups, document checklists and files) is read from the application snapshot
+    const appRows = async (table: string, order = 'id') => {
+      const [r] = await this.db.pool.query<any[]>(`SELECT * FROM ${table} WHERE application_freeze_id=? ORDER BY ${order}`, [head.application_freeze_id]);
+      return r.map(({application_freeze_id, source_application_id, ...rest}: any) => rest) as any[];
+    };
     const [
       primaryContacts, financingPurposes, projectContracts, bankFacilities, financingProposals,
       equipmentUnits, docRequirements, financialStatements, deeds, remarkCategories, stakeholders, documentChecklists,
@@ -831,12 +682,12 @@ export class FapFreezeRepository {
       rows(CRM.frozenFapLegalDeeds, 'deed_date'),
       rows(CRM.frozenFapLegalDeedRemarkCategories),
       rows(CRM.frozenFapLegalStakeholders),
-      rows(CRM.frozenFapDocumentChecklists),
+      appRows(CRM.frozenApplicationDocumentChecklists),
       rows(CRM.frozenFapOcrDiscrepancies),
-      rows(CRM.frozenFapDocumentFiles, 'uploaded_at,id'),
-      rows(CRM.frozenFapGroupProgress, 'sort_order'),
-      rows(CRM.frozenFapStageProgress, 'sort_order'),
-      rows(CRM.frozenFapApprovalSteps, 'scope_type,round_no,sort_order,step_code'),
+      appRows(CRM.frozenApplicationDocumentFiles, 'uploaded_at,id'),
+      appRows(CRM.frozenApplicationGroupProgress, 'sort_order'),
+      appRows(CRM.frozenApplicationStageProgress, 'sort_order'),
+      appRows(CRM.frozenApplicationApprovalSteps, 'scope_type,round_no,sort_order,code'),
     ]);
     // The snapshot made at the upload is taken before the file is scanned, so its own copy of the differences is always empty:
     // the differences of that file's stored comparison are its result (the file was compared with exactly this snapshot).
@@ -860,6 +711,7 @@ export class FapFreezeRepository {
     }
     return {
       id: head.id,
+      applicationFreezeId: head.application_freeze_id,
       freezeVersion: head.freeze_version,
       isLatest: !!head.is_latest_freeze,
       frozenAt: head.frozen_at,

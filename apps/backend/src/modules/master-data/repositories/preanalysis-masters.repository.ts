@@ -5,9 +5,16 @@ import {CRM} from '../../../core/db/crm-tables';
 import {MasterTableRepository, type MasterTable} from './master-table';
 import {type UserId} from '../../../core/db/user-id';
 
-const tables: MasterTable[] = [{key: 'preanInvestmentPlanOptions', table: CRM.masterPreanalysisInvestmentOptions}];
+const tables: MasterTable[] = [
+  {key: 'preanInvestmentPlanOptions', table: CRM.masterPreanalysisInvestmentOptions},
+  // the screen colours a recommendation red when it is negative
+  {key: 'preanRecommendations', table: CRM.masterPreanalysisRecommendations, extras: [{column: 'is_negative', field: 'negative', read: v => !!v, write: v => (v ? 1 : 0)}]},
+  // a status that needs remarks (Others) makes the form ask for them
+  {key: 'preanProjectStatuses', table: CRM.masterPreanalysisProjectStatuses, extras: [{column: 'requires_remarks', field: 'requiresRemarks', read: v => !!v, write: v => (v ? 1 : 0)}]},
+  {key: 'preanSignatoryRoles', table: CRM.masterPreanalysisSignatoryRoles},
+];
 
-/** Pre-analysis masters: the investment plan options (crm_master_preanalysis_investment_options). */
+/** Pre-analysis masters: investment plan options, recommendations, project statuses and signatory roles (crm_master_preanalysis_*). */
 @Injectable()
 export class PreanalysisMastersRepository {
   static readonly groups = tables.map(t => t.key);

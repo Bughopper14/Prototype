@@ -1,4 +1,6 @@
 /** The Pre-Analysis document rendered 1:1 with the PDF, from the data being edited. */
+import type {MouseEvent} from 'react';
+import '@/features/pre-analysis/pre-analysis-doc.css';
 import {PreviewDocHeader} from '@/features/pre-analysis/components/preview/PreviewDocHeader';
 import {GeneralInfoPreview} from '@/features/pre-analysis/components/preview/GeneralInfoPreview';
 import {ProjectInfoPreview} from '@/features/pre-analysis/components/preview/ProjectInfoPreview';
@@ -14,11 +16,31 @@ import {SignOffPreview} from '@/features/pre-analysis/components/preview/SignOff
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function DigitalTwinDocument() {
-  const {zoomLevel} = usePreAnalysisContext();
+  const {zoomLevel, handlePreviewCellClick} = usePreAnalysisContext();
+
+  /**
+   * A click on a label or anywhere in a row of the document goes to the field of that row in the form (the value cells have their own click: they are left to it).
+   * The section of the row is the last section marker before it.
+   */
+  const onDocumentClick = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[id^="preana-preview-cell-"]')) return;
+    const row = target.closest('tr');
+    const cell = row?.querySelector('[id^="preana-preview-cell-"]');
+    if (!row || !cell) return;
+    let section: string | undefined;
+    for (const marker of Array.from(e.currentTarget.querySelectorAll('[id^="preana-preview-sec-"]'))) {
+      if (marker === row || marker.contains(row) || marker.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) section = marker.id.replace('preana-preview-sec-', 'sec');
+      else break;
+    }
+    handlePreviewCellClick(cell.id.replace('preana-preview-cell-', ''), section);
+  };
+
   return (
     <div
       id="preana-digital-twin-doc"
       className="pre-analysis-digital-twin-doc"
+      onClick={onDocumentClick}
       style={{
         width: '840px',
         minWidth: '840px',
@@ -27,8 +49,7 @@ export function DigitalTwinDocument() {
         background: '#ffffff',
         boxShadow: '0 4px 24px rgba(15, 23, 42, 0.12)',
         border: '1px solid #cbd5e1',
-        padding: '36px 40px',
-        fontFamily: 'Calibri, Arial, sans-serif',
+        padding: '28px 32px',
         color: '#000000',
         boxSizing: 'border-box',
       }}
@@ -36,8 +57,8 @@ export function DigitalTwinDocument() {
       {/* Document Header */}
       <PreviewDocHeader />
 
-      {/* Top Thick Navy Divider */}
-      <div style={{height: '3px', background: '#1b365d', marginBottom: '8px'}} />
+      {/* the thin line under the title, as in the PDF */}
+      <div style={{height: '1px', background: '#000000', marginBottom: '2px'}} />
 
       {/* SECTION 1: 1. GENERAL INFORMATION TABLE */}
       <GeneralInfoPreview />
