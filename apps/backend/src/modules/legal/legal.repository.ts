@@ -105,9 +105,7 @@ export class LegalRepository {
     out.country = await this.ids.codeOf('country', row.country_id);
     for (const [key, column] of LOCATION) out[key] = row[column] ?? null;
     out.postalCode = await this.ids.postalCodeOf(row.postal_code_id);
-    out.foreignRegion = row.foreign_region_text ?? null;
     Object.assign(out, ageFromDateOfBirth(row.date_of_birth));
-    out.sourceDeedId = row.source_deed_id ?? null;
     // a foreign stakeholder (passport / KITAS) always has "Others" in every address field
     if (isForeignStakeholder(out)) for (const k of FOREIGN_REGION_KEYS) out[k] = FOREIGN_REGION_VALUE;
     out.name = [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(' ');
@@ -166,7 +164,7 @@ export class LegalRepository {
         remarkCategoryId: codes[0] ?? null,
         remarkCategoryIds: codes,
         remarks: row.remarks || '',
-        parties: {representative: row.representative_note || '', companyShareholder: row.company_shareholder_note || ''},
+        parties: {representative: row.representative_note || ''},
         // follows the expiry date at the time of reading (the stored deed_status only changes when the deed is saved)
         status: row.valid_until ? (clean(row.valid_until, 'date') as string) >= new Date().toISOString().slice(0, 10) ? 'ACTIVE' : 'INACTIVE' : row.deed_status,
         expiryDate: clean(row.valid_until, 'date'),
@@ -288,10 +286,8 @@ export class LegalRepository {
     const age = ageFromDateOfBirth(out.date_of_birth);
     out.age_years = age.ageYears ?? null;
     out.age_months = age.ageMonths ?? null;
-    // Indonesian addresses travel as master ids / codes; other text (a foreign address) is kept as foreign_region_text.
-    const foreign: string[] = [];
+    // Indonesian addresses travel as master ids / codes; a foreign stakeholder (PASSPORT / KITAS) has "Others" everywhere and keeps no address.
     out.country_id = await this.ids.tryIdOf('country', s.country, conn);
-    if (!out.country_id && clean(s.country)) foreign.push(String(s.country));
     const location = await this.ids.locationIds(
       {province: s.province, city: s.cityRegency, district: s.district, village: s.village},
       conn,
@@ -300,13 +296,10 @@ export class LegalRepository {
     out.city_id = location.city;
     out.district_id = location.district;
     out.village_id = location.village;
-    foreign.push(...location.unresolved);
-    out.foreign_region_text = clean(s.foreignRegion) ?? (foreign.length ? foreign.join(', ') : null);
     out.postal_code_id = out.city_id ? await this.ids.tryPostalCodeId(out.city_id, s.postalCode, conn, out.village_id) : null;
     // the address column holds the full address (the form shows its street part)
     if (!isForeign)
       out.address = await this.ids.fullAddress(out.address, {rt: out.rt, rw: out.rw, villageId: out.village_id, districtId: out.district_id, cityId: out.city_id, provinceId: out.province_id, postalCode: s.postalCode}, conn);
-    out.source_deed_id = clean(s.sourceDeedId);
     if (!out.first_name && clean(s.name)) {
       const parts = String(s.name).trim().split(/\s+/);
       out.first_name = parts[0];
@@ -422,7 +415,6 @@ export class LegalRepository {
           document_file_id: resolvedDocId,
           remarks: cleanRichText(clean(d.remarks)),
           representative_note: clean(d.parties?.representative),
-          company_shareholder_note: clean(d.parties?.companyShareholder),
           is_selected: id === selected ? 1 : 0,
           deleted_at: null,
         },

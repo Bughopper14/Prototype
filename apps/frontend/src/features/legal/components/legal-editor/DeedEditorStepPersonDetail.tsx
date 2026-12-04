@@ -262,7 +262,13 @@ export function DeedEditorStepPersonDetail({
   }, [curVal.dateOfBirth]);
 
   const handleFieldChange = (val: any) => {
-    const next = applyForeignAddress(val, curVal);
+    // a foreigner is identified by a passport or KITAS: choosing Foreign switches the ID type (the address is then "Others"); choosing Indonesian switches it back
+    let changed = val;
+    if (val.citizenship !== curVal.citizenship) {
+      if (val.citizenship === 'FOREIGN' && normalizeStakeholderIdType(val.idType, val) === 'KTP_NPWP') changed = {...val, idType: 'PASSPORT_KITAS'};
+      else if (val.citizenship === 'INDONESIAN' && normalizeStakeholderIdType(val.idType, val) === 'PASSPORT_KITAS') changed = {...val, idType: 'KTP_NPWP'};
+    }
+    const next = applyForeignAddress(changed, curVal);
     if (next.idType !== curVal.idType) {
       const allowed =
         next.idType === 'KTP_NPWP'
