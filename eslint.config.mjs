@@ -5,11 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 const usersCode = [
   'apps/backend/src/modules/users/**',
-  'apps/backend/src/modules/auth/**',
-  'apps/backend/src/modules/portal/**',
-  'apps/frontend/src/features/auth/**',
-  'apps/frontend/src/features/user-management/**',
-  'apps/frontend/src/features/portal/**',
+  'apps/frontend/src/modules/users/**',
 ];
 
 export default tseslint.config(

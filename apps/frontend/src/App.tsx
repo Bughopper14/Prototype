@@ -3,21 +3,21 @@ import {Navigate, Route, Routes} from 'react-router';
 import {RequireSession} from '@/shared/lib/session';
 
 // Each area is its own chunk, downloaded the first time the user opens it.
-const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
-const GalleryPage = lazy(() => import('@/features/portal/GalleryPage'));
-const UserManagementPage = lazy(() => import('@/features/user-management/UserManagementPage'));
-const CrmLayout = lazy(() => import('@/features/crm/CrmLayout'));
-const OverviewPage = lazy(() => import('@/features/overview/OverviewPage'));
-const ApplicationsPage = lazy(() => import('@/features/applications/ApplicationsPage'));
-const NewApplicationPage = lazy(() => import('@/features/applications/NewApplicationPage'));
-const ApplicationPage = lazy(() => import('@/features/applications/ApplicationPage'));
-const DocumentDeskPage = lazy(() => import('@/features/documents/DocumentDeskPage'));
-const CustomersPage = lazy(() => import('@/features/customers/CustomersPage'));
-const MasterDataPage = lazy(() => import('@/features/master-data/MasterDataPage'));
-const WorkflowPage = lazy(() => import('@/features/workflow/WorkflowPage'));
-const NotificationsPage = lazy(() => import('@/features/activity/NotificationsPage'));
-const ActivityPage = lazy(() => import('@/features/activity/ActivityPage'));
-const InboxPage = lazy(() => import('@/features/inbox/InboxPage'));
+const LoginPage = lazy(() => import('@/modules/users/auth/LoginPage'));
+const GalleryPage = lazy(() => import('@/modules/users/portal/GalleryPage'));
+const UserManagementPage = lazy(() => import('@/modules/users/user-management/UserManagementPage'));
+const CrmLayout = lazy(() => import('@/modules/crm/shell/CrmLayout'));
+const OverviewPage = lazy(() => import('@/modules/crm/overview/OverviewPage'));
+const ApplicationsPage = lazy(() => import('@/modules/crm/applications/ApplicationsPage'));
+const NewApplicationPage = lazy(() => import('@/modules/crm/applications/NewApplicationPage'));
+const ApplicationPage = lazy(() => import('@/modules/crm/applications/ApplicationPage'));
+const DocumentDeskPage = lazy(() => import('@/modules/crm/documents/DocumentDeskPage'));
+const CustomersPage = lazy(() => import('@/modules/crm/customers/CustomersPage'));
+const MasterDataPage = lazy(() => import('@/modules/crm/master-data/MasterDataPage'));
+const WorkflowPage = lazy(() => import('@/modules/crm/workflow/WorkflowPage'));
+const NotificationsPage = lazy(() => import('@/modules/crm/activity/NotificationsPage'));
+const ActivityPage = lazy(() => import('@/modules/crm/activity/ActivityPage'));
+const InboxPage = lazy(() => import('@/modules/crm/inbox/InboxPage'));
 
 export function App() {
   return (

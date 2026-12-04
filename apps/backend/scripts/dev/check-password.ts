@@ -1,7 +1,7 @@
 /** Dev check: Werkzeug-compatible hashing round-trips, and a stored portal hash is parsed without error. */
 import {pool} from '../../src/core/db/pool';
 import {USER_TABLES} from '../../src/core/db/user-tables';
-import {hashPassword, verifyPassword} from '../../src/modules/auth/password';
+import {hashPassword, verifyPassword} from '../../src/modules/users/auth/password';
 
 async function main() {
   const hash = hashPassword('s3cret-test');

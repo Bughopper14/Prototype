@@ -4,7 +4,7 @@ import {Public} from '../../core/http/public.decorator';
 import {Problem} from '../../core/domain';
 import {logFrontend} from '../../core/logging/app-logger';
 import type {LogLevel, LogService} from '../../core/logging/log-format';
-import {SESSION_COOKIE, authenticate, readCookie} from '../auth/session';
+import {SESSION_COOKIE, authenticate, readCookie} from '../users/auth/session';
 
 const LEVELS = new Set<LogLevel>(['DEBUG', 'INFO', 'WARN', 'ERROR']);
 const SERVICES = new Set<LogService>(['API', 'JS', 'NAV', 'CONS']);

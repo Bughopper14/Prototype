@@ -1,6 +1,6 @@
 import {type ArgumentsHost, Catch, type ExceptionFilter, NotFoundException} from '@nestjs/common';
 import type {Response} from 'express';
-import {sessionCookie} from '../../modules/auth/session';
+import {sessionCookie} from './session-port';
 import {Problem} from '../domain';
 import {toApiRequest, type HttpRequest} from './api-request';
 import {SessionRequired, toProblem} from './problem';

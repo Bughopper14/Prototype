@@ -6,7 +6,7 @@
  */
 import {pool} from '../../src/core/db/pool';
 import {USER_TABLES} from '../../src/core/db/user-tables';
-import {createSessionRecord, isAdminUser, signSession, SESSION_COOKIE} from '../../src/modules/auth/session';
+import {createSessionRecord, isAdminUser, signSession, SESSION_COOKIE} from '../../src/modules/users/auth/session';
 
 async function main() {
   const username = process.argv[2];

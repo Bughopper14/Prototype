@@ -1,6 +1,6 @@
 import {createParamDecorator, type ExecutionContext} from '@nestjs/common';
 import type {Request, Response} from 'express';
-import type {Actor} from '../../modules/auth/session';
+import type {Actor} from './session-port';
 
 /** Prefix of the REST API used by the frontend. */
 export const API_PREFIX = 'api/v1';

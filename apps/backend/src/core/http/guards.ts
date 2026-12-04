@@ -1,6 +1,6 @@
 import {type CanActivate, type ExecutionContext, Injectable} from '@nestjs/common';
 import {Reflector} from '@nestjs/core';
-import {SESSION_COOKIE, authenticate, readCookie} from '../../modules/auth/session';
+import {SESSION_COOKIE, authenticate, readCookie} from './session-port';
 import {Problem} from '../domain';
 import {ready} from '../ready';
 import {WRITE_METHODS, type HttpRequest} from './api-request';

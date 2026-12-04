@@ -5,23 +5,23 @@ import {ApiResultInterceptor} from './core/http/api-result.interceptor';
 import {OriginGuard, SessionGuard} from './core/http/guards';
 import {ProblemFilter} from './core/http/problem.filter';
 import {StorageModule} from './core/storage';
-import {ActivityModule} from './modules/activity/activity.module';
-import {ApplicationsModule} from './modules/applications/applications.module';
-import {AuthModule} from './modules/auth/auth.module';
+import {ActivityModule} from './modules/crm/activity/activity.module';
+import {ApplicationsModule} from './modules/crm/applications/applications.module';
+import {AuthModule} from './modules/users/auth/auth.module';
 import {ClientLogsModule} from './modules/client-logs/client-logs.module';
-import {CustomersModule} from './modules/customers/customers.module';
-import {DocumentsModule} from './modules/documents/documents.module';
-import {FapModule} from './modules/fap/fap.module';
-import {IdentityDocumentsModule} from './modules/identity-documents/identity-documents.module';
-import {LegalModule} from './modules/legal/legal.module';
-import {MasterDataModule} from './modules/master-data/master-data.module';
-import {OcrModule} from './modules/ocr/ocr.module';
-import {PortalModule} from './modules/portal/portal.module';
-import {PreAnalysisModule} from './modules/pre-analysis/pre-analysis.module';
+import {CustomersModule} from './modules/crm/customers/customers.module';
+import {DocumentsModule} from './modules/crm/documents/documents.module';
+import {FapModule} from './modules/crm/fap/fap.module';
+import {IdentityDocumentsModule} from './modules/crm/fap/identity-documents/identity-documents.module';
+import {LegalModule} from './modules/crm/fap/legal/legal.module';
+import {MasterDataModule} from './modules/crm/master-data/master-data.module';
+import {OcrModule} from './modules/crm/ocr/ocr.module';
+import {PortalModule} from './modules/users/portal/portal.module';
+import {PreAnalysisModule} from './modules/crm/preanalysis/pre-analysis.module';
 import {SystemModule} from './modules/system/system.module';
-import {UsersModule} from './modules/users/users.module';
-import {MasterApprovalsModule} from './modules/master-approvals/master-approvals.module';
-import {WorkflowsModule} from './modules/workflows/workflows.module';
+import {UsersModule} from './modules/users/users/users.module';
+import {MasterApprovalsModule} from './modules/crm/master-approvals/master-approvals.module';
+import {WorkflowsModule} from './modules/crm/workflows/workflows.module';
 
 /**
  * One Nest module per domain (see src/modules). Cross-cutting HTTP behaviour lives in src/core/http and applies to
