@@ -23,14 +23,22 @@ import {
   X,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useSearchParams} from 'react-router';
+import type {InboxTabKind} from '@/shared/lib/routes';
 import {buildInspectRow} from '@/modules/crm/applications/components/workspace/ApprovalSummary';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {branchNameOf} from '@/shared/master-data';
 import './InboxPage.css';
 
-type InboxTab = 'documents' | 'submit' | 'approvals';
+type InboxTab = InboxTabKind;
 type DocQuickFilter = 'ALL' | 'TO_FIX' | 'MISSING' | 'READY';
+
+const FORM_REDIRECT_META = {
+  LEGAL: {tab: 5, label: 'Open Legal Deeds'},
+  COMPARISON: {tab: 6, label: 'Open Document Comparison'},
+  FAP_FORM: {tab: 0, label: 'Open FAP Form'},
+} as const;
 
 function formatRelativeTime(iso?: string | null): string {
   if (!iso) return '';
@@ -72,7 +80,8 @@ function stripHtml(raw?: string | null): string {
 }
 
 export default function InboxPage() {
-  const {reload, openApplication, refreshInboxCount} = useCrm();
+  const {reload, openApplication, refreshInboxCount, rows: allAppRows} = useCrm();
+  const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<InboxTab>('documents');
   const [data, setData] = useState<{
     documentChecklist: any[];
@@ -103,7 +112,27 @@ export default function InboxPage() {
   const [remarksByKey, setRemarksByKey] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingChecklistRef = useRef<{appId: string; checklistId: string; documentCode: string} | null>(null);
+  const appliedLinkRef = useRef<string | null>(null);
+  const scrolledHighlightRef = useRef<string | null>(null);
   const master = useMasterData();
+
+  const deepLink = useMemo(() => {
+    const rawTab = searchParams.get('tab');
+    const validTab: InboxTab | undefined =
+      rawTab === 'documents' || rawTab === 'submit' || rawTab === 'approvals' ? rawTab : undefined;
+    const rawAppTab = searchParams.get('appTab');
+    return {
+      key: searchParams.toString(),
+      tab: validTab,
+      appId: searchParams.get('appId') || null,
+      doc: searchParams.get('doc') || null,
+      checklistId: searchParams.get('checklistId') || null,
+      stage: searchParams.get('stage') || null,
+      stepId: searchParams.get('stepId') || null,
+      hint: searchParams.get('hint') || null,
+      appTab: rawAppTab !== null && rawAppTab !== '' && !Number.isNaN(Number(rawAppTab)) ? Number(rawAppTab) : undefined,
+    };
+  }, [searchParams]);
 
   const loadInbox = useCallback(async () => {
     try {
@@ -119,6 +148,34 @@ export default function InboxPage() {
   useEffect(() => {
     loadInbox();
   }, [loadInbox]);
+
+  // Apply deep-link target from notification click once inbox data is loaded
+  useEffect(() => {
+    if (loading || !deepLink.appId) return;
+    if (appliedLinkRef.current === deepLink.key) return;
+    appliedLinkRef.current = deepLink.key;
+    scrolledHighlightRef.current = null;
+
+    setSearch('');
+    setStageFilter('ALL');
+    setBranchFilter('ALL');
+    setDocQuickFilter('ALL');
+
+    const inDocs = data.documentChecklist.some(a => a.id === deepLink.appId);
+    const inSubmit = data.submitApps.some(a => a.id === deepLink.appId);
+    const inApprovals = data.approvalApps.some(a => a.id === deepLink.appId);
+
+    let nextTab: InboxTab = deepLink.tab ?? 'documents';
+    if (nextTab === 'documents' && !inDocs && !deepLink.doc && !deepLink.checklistId) {
+      if (inApprovals) nextTab = 'approvals';
+      else if (inSubmit) nextTab = 'submit';
+    } else if (nextTab === 'submit' && !inSubmit && inDocs && (deepLink.doc || deepLink.checklistId)) {
+      nextTab = 'documents';
+    }
+
+    setTab(nextTab);
+    setSelectedAppId(deepLink.appId);
+  }, [loading, deepLink, data.documentChecklist, data.submitApps, data.approvalApps]);
 
   const currentList = useMemo(() => {
     const raw =
@@ -170,6 +227,140 @@ export default function InboxPage() {
     () => currentList.find(a => a.id === selectedAppId) || currentList[0] || null,
     [currentList, selectedAppId],
   );
+
+  const deepLinkMissing = useMemo(() => {
+    if (loading || !deepLink.appId) return null;
+    if (currentList.some(a => a.id === deepLink.appId)) return null;
+    const appRow = allAppRows.find(r => r.id === deepLink.appId);
+    const label = appRow?.companyName || appRow?.applicationNumber || 'This application';
+    const otherTab: InboxTab | null =
+      tab !== 'documents' && data.documentChecklist.some(a => a.id === deepLink.appId)
+        ? 'documents'
+        : tab !== 'submit' && data.submitApps.some(a => a.id === deepLink.appId)
+          ? 'submit'
+          : tab !== 'approvals' && data.approvalApps.some(a => a.id === deepLink.appId)
+            ? 'approvals'
+            : null;
+    return {
+      appId: deepLink.appId,
+      label,
+      otherTab,
+      isLegal: deepLink.appTab === 5 || deepLink.doc?.toUpperCase() === 'DEED',
+    };
+  }, [loading, deepLink, currentList, allAppRows, tab, data.documentChecklist, data.submitApps, data.approvalApps]);
+
+  const isTargetApp = Boolean(selectedApp && deepLink.appId && selectedApp.id === deepLink.appId);
+
+  const matchesDeed = useCallback(
+    (deed: any) => {
+      if (!isTargetApp) return false;
+      if (deepLink.doc?.toUpperCase() === 'DEED') return true;
+      if (deepLink.hint) return String(deed.title || '').toLowerCase().includes(deepLink.hint.toLowerCase());
+      return false;
+    },
+    [isTargetApp, deepLink],
+  );
+
+  const matchesDoc = useCallback(
+    (doc: any) => {
+      if (!isTargetApp) return false;
+      if (deepLink.checklistId && doc.id === deepLink.checklistId) return true;
+      if (deepLink.doc && String(doc.documentCode || '').toUpperCase() === deepLink.doc.toUpperCase()) return true;
+      if (deepLink.hint) {
+        const h = deepLink.hint.toLowerCase();
+        return (
+          String(doc.documentName || '').toLowerCase().includes(h) ||
+          String(doc.documentCode || '').toLowerCase().includes(h)
+        );
+      }
+      return false;
+    },
+    [isTargetApp, deepLink],
+  );
+
+  const matchesStage = useCallback(
+    (st: any) => {
+      if (!isTargetApp) return false;
+      if (deepLink.stage && st.code === deepLink.stage) return true;
+      if (deepLink.hint) {
+        const h = deepLink.hint.toLowerCase();
+        return String(st.name || '').toLowerCase().includes(h) || String(st.code || '').toLowerCase().includes(h);
+      }
+      return false;
+    },
+    [isTargetApp, deepLink],
+  );
+
+  const matchesStep = useCallback(
+    (step: any) => {
+      if (!isTargetApp) return false;
+      if (deepLink.stepId && step.stepId === deepLink.stepId) return true;
+      if (deepLink.checklistId && step.checklistId === deepLink.checklistId) return true;
+      if (deepLink.doc) {
+        const code = deepLink.doc.toUpperCase();
+        if (String(step.documentCode || '').toUpperCase() === code) return true;
+        if (code === 'DEED' && step.sectionCode === 'LEGAL-DEEDS-AMENDMENTS') return true;
+        if (code === 'FAP' && step.sectionCode === 'DOCUMENT-COMPARISON') return true;
+      }
+      if (deepLink.stage && step.stageCode === deepLink.stage) return true;
+      if (deepLink.hint) return String(step.name || '').toLowerCase().includes(deepLink.hint.toLowerCase());
+      return false;
+    },
+    [isTargetApp, deepLink],
+  );
+
+  useEffect(() => {
+    if (loading || !deepLink.appId || !selectedApp || selectedApp.id !== deepLink.appId) return;
+    const renderKey = `${deepLink.key}:${tab}:${selectedApp.id}`;
+    if (scrolledHighlightRef.current === renderKey) return;
+    const raf = window.requestAnimationFrame(() => {
+      const targetEl = document.querySelector('[data-inbox-highlight="true"]');
+      if (targetEl) targetEl.scrollIntoView({behavior: 'smooth', block: 'center'});
+      const selectedCard = document.querySelector('.inbox-app-card.is-selected');
+      if (selectedCard) selectedCard.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      scrolledHighlightRef.current = renderKey;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [loading, deepLink.appId, deepLink.key, tab, selectedApp]);
+
+  const formRedirectMeta = (doc: any) => {
+    const code = String(doc.documentCode || '').toUpperCase();
+    if (doc.mappedSection === 'LEGAL-DEEDS-AMENDMENTS' || code === 'DEED') return FORM_REDIRECT_META.LEGAL;
+    if (doc.mappedSection === 'DOCUMENT-COMPARISON' || code === 'FAP') return FORM_REDIRECT_META.COMPARISON;
+    return FORM_REDIRECT_META.FAP_FORM;
+  };
+
+  const renderFormRedirectButton = (appId: string, doc: any) => {
+    const target = formRedirectMeta(doc);
+    return (
+      <button
+        type="button"
+        className="inbox-btn inbox-btn--primary"
+        onClick={() => openApplication(appId, target.tab, doc.stageCode || deepLink.stage || undefined)}
+      >
+        <ExternalLink size={13} />
+        <span>{target.label}</span>
+      </button>
+    );
+  };
+
+  const renderStepRedirectButton = (appId: string, step: any) => {
+    const target =
+      step.sectionCode === 'LEGAL-DEEDS-AMENDMENTS'
+        ? FORM_REDIRECT_META.LEGAL
+        : step.sectionCode === 'DOCUMENT-COMPARISON'
+          ? FORM_REDIRECT_META.COMPARISON
+          : step.scopeType === 'DOCUMENT'
+            ? {tab: 9, label: 'Open Checklist'}
+            : null;
+    if (!target) return null;
+    return (
+      <button type="button" className="inbox-btn" onClick={() => openApplication(appId, target.tab, step.stageCode || deepLink.stage || undefined)}>
+        <ExternalLink size={13} />
+        <span>{target.label}</span>
+      </button>
+    );
+  };
 
   // Load stage readiness checks when viewing an app in Submit tab
   useEffect(() => {
@@ -384,6 +575,45 @@ export default function InboxPage() {
             >
               <X size={14} />
             </button>
+          </div>
+        )}
+
+        {deepLinkMissing && (
+          <div className="inbox-banner inbox-banner--info">
+            <span>
+              <strong>{deepLinkMissing.label}</strong> has no pending item in{' '}
+              {tab === 'documents' ? 'Document checklist' : tab === 'submit' ? 'Submit' : 'Approvals'} (it may
+              already be completed or assigned to another user).
+            </span>
+            <div style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'}}>
+              {deepLinkMissing.otherTab && (
+                <button
+                  type="button"
+                  className="inbox-btn"
+                  onClick={() => {
+                    setTab(deepLinkMissing.otherTab!);
+                    setSelectedAppId(deepLinkMissing.appId);
+                  }}
+                >
+                  Open in{' '}
+                  {deepLinkMissing.otherTab === 'documents'
+                    ? 'Document checklist'
+                    : deepLinkMissing.otherTab === 'submit'
+                      ? 'Submit'
+                      : 'Approvals'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="inbox-btn inbox-btn--primary"
+                onClick={() =>
+                  openApplication(deepLinkMissing.appId, deepLinkMissing.isLegal ? 5 : deepLink.appTab, deepLink.stage || undefined)
+                }
+              >
+                <ExternalLink size={13} />
+                <span>{deepLinkMissing.isLegal ? 'Open Legal Deeds' : 'Open application'}</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -604,7 +834,7 @@ export default function InboxPage() {
                       <button
                         type="button"
                         className="inbox-open-link"
-                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : tab === 'approvals' ? 10 : 0)}
+                        onClick={() => openApplication(selectedApp.id, tab === 'documents' ? 9 : tab === 'approvals' ? 10 : 0, deepLink.appId === selectedApp.id ? deepLink.stage || undefined : undefined)}
                       >
                         <span>Open application</span>
                         <ChevronRight size={14} />
@@ -619,61 +849,109 @@ export default function InboxPage() {
 
                   {tab === 'documents' && (() => {
                     const docs: any[] = selectedApp.docs || [];
+                    const rejectedDeeds: any[] = selectedApp.rejectedDeeds || [];
                     const fixDocs = docs.filter(d => d.approvalStatus === 'REJECTED');
                     const missingDocs = docs.filter(d => d.status === 'PENDING' && d.approvalStatus !== 'REJECTED');
                     const uploadedDocs = docs.filter(d => d.status !== 'PENDING' && d.approvalStatus !== 'REJECTED');
+                    const fixTotal = fixDocs.length + rejectedDeeds.length;
+                    const highlightedDeedIds = new Set(rejectedDeeds.filter(matchesDeed).map(d => d.id));
+                    const highlightChecklistDocs = highlightedDeedIds.size === 0;
 
                     return (
                       <>
-                        {fixDocs.length > 0 && (
+                        {fixTotal > 0 && (
                           <div>
                             <div className="inbox-section-label inbox-section-label--fix">
-                              FIX FIRST ({fixDocs.length})
+                              FIX FIRST ({fixTotal})
                             </div>
                             <div className="inbox-doc-cards">
-                              {fixDocs.map(doc => (
-                                <div key={doc.id} className="inbox-doc-card inbox-doc-card--fix">
-                                  <div className="inbox-doc-fix-head">
-                                    <div className="inbox-doc-title-wrap">
-                                      <AlertCircle size={16} color="#dc2626" style={{marginTop: 2, flexShrink: 0}} />
-                                      <div>
-                                        <div className="inbox-doc-title">{doc.documentName}</div>
-                                        <div className="inbox-doc-sub inbox-doc-sub--fix">
-                                          Rejected{doc.decidedBy ? ` by ${doc.decidedBy}` : ''}
-                                          {doc.decidedAt ? `, ${formatRelativeTime(doc.decidedAt)}` : ''}
+                              {rejectedDeeds.map(deed => {
+                                const highlighted = highlightedDeedIds.has(deed.id);
+                                return (
+                                  <div
+                                    key={`deed:${deed.id}`}
+                                    data-inbox-highlight={highlighted ? 'true' : undefined}
+                                    className={`inbox-doc-card inbox-doc-card--fix ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                                  >
+                                    <div className="inbox-doc-fix-head">
+                                      <div className="inbox-doc-title-wrap">
+                                        <AlertCircle size={16} color="#dc2626" style={{marginTop: 2, flexShrink: 0}} />
+                                        <div>
+                                          <div className="inbox-doc-title">{deed.title}</div>
+                                          <div className="inbox-doc-sub inbox-doc-sub--fix">
+                                            Rejected{deed.decidedBy ? ` by ${deed.decidedBy}` : ''}
+                                            {deed.decidedAt ? `, ${formatRelativeTime(deed.decidedAt)}` : ''}
+                                          </div>
                                         </div>
                                       </div>
-                                    </div>
 
-                                    {doc.blockManualUpload ? (
-                                      <div className="inbox-doc-sub">Upload via {doc.uploadVia || 'form'}</div>
-                                    ) : (
                                       <button
                                         type="button"
                                         className="inbox-btn inbox-btn--primary"
-                                        disabled={uploadingId === doc.id}
-                                        onClick={() => triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
+                                        onClick={() => openApplication(selectedApp.id, 5, deepLink.stage || undefined)}
                                       >
-                                        <Upload size={14} />
-                                        <span>{uploadingId === doc.id ? 'Uploading...' : 'Re-upload'}</span>
+                                        <ExternalLink size={13} />
+                                        <span>Open Legal Deeds</span>
                                       </button>
+                                    </div>
+
+                                    {deed.approvalRemarks && (
+                                      <div className="inbox-doc-remarks">{stripHtml(deed.approvalRemarks)}</div>
                                     )}
                                   </div>
+                                );
+                              })}
 
-                                  {doc.approvalRemarks && (
-                                    <div className="inbox-doc-remarks">{stripHtml(doc.approvalRemarks)}</div>
-                                  )}
+                              {fixDocs.map(doc => {
+                                const highlighted = highlightChecklistDocs && matchesDoc(doc);
+                                return (
+                                  <div
+                                    key={doc.id}
+                                    data-inbox-highlight={highlighted ? 'true' : undefined}
+                                    className={`inbox-doc-card inbox-doc-card--fix ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                                  >
+                                    <div className="inbox-doc-fix-head">
+                                      <div className="inbox-doc-title-wrap">
+                                        <AlertCircle size={16} color="#dc2626" style={{marginTop: 2, flexShrink: 0}} />
+                                        <div>
+                                          <div className="inbox-doc-title">{doc.documentName}</div>
+                                          <div className="inbox-doc-sub inbox-doc-sub--fix">
+                                            Rejected{doc.decidedBy ? ` by ${doc.decidedBy}` : ''}
+                                            {doc.decidedAt ? `, ${formatRelativeTime(doc.decidedAt)}` : ''}
+                                          </div>
+                                        </div>
+                                      </div>
 
-                                  {doc.currentFile && (
-                                    <div className="inbox-doc-prev-file">
-                                      <Paperclip size={12} />
-                                      <span>
-                                        Previous: {doc.currentFile.fileName}, {formatBytes(doc.currentFile.fileSize)}
-                                      </span>
+                                      {doc.blockManualUpload ? (
+                                        renderFormRedirectButton(selectedApp.id, doc)
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="inbox-btn inbox-btn--primary"
+                                          disabled={uploadingId === doc.id}
+                                          onClick={() => triggerFilePicker(selectedApp.id, doc.id, doc.documentCode)}
+                                        >
+                                          <Upload size={14} />
+                                          <span>{uploadingId === doc.id ? 'Uploading...' : 'Re-upload'}</span>
+                                        </button>
+                                      )}
                                     </div>
-                                  )}
-                                </div>
-                              ))}
+
+                                    {doc.approvalRemarks && (
+                                      <div className="inbox-doc-remarks">{stripHtml(doc.approvalRemarks)}</div>
+                                    )}
+
+                                    {doc.currentFile && (
+                                      <div className="inbox-doc-prev-file">
+                                        <Paperclip size={12} />
+                                        <span>
+                                          Previous: {doc.currentFile.fileName}, {formatBytes(doc.currentFile.fileSize)}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         )}
@@ -687,8 +965,13 @@ export default function InboxPage() {
                               {missingDocs.map(doc => {
                                 const isDrag = dragOverId === doc.id;
                                 const isUploading = uploadingId === doc.id;
+                                const highlighted = highlightChecklistDocs && matchesDoc(doc);
                                 return (
-                                  <div key={doc.id} className="inbox-doc-card">
+                                  <div
+                                    key={doc.id}
+                                    data-inbox-highlight={highlighted ? 'true' : undefined}
+                                    className={`inbox-doc-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                                  >
                                     <div className="inbox-doc-upload-row">
                                       <div className="inbox-doc-title-wrap">
                                         <Circle
@@ -712,7 +995,7 @@ export default function InboxPage() {
                                       </div>
 
                                       {doc.blockManualUpload ? (
-                                        <div className="inbox-doc-sub">Upload via {doc.uploadVia || 'form'}</div>
+                                        renderFormRedirectButton(selectedApp.id, doc)
                                       ) : (
                                         <div
                                           className={`inbox-dropzone ${isDrag ? 'is-dragover' : ''}`}
@@ -781,11 +1064,13 @@ export default function InboxPage() {
                                 const progress = doc.approvalProgress;
                                 const isDrag = dragOverId === doc.id;
                                 const isUploading = uploadingId === doc.id;
+                                const highlighted = highlightChecklistDocs && matchesDoc(doc);
 
                                 return (
                                   <div
                                     key={doc.id}
-                                    className={`inbox-doc-card ${isDrag && canReplace ? 'is-dragover' : ''}`}
+                                    data-inbox-highlight={highlighted ? 'true' : undefined}
+                                    className={`inbox-doc-card ${isDrag && canReplace ? 'is-dragover' : ''} ${highlighted ? 'inbox-card--highlighted' : ''}`}
                                     onDragOver={e => {
                                       if (!canReplace) return;
                                       e.preventDefault();
@@ -893,6 +1178,7 @@ export default function InboxPage() {
                                             <span>{busyKey === `doc:${doc.id}` ? 'Submitting...' : 'Submit'}</span>
                                           </button>
                                         )}
+                                        {doc.blockManualUpload && renderFormRedirectButton(selectedApp.id, doc)}
                                       </div>
                                     </div>
                                   </div>
@@ -910,8 +1196,13 @@ export default function InboxPage() {
                       {(selectedApp.stages || []).map((st: any) => {
                         const key = `${selectedApp.id}:${st.code}`;
                         const check = stageChecks[key];
+                        const highlighted = matchesStage(st);
                         return (
-                          <div key={st.code} className="inbox-action-card">
+                          <div
+                            key={st.code}
+                            data-inbox-highlight={highlighted ? 'true' : undefined}
+                            className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                          >
                             <div className="inbox-action-card-head">
                               <div>
                                 <div className="inbox-doc-title">Submit {st.name} Stage</div>
@@ -958,8 +1249,14 @@ export default function InboxPage() {
                         );
                       })}
 
-                      {(selectedApp.docsReadyForApproval || []).map((doc: any) => (
-                        <div key={doc.id} className="inbox-action-card">
+                      {(selectedApp.docsReadyForApproval || []).map((doc: any) => {
+                        const highlighted = matchesDoc(doc);
+                        return (
+                        <div
+                          key={doc.id}
+                          data-inbox-highlight={highlighted ? 'true' : undefined}
+                          className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                        >
                           <div className="inbox-action-card-head">
                             <div>
                               <div className="inbox-doc-title">{doc.documentName}</div>
@@ -978,7 +1275,8 @@ export default function InboxPage() {
                             </button>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -986,8 +1284,13 @@ export default function InboxPage() {
                     <div className="inbox-doc-cards">
                       {(selectedApp.steps || []).map((step: any) => {
                         const key = `step:${step.stepId}`;
+                        const highlighted = matchesStep(step);
                         return (
-                          <div key={step.stepId} className="inbox-action-card">
+                          <div
+                            key={step.stepId}
+                            data-inbox-highlight={highlighted ? 'true' : undefined}
+                            className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
+                          >
                             <div className="inbox-action-card-head">
                               <div>
                                 <div className="inbox-doc-title">{step.name}</div>
@@ -997,7 +1300,8 @@ export default function InboxPage() {
                                   {step.startedAt ? `, Waiting ${formatRelativeTime(step.startedAt)}` : ''}
                                 </div>
                               </div>
-                              <div style={{display: 'flex', gap: 8}}>
+                              <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
+                                {renderStepRedirectButton(selectedApp.id, step)}
                                 <button
                                   type="button"
                                   className="inbox-btn inbox-btn--reject"

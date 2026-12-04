@@ -369,7 +369,7 @@ def _currency_kept(form: Form, words: List[Box]) -> Optional[str]:
     return kept if lines[crossed] > 0.6 and lines[crossed] - lines[kept] > 0.15 else ""
 
 
-def _read_form(form: Form) -> Dict[str, str]:
+def _read_form(form: Form, extra_checkboxes: Optional[List[Dict[str, Any]]] = None) -> Dict[str, str]:
     out: Dict[str, str] = {}
 
     def put(key: str, box: Optional[Box], lines: bool = False) -> None:
@@ -432,15 +432,48 @@ def _read_form(form: Form) -> Dict[str, str]:
                       ("purpose-relocation", "relokasi"), ("purpose-working-cap", "memenuhi")):
         tick(key, form.left_of(label(name)))
 
+    seg_hdr = label("segmentasisegmentation") or label("bisnisutamamainbusiness")
+    seg_min_y = seg_hdr.y0 if seg_hdr is not None else 0.0
+
+    def checkbox_left_of(s: Optional[Box]) -> Optional[Box]:
+        box = form.left_of(s)
+        if box is None or (box.x1 - box.x0) > 130:
+            return None
+        return box
+
     for key, name, exact in (("seg-mining", "pertambangan", False), ("seg-agriculture", "pertanian", False),
                              ("seg-forestry", "kehutanan", False), ("seg-construction", "konstruksi", False),
                              ("seg-oilgas", "oilgas", False), ("seg-other", "lainnya", False),
                              ("role-consowner", "consowner", False), ("role-contractors", "contractors", True),
                              ("role-subcont", "subcont", False), ("role-rental", "rental", True), ("role-other", "other", True)):
-        # only the printed list on the left: the same word may be a value elsewhere (a project role "Contractors")
-        found = next((s for s in form.segments if s.x0 < PAGE_WIDTH * 0.45
-                      and (_norm(s.text) == name if exact else _norm(s.text).startswith(name))), None)
-        tick(key, form.left_of(found))
+        # Only match the printed checkbox list inside Business Background (with a real checkbox square to its left),
+        # so free-text values filled above (e.g. Main Business = "Konstruksi ...") do not match first with left_of=None.
+        found = next((s for s in form.segments if s.x0 < PAGE_WIDTH * 0.45 and s.y0 > seg_min_y
+                      and (_norm(s.text) == name if exact else _norm(s.text).startswith(name))
+                      and checkbox_left_of(s) is not None), None)
+        tick(key, checkbox_left_of(found))
+
+    for opt in (extra_checkboxes or []):
+        param_key = str(opt.get("param_key") or "").strip()
+        if not param_key:
+            continue
+        cell_key = param_key[len("fap-cell-"):] if param_key.startswith("fap-cell-") else param_key
+        full_key = f"fap-cell-{cell_key}"
+        if full_key in out:
+            continue
+        label_text = str(opt.get("label") or "")
+        parts = [p for p in re.split(r"[/()]", label_text) if p.strip()] + [label_text]
+        candidates = [_norm(p) for p in parts if len(_norm(p)) >= 3]
+        found = next(
+            (
+                s for s in form.segments
+                if s.x0 < PAGE_WIDTH * 0.45 and s.y0 > seg_min_y
+                and any((_norm(s.text) == c if len(c) <= 6 else _norm(s.text).startswith(c)) for c in candidates)
+                and checkbox_left_of(s) is not None
+            ),
+            None,
+        )
+        tick(cell_key, checkbox_left_of(found))
 
     # shareholders: the "No" column, then name / position / shares / %
     header = label("no", exact=True)
@@ -568,7 +601,7 @@ def _read_form(form: Form) -> Dict[str, str]:
     return out
 
 
-def expected_cells() -> List[str]:
+def expected_cells(extra_checkboxes: Optional[List[Dict[str, Any]]] = None) -> List[str]:
     keys = ["fapNumber", "applicationDate", "branchCode", "companyName", "companyAddress", "city", "province", "postalCode",
             "mainBusiness", "establishmentActNo", "establishmentDate", "experienceYears", "experienceMonths", "latestDeedNo",
             "latestDeedDate", "nib", "npwp", "phoneFax", "website", "email", "repaymentSource", "locationStatus", "picName",
@@ -589,10 +622,17 @@ def expected_cells() -> List[str]:
     keys += [f"fin-{k}-{i}" for i in range(3) for k in ("cur-asset", "noncur-asset", "tot-asset", "cur-liab", "noncur-liab",
                                                        "tot-liab", "equity", "tot-liab-equity", "revenue", "gross-profit",
                                                        "op-profit", "tax", "net-income")]
-    return [f"fap-cell-{k}" for k in keys]
+    base = [f"fap-cell-{k}" for k in keys]
+    seen = set(base)
+    for opt in (extra_checkboxes or []):
+        pk = str(opt.get("param_key") or "").strip()
+        if pk and pk not in seen:
+            base.append(pk)
+            seen.add(pk)
+    return base
 
 
-def read_fap_cells(path: Optional[Path], data: Optional[bytes] = None, filename: str = "") -> Optional[Dict[str, Any]]:
+def read_fap_cells(path: Optional[Path], data: Optional[bytes] = None, filename: str = "", extra_checkboxes: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
     """{'cells': {cell id: value}, 'unread': [cell id], 'pages': n, 'scanned': bool}, or None when this is not a readable form."""
     pages, words = _load(path, data, filename)
     if not pages:
@@ -601,8 +641,8 @@ def read_fap_cells(path: Optional[Path], data: Optional[bytes] = None, filename:
 
     def attempt(pictures: List[np.ndarray]):
         found = Form([_even_light(p) for p in pictures] if scanned else pictures, [list(w) for w in words])
-        read = _read_form(found)
-        _log(f"pages={len(pictures)} scanned={found.scanned} cells={len(read)}/{len(expected_cells())}")
+        read = _read_form(found, extra_checkboxes=extra_checkboxes)
+        _log(f"pages={len(pictures)} scanned={found.scanned} cells={len(read)}/{len(expected_cells(extra_checkboxes))}")
         return found, read, len(read) >= MIN_FOUND and "fap-cell-companyName" in read
 
     form, cells, readable = attempt(pages)
@@ -610,5 +650,5 @@ def read_fap_cells(path: Optional[Path], data: Optional[bytes] = None, filename:
         form, cells, readable = attempt(_onto_master(pages))
     if not readable:
         return None
-    unread = [key for key in expected_cells() if key not in cells]
+    unread = [key for key in expected_cells(extra_checkboxes) if key not in cells]
     return {"cells": cells, "unread": unread, "pages": len(pages), "scanned": form.scanned}

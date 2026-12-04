@@ -1,4 +1,4 @@
-import {AUTHORITY_CATALOG, DEED_APPROVE_AUTHORITY} from '@liugong/shared';
+import {DEED_APPROVE_AUTHORITY} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
@@ -27,12 +27,10 @@ export const publicUser = (u: any) => ({
 
 export async function getAuthoritiesForActor(
   _role: string,
-  isAdmin: boolean,
+  _isAdmin: boolean,
   portalUserId?: number,
 ): Promise<string[]> {
-  if (!pool) return [];
-  if (isAdmin) return AUTHORITY_CATALOG.map(a => a.name);
-  if (!portalUserId) return [];
+  if (!pool || !portalUserId) return [];
   const rows = await many<{authority_name: string}>(
     `SELECT DISTINCT a.authority_name
      FROM ${USER_TABLES.user_app_roles} uar

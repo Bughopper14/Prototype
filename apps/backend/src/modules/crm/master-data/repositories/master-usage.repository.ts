@@ -75,8 +75,8 @@ interface GroupSpec {
 const OVERVIEW_CHANGE_TABLES = [
   CRM.masterBranches,
   CRM.masterBusinessCategories,
-  CRM.masterIndustrySegments,
-  CRM.masterBusinessRoles,
+  CRM.masterSegmentation,
+  CRM.masterMainBusiness,
   CRM.masterPicPositions,
   CRM.masterPremiseStatuses,
   CRM.masterCountries,
@@ -136,14 +136,14 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     refs: [{table: CRM.fapApplicationProfiles, fkColumn: 'business_category_id'}],
   },
   industrySegment: {
-    table: CRM.masterIndustrySegments,
+    table: CRM.masterSegmentation,
     keyColumn: 'code',
     hasActiveToggle: true,
     partnerFkColumn: 'industry_segment_id',
     refs: [{table: CRM.fapApplicationProfiles, fkColumn: 'industry_segment_id'}],
   },
   businessRole: {
-    table: CRM.masterBusinessRoles,
+    table: CRM.masterMainBusiness,
     keyColumn: 'code',
     hasActiveToggle: true,
     partnerFkColumn: 'business_role_id',

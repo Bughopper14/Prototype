@@ -34,16 +34,10 @@ export type FrozenSheet = {
   /** Master options printed as check boxes: the sheet cell (param_key) and the name of each. */
   purposeOptions: {param_key: string; label: string}[];
   requirementOptions: {param_key: string; label: string}[];
+  segmentationOptions: {code: string; param_key: string; label: string}[];
+  mainBusinessOptions: {code: string; param_key: string; label: string}[];
 };
 
-const SEGMENTS: [string, string, string][] = [
-  ['mining', 'MINING', 'Mining'], ['agriculture', 'AGRICULTURE', 'Agriculture'], ['forestry', 'FORESTRY', 'Forestry'],
-  ['construction', 'CONSTRUCTION', 'Construction'], ['oilgas', 'OIL-AND-GAS', 'Oil and gas'], ['other', 'OTHER', 'Other'],
-];
-const ROLES: [string, string, string][] = [
-  ['consowner', 'CONS-OWNER', 'Cons. owner'], ['contractors', 'CONTRACTORS', 'Contractors'], ['subcont', 'SUB-CONT', 'Sub contractor'],
-  ['rental', 'RENTAL', 'Rental'], ['other', 'OTHER', 'Other'],
-];
 const STATEMENT_ROWS: [string, string, string][] = [
   ['cur-asset', 'current_assets', 'Total current assets'], ['noncur-asset', 'non_current_assets', 'Total non-current assets'],
   ['tot-asset', 'total_assets', 'Total assets'], ['cur-liab', 'current_liabilities', 'Total current liabilities'],
@@ -120,8 +114,8 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     add(`asset-${prefix}-pct`, `Fixed assets ${name}: percentage`, 'Fixed Assets', total > 0 ? (((he + truck) / total) * 100).toFixed(1) : '', 'number');
   }
 
-  for (const [cell, code, name] of SEGMENTS) add(`seg-${cell}`, `Segmentation: ${name}`, 'Business Background', check(h.industry_segment_code === code), 'check');
-  for (const [cell, code, name] of ROLES) add(`role-${cell}`, `Main business role: ${name}`, 'Business Background', check(h.business_role_code === code), 'check');
+  for (const o of f.segmentationOptions || []) add(cellOf(o.param_key), `Segmentation: ${o.label}`, 'Business Background', check(h.industry_segment_code === o.code), 'check');
+  for (const o of f.mainBusinessOptions || []) add(cellOf(o.param_key), `Main business role: ${o.label}`, 'Business Background', check(h.business_role_code === o.code), 'check');
 
   for (let i = 0; i < 7; i++) {
     const x = f.projects[i] || {};

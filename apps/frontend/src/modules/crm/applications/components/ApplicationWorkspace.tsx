@@ -92,7 +92,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           />
         ) : (
           <>
-            {tab < 5 && (
+            {(tab === 0 || tab === 4) && (
               <section className="panel form-panel">
                 <div className="panel-head">
                   <div>
@@ -102,14 +102,13 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                         (
                           {
                             0: 'Company profile, FAP physical form, and application details',
-                            1: 'View ownership and stakeholder information. Edit these fields in Legal.',
                           } as Record<number, string>
                         )[tab]
                       }
                     </p>
                   </div>
                   <div className="legal-panel-head-actions">
-                    {!(tab === 1 ? false : tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
+                    {!(tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
                       <span className="subtle-chip">
                         <ShieldCheck size={14} />
                         Read only
@@ -119,12 +118,12 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
                 </div>
                 <div className="form-body">
                   <CustomerTab />
-                  <StakeholdersTab />
                 </div>
                 <FormBottomActions />
               </section>
             )}
             <LegalTab />
+            <StakeholdersTab />
             <PreAnalysisTab />
             {tab === 6 && (
               <Documents

@@ -357,7 +357,7 @@ def _extract(kind: str, boxes: Boxes, path: Optional[Path]) -> Tuple[str, Dict[s
     return "generic", _dump(extract_generic(boxes)[0])
 
 
-def process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None) -> Dict[str, Any]:
+def process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Reads one document and writes one `[ocr-timing]` line (JSON) to stderr: where the time went (render, OCR, the rest) and how it ended.
     The API forwards that line to its log."""
     _TIMING.clear()
@@ -365,7 +365,7 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
     result: Dict[str, Any] = {}
     failure = ""
     try:
-        result = _process_document(file_path, doc_type, data, name)
+        result = _process_document(file_path, doc_type, data, name, options=options)
         return result
     except Exception as error:
         failure = str(error)
@@ -388,7 +388,7 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
         sys.stderr.flush()
 
 
-def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None) -> Dict[str, Any]:
+def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Reads one document, from a file (`file_path`) or from its bytes (`data` with its `name`: nothing is written to disk), and returns
     {status, doc_type, filename, page_count, data}. Raises on failure."""
     if data is not None:
@@ -406,7 +406,7 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     # If alignment fails, reject cleanly as wrong_document (not a standard FAP form).
     if doc_type == "fap":
         try:
-            aligned = extract_fap(path, data=data, filename=filename)
+            aligned = extract_fap(path, data=data, filename=filename, extra_checkboxes=(options or {}).get("checkboxes"))
             if aligned is not None:
                 fap_data, aligned_pages = aligned
                 return {

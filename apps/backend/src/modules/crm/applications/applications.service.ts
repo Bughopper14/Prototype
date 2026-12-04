@@ -217,7 +217,7 @@ export class ApplicationsService {
     const progress = rows.length
       ? (
           await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${rows.map(() => '?').join(',')})`,
+            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${rows.map(() => '?').join(',')})`,
             rows.map((r: any) => r.id),
           )
         )[0]
@@ -230,7 +230,7 @@ export class ApplicationsService {
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
     const marks = appIds.map(() => '?').join(',');
-    const [allSteps, [fapActivityRows], [preActivityRows]] = appIds.length
+    const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows]] = appIds.length
       ? await Promise.all([
           this.approvals.repo.stepsOfMany(appIds),
           this.apps.pool.query<any[]>(
@@ -253,14 +253,65 @@ export class ApplicationsService {
             `SELECT DISTINCT application_id FROM ${CRM.preanalysisForms} WHERE updated_by IS NOT NULL AND application_id IN (${marks})`,
             appIds,
           ),
+          this.apps.pool.query<any[]>(
+            `SELECT 
+               c.id as checklist_id,
+               c.application_id,
+               c.stage_code,
+               COALESCE(t.code, c.document_code) as code,
+               COALESCE(t.name, c.document_code) as name,
+               COALESCE(o.is_mandatory, sd.is_mandatory, 0) as is_mandatory,
+               c.status as checklist_status,
+               c.approval_status as checklist_approval_status,
+               c.decided_by as checklist_decided_by,
+               (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id = c.id AND f.deleted_at IS NULL AND f.is_active=1) as files_count
+             FROM ${CRM.applicationDocumentChecklists} c
+             LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
+             LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
+             LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_type_id = c.document_type_id
+             WHERE c.application_id IN (${marks})
+             ORDER BY COALESCE(o.is_mandatory, sd.is_mandatory, 0) DESC, COALESCE(t.sort_order, 1000) ASC`,
+            appIds,
+          ),
+          this.apps.pool.query<any[]>(
+            `SELECT m.target_code, t.code
+             FROM ${CRM.masterMappingDocuments} m
+             JOIN ${CRM.masterDocumentTypes} t ON t.code = m.document_code
+             WHERE m.target_type = 'SECTION'
+             ORDER BY t.sort_order ASC`,
+          ),
+          this.apps.pool.query<any[]>(
+            `SELECT id, deed_number FROM ${CRM.fapLegalDeeds} WHERE application_id IN (${marks}) AND deleted_at IS NULL`,
+            appIds,
+          ),
         ])
-      : [[], [[]], [[]]];
+      : [[], [[]], [[]], [[]], [[]], [[]]];
+    const deedNumberById = new Map<string, string>(
+      (deedRows as any[])
+        .filter(row => row.deed_number != null && String(row.deed_number).trim() !== '')
+        .map(row => [String(row.id), String(row.deed_number).trim().replace(/^no\.?\s*/i, '')]),
+    );
+    const sectionDocCodes = new Map<string, string[]>();
+    for (const row of sectionDocRows as any[]) {
+      const targetCode = String(row.target_code);
+      const docCode = String(row.code);
+      sectionDocCodes.set(targetCode, [...(sectionDocCodes.get(targetCode) ?? []), docCode]);
+    }
     const fapActivityApps = new Set<string>((fapActivityRows as any[]).map(x => String(x.application_id)));
     const preActivityApps = new Set<string>((preActivityRows as any[]).map(x => String(x.application_id)));
     const stepsByApp = new Map<string, any[]>();
     for (const s of allSteps) {
       stepsByApp.set(s.applicationId, [...(stepsByApp.get(s.applicationId) ?? []), s]);
     }
+    const deciderName = await userNames([
+      ...allSteps.map((s: AppStep) => s.decidedByUserId),
+      ...(progress as any[]).map(p => p.decided_by),
+      ...(mandatoryDocRows as any[]).map(d => d.checklist_decided_by),
+    ]);
+    const deciderLabel = (step: AppStep) => {
+      const who = step.decidedByUserId ? deciderName(step.decidedByUserId) : null;
+      return who || approverLabel(step.authorityName, step.isPicMarketing);
+    };
     const activeFreezeId = await this.config.activeFreezeId().catch(() => null);
     const configs = new Map<string, WorkflowConfig>();
     for (const code of new Set<string>(rows.map((r: any) => r.workflow_freeze_id).filter(Boolean))) {
@@ -280,27 +331,7 @@ export class ApplicationsService {
     const templatesOfFreeze = new Map<string, TemplateStep[]>();
     for (const freezeId of configs.keys()) templatesOfFreeze.set(freezeId, await this.approvals.repo.templatesOf(freezeId));
 
-    // Load mandatory documents with files count for all applications
-    const [mandatoryDocRows] = appIds.length
-      ? await this.apps.pool.query<any[]>(
-          `SELECT 
-             c.application_id,
-             c.stage_code,
-             COALESCE(t.code, c.document_code) as code,
-             COALESCE(t.name, c.document_code) as name,
-             COALESCE(o.is_mandatory, sd.is_mandatory, 0) as is_mandatory,
-             c.status as checklist_status,
-             c.approval_status as checklist_approval_status,
-             (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id = c.id AND f.deleted_at IS NULL AND f.is_active=1) as files_count
-           FROM ${CRM.applicationDocumentChecklists} c
-           LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
-           LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
-           LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_type_id = c.document_type_id
-           WHERE c.application_id IN (${appIds.map(() => '?').join(',')})
-           ORDER BY COALESCE(o.is_mandatory, sd.is_mandatory, 0) DESC, COALESCE(t.sort_order, 1000) ASC`,
-          appIds,
-        )
-      : [[]];
+    // Mandatory docs already loaded in parallel above for user-name resolution and per-stage mapping
 
     const mandatoryDocsMap = new Map<string, any[]>();
     for (const d of mandatoryDocRows) {
@@ -421,16 +452,54 @@ export class ApplicationsService {
         let waiting: string | undefined = undefined;
 
         if (status === 'APPROVED') {
+          const decidedApprovals = rounds.filter(s => s.decision === 'APPROVED');
+          const groupApprovals = groupRound.filter(s => s.decision === 'APPROVED');
+          const actualApprovers = decidedApprovals.length
+            ? [...new Set(decidedApprovals.map(deciderLabel))]
+            : groupApprovals.length
+              ? [...new Set(groupApprovals.map(deciderLabel))]
+              : p?.decided_by && deciderName(p.decided_by)
+                ? [deciderName(p.decided_by)!]
+                : [];
           approvalSummary = levels.length ? `All ${levels.length} level${levels.length === 1 ? '' : 's'} completed` : 'No approval needed';
-          approvedBy = levels.length ? approval : '-';
+          approvedBy = actualApprovers.length ? actualApprovers.join(', ') : levels.length ? approval : '-';
           if (p?.completed_at) approvedOn = shortDate(p.completed_at);
         } else if (status === 'NEEDS_CHANGES') {
           // rejected on the stage itself, opened again by group rejection, or rejected on a document/section under this stage
           const own = rounds.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
           const ofGroup = groupRound.find(s => s.status === 'REJECTED' && s.decision === 'REJECTED');
-          if (own) returnedBy = `${approverLabel(own.authorityName, own.isPicMarketing)}, level ${approvalLevels(rounds).findIndex(l => l.sortOrder === own.sortOrder) + 1}`;
-          else if (ofGroup) returnedBy = `${approverLabel(ofGroup.authorityName, ofGroup.isPicMarketing)}, group approval`;
-          else if (rejectedChildStep) returnedBy = `${approverLabel(rejectedChildStep.authorityName, rejectedChildStep.isPicMarketing)} (item rejected)`;
+          const rejectedDoc = matchedDocs.find(
+            (d: any) => d.checklist_status === 'REJECTED' || d.checklist_approval_status === 'REJECTED',
+          );
+          const rejectedItemCode = rejectedChildStep
+            ? (() => {
+                if (rejectedChildStep.scope === 'DOCUMENT') {
+                  const matched = rejectedChildStep.checklistId
+                    ? matchedDocs.find((d: any) => d.checklist_id === rejectedChildStep.checklistId)
+                    : null;
+                  return matched?.code || rejectedChildStep.documentCode || null;
+                }
+                if (rejectedChildStep.scope === 'SECTION' && rejectedChildStep.sectionCode) {
+                  const mappedCodes = sectionDocCodes.get(rejectedChildStep.sectionCode) ?? [];
+                  if (rejectedChildStep.sectionCode === DEED_SECTION && mappedCodes.includes('DEED')) {
+                    const deedNo = rejectedChildStep.subjectId
+                      ? deedNumberById.get(String(rejectedChildStep.subjectId))
+                      : '';
+                    return deedNo ? `DEED No. ${deedNo}` : 'DEED';
+                  }
+                  return mappedCodes[0] || rejectedChildStep.sectionCode;
+                }
+                return rejectedChildStep.documentCode || null;
+              })()
+            : null;
+          if (own) returnedBy = `${deciderLabel(own)}, level ${approvalLevels(rounds).findIndex(l => l.sortOrder === own.sortOrder) + 1}`;
+          else if (ofGroup) returnedBy = `${deciderLabel(ofGroup)}, group approval`;
+          else if (rejectedChildStep) {
+            returnedBy = `${deciderLabel(rejectedChildStep)} (${rejectedItemCode || 'item rejected'})`;
+          } else if (rejectedDoc) {
+            const who = rejectedDoc.checklist_decided_by ? deciderName(rejectedDoc.checklist_decided_by) : null;
+            returnedBy = who ? `${who} (${rejectedDoc.code})` : rejectedDoc.code;
+          } else if (p?.decided_by) returnedBy = deciderName(p.decided_by) || undefined;
           returnAction = `${owner} revises & resubmits`;
         } else if (status === 'WAITING_APPROVAL') {
           const open = rounds.filter(s => s.status === 'PENDING');
@@ -1005,10 +1074,10 @@ export class ApplicationsService {
         try {
           await newNotification([mktPicId], {
             applicationId: app.id,
-            type: 'PIC_ASSIGNED',
+            type: 'PIC',
+            action: 'ASSIGNED',
             title: 'You were made PIC Marketing',
             message: `${app.company_name || app.application_number} · by ${actor.name || actor.username}`,
-            actionUrl: '?tab=0',
           });
         } catch (e) {
           console.error('Notification failed:', (e as Error).message);
@@ -1115,7 +1184,35 @@ export class ApplicationsService {
       }
     }
 
-    const who = await userNames([...checklistRows.map(r => r.decided_by), ...fileRows.map(r => r.uploaded_by)]);
+    const [rejectedDeedRows] = await this.apps.pool.query<any[]>(
+      `SELECT d.id, d.application_id, d.deed_type, d.deed_number, d.approval_remarks, d.decided_by, d.decided_at, d.created_at
+       FROM ${CRM.fapLegalDeeds} d
+       JOIN ${CRM.applications} a ON a.id = d.application_id AND a.deleted_at IS NULL
+       WHERE d.deleted_at IS NULL AND d.approval_status = 'REJECTED'
+       ORDER BY d.created_at ASC, d.id ASC`,
+    );
+
+    const who = await userNames([
+      ...checklistRows.map(r => r.decided_by),
+      ...fileRows.map(r => r.uploaded_by),
+      ...rejectedDeedRows.map(d => d.decided_by),
+    ]);
+    const rejectedDeedsByApp = new Map<string, any[]>();
+    for (const d of rejectedDeedRows) {
+      const typeLabel = String(d.deed_type || '').toUpperCase() === 'AMENDMENT' ? 'Amendment deed' : 'Establishment deed';
+      const title = d.deed_number ? `${typeLabel} · No. ${d.deed_number}` : typeLabel;
+      const item = {
+        id: d.id,
+        applicationId: d.application_id,
+        deedType: d.deed_type,
+        deedNumber: d.deed_number || null,
+        title,
+        approvalRemarks: d.approval_remarks ?? null,
+        decidedBy: who(d.decided_by),
+        decidedAt: d.decided_at ?? d.created_at ?? null,
+      };
+      rejectedDeedsByApp.set(d.application_id, [...(rejectedDeedsByApp.get(d.application_id) ?? []), item]);
+    }
     const latestFileByChecklist = new Map<string, any>();
     for (const f of fileRows) {
       latestFileByChecklist.set(f.checklist_id, {
@@ -1196,10 +1293,10 @@ export class ApplicationsService {
     const documentChecklist: any[] = [];
     let totalActionDocs = 0;
 
-    for (const [appId, docs] of docsByApp.entries()) {
-      const app = appMap.get(appId);
-      if (!app) continue;
-      const toFixCount = docs.filter(d => d.approvalStatus === 'REJECTED').length;
+    for (const app of appRows) {
+      const docs = docsByApp.get(app.id) || [];
+      const rejectedDeeds = rejectedDeedsByApp.get(app.id) || [];
+      const toFixCount = docs.filter(d => d.approvalStatus === 'REJECTED').length + rejectedDeeds.length;
       const missingCount = docs.filter(d => d.status === 'PENDING' && d.approvalStatus !== 'REJECTED').length;
       const readyCount = docs.filter(
         d => d.status !== 'PENDING' && d.approvalStatus !== 'APPROVED' && d.approvalStatus !== 'REJECTED',
@@ -1236,6 +1333,7 @@ export class ApplicationsService {
         missingCount,
         readyCount,
         docs: sortedDocs,
+        rejectedDeeds,
       });
     }
 
@@ -1268,7 +1366,7 @@ export class ApplicationsService {
     if (stepIds.length > 0) {
       const ph = stepIds.map(() => '?').join(',');
       const [metaRows] = await this.apps.pool.query<any[]>(
-        `SELECT id, scope_type, stage_code, document_code, started_at, round_no
+        `SELECT id, scope_type, stage_code, section_code, subject_id, document_checklist_id, document_code, started_at, round_no
          FROM ${CRM.applicationApprovalSteps}
          WHERE id IN (${ph})`,
         stepIds,
@@ -1301,6 +1399,9 @@ export class ApplicationsService {
         authorityName: p.authorityName,
         scopeType: meta.scope_type || 'STAGE',
         stageCode: meta.stage_code || null,
+        sectionCode: meta.section_code || null,
+        subjectId: meta.subject_id || null,
+        checklistId: meta.document_checklist_id || null,
         documentCode: meta.document_code || null,
         startedAt: meta.started_at || app.updated_at || app.created_at,
         roundNo: meta.round_no || 1,
@@ -1422,10 +1523,10 @@ export class ApplicationsService {
     if (Number.isInteger(assignedPicId) && assignedPicId > 0 && assignedPicId !== Number(actor.portalUserId)) {
       await newNotification([assignedPicId], {
         applicationId: id,
-        type: 'PIC_ASSIGNED',
+        type: 'PIC',
+        action: 'ASSIGNED',
         title: 'You were made PIC Marketing',
         message: `${company || applicationNumber} · by ${actor.name || actor.username}`,
-        actionUrl: '?tab=0',
       }).catch(e => console.error('Notification failed:', (e as Error).message));
     }
     const categoryName = category === 'EXISTING' ? 'Existing Customer' : 'New Customer';
@@ -1534,7 +1635,12 @@ export class ApplicationsService {
   private uploadRule(mapping: {targetType?: string; targetCode: string; blockManualUpload: boolean} | undefined, sectionNames: Map<string, string>) {
     const blockManualUpload = !!mapping?.blockManualUpload;
     const uploadVia = blockManualUpload && mapping!.targetCode === COMPARISON_SECTION ? sectionNames.get(mapping!.targetCode) || mapping!.targetCode : null;
-    return {blockManualUpload, uploadVia, mappedSection: mapping?.targetType === 'SECTION' ? mapping.targetCode : null};
+    return {
+      blockManualUpload,
+      uploadVia,
+      mappedSection: mapping?.targetType === 'SECTION' ? mapping.targetCode : null,
+      mappedForm: mapping?.targetType === 'FORM' ? mapping.targetCode : null,
+    };
   }
 
   /** The files of the checklist with what is locked (see workflow/file-locks): worked out from the stage submits, the deeds and the plain FAP submit. */
@@ -1712,9 +1818,8 @@ export class ApplicationsService {
     });
   }
 
-  /** Financial statements can be edited until the application is approved (administrators always can). */
+  /** Financial statements can be edited while the application is not yet APPROVED by users holding `CRM_FINANCIAL_EDIT`. */
   private async canEditStatements(app: any, actor: Actor, conn?: any) {
-    if (actor.isAdmin || actor.role === 'ADMIN') return true;
     if (!(actor.authorities || []).includes('CRM_FINANCIAL_EDIT')) return false;
     return (await this.approvals.stateFor(app.id, app.workflow_freeze_id, conn)) !== 'APPROVED';
   }
@@ -2589,25 +2694,18 @@ export class ApplicationsService {
     const step = result.step;
     const isDeed = step.scope === 'SECTION' && step.sectionCode === DEED_SECTION;
     const isComparison = step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION;
-    const actionUrl =
-      step.scope === 'DOCUMENT'
-        ? '?tab=9'
-        : isDeed
-          ? '?tab=5'
-          : isComparison
-            ? '?tab=6'
-            : '?tab=10';
+    const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : step.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
+    const stageCode = step.stageCode ?? null;
 
     if (result.rejected) {
-      const type = step.scope === 'DOCUMENT' ? 'DOCUMENT_REJECTED' : isDeed ? 'DEED_REJECTED' : 'WORKFLOW_REJECTED';
       const detail = note ? `${approverLabel}: "${note}"` : `rejected by ${approverLabel}`;
       await notifyUsers(recipients, actor, {
         applicationId,
-        deedId: isDeed ? step.subjectId : null,
+        stageCode,
         type,
+        action: 'REJECTED',
         title: `${decided.displayName} · level ${decided.level} was rejected`,
         message: `${company ? `${company} · ` : ''}${detail}`,
-        actionUrl,
       });
       return;
     }
@@ -2617,13 +2715,13 @@ export class ApplicationsService {
     if (isDeed) {
       await notifyUsers(recipients, actor, {
         applicationId,
-        deedId: step.subjectId,
-        type: 'DEED_APPROVED',
+        stageCode,
+        type: 'DEED',
+        action: 'APPROVED',
         title: result.scopeApproved
           ? `Legal approved ${decided.displayName}`
           : `${decided.displayName} · level ${decided.level} approved`,
         message: `${company ? `${company} · ` : ''}${approveDetail}`,
-        actionUrl: '?tab=5',
       });
       return;
     }
@@ -2636,10 +2734,11 @@ export class ApplicationsService {
         : `${decided.displayName} approved`;
     await notifyUsers(recipients, actor, {
       applicationId,
-      type: 'WORKFLOW_APPROVED',
+      stageCode,
+      type,
+      action: 'APPROVED',
       title,
       message: `${company ? `${company} · ` : ''}${approveDetail}`,
-      actionUrl,
     });
   }
 

@@ -7,11 +7,13 @@ import {
   SECTION_TO_CELL_ID_MAP,
 } from '@/modules/crm/fap/lib/section-cells';
 import type {FapSheetPreviewProps} from '@/modules/crm/fap/lib/types';
+import {useMasterData} from '@/shared/master-data';
 
 export function useSheetHighlight(
   iframeRef: RefObject<HTMLIFrameElement | null>,
   props: FapSheetPreviewProps,
 ) {
+  const master = useMasterData();
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe || !iframe.contentDocument || !iframe.contentWindow) return;
@@ -37,7 +39,7 @@ export function useSheetHighlight(
 
     if (props.activeField) {
       const cid =
-        resolveFieldToCellId(props.activeField, props.activeSection || undefined, props.data) ||
+        resolveFieldToCellId(props.activeField, props.activeSection || undefined, props.data, master) ||
         FIELD_TO_CELL_ID_MAP[props.activeField] ||
         (props.activeField.startsWith('fap-cell-') ? props.activeField : null);
       if (cid) {
@@ -45,8 +47,15 @@ export function useSheetHighlight(
         scrollTargetCellId = cid;
       }
     } else if (props.activeSection) {
-      const sectionCells = SECTION_TO_CELL_IDS_MAP[props.activeSection];
-      if (sectionCells && sectionCells.length > 0) {
+      const baseCells = SECTION_TO_CELL_IDS_MAP[props.activeSection];
+      const dynamicBusinessCells =
+        props.activeSection === 'fap-preview-sec-business'
+          ? Array.from(doc.querySelectorAll('[data-master-group="industrySegment"], [data-master-group="businessRole"]'))
+              .map(el => el.id)
+              .filter(Boolean)
+          : [];
+      const sectionCells = baseCells ? [...new Set([...baseCells, ...dynamicBusinessCells])] : [];
+      if (sectionCells.length > 0) {
         cellIdsToHighlight = sectionCells;
         scrollTargetCellId = SECTION_TO_SCROLL_TARGET_MAP[props.activeSection] || sectionCells[0];
       } else {

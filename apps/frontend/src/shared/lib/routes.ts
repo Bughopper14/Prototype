@@ -2,6 +2,19 @@
 
 export const CRM_BASE = '/crm-dashboard';
 
+export type InboxTabKind = 'documents' | 'submit' | 'approvals';
+
+export interface InboxTarget {
+  tab?: InboxTabKind;
+  appId?: string;
+  doc?: string;
+  checklistId?: string;
+  stage?: string;
+  stepId?: string;
+  hint?: string;
+  appTab?: number;
+}
+
 export type CrmPageName =
   | 'Overview'
   | 'Applications'
@@ -26,13 +39,7 @@ export const CRM_PAGES: {name: CrmPageName; href: string; authority: string}[] =
 
 export const pageHref = (name: string) => CRM_PAGES.find(page => page.name === name)?.href ?? CRM_BASE;
 
-export const applicationHref = (id: string, tab?: number, stage?: string) => {
-  const params = new URLSearchParams();
-  if (tab !== undefined) params.set('tab', String(tab));
-  if (stage) params.set('stage', stage);
-  const qs = params.toString();
-  return `${CRM_BASE}/applications/${id}${qs ? `?${qs}` : ''}`;
-};
+export const applicationHref = (id: string) => `${CRM_BASE}/applications/${id}`;
 
 export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
   if (!categorySlug) return `${CRM_BASE}/master-data`;
@@ -42,3 +49,17 @@ export const masterDataHref = (categorySlug?: string, levelSlug?: string) => {
 
 export const workflowHref = (workflowId?: string) =>
   workflowId ? `${CRM_BASE}/workflows/${encodeURIComponent(workflowId)}` : `${CRM_BASE}/workflows`;
+
+export const inboxHref = (target?: InboxTarget) => {
+  const params = new URLSearchParams();
+  if (target?.tab) params.set('tab', target.tab);
+  if (target?.appId) params.set('appId', target.appId);
+  if (target?.doc) params.set('doc', target.doc);
+  if (target?.checklistId) params.set('checklistId', target.checklistId);
+  if (target?.stage) params.set('stage', target.stage);
+  if (target?.stepId) params.set('stepId', target.stepId);
+  if (target?.hint) params.set('hint', target.hint);
+  if (target?.appTab !== undefined) params.set('appTab', String(target.appTab));
+  const qs = params.toString();
+  return `${CRM_BASE}/inbox${qs ? `?${qs}` : ''}`;
+};

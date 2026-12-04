@@ -10,10 +10,17 @@ import {type UserId} from '../../../../core/db/user-id';
  * A plain code / name / is_active / sort_order master table of the crm_liugong design, read into one catalog group.
  * `extras` maps further columns of that table to MasterItem fields (for example a currency symbol).
  */
+export type MasterTableExtra = {
+  column: string;
+  field: keyof MasterItem;
+  read?: (v: any) => any;
+  write?: (v: any, item: MasterItem, existing?: any) => any;
+};
+
 export type MasterTable = {
   key: string;
   table: string;
-  extras?: {column: string; field: keyof MasterItem; read?: (v: any) => any; write?: (v: any) => any}[];
+  extras?: MasterTableExtra[];
   /** Read only: listed in the catalog but never written by the Master Data screen. */
   readOnly?: boolean;
 };
@@ -56,13 +63,13 @@ export class MasterTableRepository {
         if (def.readOnly) continue;
         const extras = def.extras || [];
         for (const item of catalog[def.key] || []) {
-          const extraValues = extras.map(x => (x.write || identity)((item as any)[x.field] ?? null));
           const [rows] = await c.execute<any[]>(
             `SELECT name,is_active,sort_order${extras.map(x => `,${x.column}`).join('')} FROM ${def.table} WHERE code=? FOR UPDATE`,
             [item.value],
           );
+          const old = rows[0];
+          const extraValues = extras.map(x => (x.write || identity)((item as any)[x.field] ?? null, item, old?.[x.column]));
           if (rows.length) {
-            const old = rows[0];
             const changed =
               old.name !== item.name ||
               !!old.is_active !== item.active ||

@@ -95,10 +95,10 @@ def _main_fields(cells: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
-def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: str = "") -> Optional[Tuple[Dict[str, Any], int]]:
+def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: str = "", extra_checkboxes: Optional[list] = None) -> Optional[Tuple[Dict[str, Any], int]]:
     """(data, page count), or None when the file is not a FAP form."""
     try:
-        read = read_fap_cells(path, data=data, filename=filename)
+        read = read_fap_cells(path, data=data, filename=filename, extra_checkboxes=extra_checkboxes)
     except Exception as error:  # the older reader still gets its chance
         sys.stderr.write(f"[fap-cells] failed: {error!r}\n")
         read = None

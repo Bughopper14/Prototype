@@ -4,7 +4,6 @@ import {
   formatNotificationClock,
   formatNotificationSubtitle,
   getNotificationVisual,
-  resolveNotificationTab,
 } from '@/modules/crm/activity/lib/notification-meta';
 import type {SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 
@@ -15,7 +14,7 @@ export function NotificationCard({
   isUnread,
   isLast = false,
 }: {
-  onOpen: (applicationId: string, tabIndex?: number) => void;
+  onOpen: (item: SystemNotificationItem) => void;
   onMarkRead: (id: string) => void;
   item: SystemNotificationItem;
   isUnread: boolean;
@@ -24,11 +23,10 @@ export function NotificationCard({
   const visual = getNotificationVisual(item);
   const subtitle = formatNotificationSubtitle(item);
   const clock = formatNotificationClock(item.createdAt);
-  const targetTab = item.tabIndex ?? resolveNotificationTab(item);
 
   const handleOpen = () => {
     if (isUnread && !item.isLiveAction) onMarkRead(item.id);
-    if (item.applicationId) onOpen(item.applicationId, targetTab);
+    if (item.applicationId) onOpen(item);
   };
 
   return (

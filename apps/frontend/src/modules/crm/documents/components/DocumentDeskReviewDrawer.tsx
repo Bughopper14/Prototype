@@ -15,7 +15,7 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {COMPARISON_SECTION, DEED_SECTION, documentFileBadgeInfo, label} from '@liugong/shared';
 import {Check, ChevronRight, Loader2, X} from 'lucide-react';
@@ -223,7 +223,6 @@ export function DocumentDeskReviewDrawer({
 
     const canUserDecideStep = (s?: Step | null): boolean => {
       if (!s || !s.canAct || s.status !== 'PENDING') return false;
-      if (checkIsAdmin(user)) return true;
       if (s.asAdmin) return false;
       if (s.authorityName && !/pic\s*marketing/i.test(s.authorityName)) {
         return hasAuthority(user, s.authorityName);

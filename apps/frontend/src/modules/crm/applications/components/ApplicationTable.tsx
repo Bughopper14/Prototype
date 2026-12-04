@@ -876,7 +876,10 @@ function QuickViewPanel({
               cardClass = 'is-approved';
               statusText = 'Approved';
               statusColor = '#16a34a';
-              subtitle = st.approvalSummary || 'All approval levels completed';
+              subtitle =
+                st.approvedBy && st.approvedBy !== '-'
+                  ? `Approved by ${st.approvedBy}`
+                  : st.approvalSummary || 'All approval levels completed';
               StatusIcon = CircleCheck;
               statusIconProps = { size: 14, fill: '#16a34a', color: '#ffffff', strokeWidth: 2.5 };
             } else if (status === 'WAITING_APPROVAL') {

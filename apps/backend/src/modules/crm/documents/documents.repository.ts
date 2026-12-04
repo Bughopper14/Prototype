@@ -884,8 +884,8 @@ export class DocumentsRepository {
       }
     }
 
-    const isAdmin = !!actor && (!!actor.isAdmin || actor.role === 'ADMIN');
     const actorAuths = new Set(actor?.authorities || []);
+    const canManageDesk = actorAuths.has('CRM_DOCUMENT-DESK_MANAGE');
     const actorUserId = actor && Number.isInteger(actor.portalUserId) ? Number(actor.portalUserId) : null;
 
     const matchesTarget = (t: ApprovalTarget, mktPicId: unknown) => {
@@ -1003,7 +1003,7 @@ export class DocumentsRepository {
     };
 
     const scopedRows =
-      !actor || isAdmin
+      !actor || canManageDesk
         ? rows
         : rows.filter(r => {
             const {targets} = resolveApprovalContext(r);
@@ -1099,7 +1099,6 @@ export class DocumentsRepository {
         (openLowerCountByAppStage.get(`${r.application_id}:${inheritedStageCode}`) || 0) > 0;
 
       const stepMatchesActor = (s: any) =>
-        isAdmin ||
         matchesTarget(
           {
             authorityName: s.authority_name ?? null,
@@ -1129,7 +1128,7 @@ export class DocumentsRepository {
           s =>
             s.status === 'APPROVED' &&
             ((actorUserId !== null && s.decided_by_user_id !== null && Number(s.decided_by_user_id) === actorUserId) ||
-              (!isAdmin && stepMatchesActor(s))),
+              stepMatchesActor(s)),
         );
       const waitingPendingActors = [
         ...new Set(

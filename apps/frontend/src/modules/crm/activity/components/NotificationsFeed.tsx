@@ -1,4 +1,5 @@
 /** Notifications page body: filters, day-grouped cards (TODAY / YESTERDAY / date) and jump-to-application. */
+import {NotificationBubbleTester} from '@/modules/crm/activity/components/notifications/NotificationBubbleTester';
 import {NotificationCard} from '@/modules/crm/activity/components/notifications/NotificationCard';
 import {NotificationsEmptyState} from '@/modules/crm/activity/components/notifications/NotificationsEmptyState';
 import {
@@ -8,15 +9,19 @@ import {
 } from '@/modules/crm/activity/components/notifications/NotificationsFilters';
 import {NotificationsHeader} from '@/modules/crm/activity/components/notifications/NotificationsHeader';
 import {filterNotifications} from '@/modules/crm/activity/lib/activity-format';
-import {groupNotificationsByDay} from '@/modules/crm/activity/lib/notification-meta';
+import {
+  groupNotificationsByDay,
+  isNotificationUnread,
+  isOwnNotification,
+} from '@/modules/crm/activity/lib/notification-meta';
 import {type SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {useMemo, useState} from 'react';
 
 interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
-  readNotificationIds: Set<string>;
+  currentUserId?: number | string | null;
   isAdmin?: boolean;
-  onOpen: (applicationId: string, tabIndex?: number) => void;
+  onOpen: (item: SystemNotificationItem) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
 }
@@ -30,7 +35,7 @@ const recipientKeyOf = (n: SystemNotificationItem) =>
 
 export function EnhancedNotificationsPage({
   notifications,
-  readNotificationIds,
+  currentUserId,
   isAdmin = false,
   onOpen,
   onMarkRead,
@@ -39,6 +44,7 @@ export function EnhancedNotificationsPage({
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [search, setSearch] = useState('');
   const [recipient, setRecipient] = useState('ALL');
+  const [showTester, setShowTester] = useState(false);
 
   const recipientOptions = useMemo<NotificationRecipientOption[]>(() => {
     if (!isAdmin) return [];
@@ -64,14 +70,25 @@ export function EnhancedNotificationsPage({
       ? notifications
       : notifications.filter(n => recipientKeyOf(n) === activeRecipient);
 
-  const allUnreadList = notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id));
-  const unreadList = scopedList.filter(n => !n.readAt && !readNotificationIds.has(n.id));
+  const ownUnreadList = notifications.filter(
+    n => isOwnNotification(n, currentUserId) && isNotificationUnread(n),
+  );
+  const canMarkAllHere =
+    activeRecipient === 'ALL' || activeRecipient === `u:${currentUserId ?? ''}`;
+  const headerUnreadList = canMarkAllHere ? ownUnreadList : [];
+  const unreadList = scopedList.filter(isNotificationUnread);
   const displayList = filterNotifications(filter === 'unread' ? unreadList : scopedList, search);
   const dayGroups = groupNotificationsByDay(displayList);
 
   return (
     <section className="notifications-page" style={{width: '100%'}}>
-      <NotificationsHeader unreadList={allUnreadList} onMarkAllRead={onMarkAllRead} />
+      <NotificationsHeader
+        unreadList={headerUnreadList}
+        onMarkAllRead={onMarkAllRead}
+        showTester={showTester}
+        onToggleTester={() => setShowTester(v => !v)}
+      />
+      {showTester && <NotificationBubbleTester />}
       <NotificationsFilters
         filter={filter}
         setFilter={setFilter}
@@ -113,7 +130,7 @@ export function EnhancedNotificationsPage({
                 <NotificationCard
                   key={item.id}
                   item={item}
-                  isUnread={!item.readAt && !readNotificationIds.has(item.id)}
+                  isUnread={isNotificationUnread(item)}
                   onOpen={onOpen}
                   onMarkRead={onMarkRead}
                   isLast={idx === group.items.length - 1}

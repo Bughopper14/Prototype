@@ -1,14 +1,11 @@
 import {NewApplicationModal} from '@/modules/crm/applications/NewApplicationStart';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {CRM_PAGES, type CrmPageName} from '@/shared/lib/routes';
 import {label} from '@liugong/shared';
 import {
   Activity,
-  AlertCircle,
   ArrowLeft,
   Bell,
-  Check,
-  CheckCheck,
   Files,
   FolderCheck,
   Key,
@@ -28,6 +25,7 @@ import {useState, type ReactNode} from 'react';
 import {Link, useLocation} from 'react-router';
 import {ChangePasswordModal} from './ChangePasswordModal';
 import {useCrm} from './CrmProvider';
+import {NotificationBubbleLayer} from '@/modules/crm/activity/components/notifications/NotificationBubbleLayer';
 import {NotificationBellPopover} from './NotificationBellPopover';
 
 const GALLERY_URL = '/gallery';
@@ -52,14 +50,10 @@ export function CrmShell({children}: {children: ReactNode}) {
     loading,
     error,
     reload,
-    toast,
-    dismissToast,
     notify,
     newAppModal,
     closeNewApplication,
     completeNewApplication,
-    createdAppBanner,
-    dismissCreatedAppBanner,
     unreadNotifications,
     inboxCount,
   } = useCrm();
@@ -67,7 +61,7 @@ export function CrmShell({children}: {children: ReactNode}) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
-  const roleDisplay = user.displayRole || (checkIsAdmin(user) ? 'Administrator' : label(user.role || ''));
+  const roleDisplay = user.displayRole || label(user.role || '');
 
   const counts: Partial<Record<CrmPageName, number>> = {
     Applications: rows.length,
@@ -98,7 +92,9 @@ export function CrmShell({children}: {children: ReactNode}) {
         </div>
 
         <div className="crm-nav-actions">
-          {hasAuthority(user, 'CRM_NOTIFICATION_VIEW') && <NotificationBellPopover />}
+          {hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') && (
+            <NotificationBellPopover />
+          )}
           {hasAuthority(user, 'CRM_APPLICATION_VIEW') && (
             <Link
               to="/crm-dashboard/inbox"
@@ -147,7 +143,11 @@ export function CrmShell({children}: {children: ReactNode}) {
           </a>
 
           <nav>
-            {CRM_PAGES.filter(page => hasAuthority(user, page.authority)).map(page => {
+            {CRM_PAGES.filter(page =>
+              page.name === 'Notifications'
+                ? hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')
+                : hasAuthority(user, page.authority),
+            ).map(page => {
               const {icon: Icon, color} = PAGE_ICONS[page.name];
               const active = isActive(page.href);
               const count = counts[page.name];
@@ -175,7 +175,7 @@ export function CrmShell({children}: {children: ReactNode}) {
                 {user.name}
               </div>
               <small className="drawer-user-role">
-                {checkIsAdmin(user) ? 'System Administrator' : roleDisplay}
+                {roleDisplay}
               </small>
             </div>
           </div>
@@ -234,45 +234,7 @@ export function CrmShell({children}: {children: ReactNode}) {
         />
       )}
 
-      {createdAppBanner && (
-        <div className="na-created-toast" role="status">
-          <span className="na-created-toast-icon">
-            <Check size={16} strokeWidth={2.5} />
-          </span>
-          <span className="na-created-toast-body">
-            <b>Application created</b>
-            <small>
-              {createdAppBanner.applicationNumber}, {createdAppBanner.companyName}. Choose FAP or Pre-analysis
-            </small>
-          </span>
-          <button
-            type="button"
-            className="na-created-toast-close"
-            aria-label="Dismiss notification"
-            onClick={dismissCreatedAppBanner}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {toast && (
-        <div
-          className={`toast ${toast.tone === 'error' ? 'toast-error' : ''}`}
-          role={toast.tone === 'error' ? 'alert' : 'status'}
-        >
-          {toast.tone === 'error' ? <AlertCircle size={18} style={{flexShrink: 0}} /> : <CheckCheck size={18} style={{flexShrink: 0}} />}
-          <span>{toast.message}</span>
-          <button
-            type="button"
-            className="toast-close"
-            aria-label="Dismiss notification"
-            onClick={dismissToast}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <NotificationBubbleLayer />
     </div>
   );
 }

@@ -187,14 +187,19 @@ export function useFapSectionNav({
     }
 
     const cellId = resolveFieldToCellId(fieldKey) || FIELD_TO_CELL_ID_MAP[fieldKey];
-    if (cellId) {
+    const isDynamicBusinessField = fieldKey === 'industrySegment' || fieldKey === 'businessRole';
+    if (cellId || isDynamicBusinessField) {
       const iframes = document.querySelectorAll<HTMLIFrameElement>('.fap-pane-card iframe');
       iframes.forEach(iframe => {
         try {
           const iDoc = iframe.contentDocument || iframe.contentWindow?.document;
           const win = iframe.contentWindow;
           if (!iDoc || !win) return;
-          const targetEl = iDoc.getElementById(cellId);
+          const targetEl =
+            (cellId ? iDoc.getElementById(cellId) : null) ||
+            (isDynamicBusinessField
+              ? iDoc.querySelector<HTMLElement>(`[data-master-group="${fieldKey}"]`)
+              : null);
           if (targetEl) {
             targetEl.classList.remove('fap-cell-highlight');
             void targetEl.offsetWidth;
@@ -241,6 +246,11 @@ export function useFapSectionNav({
           const cel = iDoc.getElementById(cid);
           if (cel) cel.classList.add('fap-cell-highlight');
         });
+        if (secId === 'fap-preview-sec-business') {
+          iDoc
+            .querySelectorAll('[data-master-group="industrySegment"], [data-master-group="businessRole"]')
+            .forEach(cel => cel.classList.add('fap-cell-highlight'));
+        }
 
         const targetCellId = SECTION_TO_SCROLL_TARGET_MAP[secId] || sectionCells[0];
         if (targetCellId) {

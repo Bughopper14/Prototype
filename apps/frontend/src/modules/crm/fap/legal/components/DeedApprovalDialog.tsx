@@ -9,7 +9,7 @@ import {DeedRejectModal} from '@/modules/crm/fap/legal/components/deed-approval/
 import {DeedSideBySideModal} from '@/modules/crm/fap/legal/components/deed-approval/DeedSideBySideModal';
 import {getDeedRejectionDetails, isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {api} from '@/shared/lib/api';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {useMasterData} from '@/shared/master-data';
 import {
   DEED_EDIT_AUTHORITY,
@@ -99,14 +99,14 @@ export function DeedApprovalDialog({
   const isDraftOrRejected = ['NOT_STARTED', 'REJECTED'].includes(status) || reopened;
   const canEdit =
     !application.fapStageApproved &&
-    (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) &&
+    hasAuthority(user, DEED_EDIT_AUTHORITY) &&
     isDraftOrRejected;
   const canSubmit =
     !application.fapStageApproved &&
     isDraftOrRejected &&
     (masterApproves
-      ? checkIsAdmin(user) || hasAuthority(user, 'CRM_WORKFLOW_SUBMIT')
-      : checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY));
+      ? hasAuthority(user, 'CRM_WORKFLOW_SUBMIT')
+      : hasAuthority(user, DEED_EDIT_AUTHORITY));
 
   const round = ((application.approval?.current || []) as any[]).find(
     c => c.scope === 'SECTION' && c.sectionCode === DEED_SECTION && c.subjectId === deedId,

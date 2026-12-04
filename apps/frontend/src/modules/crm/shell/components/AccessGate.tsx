@@ -1,16 +1,18 @@
-import {hasAuthority} from '@/shared/lib/auth';
+import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {CRM_PAGES} from '@/shared/lib/routes';
 import {useSession} from '@/shared/lib/session';
 import {ShieldAlert} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {Link} from 'react-router';
 
-/** Renders its children only when the signed-in user holds `authority`; otherwise a plain notice (never names the authority). */
-export function AccessGate({authority, children}: {authority: string; children: ReactNode}) {
+/** Renders its children only when the signed-in user holds one of `authority`; otherwise a plain notice (never names the authority). */
+export function AccessGate({authority, children}: {authority: string | string[]; children: ReactNode}) {
   const user = useSession();
-  if (hasAuthority(user, authority)) return <>{children}</>;
+  const required = Array.isArray(authority) ? authority : [authority];
+  if (hasAnyAuthority(user, ...required)) return <>{children}</>;
 
   const firstAllowed = CRM_PAGES.find(item => hasAuthority(user, item.authority));
+  const displayAuthority = required.join(' / ');
   return (
     <div
       style={{

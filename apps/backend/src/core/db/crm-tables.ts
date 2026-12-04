@@ -26,8 +26,8 @@ export function crmTable(base: string): string {
 export const CRM = {
   masterBranches: crmTable('master_branches'),
   masterBusinessCategories: crmTable('master_business_categories'),
-  masterIndustrySegments: crmTable('master_industry_segments'),
-  masterBusinessRoles: crmTable('master_business_roles'),
+  masterSegmentation: crmTable('master_segmentation'),
+  masterMainBusiness: crmTable('master_main_business'),
   masterPicPositions: crmTable('master_pic_positions'),
   masterPremiseStatuses: crmTable('master_premise_statuses'),
   masterCountries: crmTable('master_countries'),

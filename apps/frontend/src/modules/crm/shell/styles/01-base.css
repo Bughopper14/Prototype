@@ -4713,9 +4713,35 @@ nav button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.formgrid input[aria-invalid='true'] {
+.formgrid input[aria-invalid='true'],
+.formgrid textarea[aria-invalid='true'],
+.formgrid .crm-clearable-select[aria-invalid='true'] {
   border-color: #cf8179;
   background: #fffafa;
+}
+
+@keyframes mandatoryFieldPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.38);
+  }
+}
+
+.formgrid label.field-mandatory-highlight .field-label {
+  color: #b91c1c !important;
+  font-weight: 700 !important;
+}
+
+.formgrid label.field-mandatory-highlight input,
+.formgrid label.field-mandatory-highlight textarea,
+.formgrid label.field-mandatory-highlight select,
+.formgrid label.field-mandatory-highlight .crm-clearable-select {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  animation: mandatoryFieldPulse 1.5s ease-in-out infinite;
 }
 
 .location-config {

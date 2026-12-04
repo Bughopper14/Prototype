@@ -348,7 +348,7 @@ export async function extractKtpTextFromImage(
   const isMarried =
     !isSingle && (sLower.includes('kawin') || sLower.includes('nikah') || sLower.includes('married'));
   const isDivorced = sLower.includes('cerai') || sLower.includes('divorced') || sLower.includes('widowed');
-  const resolvedMarital = isSingle ? 'SINGLE' : isMarried ? 'MARRIED' : isDivorced ? 'DIVORCED' : 'SINGLE';
+  const resolvedMarital = isSingle ? 'SINGLE' : isMarried ? 'MARRIED' : isDivorced ? 'DIVORCED' : '';
 
   const parsed: ParsedKtpData = {
     scan: res.scan,
@@ -361,16 +361,20 @@ export async function extractKtpTextFromImage(
     tanggalLahir: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
     dateOfBirth: normalizeBirthDate(d.date_of_birth) || d.date_of_birth,
     tempatTglLahir: [d.place_of_birth, d.date_of_birth].filter(Boolean).join(', '),
-    gender: d.gender === 'FEMALE' ? 'FEMALE' : 'MALE',
+    gender: d.gender === 'FEMALE' ? 'FEMALE' : d.gender === 'MALE' ? 'MALE' : undefined,
     golonganDarah: d.blood_type,
     status: resolvedMarital,
     maritalStatus: resolvedMarital,
-    kewarganegaraan: d.citizenship || 'WNI',
+    kewarganegaraan: d.citizenship || undefined,
     citizenship: String(d.citizenship || '')
       .toUpperCase()
       .includes('WNA')
       ? 'WNA'
-      : 'WNI',
+      : String(d.citizenship || '')
+            .toUpperCase()
+            .includes('WNI')
+        ? 'WNI'
+        : undefined,
     alamat: d.address,
     rtRw: d.rt || d.rw ? `${d.rt || ''}/${d.rw || ''}` : '',
     rt: d.rt,

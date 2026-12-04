@@ -1,7 +1,7 @@
 import {ApplicationTable} from '@/modules/crm/applications/components/ApplicationTable';
 import {isTerminalStatus, useMasterData, workflowStages, workflowStatuses} from '@/shared/master-data';
 import {money} from '@/shared/lib/format';
-import {checkIsAdmin} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {DEED_EDIT_AUTHORITY} from '@liugong/shared';
 import {
   AlertCircle,
@@ -26,8 +26,8 @@ export function OverviewScreen({
   open: (id: string, tab?: number) => void;
   navigate: (p: string) => void;
 }) {
-  // Which applications need this user: derived from the authorities of the user's DB role (administrators have none)
-  const has = (authority: string) => !checkIsAdmin(user) && (user.authorities || []).includes(authority);
+  // Which applications need this user: derived strictly from the authorities of the user's DB role.
+  const has = (authority: string) => hasAuthority(user, authority);
   const hasRejectedDeed = (r: any) => Number(r.deeds_rejected) > 0;
   const master = useMasterData();
   // Rejected: a step was rejected and the application waits for the fix and a new submit.
@@ -35,8 +35,7 @@ export function OverviewScreen({
   const needs = rows.filter(
     r =>
       (has(DEED_EDIT_AUTHORITY) && hasRejectedDeed(r)) ||
-      // An approval step that waits for an authority this user holds
-      (!checkIsAdmin(user) && r.pending_for_me),
+      Boolean(r.pending_for_me),
   );
   const total = rows.reduce((s, r) => s + Number(r.financing_value || 0), 0),
     // Workflow stages and statuses come from Master Data; the first final status is the approval.

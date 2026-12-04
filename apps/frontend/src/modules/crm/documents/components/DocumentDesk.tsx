@@ -2,6 +2,7 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {cleanStageName} from '@/modules/crm/customers/components/CustomerDirectory';
 import {DocumentDeskReviewDrawer} from '@/modules/crm/documents/components/DocumentDeskReviewDrawer';
 import {api} from '@/shared/lib/api';
+import {hasAuthority} from '@/shared/lib/auth';
 import {
   Check,
   ChevronDown,
@@ -122,7 +123,7 @@ function classifyDocument(d: any): CanonicalStatus {
   return 'WAITING_VERIFICATION';
 }
 
-function statusDisplay(d: any, bucket: CanonicalStatus, isSuperAdmin: boolean): {title: string; subtitle: string} {
+function statusDisplay(d: any, bucket: CanonicalStatus, canManageDesk: boolean): {title: string; subtitle: string} {
   const actor = String(d.statusActor || '').trim();
   const waitingOn = String(d.waitingOn || '').trim();
   const time = d.statusAt || d.decided_at || d.latest_uploaded_at || d.updated_at || d.created_at;
@@ -130,7 +131,7 @@ function statusDisplay(d: any, bucket: CanonicalStatus, isSuperAdmin: boolean): 
   const date = formatShortDate(time);
 
   if (bucket === 'NEEDS_ACTION') {
-    if (isSuperAdmin) {
+    if (canManageDesk && !d.needsMyAction) {
       const base = actor ? `Waiting on ${actor}` : 'Pending approval';
       return {title: 'Needs action', subtitle: age ? `${base} · ${age}` : base};
     }
@@ -198,9 +199,7 @@ export function DocumentDesk({
   open: (id: string, tab?: number, stage?: string) => void;
 }) {
   const {user, reload, refreshInboxCount} = useCrm();
-  const isSuperAdmin = Boolean(
-    user?.isAdmin || user?.role === 'ADMIN' || /super\s*admin/i.test(String(user?.displayRole || '')),
-  );
+  const canManageDesk = hasAuthority(user, 'CRM_DOCUMENT-DESK_MANAGE');
   const [items, setItems] = useState<any[]>([]);
   const [statusCard, setStatusCard] = useState<StatusCardKey>('ALL');
   const [search, setSearch] = useState('');
@@ -240,15 +239,15 @@ export function DocumentDesk({
   }, [rows, loadDesk]);
 
   useEffect(() => {
-    if (!isSuperAdmin) setDepartment('ALL');
-  }, [isSuperAdmin]);
+    if (!canManageDesk) setDepartment('ALL');
+  }, [canManageDesk]);
 
   const enriched = useMemo(
     () =>
       items.map(d => {
         const bucket = classifyDocument(d);
         const stageLabel = resolveFormStageLabel(d);
-        const info = statusDisplay(d, bucket, isSuperAdmin);
+        const info = statusDisplay(d, bucket, canManageDesk);
         const ts = new Date(d.statusAt || d.decided_at || d.latest_uploaded_at || d.updated_at || d.created_at || 0).getTime();
         return {
           ...d,
@@ -259,16 +258,16 @@ export function DocumentDesk({
           activityTs: Number.isFinite(ts) ? ts : 0,
         };
       }),
-    [items, isSuperAdmin],
+    [items, canManageDesk],
   );
 
-  const departmentOptions = useMemo(() => (isSuperAdmin ? SUPER_ADMIN_DEPARTMENTS : []), [isSuperAdmin]);
+  const departmentOptions = useMemo(() => (canManageDesk ? SUPER_ADMIN_DEPARTMENTS : []), [canManageDesk]);
   const stageOptions = FORM_STAGE_OPTIONS;
 
   const scopedItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enriched.filter(d => {
-      if (isSuperAdmin && department !== 'ALL' && !matchesDepartmentFilter(d, department)) return false;
+      if (canManageDesk && department !== 'ALL' && !matchesDepartmentFilter(d, department)) return false;
       if (stageFilter !== 'ALL' && d.stageLabel !== stageFilter) return false;
       if (q) {
         const hay = `${d.company_name || ''} ${d.application_number || d.application_id || ''} ${d.document_name || ''} ${d.document_code || ''}`.toLowerCase();
@@ -276,7 +275,7 @@ export function DocumentDesk({
       }
       return true;
     });
-  }, [enriched, isSuperAdmin, department, stageFilter, search]);
+  }, [enriched, canManageDesk, department, stageFilter, search]);
 
   const counts = useMemo(() => {
     let needsAction = 0;
@@ -381,7 +380,7 @@ export function DocumentDesk({
             <div className="dd-stat-value-row">
               <strong className={`dd-stat-count ${card.toneClass || ''}`}>{counts[card.key]}</strong>
               <span className="dd-stat-sub">
-                {card.key === 'NEEDS_ACTION' && isSuperAdmin ? 'Pending approval' : card.sub}
+                {card.key === 'NEEDS_ACTION' && canManageDesk ? 'Pending approval' : card.sub}
               </span>
             </div>
           </button>
@@ -411,7 +410,7 @@ export function DocumentDesk({
             )}
           </div>
 
-          {isSuperAdmin && (
+          {canManageDesk && (
             <select
               className="dd-select"
               aria-label="Filter assigned department"

@@ -111,7 +111,8 @@ export class FapComparisonService {
    * otherwise returns the extracted OCR data so the caller can reuse it without scanning twice.
    */
   async validateFapUpload(filename: string, buffer: Buffer): Promise<Record<string, any> | null> {
-    const result = await this.worker.runBuffer(filename, buffer, 'fap', 60_000);
+    const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
+    const result = await this.worker.runBuffer(filename, buffer, 'fap', 60_000, checkboxes.length ? {checkboxes} : undefined);
     if (result?.status === 'wrong_document') {
       throw new Problem(
         422,
@@ -137,10 +138,12 @@ export class FapComparisonService {
       try {
         let extractedData = preExtracted;
         if (!extractedData) {
+          const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
           const result = await this.worker.run(
             this.storage.absolutePath(file.storagePath),
             'fap',
             120000,
+            checkboxes.length ? {checkboxes} : undefined,
           );
           if (result?.status === 'wrong_document') {
             throw new Problem(

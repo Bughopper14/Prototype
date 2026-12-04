@@ -7,7 +7,7 @@ import {
   TAB_VIEW_AUTHORITY,
   TABS,
 } from '@/modules/crm/applications/lib/workspace/tabs';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {SCREEN, screenOfStage, useMasterData, workflowStages} from '@/shared/master-data';
 
 export function useWorkspaceAccess({
@@ -51,8 +51,6 @@ export function useWorkspaceAccess({
     if (tabOrder.length && !tabOrder.includes(tab)) setTab(tabOrder[0]);
   }, [tabOrder.join(','), tab]);
 
-  const isAdminUser = checkIsAdmin(user);
-
   // Submitting the stage that shows the FAP form locks the form (profile, contact person, legal deeds/stakeholders, and sections 05-08); a
   // rejection of the stage opens it again. The approval of a document does not lock it.
   const fapFormLocked = Boolean(a?.fapFormLocked);
@@ -83,7 +81,6 @@ export function useWorkspaceAccess({
     tabs: TABS,
     stageTabOrder: stageOrder,
     tabOrder,
-    isAdminUser,
     canLegal,
     canEditCustomerPic,
     canUploadNib,

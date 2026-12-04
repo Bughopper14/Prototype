@@ -5,7 +5,8 @@ import {
   formatNotificationSubtitle,
   getNotificationVisual,
   groupNotificationsByDay,
-  resolveNotificationTab,
+  isNotificationUnread,
+  isOwnNotification,
 } from '@/modules/crm/activity/lib/notification-meta';
 import type {SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
@@ -16,20 +17,23 @@ import {useNavigate} from 'react-router';
 
 export function NotificationBellPopover() {
   const {
+    user,
     notifications,
-    readNotificationIds,
     unreadNotifications,
-    openApplication,
+    openNotification,
     markNotificationRead,
-    markAllNotificationsRead,
+    markNotificationsRead,
   } = useCrm();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const unreadList = useMemo(
-    () => notifications.filter(n => !n.readAt && !readNotificationIds.has(n.id)),
-    [notifications, readNotificationIds],
+    () =>
+      notifications.filter(
+        n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+      ),
+    [notifications, user?.portalUserId],
   );
   const topUnreadList = useMemo(() => unreadList.slice(0, 5), [unreadList]);
   const dayGroups = useMemo(() => groupNotificationsByDay(topUnreadList), [topUnreadList]);
@@ -54,13 +58,7 @@ export function NotificationBellPopover() {
 
   const openItem = (item: SystemNotificationItem) => {
     setOpen(false);
-    void markNotificationRead(item.id);
-    const targetTab = item.tabIndex ?? resolveNotificationTab(item);
-    if (item.applicationId) {
-      openApplication(item.applicationId, targetTab);
-    } else {
-      navigate(`${CRM_BASE}/notifications`);
-    }
+    openNotification(item);
   };
 
   const renderItemRow = (item: SystemNotificationItem) => {
@@ -113,13 +111,13 @@ export function NotificationBellPopover() {
         <div className="nav-notif-popover" role="dialog" aria-label="Quick notifications">
           <div className="nav-notif-popover-head">
             <span className="nav-notif-popover-title">Notifications</span>
-            {unreadList.length > 0 && (
+            {topUnreadList.length > 0 && (
               <button
                 type="button"
                 className="nav-notif-mark-all"
-                onClick={() => void markAllNotificationsRead()}
+                onClick={() => void markNotificationsRead(topUnreadList.map(item => item.id))}
               >
-                Mark all as read
+                Mark top 5 as read
               </button>
             )}
           </div>

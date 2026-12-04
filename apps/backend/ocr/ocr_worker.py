@@ -40,7 +40,7 @@ def main() -> None:
         request = json.loads(line)
         try:
             data = base64.b64decode(request["data"]) if request.get("data") is not None else None
-            send({"id": request["id"], "result": process_document(request.get("file"), request.get("type", "auto"), data=data, name=request.get("name"))})
+            send({"id": request["id"], "result": process_document(request.get("file"), request.get("type", "auto"), data=data, name=request.get("name"), options=request.get("options"))})
         except Exception as error:
             send({"id": request["id"], "error": str(error)})
 

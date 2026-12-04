@@ -54,7 +54,7 @@ export function syncIframeValues({
   const {isNoneVal, setText, formatFapDate} = createCellWriters(doc);
 
   applyIdentityAndCustomer({d, props, setText, isNoneVal, formatFapDate});
-  applyCustomerProfile({d, setText});
+  applyCustomerProfile({doc, d, setText, master});
   applyFinancingPurpose({d, setText, master});
   applyFixedAssets({d, props, setText, isNoneVal});
   applyReferences({doc, d, setText, isNoneVal});
@@ -67,7 +67,7 @@ export function syncIframeValues({
   applyFinancialStatements({doc, d, setText});
   applyDebtorSignature({d, setText});
   applyReadCells({doc, props});
-  attachCellClickListeners({doc, props});
-  highlightDiffCells({doc, props});
+  attachCellClickListeners({doc, props, master});
+  highlightDiffCells({doc, props, master});
   fitCustomerBox({doc});
 }

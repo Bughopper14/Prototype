@@ -19,8 +19,8 @@ export function useStageSync({
 }) {
   useEffect(() => {
     if (initialTab !== undefined) {
-      // opened on Approvals: show the stage that waits for this person (the card of a waiting group shows on every stage)
-      const waiting = initialTab === 10 ? (a.approval?.current || []).find((c: any) => c.stageCode && c.steps.some((s: any) => s.canAct && !s.asAdmin)) : null;
+      // opened on Approvals without an explicit stage: show the stage that waits for this person (the card of a waiting group shows on every stage)
+      const waiting = !initialStageCode && initialTab === 10 ? (a.approval?.current || []).find((c: any) => c.stageCode && c.steps.some((s: any) => s.canAct && !s.asAdmin)) : null;
       const stage = waiting && (a.workflow?.stages || []).find((s: any) => s.code === waiting.stageCode);
       const target = stage ? {screen: screenOf(stage), code: stage.code as string} : stageForTab(a, initialTab, initialStageCode);
       setTab(initialTab);

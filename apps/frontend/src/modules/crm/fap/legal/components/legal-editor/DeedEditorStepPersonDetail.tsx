@@ -1,8 +1,8 @@
 /** Step 2 ("More") of DeedEditorModal: ID-type switched inline OCR cards (KTP+NPWP or Passport+KITAS), lightbox preview & all Stakeholder fields. */
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
-import {mergeExtractedDoc} from '@/modules/crm/fap/legal/lib/stakeholder-doc-ocr';
-import {stakeholderSaveError} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
+import {clearDocScanData, mergeExtractedDoc} from '@/modules/crm/fap/legal/lib/stakeholder-doc-ocr';
+import {isStakeholderValueEmpty, stakeholderMissingFields} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
 import {
   applyForeignAddress,
   FOREIGN_REGION_KEYS,
@@ -50,7 +50,7 @@ const ROLE_FIELD_KEYS = new Set([
   'primaryCapital',
 ]);
 
-/** Merges NPWP upload metadata and extracts ONLY the NPWP number without overwriting KTP identity fields. */
+/** Replaces NPWP upload metadata and latest NPWP number (cleared if unreadable) without overwriting KTP identity fields. */
 function mergeNpwpNumberOnly(base: any, extracted: any, dataUrl: string, f: {name: string; type: string}) {
   const storedUrl = extracted?.fileUrl || dataUrl;
   const storedName = extracted?.fileName || f.name;
@@ -68,7 +68,9 @@ function mergeNpwpNumberOnly(base: any, extracted: any, dataUrl: string, f: {nam
     npwpMime: f.type,
     npwpOcrText: extracted?.rawText || '',
     npwpData: extracted,
-    ...(npwpNum ? {idNumberSecondary: npwpNum} : {}),
+    idNumberSecondary: npwpNum,
+    taxId: npwpNum,
+    npwp: npwpNum,
   };
 }
 
@@ -189,8 +191,15 @@ function isPdfAsset(url: string, fileName?: string, mime?: string) {
   );
 }
 
-type ScanningDocState = {name: string; previewUrl?: string; isPdf?: boolean};
-type ScanErrorState = {title: string; message: string; previewDataUrl?: string; isPdf?: boolean};
+type ScanningDocState = {name: string; mime?: string; previewUrl?: string; isPdf?: boolean};
+type ScanErrorState = {
+  title: string;
+  message: string;
+  fileName?: string;
+  mime?: string;
+  previewDataUrl?: string;
+  isPdf?: boolean;
+};
 
 export function DeedEditorStepPersonDetail({
   personIndex,
@@ -209,7 +218,7 @@ export function DeedEditorStepPersonDetail({
   onCancel: () => void;
   footerHost?: HTMLElement | null;
 }) {
-  const {application, editorLocked, formError, setFormError, notify} = useLegalEditorContext();
+  const {application, editorLocked, setFormError, notify} = useLegalEditorContext();
   const mandatoryRules = useMandatoryRules();
   const master = useMasterData();
 
@@ -221,6 +230,7 @@ export function DeedEditorStepPersonDetail({
       application?.documentChecks,
     ).allowedTypes;
 
+  const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
   const scanRunIdsRef = useRef<Partial<Record<StakeholderDocType, number>>>({});
   const latestPersonRef = useRef<any>(person);
@@ -232,6 +242,7 @@ export function DeedEditorStepPersonDetail({
   const [scanErrors, setScanErrors] = useState<Partial<Record<StakeholderDocType, ScanErrorState>>>({});
   const [previewDoc, setPreviewDoc] = useState<StakeholderDocType | null>(null);
   const [saving, setSaving] = useState(false);
+  const [missingPrompt, setMissingPrompt] = useState<{key: string; label: string; seq: number} | null>(null);
 
   const rawIdType = String(curVal.idType || '')
     .toUpperCase()
@@ -308,11 +319,14 @@ export function DeedEditorStepPersonDetail({
   const maxAvailable = Math.max(0, Math.round((100 - roundedOther) * 100) / 100);
   const shareExceeded = roundedTotal > 100 || currentShare > 100;
 
-  const customErrors: Record<string, string> = shareExceeded
-    ? {
-        sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
-      }
-    : {};
+  const fieldCustomErrors: Record<string, string> = {
+    ...(shareExceeded
+      ? {
+          sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
+        }
+      : {}),
+    ...(missingPrompt ? {[missingPrompt.key]: `${missingPrompt.label} must be filled`} : {}),
+  };
 
   const foreign = activeIdGroup === 'PASSPORT_KITAS' && curVal.citizenship === 'FOREIGN';
 
@@ -403,7 +417,7 @@ export function DeedEditorStepPersonDetail({
       delete next[docType];
       return next;
     });
-    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, previewUrl, isPdf}}));
+    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, mime: f.type, previewUrl, isPdf}}));
 
     const dataUrlPromise = new Promise<string>(resolve => {
       const r = new FileReader();
@@ -439,12 +453,18 @@ export function DeedEditorStepPersonDetail({
       const message =
         err?.message ||
         `Couldn't read the ${spec.label}. Try a sharper photo, or fill the fields below manually.`;
+      if (err?.code === 'PHOTO_UNCLEAR') {
+        const base = latestPersonRef.current || curVal;
+        onChangePerson(applyForeignAddress(clearDocScanData(base, docType), base));
+      }
       setScanErrors(prev => ({
         ...prev,
         [docType]: {
           title,
           message,
-          previewDataUrl: !isPdf ? dataUrl || undefined : undefined,
+          fileName: f.name,
+          mime: f.type,
+          previewDataUrl: dataUrl || undefined,
           isPdf,
         },
       }));
@@ -480,20 +500,69 @@ export function DeedEditorStepPersonDetail({
     });
   };
 
+  const orderedFields = [...roleFields, ...identityFields];
+
+  useEffect(() => {
+    setMissingPrompt(null);
+  }, [personIndex, person?.id]);
+
+  useEffect(() => {
+    if (missingPrompt && !isStakeholderValueEmpty(missingPrompt.key, curVal?.[missingPrompt.key])) {
+      setMissingPrompt(null);
+    }
+  }, [missingPrompt, curVal]);
+
+  useEffect(() => {
+    if (!missingPrompt?.key) return;
+    const labelEl = stepRootRef.current?.querySelector<HTMLElement>(
+      `[data-field="${CSS.escape(missingPrompt.key)}"]`,
+    );
+    if (!labelEl) return;
+    labelEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+    const control = labelEl.querySelector<HTMLElement>(
+      'input:not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled]), button.crm-clearable-select:not([disabled])',
+    );
+    const raf = window.requestAnimationFrame(() => {
+      control?.focus({preventScroll: true});
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [missingPrompt?.key, missingPrompt?.seq]);
+
   const handleDoneClick = async () => {
     if (saving || hasAnyScanning) return;
     setFormError('');
     const prepared = prepareStakeholderRecord(curVal);
-    const err = stakeholderSaveError({
-      valToSave: prepared,
-      rows: allPeople,
-      index: personIndex,
-      mandatoryRules,
-    });
-    if (err) {
-      setFormError(err);
+    if (shareExceeded) {
+      stepRootRef.current
+        ?.querySelector<HTMLElement>('[data-field="sharePercentage"]')
+        ?.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
       return;
     }
+    const missing = stakeholderMissingFields({
+      valToSave: prepared,
+      fields: orderedFields,
+      mandatoryRules,
+    });
+    if (missing.length > 0) {
+      const orderIdx = new Map(orderedFields.map((f, idx) => [f.key, idx]));
+      const sorted = [...missing].sort((a, b) => {
+        const elA = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(a.key)}"]`);
+        const elB = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(b.key)}"]`);
+        if (elA && elB) {
+          const rA = elA.getBoundingClientRect();
+          const rB = elB.getBoundingClientRect();
+          const topDiff = Math.round(rA.top - rB.top);
+          if (Math.abs(topDiff) > 4) return topDiff;
+          const leftDiff = Math.round(rA.left - rB.left);
+          if (Math.abs(leftDiff) > 4) return leftDiff;
+        }
+        return (orderIdx.get(a.key) ?? 0) - (orderIdx.get(b.key) ?? 0);
+      });
+      const first = sorted[0];
+      setMissingPrompt(prev => ({key: first.key, label: first.label, seq: (prev?.seq || 0) + 1}));
+      return;
+    }
+    setMissingPrompt(null);
     onChangePerson(prepared);
     setSaving(true);
     try {
@@ -520,8 +589,8 @@ export function DeedEditorStepPersonDetail({
     return {
       label: spec.label,
       url,
-      fileName: scanning?.name || String(curVal[spec.fileNameKey] || spec.defaultFileName),
-      mime: scanning || scanErr ? '' : String(curVal[spec.mimeKey] || ''),
+      fileName: scanning?.name || scanErr?.fileName || String(curVal[spec.fileNameKey] || spec.defaultFileName),
+      mime: scanning ? scanning.mime || '' : scanErr ? scanErr.mime || '' : String(curVal[spec.mimeKey] || ''),
     };
   };
   const openPreview = (docType: StakeholderDocType) => setPreviewDoc(docType);
@@ -534,7 +603,7 @@ export function DeedEditorStepPersonDetail({
   };
 
   return (
-    <div className="deed-editor-step deed-person-detail-step">
+    <div ref={stepRootRef} className="deed-editor-step deed-person-detail-step">
       <div className="deed-person-subbar">
         <button type="button" className="deed-back-link" onClick={onCancel}>
           <ChevronLeft size={14} />
@@ -543,12 +612,6 @@ export function DeedEditorStepPersonDetail({
         <strong>{displayName}</strong>
         <span className="deed-person-share-pill">{fmtPct(curVal.sharePercentage)}% shares</span>
       </div>
-
-      {formError && (
-        <div className="error" role="alert">
-          {formError}
-        </div>
-      )}
 
       {/* ROLE ON THIS DEED */}
       <div className="deed-editor-block">
@@ -563,7 +626,8 @@ export function DeedEditorStepPersonDetail({
             ruleSection={FORM_SECTION.STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
-            customErrors={customErrors}
+            customErrors={fieldCustomErrors}
+            mandatoryHighlightKey={missingPrompt?.key || null}
           />
         </div>
       </div>
@@ -637,7 +701,7 @@ export function DeedEditorStepPersonDetail({
                         </div>
                       </div>
                       <div className="deed-scan-actions">
-                        {scanning.previewUrl && !scanning.isPdf && (
+                        {scanning.previewUrl && (
                           <button
                             type="button"
                             className="r1-btn-outline sm is-view"
@@ -666,13 +730,13 @@ export function DeedEditorStepPersonDetail({
                           )}
                         </div>
                         <div>
-                          <strong>{fileName || spec.defaultFileName}</strong>
+                          <strong>{scanErr.fileName || fileName || spec.defaultFileName}</strong>
                           <span className="deed-scan-pill is-unclear">{scanErr.title}</span>
                           <small>{scanErr.message}</small>
                         </div>
                       </div>
                       <div className="deed-scan-actions">
-                        {scanErr.previewDataUrl && !scanErr.isPdf && (
+                        {scanErr.previewDataUrl && (
                           <button
                             type="button"
                             className="r1-btn-outline sm is-view"
@@ -770,7 +834,8 @@ export function DeedEditorStepPersonDetail({
             ruleSection={FORM_SECTION.STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
-            customErrors={customErrors}
+            customErrors={fieldCustomErrors}
+            mandatoryHighlightKey={missingPrompt?.key || null}
           />
         </div>
       </div>

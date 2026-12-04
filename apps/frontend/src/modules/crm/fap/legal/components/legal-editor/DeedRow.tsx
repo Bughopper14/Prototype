@@ -11,7 +11,7 @@ import {
   isDeedReopened,
 } from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {api} from '@/shared/lib/api';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
 import {DEED_EDIT_AUTHORITY, DEED_SECTION, deedApprovalStatus} from '@liugong/shared';
 import {MoreHorizontal, Trash2} from 'lucide-react';
@@ -319,7 +319,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   confirmSubmit={send => setSubmitAsk({send})}
                 />
               )}
-              {!rowLocked && !masterApproves && (checkIsAdmin(user) || hasAuthority(user, DEED_EDIT_AUTHORITY)) && (
+              {!rowLocked && !masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && (
                 <button
                   type="button"
                   className="r1-btn-navy sm"

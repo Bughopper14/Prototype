@@ -237,11 +237,16 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
   };
 }
 
-/** Allows the action when the actor's DB roles grant any of the authorities (administrators always pass). */
+/** True when the actor holds any of the listed authorities from their DB roles. */
+export function actorHasAuthority(actor: Actor | null | undefined, ...authorities: string[]) {
+  if (!actor) return false;
+  return authorities.some(a => (actor.authorities || []).includes(a));
+}
+
+/** Allows the action when the actor's DB roles grant any of the authorities. */
 export function requireAuthority(actor: Actor, ...authorities: string[]) {
-  if (actor.isAdmin || actor.role === 'ADMIN') return;
-  if (!authorities.some(a => (actor.authorities || []).includes(a)))
-    throw new Problem(403, 'Your role cannot perform this action');
+  if (actorHasAuthority(actor, ...authorities)) return;
+  throw new Problem(403, 'Your role cannot perform this action');
 }
 
 // The HTTP layer in core/ knows only the port (core/http/session-port.ts); this is the implementation behind it.

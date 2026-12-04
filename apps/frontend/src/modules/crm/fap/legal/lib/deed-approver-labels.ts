@@ -65,8 +65,8 @@ export function getDeedRejectionDetails(application: any, deed: any): {
   const stepRole = rejectedStep
     ? approverLabel(rejectedStep.authorityName, rejectedStep.isPicMarketing)
     : '';
-  const actorName = stepDecision?.decidedByName || deed?.approval?.decidedBy || '';
-  const byLabel = stepRole || actorName || 'Reviewer';
+  const actorName = stepDecision?.by || stepDecision?.decidedByName || deed?.approval?.decidedBy || '';
+  const byLabel = actorName || stepRole || 'Reviewer';
   const at = stepDecision?.decidedAt || rejectedStep?.completedAt || deed?.approval?.decidedAt || null;
   const remarks = String(
     stepDecision?.remarks || rejectedStep?.remarks || deed?.approval?.remarks || '',

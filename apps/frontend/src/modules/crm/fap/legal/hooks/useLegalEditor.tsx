@@ -1,10 +1,9 @@
 /** All state, derived values and handlers of LegalEditor; shared with its sections through LegalEditorContext. */
 import {legalDeedList} from '@/modules/crm/fap/legal/components/DeedViews';
 import {api} from '@/shared/lib/api';
-import {checkIsAdmin, hasAuthority} from '@/shared/lib/auth';
+import {hasAuthority} from '@/shared/lib/auth';
 import {classifyDeeds} from '@/modules/crm/fap/legal/lib/classify-deeds';
 import {isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
-import {stakeholderSaveError} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
 import {saveStakeholderScans} from '@/modules/crm/fap/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/modules/crm/fap/legal/lib/stakeholder-values';
 import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
@@ -85,7 +84,7 @@ export function useLegalEditor({
   const locked = (d: any) =>
     disabled ||
     (!isDeedReopened(application, d) && (!!d?.frozen || deedInApproval(d) || deedApprovalStatus(d) === 'APPROVED')) ||
-    (!checkIsAdmin(user) && !hasAuthority(user, DEED_EDIT_AUTHORITY));
+    !hasAuthority(user, DEED_EDIT_AUTHORITY);
   const [returnToReview, setReturnToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!editRequest) return;
@@ -383,7 +382,9 @@ export function useLegalEditor({
         }
       } catch (e: any) {
         console.error('Save legal deed error:', e);
-        setFormError(e.message || 'Failed to save deed to database.');
+        const msg = e.message || 'Failed to save deed to database.';
+        setFormError(msg);
+        if (!closeEditor) notify?.(msg);
         return {ok: false};
       }
     } else {

@@ -117,3 +117,6 @@ ocr-lab/.venv-vlm/
 ocr-lab/hf-cache/
 ocr-lab/.venv-paddle/
 ocr-lab/samples/
+
+# Local UAT testing files, Playwright scripts & generated outputs
+UAT/

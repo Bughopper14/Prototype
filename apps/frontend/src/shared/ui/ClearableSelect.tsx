@@ -17,6 +17,7 @@ export function ClearableSelect({
   options,
   disabled = false,
   required,
+  ariaInvalid,
   onChange,
   onFocus,
 }: {
@@ -28,6 +29,7 @@ export function ClearableSelect({
   options: ReadonlyArray<ClearableSelectOption>;
   disabled?: boolean;
   required?: boolean;
+  ariaInvalid?: boolean;
   onChange: (value: string) => void;
   onFocus?: () => void;
 }) {
@@ -114,6 +116,7 @@ export function ClearableSelect({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-required={required || undefined}
+        aria-invalid={ariaInvalid || undefined}
         data-field={dataField}
         disabled={disabled}
         title={!disabled && displayLabel ? 'Double-click to clear selection' : undefined}
