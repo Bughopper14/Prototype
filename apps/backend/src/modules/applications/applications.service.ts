@@ -225,7 +225,7 @@ export class ApplicationsService {
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
     const marks = appIds.map(() => '?').join(',');
-    const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows]] = appIds.length
+    const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows]] = appIds.length
       ? await Promise.all([
           this.approvals.repo.stepsOfMany(appIds),
           this.apps.pool.query<any[]>(
@@ -275,8 +275,17 @@ export class ApplicationsService {
              WHERE m.target_type = 'SECTION'
              ORDER BY t.sort_order ASC`,
           ),
+          this.apps.pool.query<any[]>(
+            `SELECT id, deed_number FROM ${CRM.fapLegalDeeds} WHERE application_id IN (${marks}) AND deleted_at IS NULL`,
+            appIds,
+          ),
         ])
-      : [[], [[]], [[]], [[]], [[]]];
+      : [[], [[]], [[]], [[]], [[]], [[]]];
+    const deedNumberById = new Map<string, string>(
+      (deedRows as any[])
+        .filter(row => row.deed_number != null && String(row.deed_number).trim() !== '')
+        .map(row => [String(row.id), String(row.deed_number).trim().replace(/^no\.?\s*/i, '')]),
+    );
     const sectionDocCodes = new Map<string, string[]>();
     for (const row of sectionDocRows as any[]) {
       const targetCode = String(row.target_code);
@@ -467,7 +476,12 @@ export class ApplicationsService {
                 }
                 if (rejectedChildStep.scope === 'SECTION' && rejectedChildStep.sectionCode) {
                   const mappedCodes = sectionDocCodes.get(rejectedChildStep.sectionCode) ?? [];
-                  if (rejectedChildStep.sectionCode === DEED_SECTION && mappedCodes.includes('DEED')) return 'DEED';
+                  if (rejectedChildStep.sectionCode === DEED_SECTION && mappedCodes.includes('DEED')) {
+                    const deedNo = rejectedChildStep.subjectId
+                      ? deedNumberById.get(String(rejectedChildStep.subjectId))
+                      : '';
+                    return deedNo ? `DEED No. ${deedNo}` : 'DEED';
+                  }
                   return mappedCodes[0] || rejectedChildStep.sectionCode;
                 }
                 return rejectedChildStep.documentCode || null;

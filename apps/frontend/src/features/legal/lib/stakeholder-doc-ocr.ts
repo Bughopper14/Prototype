@@ -5,7 +5,88 @@ import {normalizeBirthDate} from '@/shared/lib/dates';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {extractStreetAddress} from '@liugong/shared';
 
-/** Right after an upload: the file, its text and the fields read from it are stored on the stakeholder. */
+/** Clears all form fields controlled by one ID document type plus its stored scan metadata (used when replacing with a new/unclear scan). */
+export function clearDocScanData(curVal: any, targetType: StakeholderDocType) {
+  const nextVal = {...curVal};
+  if (targetType === 'KTP') {
+    Object.assign(nextVal, {
+      ...CLEARED('ktp'),
+      ktpRemoved: false,
+      idNumber: '',
+      name: '',
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      placeOfBirth: '',
+      dateOfBirth: '',
+      ageYears: '',
+      ageMonths: '',
+      gender: '',
+      maritalStatus: '',
+      citizenship: '',
+      nationalityType: '',
+      country: '',
+      address: '',
+      province: '',
+      cityRegency: '',
+      district: '',
+      village: '',
+      rt: '',
+      rw: '',
+      postalCode: '',
+      occupation: '',
+    });
+  } else if (targetType === 'PASSPORT') {
+    Object.assign(nextVal, {
+      ...CLEARED('passport'),
+      passportRemoved: false,
+      idNumber: '',
+      name: '',
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      placeOfBirth: '',
+      dateOfBirth: '',
+      ageYears: '',
+      ageMonths: '',
+      gender: '',
+      citizenship: '',
+      nationalityType: '',
+      country: '',
+    });
+  } else if (targetType === 'NPWP') {
+    Object.assign(nextVal, {
+      ...CLEARED('npwp'),
+      npwpRemoved: false,
+      idNumberSecondary: '',
+      taxId: '',
+      npwp: '',
+    });
+  } else if (targetType === 'KITAS') {
+    const keepPassportIdentity = Boolean(curVal?.passportUrl) && !curVal?.kitasUrl && !curVal?.kitasData;
+    Object.assign(nextVal, {
+      ...CLEARED('kitas'),
+      kitasRemoved: false,
+      idNumberSecondary: '',
+      ...(!keepPassportIdentity
+        ? {
+            name: '',
+            firstName: '',
+            middleName: '',
+            lastName: '',
+            dateOfBirth: '',
+            ageYears: '',
+            ageMonths: '',
+            gender: '',
+            country: '',
+          }
+        : {}),
+    });
+  }
+  return nextVal;
+}
+
+/** Right after an upload: replaces the stored scan/preview with the latest upload and rewrites that document's fields (empty if unreadable). */
 export function mergeExtractedDoc(
   curVal: any,
   targetType: StakeholderDocType,
@@ -29,51 +110,52 @@ export function mergeExtractedDoc(
       ktpMime: f.type,
       ktpOcrText: extracted.rawText || '',
       ktpData: extracted,
+      idType: 'KTP_NPWP',
+      idNumber: extracted.nik || '',
+      name: extracted.nama || '',
+      firstName: extracted.nama ? extracted.firstName || '' : '',
+      middleName: extracted.nama ? extracted.middleName || '' : '',
+      lastName: extracted.nama ? extracted.lastName || '' : '',
+      placeOfBirth: extracted.tempatLahir || extracted.placeOfBirth || '',
     };
-    if (extracted.nik) {
-      nextVal.idNumber = extracted.nik;
-    }
-    nextVal.idType = 'KTP_NPWP';
-    if (extracted.nama) {
-      nextVal.name = extracted.nama;
-      nextVal.firstName = extracted.firstName || '';
-      nextVal.middleName = extracted.middleName || '';
-      nextVal.lastName = extracted.lastName || '';
-    }
-    if (extracted.tempatLahir || extracted.placeOfBirth) {
-      nextVal.placeOfBirth = extracted.tempatLahir || extracted.placeOfBirth;
-    }
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
       const {years, months} = calculateAgeYearsMonths(nextVal.dateOfBirth);
       nextVal.ageYears = years;
       nextVal.ageMonths = months;
+    } else {
+      nextVal.dateOfBirth = '';
+      nextVal.ageYears = '';
+      nextVal.ageMonths = '';
     }
-    if (extracted.gender) nextVal.gender = extracted.gender;
-    if (extracted.maritalStatus) nextVal.maritalStatus = extracted.maritalStatus;
-    if (extracted.citizenship) {
-      nextVal.citizenship = extracted.citizenship === 'WNI' ? 'INDONESIAN' : 'FOREIGN';
-      nextVal.nationalityType = extracted.citizenship;
-    }
+    nextVal.gender = extracted.gender || '';
+    nextVal.maritalStatus = extracted.maritalStatus || '';
     if (extracted.kewarganegaraan?.includes('CHINA')) {
       nextVal.nationalityType = 'WNA';
       nextVal.citizenship = 'FOREIGN';
       nextVal.country = 'CHINA';
+    } else if (extracted.citizenship) {
+      nextVal.citizenship = extracted.citizenship === 'WNI' ? 'INDONESIAN' : 'FOREIGN';
+      nextVal.nationalityType = extracted.citizenship;
+      nextVal.country = '';
+    } else {
+      nextVal.citizenship = '';
+      nextVal.nationalityType = '';
+      nextVal.country = '';
     }
     const ktpStreet = extracted.streetAddress || extractStreetAddress(extracted.alamat, extracted);
-    if (ktpStreet) nextVal.address = ktpStreet;
-    if (extracted.province) nextVal.province = extracted.province;
-    if (extracted.cityRegency || extracted.city)
-      nextVal.cityRegency = extracted.cityRegency || extracted.city;
-    if (extracted.kecamatan || extracted.district)
-      nextVal.district = extracted.kecamatan || extracted.district;
-    if (extracted.kelDesa || extracted.village) nextVal.village = extracted.kelDesa || extracted.village;
-    if (extracted.rt) nextVal.rt = extracted.rt;
-    if (extracted.rw) nextVal.rw = extracted.rw;
-    if (extracted.kodePos || extracted.postalCode)
-      nextVal.postalCode = extracted.kodePos || extracted.postalCode;
-    if (extracted.pekerjaan) nextVal.occupation = extracted.pekerjaan;
+    nextVal.address = ktpStreet || '';
+    nextVal.province = extracted.province || '';
+    nextVal.cityRegency = extracted.cityRegency || extracted.city || '';
+    nextVal.district = extracted.kecamatan || extracted.district || '';
+    nextVal.village = extracted.kelDesa || extracted.village || '';
+    nextVal.rt = extracted.rt || '';
+    nextVal.rw = extracted.rw || '';
+    nextVal.postalCode = extracted.kodePos || extracted.postalCode || '';
+    nextVal.occupation = extracted.pekerjaan || '';
   } else if (targetType === 'PASSPORT') {
+    const resolvedName =
+      extracted.fullName || [extracted.givenNames, extracted.surname].filter(Boolean).join(' ') || '';
     nextVal = {
       ...nextVal,
       passportUrl: storedUrl,
@@ -84,35 +166,38 @@ export function mergeExtractedDoc(
       passportMime: f.type,
       passportOcrText: extracted.rawText || '',
       passportData: extracted,
+      idType: 'PASSPORT_KITAS',
+      idNumber: extracted.passportNumber || '',
+      name: resolvedName,
+      firstName: resolvedName ? extracted.givenNames || '' : '',
+      middleName: '',
+      lastName: resolvedName ? extracted.surname || '' : '',
+      placeOfBirth: extracted.tempatLahir || extracted.placeOfBirth || '',
     };
-    if (extracted.passportNumber) {
-      nextVal.idNumber = extracted.passportNumber;
-    }
-    nextVal.idType = 'PASSPORT_KITAS';
-    if (extracted.fullName || extracted.surname || extracted.givenNames) {
-      nextVal.name =
-        extracted.fullName || [extracted.givenNames, extracted.surname].filter(Boolean).join(' ');
-      nextVal.firstName = extracted.givenNames || '';
-      nextVal.lastName = extracted.surname || '';
-    }
-    if (extracted.tempatLahir || extracted.placeOfBirth) {
-      nextVal.placeOfBirth = extracted.tempatLahir || extracted.placeOfBirth;
-    }
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
       const {years, months} = calculateAgeYearsMonths(nextVal.dateOfBirth);
       nextVal.ageYears = years;
       nextVal.ageMonths = months;
+    } else {
+      nextVal.dateOfBirth = '';
+      nextVal.ageYears = '';
+      nextVal.ageMonths = '';
     }
-    if (extracted.gender) nextVal.gender = extracted.gender;
+    nextVal.gender = extracted.gender || '';
     if (extracted.countryCode || extracted.nationality) {
       const isIndo =
         extracted.countryCode === 'IDN' || extracted.nationality?.toUpperCase().includes('INDONESIA');
       nextVal.citizenship = isIndo ? 'INDONESIAN' : 'FOREIGN';
       nextVal.nationalityType = isIndo ? 'WNI' : 'WNA';
       nextVal.country = extracted.countryName || extracted.nationality || (isIndo ? 'INDONESIA' : '');
+    } else {
+      nextVal.citizenship = '';
+      nextVal.nationalityType = '';
+      nextVal.country = '';
     }
   } else if (targetType === 'NPWP') {
+    const npwpNum = extracted.npwpNumber || extracted.rawNpwp || '';
     nextVal = {
       ...nextVal,
       npwpUrl: storedUrl,
@@ -123,16 +208,14 @@ export function mergeExtractedDoc(
       npwpMime: f.type,
       npwpOcrText: extracted.rawText || '',
       npwpData: extracted,
+      idType: 'KTP_NPWP',
+      idNumberSecondary: npwpNum,
+      taxId: npwpNum,
+      npwp: npwpNum,
     };
-    if (extracted.npwpNumber || extracted.rawNpwp) {
-      nextVal.idNumberSecondary = extracted.npwpNumber || extracted.rawNpwp;
-      nextVal.taxId = extracted.npwpNumber || extracted.rawNpwp;
-      nextVal.npwp = extracted.npwpNumber || extracted.rawNpwp;
-    }
     if (extracted.nik && !nextVal.idNumber) {
       nextVal.idNumber = extracted.nik;
     }
-    nextVal.idType = 'KTP_NPWP';
     if (extracted.nama && !nextVal.name) {
       nextVal.name = extracted.nama;
       const sn = splitPersonName(extracted.nama);
@@ -142,6 +225,8 @@ export function mergeExtractedDoc(
     }
     if (extracted.alamat && !nextVal.address) nextVal.address = extracted.alamat;
   } else if (targetType === 'KITAS') {
+    const keepPassportIdentity = Boolean(curVal?.passportUrl) && !curVal?.kitasUrl && !curVal?.kitasData;
+    const rewriteIdentity = !keepPassportIdentity;
     nextVal = {
       ...nextVal,
       kitasUrl: storedUrl,
@@ -152,29 +237,37 @@ export function mergeExtractedDoc(
       kitasMime: f.type,
       kitasOcrText: extracted.rawText || '',
       kitasData: extracted,
+      idType: 'PASSPORT_KITAS',
+      idNumberSecondary: extracted.permitNumber || extracted.niora || '',
+      citizenship: 'FOREIGN',
+      nationalityType: 'WNA',
     };
-    if (extracted.permitNumber || extracted.niora) {
-      nextVal.idNumberSecondary = extracted.permitNumber || extracted.niora;
-    }
-    nextVal.idType = 'PASSPORT_KITAS';
     if (extracted.nama) {
       nextVal.name = extracted.nama;
       const sn = splitPersonName(extracted.nama);
       nextVal.firstName = sn.firstName;
       nextVal.middleName = sn.middleName;
       nextVal.lastName = sn.lastName;
+    } else if (rewriteIdentity) {
+      nextVal.name = '';
+      nextVal.firstName = '';
+      nextVal.middleName = '';
+      nextVal.lastName = '';
     }
     if (extracted.tanggalLahir) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.tanggalLahir) || extracted.tanggalLahir;
       const {years, months} = calculateAgeYearsMonths(nextVal.dateOfBirth);
       nextVal.ageYears = years;
       nextVal.ageMonths = months;
+    } else if (rewriteIdentity) {
+      nextVal.dateOfBirth = '';
+      nextVal.ageYears = '';
+      nextVal.ageMonths = '';
     }
     if (extracted.gender) nextVal.gender = extracted.gender;
-    // A KITAS is only issued to foreigners, even when the nationality line is unreadable
-    nextVal.citizenship = 'FOREIGN';
-    nextVal.nationalityType = 'WNA';
+    else if (rewriteIdentity) nextVal.gender = '';
     if (extracted.kewarganegaraan) nextVal.country = extracted.kewarganegaraan;
+    else if (rewriteIdentity) nextVal.country = '';
   }
   return nextVal;
 }

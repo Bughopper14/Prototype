@@ -1,7 +1,7 @@
 /** Step 2 ("More") of DeedEditorModal: ID-type switched inline OCR cards (KTP+NPWP or Passport+KITAS), lightbox preview & all Stakeholder fields. */
 import {DocumentPreviewPanel} from '@/features/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/features/legal/components/legal-editor/LegalEditorContext';
-import {mergeExtractedDoc} from '@/features/legal/lib/stakeholder-doc-ocr';
+import {clearDocScanData, mergeExtractedDoc} from '@/features/legal/lib/stakeholder-doc-ocr';
 import {isStakeholderValueEmpty, stakeholderMissingFields} from '@/features/legal/lib/stakeholder-validation';
 import {
   applyForeignAddress,
@@ -50,7 +50,7 @@ const ROLE_FIELD_KEYS = new Set([
   'primaryCapital',
 ]);
 
-/** Merges NPWP upload metadata and extracts ONLY the NPWP number without overwriting KTP identity fields. */
+/** Replaces NPWP upload metadata and latest NPWP number (cleared if unreadable) without overwriting KTP identity fields. */
 function mergeNpwpNumberOnly(base: any, extracted: any, dataUrl: string, f: {name: string; type: string}) {
   const storedUrl = extracted?.fileUrl || dataUrl;
   const storedName = extracted?.fileName || f.name;
@@ -68,7 +68,9 @@ function mergeNpwpNumberOnly(base: any, extracted: any, dataUrl: string, f: {nam
     npwpMime: f.type,
     npwpOcrText: extracted?.rawText || '',
     npwpData: extracted,
-    ...(npwpNum ? {idNumberSecondary: npwpNum} : {}),
+    idNumberSecondary: npwpNum,
+    taxId: npwpNum,
+    npwp: npwpNum,
   };
 }
 
@@ -189,8 +191,15 @@ function isPdfAsset(url: string, fileName?: string, mime?: string) {
   );
 }
 
-type ScanningDocState = {name: string; previewUrl?: string; isPdf?: boolean};
-type ScanErrorState = {title: string; message: string; previewDataUrl?: string; isPdf?: boolean};
+type ScanningDocState = {name: string; mime?: string; previewUrl?: string; isPdf?: boolean};
+type ScanErrorState = {
+  title: string;
+  message: string;
+  fileName?: string;
+  mime?: string;
+  previewDataUrl?: string;
+  isPdf?: boolean;
+};
 
 export function DeedEditorStepPersonDetail({
   personIndex,
@@ -402,7 +411,7 @@ export function DeedEditorStepPersonDetail({
       delete next[docType];
       return next;
     });
-    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, previewUrl, isPdf}}));
+    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, mime: f.type, previewUrl, isPdf}}));
 
     const dataUrlPromise = new Promise<string>(resolve => {
       const r = new FileReader();
@@ -438,12 +447,18 @@ export function DeedEditorStepPersonDetail({
       const message =
         err?.message ||
         `Couldn't read the ${spec.label}. Try a sharper photo, or fill the fields below manually.`;
+      if (err?.code === 'PHOTO_UNCLEAR') {
+        const base = latestPersonRef.current || curVal;
+        onChangePerson(applyForeignAddress(clearDocScanData(base, docType), base));
+      }
       setScanErrors(prev => ({
         ...prev,
         [docType]: {
           title,
           message,
-          previewDataUrl: !isPdf ? dataUrl || undefined : undefined,
+          fileName: f.name,
+          mime: f.type,
+          previewDataUrl: dataUrl || undefined,
           isPdf,
         },
       }));
@@ -568,8 +583,8 @@ export function DeedEditorStepPersonDetail({
     return {
       label: spec.label,
       url,
-      fileName: scanning?.name || String(curVal[spec.fileNameKey] || spec.defaultFileName),
-      mime: scanning || scanErr ? '' : String(curVal[spec.mimeKey] || ''),
+      fileName: scanning?.name || scanErr?.fileName || String(curVal[spec.fileNameKey] || spec.defaultFileName),
+      mime: scanning ? scanning.mime || '' : scanErr ? scanErr.mime || '' : String(curVal[spec.mimeKey] || ''),
     };
   };
   const openPreview = (docType: StakeholderDocType) => setPreviewDoc(docType);
@@ -680,7 +695,7 @@ export function DeedEditorStepPersonDetail({
                         </div>
                       </div>
                       <div className="deed-scan-actions">
-                        {scanning.previewUrl && !scanning.isPdf && (
+                        {scanning.previewUrl && (
                           <button
                             type="button"
                             className="r1-btn-outline sm is-view"
@@ -709,13 +724,13 @@ export function DeedEditorStepPersonDetail({
                           )}
                         </div>
                         <div>
-                          <strong>{fileName || spec.defaultFileName}</strong>
+                          <strong>{scanErr.fileName || fileName || spec.defaultFileName}</strong>
                           <span className="deed-scan-pill is-unclear">{scanErr.title}</span>
                           <small>{scanErr.message}</small>
                         </div>
                       </div>
                       <div className="deed-scan-actions">
-                        {scanErr.previewDataUrl && !scanErr.isPdf && (
+                        {scanErr.previewDataUrl && (
                           <button
                             type="button"
                             className="r1-btn-outline sm is-view"

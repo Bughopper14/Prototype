@@ -432,15 +432,26 @@ def _read_form(form: Form, extra_checkboxes: Optional[List[Dict[str, Any]]] = No
                       ("purpose-relocation", "relokasi"), ("purpose-working-cap", "memenuhi")):
         tick(key, form.left_of(label(name)))
 
+    seg_hdr = label("segmentasisegmentation") or label("bisnisutamamainbusiness")
+    seg_min_y = seg_hdr.y0 if seg_hdr is not None else 0.0
+
+    def checkbox_left_of(s: Optional[Box]) -> Optional[Box]:
+        box = form.left_of(s)
+        if box is None or (box.x1 - box.x0) > 130:
+            return None
+        return box
+
     for key, name, exact in (("seg-mining", "pertambangan", False), ("seg-agriculture", "pertanian", False),
                              ("seg-forestry", "kehutanan", False), ("seg-construction", "konstruksi", False),
                              ("seg-oilgas", "oilgas", False), ("seg-other", "lainnya", False),
                              ("role-consowner", "consowner", False), ("role-contractors", "contractors", True),
                              ("role-subcont", "subcont", False), ("role-rental", "rental", True), ("role-other", "other", True)):
-        # only the printed list on the left: the same word may be a value elsewhere (a project role "Contractors")
-        found = next((s for s in form.segments if s.x0 < PAGE_WIDTH * 0.45
-                      and (_norm(s.text) == name if exact else _norm(s.text).startswith(name))), None)
-        tick(key, form.left_of(found))
+        # Only match the printed checkbox list inside Business Background (with a real checkbox square to its left),
+        # so free-text values filled above (e.g. Main Business = "Konstruksi ...") do not match first with left_of=None.
+        found = next((s for s in form.segments if s.x0 < PAGE_WIDTH * 0.45 and s.y0 > seg_min_y
+                      and (_norm(s.text) == name if exact else _norm(s.text).startswith(name))
+                      and checkbox_left_of(s) is not None), None)
+        tick(key, checkbox_left_of(found))
 
     for opt in (extra_checkboxes or []):
         param_key = str(opt.get("param_key") or "").strip()
@@ -456,12 +467,13 @@ def _read_form(form: Form, extra_checkboxes: Optional[List[Dict[str, Any]]] = No
         found = next(
             (
                 s for s in form.segments
-                if s.x0 < PAGE_WIDTH * 0.45
+                if s.x0 < PAGE_WIDTH * 0.45 and s.y0 > seg_min_y
                 and any((_norm(s.text) == c if len(c) <= 6 else _norm(s.text).startswith(c)) for c in candidates)
+                and checkbox_left_of(s) is not None
             ),
             None,
         )
-        tick(cell_key, form.left_of(found))
+        tick(cell_key, checkbox_left_of(found))
 
     # shareholders: the "No" column, then name / position / shares / %
     header = label("no", exact=True)
