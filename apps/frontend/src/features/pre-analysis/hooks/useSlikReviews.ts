@@ -4,12 +4,10 @@ import {ensureProjectGroups} from '@/features/pre-analysis/lib/projects';
 import type {EntitySlikReview, PreAnalysisData, LenderExposureItem} from '@/features/pre-analysis/lib/types';
 import {parsePlafonNumber, formatPlafonCurrency} from '@/features/pre-analysis/lib/text';
 import type {PreAnalysisDataState} from '@/features/pre-analysis/hooks/usePreAnalysisData';
-import type {PreAnalysisViewState} from '@/features/pre-analysis/hooks/usePreAnalysisView';
 import type {PreviewSyncState} from '@/features/pre-analysis/hooks/usePreviewSync';
 
 export function useSlikReviews(
   {data, setData}: PreAnalysisDataState,
-  {viewMode, setViewMode}: PreAnalysisViewState,
   {autoSyncPreview}: PreviewSyncState,
 ) {
   // SLIK Entities connected dynamically from Section 2 Head Projects (Current, History, Investment)
@@ -90,9 +88,6 @@ export function useSlikReviews(
   };
 
   const updateEntityReview = (idx: number, patch: Partial<EntitySlikReview>) => {
-    if (viewMode === 'original-pdf') {
-      setViewMode('digital-twin');
-    }
     const targetEntity = slikEntities[idx];
     const entityKey = targetEntity ? `${targetEntity.projectType}_${targetEntity.letter}` : String(idx);
     const current = getEntityReview(idx, slikEntities[idx]?.name || '');

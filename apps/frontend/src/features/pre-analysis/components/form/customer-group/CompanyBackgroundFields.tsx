@@ -1,4 +1,5 @@
 /** UBO and company background. */
+import {UboEntriesField} from '@/features/pre-analysis/components/form/customer-group/UboEntriesField';
 import {PreAnalysisRichEditor} from '@/features/pre-analysis/components/PreAnalysisRichEditor';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
@@ -6,21 +7,7 @@ export function CompanyBackgroundFields() {
   const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
   return (
     <>
-      <div>
-        <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
-          UBO (Ultimate Beneficiary Owner){reqMark('uboInfo')}
-        </label>
-        <PreAnalysisRichEditor
-          value={data.uboInfo || data.ubo || ''}
-          onChange={val => {
-            updateField('uboInfo', val);
-            updateField('ubo', val);
-          }}
-          onFocus={() => scrollToPreviewElement('preana-preview-cell-uboInfo')}
-          height={130}
-          dataField="uboInfo"
-        />
-      </div>
+      <UboEntriesField />
       <div>
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
           Company Background (Entity, Group Profile & Key Milestones){reqMark('companyBackground')}

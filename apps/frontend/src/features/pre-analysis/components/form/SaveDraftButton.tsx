@@ -3,8 +3,10 @@ import {CheckCircle2, Loader2, Save} from 'lucide-react';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function SaveDraftButton() {
-  const {saveStatus, handleSave, saving, props} = usePreAnalysisContext();
+  const {saveStatus, handleSave, saving, locked, props} = usePreAnalysisContext();
   const busy = saving || (props.isNew && props.busy);
+  // a submitted or approved Pre-Analysis cannot be saved (the FAP form has no save button then either)
+  if (locked) return null;
   return (
     <>
       {saveStatus === 'saved' && (

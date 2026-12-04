@@ -59,15 +59,17 @@ export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: stri
     // Discrete Project & Background fields
     projectName: '',
     projectLocation: '',
+    projectAddress: '',
     customerRole: '',
     otherContractors: '',
     projectOwner: '',
+    projectOwnerMainBusiness: '',
     bowheerInfo: '',
     projectStatus: '',
     investmentPlan: '',
     financingSchemeRequested: '',
 
-    uboInfo: '',
+    uboInfo: [],
     uboInformation: '',
     showUboInformation: true,
     companyBackground: '',

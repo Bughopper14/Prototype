@@ -6,6 +6,7 @@ export function ProjectNameLocationFields() {
     <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
       <TextField name="projectName" label="Project Name" emptyIfMissing />
       <TextField name="projectLocation" label="Project Location" emptyIfMissing />
+      <TextField name="projectAddress" label="Project Address" emptyIfMissing wrapperStyle={{gridColumn: 'span 2'}} />
     </div>
   );
 }

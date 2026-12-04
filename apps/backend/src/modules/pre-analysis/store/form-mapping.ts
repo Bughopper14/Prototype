@@ -6,7 +6,7 @@
  *                  still codes or names here, the repository turns them into ids
  *  fromRows(rows)  the object the screens read, from the stored rows
  *
- * Not stored on purpose: taxId and fapNumber (read from the application), ubo (same as uboInfo), and the keys of the old
+ * Not stored on purpose: taxId and fapNumber (read from the application), ubo (the old text of uboInfo), and the keys of the old
  * blank form no input uses (holdingGroup, existingProjects, newProjects, hasExistingProjects, projectNameLocation,
  * starGroupMilestonesNarrative, businessDevBackground, operationalTeamInfo, hasGroupStructure).
  */
@@ -64,14 +64,15 @@ export const TEXT_COLUMNS: Record<string, string> = {
   sourceOfRepayment: 'source_of_repayment',
   projectName: 'project_name',
   projectLocation: 'project_location',
+  projectAddress: 'project_address',
   projectOwner: 'project_owner',
+  projectOwnerMainBusiness: 'project_owner_main_business',
   bowheerInfo: 'bowheer_info',
   customerRole: 'customer_role',
   otherContractors: 'other_contractors',
   projectStatusRemarks: 'project_status_remarks',
   financingSchemeRequested: 'financing_scheme_requested',
   companyBackground: 'company_background',
-  uboInfo: 'ubo_info',
   uboInformation: 'ubo_information',
   existingFincoBackup: 'existing_finco_backup',
   equipmentJobFit: 'equipment_job_fit',
@@ -128,6 +129,7 @@ export type PaWrite = {
   investment: {option: string; remarks: string | null}[];
   groups: WriteGroup[];
   entities: WriteEntity[];
+  ubos: {name: string; dateOfBirth: string | null}[];
   milestones: {year: string | null; milestone: string | null; entity: string | null; description: string | null}[];
   units: {category: string | null; brand: string | null; type: string | null; qty: number}[];
   slik: WriteSlik[];
@@ -187,8 +189,6 @@ export function toWrite(data: Json): PaWrite {
   for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label);
   for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) header[column] = toNumber(data[key], label);
   for (const [key, column] of Object.entries(BOOLEAN_COLUMNS)) header[column] = flag(data[key]);
-  // the one UBO text is kept under both keys on the screen
-  if (!header.ubo_info && text(data.ubo)) header.ubo_info = text(data.ubo);
 
   const groups: WriteGroup[] = [];
   for (const [key, kind] of Object.entries(KINDS)) {
@@ -246,6 +246,13 @@ export function toWrite(data: Json): PaWrite {
       .map((option: string) => ({option, remarks: text(data.investmentPlanRemarks?.[option])})),
     groups,
     entities,
+    // an entry needs a name; a date of birth without a name is refused (it would belong to nobody)
+    ubos: (Array.isArray(data.uboInfo) ? data.uboInfo : [])
+      .filter((u: Json) => u && anyFilled({a: u.name, b: u.dateOfBirth}))
+      .map((u: Json) => {
+        if (str(u.name).trim() === '') throw new Problem(422, 'UBO: enter the name of every UBO.', [{field: 'uboInfo', detail: 'UBO: enter the name of every UBO.'}]);
+        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth')};
+      }),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
       .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone, c: m.entity, d: m.description}))
       .map((m: Json) => ({year: text(m.year), milestone: text(m.milestone), entity: text(m.entity), description: text(m.description)})),
@@ -271,6 +278,7 @@ export type PaRows = {
   choices: Json[];
   entities: Json[];
   shareholders: Json[];
+  ubos: Json[];
   milestones: Json[];
   units: Json[];
   slik: Json[];
@@ -390,12 +398,14 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
 
     projectName: empty(h.project_name),
     projectLocation: empty(h.project_location),
+    projectAddress: empty(h.project_address),
     currentProjects: projectGroups('CURRENT'),
     historyProjects: projectGroups('HISTORY'),
     investmentProjectPlans: projectGroups('INVESTMENT_PLAN'),
     customerRole: empty(h.customer_role),
     otherContractors: empty(h.other_contractors),
     projectOwner: empty(h.project_owner),
+    projectOwnerMainBusiness: empty(h.project_owner_main_business),
     bowheerInfo: empty(h.bowheer_info),
     projectStatus: h.project_status_id ? (masters.projectStatus.get(String(h.project_status_id)) ?? '') : '',
     projectStatusRemarks: empty(h.project_status_remarks),
@@ -404,8 +414,7 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
     investmentPlanRemarks: Object.fromEntries(choices.filter(c => c.remarks).map(c => [masters.option.get(String(c.option_id)) ?? '', String(c.remarks)])),
     financingSchemeRequested: empty(h.financing_scheme_requested),
 
-    ubo: empty(h.ubo_info),
-    uboInfo: empty(h.ubo_info),
+    uboInfo: [...rows.ubos].sort(byPosition).map(u => ({id: `ubo-${u.row_position}`, name: empty(u.name), dateOfBirth: empty(u.date_of_birth)})),
     companyBackground: empty(h.company_background),
     showUboInformation: Number(h.show_ubo_information) === 1,
     uboInformation: empty(h.ubo_information),

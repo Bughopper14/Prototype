@@ -8,11 +8,9 @@ import type {SignatoryItem} from '@/features/pre-analysis/lib/types';
 export function SignatoryCardHeader({
   sig,
   idx,
-  roleColor,
 }: {
   sig: SignatoryItem;
   idx: number;
-  roleColor: {bg: string; text: string; border: string};
 }) {
   const {handleUpdateSignatory, triggerSignatorySync, currentSignatories, handleRemoveSignatory, reqMark} =
     usePreAnalysisContext();
@@ -114,19 +112,6 @@ export function SignatoryCardHeader({
       </div>
 
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-        <span
-          style={{
-            fontSize: '0.7rem',
-            background: roleColor.bg,
-            color: roleColor.text,
-            border: `1px solid ${roleColor.border}`,
-            padding: '2px 8px',
-            borderRadius: '4px',
-            fontWeight: 700,
-          }}
-        >
-          {sig.role.replace(':', '').trim()}
-        </span>
         {currentSignatories.length > 1 && (
           <button
             type="button"

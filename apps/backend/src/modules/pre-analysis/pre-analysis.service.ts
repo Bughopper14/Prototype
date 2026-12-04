@@ -16,7 +16,7 @@ const missing = (v: unknown) => !v || String(v).includes('Auto') || String(v).tr
 const by = (actor: Actor) => userId(actor);
 
 /** The form and its version (the time of its last change, to be sent back when saving). */
-export type PreAnalysisForm = {data: any; version: string};
+export type PreAnalysisForm = {data: any; version: string; /** the stage was submitted or approved: the form cannot be changed */ locked?: boolean};
 
 const MIME_EXT: Record<string, string> = {
   'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg',
@@ -60,7 +60,7 @@ export class PreAnalysisService {
       const company = app.customer?.companyName || app.companyName;
       if (company && !stored.data.customerProjectName && (await this.repo.fillCustomerName(id, company))) stored = (await this.repo.load(id))!;
     }
-    return {data: await this.withFiles(stored), version: stored.version};
+    return {data: await this.withFiles(stored), version: stored.version, locked: !!stored.locked};
   }
 
   /** The application with the names the form shows (area, PIC position) instead of the ids / codes it stores. */

@@ -1,4 +1,5 @@
 /** Section 3 of the document: customer and group background. */
+import {formatPreviewDate} from '@/features/pre-analysis/components/preview/GeneralInfoPreview';
 import {renderRichHtml} from '@/features/pre-analysis/components/RichHtml';
 import {PreviewSectionTitle} from '@/features/pre-analysis/components/preview/PreviewSectionTitle';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
@@ -21,7 +22,20 @@ export function CustomerGroupPreview() {
               onClick={() => handlePreviewCellClick('uboInfo', 'sec3')}
               style={{width: '74%', padding: '4px 6px', cursor: 'pointer'}}
             >
-              {renderRichHtml(data.uboInfo || data.ubo)}
+              {Array.isArray(data.uboInfo) && data.uboInfo.some(u => u.name || u.dateOfBirth) ? (
+                <div style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
+                  {data.uboInfo
+                    .filter(u => u.name || u.dateOfBirth)
+                    .map((u, i) => (
+                      <div key={u.id || i}>
+                        {u.name || '-'}
+                        {u.dateOfBirth ? ` (Date of Birth: ${formatPreviewDate(u.dateOfBirth)})` : ''}
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <span>-</span>
+              )}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>

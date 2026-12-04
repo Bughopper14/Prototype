@@ -1,10 +1,8 @@
-/** Which view the screen shows (digital twin or original PDF), the zoom, and which form sections are open. */
+/** The zoom of the document, and which form sections are open. */
 import {useRef, useState, useEffect} from 'react';
 
 export function usePreAnalysisView() {
   const isInitialMountRef = useRef(true);
-
-  const [viewMode, setViewMode] = useState<'digital-twin' | 'original-pdf'>('digital-twin');
 
   const [zoomLevel, setZoomLevel] = useState<number>(0.75);
 
@@ -46,7 +44,7 @@ export function usePreAnalysisView() {
     };
   }, []);
 
-  return {isInitialMountRef, setViewMode, viewMode, setZoomLevel, zoomLevel, openSections, setOpenSections};
+  return {isInitialMountRef, setZoomLevel, zoomLevel, openSections, setOpenSections};
 }
 
 export type PreAnalysisViewState = ReturnType<typeof usePreAnalysisView>;

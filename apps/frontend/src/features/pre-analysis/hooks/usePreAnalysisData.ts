@@ -11,12 +11,10 @@ import {
   EMPTY_GROUP_STRUCTURE,
   formatGroupStructureAsNarrative,
 } from '@/features/pre-analysis/lib/group-structure';
-import type {PreAnalysisViewState} from '@/features/pre-analysis/hooks/usePreAnalysisView';
 import type {PreviewSyncState} from '@/features/pre-analysis/hooks/usePreviewSync';
 
 export function usePreAnalysisData(
   props: PreAnalysisFormProps,
-  {viewMode, setViewMode}: PreAnalysisViewState,
   {autoSyncPreview}: PreviewSyncState,
 ) {
   const todayDateStr = getTodaySignatureDate();
@@ -28,20 +26,9 @@ export function usePreAnalysisData(
   });
 
   const updateField = (key: keyof PreAnalysisData, val: any) => {
-    if (viewMode === 'original-pdf') {
-      setViewMode('digital-twin');
-    }
     autoSyncPreview(key);
     setData(prev => {
       const next: PreAnalysisData = {...prev, [key]: val};
-      if (key === 'uboInfo') {
-        next.ubo = val;
-        next.uboInfo = val;
-      }
-      if (key === 'ubo') {
-        next.uboInfo = val;
-        next.ubo = val;
-      }
       if (key === 'holdingGroup' && val) {
         const gs = prev.groupStructure || EMPTY_GROUP_STRUCTURE;
         if (gs.holding) {

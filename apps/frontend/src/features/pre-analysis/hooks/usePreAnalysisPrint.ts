@@ -1,25 +1,8 @@
-/** Prints the digital twin (or the original PDF) through a hidden frame. */
-import {useRef} from 'react';
-import type {PreAnalysisViewState} from '@/features/pre-analysis/hooks/usePreAnalysisView';
+/** Prints the document through a hidden frame. */
 import type {PreAnalysisDataState} from '@/features/pre-analysis/hooks/usePreAnalysisData';
 
-export function usePreAnalysisPrint({viewMode}: PreAnalysisViewState, {data}: PreAnalysisDataState) {
-  const pdfIframeRef = useRef<HTMLIFrameElement>(null);
-
+export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
   const handlePrint = () => {
-    if (viewMode === 'original-pdf') {
-      const iframe = pdfIframeRef.current;
-      if (iframe && iframe.contentWindow) {
-        try {
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
-          return;
-        } catch (e) {
-          console.warn('Failed to print iframe directly:', e);
-        }
-      }
-    }
-
     const docElement = document.getElementById('preana-digital-twin-doc');
     if (!docElement) {
       window.print();
@@ -120,6 +103,6 @@ export function usePreAnalysisPrint({viewMode}: PreAnalysisViewState, {data}: Pr
     }, 250);
   };
 
-  return {handlePrint, pdfIframeRef};
+  return {handlePrint};
 }
 

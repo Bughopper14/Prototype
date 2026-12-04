@@ -8,7 +8,7 @@ export const TABS: Record<number, string> = {
   5: 'Legal',
   6: 'Document Comparison',
   7: 'Activity',
-  8: 'Pre Analysis form',
+  8: 'Pre Analysis Form',
   9: 'Document Checklist',
   10: 'Approvals',
   11: 'Submit',

@@ -48,6 +48,7 @@ export const defaultInitialData: PreAnalysisData = {
   holdingGroup: '',
   projectName: '',
   projectLocation: '',
+  projectAddress: '',
   currentProjects: [],
   historyProjects: [],
   investmentProjectPlans: [],
@@ -57,6 +58,7 @@ export const defaultInitialData: PreAnalysisData = {
   customerRole: '',
   otherContractors: '',
   projectOwner: '',
+  projectOwnerMainBusiness: '',
   bowheerInfo: '',
   projectStatus: '',
   projectStatusRemarks: '',
@@ -66,8 +68,7 @@ export const defaultInitialData: PreAnalysisData = {
   financingSchemeRequested: '',
 
   // 3. CUSTOMER & GROUP BACKGROUND
-  ubo: '',
-  uboInfo: '',
+  uboInfo: [],
   companyBackground: '',
   businessDevBackground: '',
   operationalTeamInfo: '',

@@ -1,5 +1,6 @@
 /** Section 5 of the document: unit delivery status and QA check. */
 import {renderRichHtml} from '@/features/pre-analysis/components/RichHtml';
+import {formatPreviewDate} from '@/features/pre-analysis/components/preview/GeneralInfoPreview';
 import {PreviewSectionTitle} from '@/features/pre-analysis/components/preview/PreviewSectionTitle';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
@@ -29,7 +30,7 @@ export function DeliveryQaPreview() {
               onClick={() => handlePreviewCellClick('deliveryDate', 'sec5')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {renderRichHtml(data.deliveryDate)}
+              {formatPreviewDate(data.deliveryDate)}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>

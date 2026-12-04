@@ -2,6 +2,7 @@
  * Application number and date, Pre-Analysis number and FAP number: the system fields box of the FAP form (same classes, so the same look). A cell is label, value and,
  * when the number is missing, its Generate button underneath (the `intake-fap-number` cell of the FAP form). The numbers are never typed.
  */
+import {Hash} from 'lucide-react';
 import {GenerateFapNumberButton} from '@/features/applications/components/GenerateFapNumberButton';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
@@ -40,8 +41,8 @@ export function ApplicationIdentityBox() {
         <b style={VALUE}>{data.preAnalysisNo || 'Not generated yet'}</b>
         {!data.preAnalysisNo && !props.isNew && (
           <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
-            <button type="button" className="button small" onClick={generateNumber}>
-              Generate Pre-Analysis number
+            <button type="button" className="button small" onClick={generateNumber} title="The Pre-Analysis number is made only when it is needed">
+              <Hash size={13} /> Generate Pre-Analysis number
             </button>
           </span>
         )}

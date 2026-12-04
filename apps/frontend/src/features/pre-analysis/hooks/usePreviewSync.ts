@@ -5,8 +5,6 @@ import type {PreAnalysisViewState} from '@/features/pre-analysis/hooks/usePreAna
 export function usePreviewSync({
   setOpenSections,
   isInitialMountRef,
-  viewMode,
-  setViewMode,
 }: PreAnalysisViewState) {
   const toggleSection = (id: string) => {
     setOpenSections(prev => {
@@ -42,9 +40,6 @@ export function usePreviewSync({
   // Sync scroll & highlight helper
   const scrollToPreviewElement = (elementId: string, formTriggerElOrKey?: HTMLElement | string) => {
     if (isInitialMountRef.current) return;
-    if (viewMode === 'original-pdf') {
-      setViewMode('digital-twin');
-    }
     setTimeout(() => {
       let el = document.getElementById(elementId);
       if (!el && elementId.startsWith('preana-preview-cell-signatory-')) {

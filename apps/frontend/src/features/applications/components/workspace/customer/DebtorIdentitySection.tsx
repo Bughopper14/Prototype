@@ -141,7 +141,7 @@ export function DebtorIdentitySection() {
               marginBottom: 16,
             }}
           >
-            <div>
+            <div className="intake-fap-number">
               <span style={{fontSize: '0.75rem', color: '#64748b', display: 'block'}}>Application number</span>
               <b
                 style={{
@@ -154,6 +154,7 @@ export function DebtorIdentitySection() {
               </b>
             </div>
             <div
+              className="intake-fap-number"
               style={{cursor: 'pointer'}}
               onClick={() => handleTriggerFieldSync('applicationDate', 'header')}
               title="Click to sync view Tanggal/Date di formulir aplikasi"

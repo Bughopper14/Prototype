@@ -1,7 +1,7 @@
-/** Delete button of a signatory. */
+/** The empty box where the signature or stamp goes, under the header of a signatory (the Delete button is in the header). */
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
-export function SignatoryRemoveButton({idx}: {idx: number}) {
+export function SignatoryStampSpace({idx}: {idx: number}) {
   const {triggerSignatorySync} = usePreAnalysisContext();
   return (
     <div

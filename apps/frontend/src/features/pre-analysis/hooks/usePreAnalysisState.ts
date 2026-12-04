@@ -15,13 +15,13 @@ export function usePreAnalysisState(props: PreAnalysisFormProps) {
   const view = usePreAnalysisView();
   const sync = usePreviewSync(view);
   const required = useRequiredMark();
-  const form = usePreAnalysisData(props, view, sync);
+  const form = usePreAnalysisData(props, sync);
   const derived = usePreAnalysisDerived(form);
   const persistence = usePreAnalysisPersistence(props, form);
   const signatories = useSignatories(view, sync, form);
-  const slik = useSlikReviews(form, view, sync);
+  const slik = useSlikReviews(form, sync);
   const actions = usePreviewActions(signatories, view, sync);
-  const print = usePreAnalysisPrint(view, form);
+  const print = usePreAnalysisPrint(form);
 
   return {
     props,

@@ -49,7 +49,7 @@ export function DigitalTwinDocument() {
         background: '#ffffff',
         boxShadow: '0 4px 24px rgba(15, 23, 42, 0.12)',
         border: '1px solid #cbd5e1',
-        padding: '28px 32px',
+        padding: '36px 40px',
         color: '#000000',
         boxSizing: 'border-box',
       }}
@@ -57,8 +57,8 @@ export function DigitalTwinDocument() {
       {/* Document Header */}
       <PreviewDocHeader />
 
-      {/* the thin line under the title, as in the PDF */}
-      <div style={{height: '1px', background: '#000000', marginBottom: '2px'}} />
+      {/* Top Thick Navy Divider */}
+      <div style={{height: '3px', background: '#1b365d', marginBottom: '8px'}} />
 
       {/* SECTION 1: 1. GENERAL INFORMATION TABLE */}
       <GeneralInfoPreview />

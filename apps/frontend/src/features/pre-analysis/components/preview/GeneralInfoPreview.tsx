@@ -3,7 +3,8 @@ import {stripHtmlTags} from '@/features/pre-analysis/lib/text';
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 import {normalizeBirthDate} from '@/shared/lib/dates';
 
-function formatPreviewDate(raw?: string): string {
+/** A date as the document shows it: 04-Dec-2026. */
+export function formatPreviewDate(raw?: string): string {
   if (!raw) return '';
   const iso = normalizeBirthDate(raw) || (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim()) ? raw.trim() : '');
   if (!iso) return raw;

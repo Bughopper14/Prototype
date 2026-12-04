@@ -1268,7 +1268,9 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `source_of_repayment` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `project_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `project_location` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `project_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `project_owner` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `project_owner_main_business` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `bowheer_info` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `customer_role` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `other_contractors` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -1277,7 +1279,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `project_status_remarks` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `financing_scheme_requested` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `company_background` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `ubo_info` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `show_ubo_information` tinyint(1) NOT NULL DEFAULT '0',
   `ubo_information` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `existing_finco_backup` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -1439,6 +1440,17 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_suggestions` (
   PRIMARY KEY (`id`),
   KEY `idx_frz_prean_sug_freeze` (`preanalysis_freeze_id`),
   CONSTRAINT `fk_frozen_preanalysis_suggestions_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_ubos` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `preanalysis_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `row_position` int NOT NULL DEFAULT '0',
+  `name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `date_of_birth` date DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_frz_prean_ubo_freeze` (`preanalysis_freeze_id`),
+  CONSTRAINT `fk_frozen_preanalysis_ubos_freeze` FOREIGN KEY (`preanalysis_freeze_id`) REFERENCES `crm_frozen_preanalysis_forms` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_unit_compositions` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2260,7 +2272,9 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_forms` (
   `source_of_repayment` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `project_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `project_location` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `project_address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `project_owner` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `project_owner_main_business` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `bowheer_info` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `customer_role` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `other_contractors` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -2268,7 +2282,6 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_forms` (
   `project_status_remarks` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `financing_scheme_requested` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `company_background` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `ubo_info` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `show_ubo_information` tinyint(1) NOT NULL DEFAULT '0',
   `ubo_information` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `existing_finco_backup` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
@@ -2473,6 +2486,21 @@ CREATE TABLE IF NOT EXISTS `crm_preanalysis_suggestions` (
   PRIMARY KEY (`id`),
   KEY `idx_prean_sug_app` (`application_id`,`row_position`),
   CONSTRAINT `fk_prean_sug_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_preanalysis_ubos` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `application_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `row_position` int NOT NULL DEFAULT '0',
+  `name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `date_of_birth` date DEFAULT NULL,
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `deleted_at` timestamp(3) NULL DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_prean_ubo_app` (`application_id`,`row_position`),
+  CONSTRAINT `fk_prean_ubo_app` FOREIGN KEY (`application_id`) REFERENCES `crm_applications` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_preanalysis_unit_compositions` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

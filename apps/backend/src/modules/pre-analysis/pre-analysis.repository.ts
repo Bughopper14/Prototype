@@ -123,7 +123,7 @@ export class PreAnalysisRepository {
   private async replaceLists(conn: Conn, applicationId: string, write: PaWrite, by: UserId) {
     for (const table of [
       CRM.preanalysisLenderExposures, CRM.preanalysisEntityShareholders, CRM.preanalysisProjects, CRM.preanalysisProjectGroups,
-      CRM.preanalysisSlikReviews, CRM.preanalysisGroupEntities, CRM.preanalysisMilestones, CRM.preanalysisUnitCompositions,
+      CRM.preanalysisSlikReviews, CRM.preanalysisGroupEntities, CRM.preanalysisUbos, CRM.preanalysisMilestones, CRM.preanalysisUnitCompositions,
       CRM.preanalysisSuggestions, CRM.preanalysisCompetitors, CRM.preanalysisSignatories, CRM.preanalysisInvestmentChoices,
     ])
       await conn.execute(`DELETE FROM ${table} WHERE application_id=?`, [applicationId]);
@@ -151,6 +151,8 @@ export class PreAnalysisRepository {
           share_class: s.shareClass, number_of_shares: s.numberOfShares, percentage: s.percentage, total_value: s.total,
         });
     }
+    for (const [index, u] of write.ubos.entries())
+      await insert(conn, CRM.preanalysisUbos, {id: crypto.randomUUID(), ...base, row_position: index, name: u.name, date_of_birth: u.dateOfBirth});
     for (const [index, m] of write.milestones.entries())
       await insert(conn, CRM.preanalysisMilestones, {id: crypto.randomUUID(), ...base, row_position: index, year: m.year, milestone: m.milestone, entity: m.entity, description: m.description});
     for (const [index, u] of write.units.entries())

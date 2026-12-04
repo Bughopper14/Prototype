@@ -16,6 +16,8 @@ export function usePreAnalysisPersistence(
   const versionRef = useRef<string | null>(null);
 
   const [saving, setSaving] = useState(false);
+  // The stage was submitted or approved: the form is shown but cannot be changed (the server refuses a save, 409)
+  const [locked, setLocked] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
 
@@ -27,6 +29,7 @@ export function usePreAnalysisPersistence(
         if (isMounted && res && res.success && res.data) {
           const raw = res.data;
           versionRef.current = res.version ?? null;
+          setLocked(Boolean(res.locked));
           const today = getTodaySignatureDate();
           // Always ensure signature date reflects today's current date when opening document
           raw.signatureDate = today;
@@ -114,6 +117,6 @@ export function usePreAnalysisPersistence(
     }
   };
 
-  return {saveStatus, handleSave, saving, generateNumber};
+  return {saveStatus, handleSave, saving, generateNumber, locked};
 }
 

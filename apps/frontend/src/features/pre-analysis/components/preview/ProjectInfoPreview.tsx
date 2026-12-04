@@ -37,6 +37,16 @@ export function ProjectInfoPreview() {
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
+            <td style={{padding: '4px 6px', fontWeight: 700}}>Project Address</td>
+            <td
+              id="preana-preview-cell-projectAddress"
+              onClick={() => handlePreviewCellClick('projectAddress', 'sec2')}
+              style={{padding: '4px 6px', cursor: 'pointer'}}
+            >
+              {data.projectAddress || '-'}
+            </td>
+          </tr>
+          <tr style={{borderBottom: '1px solid #e2e8f0'}}>
             <td style={{padding: '4px 6px', fontWeight: 700}}>Existing Project</td>
             <td
               id="preana-preview-cell-currentProjects"
@@ -94,6 +104,16 @@ export function ProjectInfoPreview() {
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
               {renderRichHtml(data.projectOwner)}
+            </td>
+          </tr>
+          <tr style={{borderBottom: '1px solid #e2e8f0'}}>
+            <td style={{padding: '4px 6px', fontWeight: 700}}>Main Business of Project Owner</td>
+            <td
+              id="preana-preview-cell-projectOwnerMainBusiness"
+              onClick={() => handlePreviewCellClick('projectOwnerMainBusiness', 'sec2')}
+              style={{padding: '4px 6px', cursor: 'pointer'}}
+            >
+              {data.projectOwnerMainBusiness || '-'}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>

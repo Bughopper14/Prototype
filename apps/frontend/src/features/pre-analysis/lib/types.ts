@@ -13,6 +13,13 @@ export interface PreAnalysisProjectGroup {
   projects: PreAnalysisProjectItem[];
 }
 
+/** One ultimate beneficial owner of the customer. */
+export interface UboItem {
+  id?: string;
+  name: string;
+  dateOfBirth: string;
+}
+
 export interface MilestoneItem {
   year: string;
   milestone?: string;
@@ -96,6 +103,7 @@ export interface PreAnalysisData {
   holdingGroup?: string;
   projectName?: string;
   projectLocation?: string;
+  projectAddress?: string;
   existingProjects?: string;
   newProjects?: string;
   currentProjects?: (PreAnalysisProjectGroup | PreAnalysisProjectItem)[];
@@ -105,6 +113,7 @@ export interface PreAnalysisData {
   customerRole: string;
   otherContractors: string;
   projectOwner: string;
+  projectOwnerMainBusiness?: string;
   bowheerInfo: string;
   projectStatus: string;
   projectStatusRemarks?: string;
@@ -113,8 +122,7 @@ export interface PreAnalysisData {
   investmentPlanRemarks?: Record<string, string>;
   financingSchemeRequested: string;
   // 3. CUSTOMER & GROUP BACKGROUND
-  ubo?: string;
-  uboInfo: string;
+  uboInfo: UboItem[];
   companyBackground: string;
   starGroupMilestonesNarrative?: string;
   businessDevBackground?: string;

@@ -10,7 +10,7 @@ import {ExpertJudgementSection} from '@/features/pre-analysis/components/form/ex
 import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
 export function FormColumn() {
-  const {isInitialMountRef, highlightElement} = usePreAnalysisContext();
+  const {isInitialMountRef, highlightElement, locked} = usePreAnalysisContext();
   return (
     <div
       className="fap-detail-form-col"
@@ -45,7 +45,16 @@ export function FormColumn() {
       <FormActionHeader />
 
       {/* ACCORDION SECTIONS 1 TO 7 */}
-      <div className="fap-accordion-group" style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
+      {/* inert: nothing in it can be focused, typed in or clicked while the form is locked (the document on the right stays readable) */}
+      <div
+        className="fap-accordion-group"
+        ref={el => {
+          if (!el) return;
+          if (locked) el.setAttribute('inert', '');
+          else el.removeAttribute('inert');
+        }}
+        style={{display: 'flex', flexDirection: 'column', gap: '12px', opacity: locked ? 0.85 : 1}}
+      >
         {/* SECTION 1: 1. GENERAL INFORMATION */}
         <GeneralInfoSection />
 

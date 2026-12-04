@@ -23,6 +23,7 @@ export function CustomerRoleFields() {
           dataField="projectOwner"
         />
       </div>
+      <TextField name="projectOwnerMainBusiness" label="Main Business of Project Owner" emptyIfMissing />
       <div>
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
           Bowheer Information{reqMark('bowheerInfo')}

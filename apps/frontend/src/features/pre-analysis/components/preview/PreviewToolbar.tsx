@@ -1,39 +1,112 @@
-/** Toolbar above the document: identity, view tabs, zoom and print. */
-import {PreviewDocumentIdentity} from '@/features/pre-analysis/components/preview/PreviewDocumentIdentity';
-import {ViewModeTabs} from '@/features/pre-analysis/components/preview/ViewModeTabs';
-import {ZoomControls} from '@/features/pre-analysis/components/preview/ZoomControls';
-import {PrintButton} from '@/features/pre-analysis/components/preview/PrintButton';
+/** Ribbon above the document, the same as the FAP sheet: file badge, zoom, print and the section quick-jump chips. */
+import {useEffect, useRef, useState} from 'react';
+import {FileSpreadsheet, ZoomIn, ZoomOut, RotateCcw, Printer, ChevronLeft, ChevronRight} from 'lucide-react';
+import {usePreAnalysisContext} from '@/features/pre-analysis/components/PreAnalysisContext';
 
-export function PreviewToolbar({viewModes = true}: {viewModes?: boolean}) {
+const SECTION_CHIPS = [
+  {n: 1, label: '1. General Info'},
+  {n: 2, label: '2. Project'},
+  {n: 3, label: '3. Customer & Group'},
+  {n: 4, label: '4. Equipment'},
+  {n: 5, label: '5. Delivery & QA'},
+  {n: 6, label: '6. Dealer Check'},
+  {n: 7, label: '7. Assessment'},
+];
+
+export function PreviewToolbar() {
+  const {data, zoomLevel, setZoomLevel, handlePrint} = usePreAnalysisContext();
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState<number>(1);
+
+  const scrollChips = (dir: 'left' | 'right') => chipsRef.current?.scrollBy({left: dir === 'left' ? -180 : 180, behavior: 'smooth'});
+
+  const jump = (n: number) => {
+    setActive(n);
+    document.getElementById(`preana-preview-sec-${n}`)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  };
+
+  // the chip of the section that is at the top of the document follows the scroll
+  useEffect(() => {
+    const canvas = document.querySelector<HTMLElement>('.pre-analysis-canvas');
+    if (!canvas) return;
+    const onScroll = () => {
+      const top = canvas.getBoundingClientRect().top + 40;
+      let current = 1;
+      for (const chip of SECTION_CHIPS) {
+        const el = document.getElementById(`preana-preview-sec-${chip.n}`);
+        if (el && el.getBoundingClientRect().top <= top) current = chip.n;
+      }
+      setActive(current);
+    };
+    canvas.addEventListener('scroll', onScroll, {passive: true});
+    return () => canvas.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    chipsRef.current?.querySelector<HTMLElement>('.excel-chip-btn.active')?.scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'center'});
+  }, [active]);
+
   return (
-    <div
-      className="pre-analysis-ribbon-toolbar"
-      style={{
-        height: '44px',
-        minHeight: '44px',
-        background: '#0f294a',
-        color: '#ffffff',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 12px',
-        borderRadius: '7px 7px 0 0',
-        fontSize: '0.8rem',
-        fontWeight: 600,
-        borderBottom: '1px solid rgba(255,255,255,0.1)',
-        boxSizing: 'border-box',
-        gap: '10px',
-      }}
-    >
-      <PreviewDocumentIdentity />
+    <div className="excel-fap-ribbon">
+      <div className="excel-ribbon-top-tier">
+        <div className="excel-ribbon-left">
+          <FileSpreadsheet size={16} className="excel-brand-icon" />
+          <div className="excel-file-badge">
+            <span className="excel-file-name">Pre-Analysis {data.preAnalysisNo || ''}</span>
+            <span className="excel-tab-badge">Expert Judgement (Quick Screening, Interview Base)</span>
+          </div>
+          <span className="excel-live-tag">
+            <i className="excel-live-dot" />
+            LIVE AUTOFILLED
+          </span>
+        </div>
 
-      {/* Right: Controls (Tabs, Zoom, Print) */}
-      <div style={{display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0}}>
-        {viewModes && <ViewModeTabs />}
+        <div className="excel-ribbon-right">
+          <div className="excel-zoom-controls">
+            <button type="button" onClick={() => setZoomLevel(prev => Math.max(0.35, Number((prev - 0.05).toFixed(2))))} title="Zoom Out">
+              <ZoomOut size={13} />
+            </button>
+            <span className="excel-zoom-btn-label">{Math.round(zoomLevel * 100)}%</span>
+            <button type="button" onClick={() => setZoomLevel(prev => Math.min(1.6, Number((prev + 0.05).toFixed(2))))} title="Zoom In">
+              <ZoomIn size={13} />
+            </button>
+            <button type="button" onClick={() => setZoomLevel(0.75)} title="Reset Zoom">
+              <RotateCcw size={13} />
+            </button>
+          </div>
+          <button type="button" className="excel-print-btn" onClick={handlePrint} title="Print Document">
+            <Printer size={13} />
+            <span>Print</span>
+          </button>
+        </div>
+      </div>
 
-        <ZoomControls />
-
-        <PrintButton />
+      <div className="excel-ribbon-sub-tier">
+        <button type="button" className="excel-chips-scroll-btn left" onClick={() => scrollChips('left')} title="Slide Left (View Earlier Sections)">
+          <ChevronLeft size={14} />
+        </button>
+        <div
+          className="excel-section-chips"
+          ref={chipsRef}
+          onWheel={e => {
+            if (chipsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) chipsRef.current.scrollLeft += e.deltaY;
+          }}
+        >
+          {SECTION_CHIPS.map(chip => (
+            <button
+              key={chip.n}
+              type="button"
+              className={`excel-chip-btn ${active === chip.n ? 'active' : ''}`}
+              onClick={() => jump(chip.n)}
+              title={`Jump to ${chip.label}`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="excel-chips-scroll-btn right" onClick={() => scrollChips('right')} title="Slide Right (View Further Sections)">
+          <ChevronRight size={14} />
+        </button>
       </div>
     </div>
   );

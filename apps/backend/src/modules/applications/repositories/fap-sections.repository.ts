@@ -217,7 +217,7 @@ export class FapSectionsRepository {
     rows: any[],
     by: UserId,
   ) {
-    if (!Array.isArray(rows) || rows.length > 1000) throw bad('Maksimal 1000 baris per bagian.');
+    if (!Array.isArray(rows) || rows.length > 1000) throw bad('A section can have at most 1000 rows.');
     const scopeSql = Object.keys(scope).map(k => `${k}=?`).join(' AND ');
     const [old] = await conn.execute<any[]>(`SELECT id FROM ${section.table} WHERE ${scopeSql} FOR UPDATE`, Object.values(scope));
     const known = new Set(old.map(r => r.id));
@@ -225,7 +225,7 @@ export class FapSectionsRepository {
     for (const [position, row] of rows.entries()) {
       const values = {...(await this.encode(conn, section.fields, row)), row_position: position};
       const id = row?.id && known.has(row.id) ? String(row.id) : crypto.randomUUID();
-      if (kept.has(id)) throw bad('ID baris duplikat.');
+      if (kept.has(id)) throw bad('A row id is used twice.');
       kept.add(id);
       const cols = Object.keys(values);
       if (known.has(id))
@@ -291,7 +291,7 @@ export class FapSectionsRepository {
       if (input.proposal) {
         Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, input.proposal));
         if (values.down_payment_value !== null && values.financing_value !== null && values.down_payment_value > values.financing_value)
-          throw bad('Down payment melebihi nilai pembiayaan.');
+          throw bad('The down payment is more than the financing value.');
         const [timing] = values.payment_timing_id
           ? await conn.execute<any[]>(`SELECT timing_type FROM ${CRM.masterPaymentTimings} WHERE id=?`, [values.payment_timing_id])
           : [[]];

@@ -61,6 +61,7 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
     oldData?.projectLocation,
     newData?.projectLocation,
   );
+  check('Project Information', 'Project Address', 'projectAddress', oldData?.projectAddress, newData?.projectAddress);
   check(
     'Project Information',
     'Customer Role in Project',
@@ -74,6 +75,13 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
     'projectOwner',
     oldData?.projectOwner,
     newData?.projectOwner,
+  );
+  check(
+    'Project Information',
+    'Main Business of Project Owner',
+    'projectOwnerMainBusiness',
+    oldData?.projectOwnerMainBusiness,
+    newData?.projectOwnerMainBusiness,
   );
   check(
     'Project Information',
@@ -98,7 +106,12 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
   );
 
   // 3. Customer & Group Background
-  check('Customer & Group Background', 'Ultimate Beneficial Owner (UBO)', 'ubo', oldData?.ubo, newData?.ubo);
+  const uboText = (list: any) =>
+    (Array.isArray(list) ? list : [])
+      .filter((u: any) => u && (u.name || u.dateOfBirth))
+      .map((u: any) => `${u.name || '-'}${u.dateOfBirth ? ` (${u.dateOfBirth})` : ''}`)
+      .join('; ');
+  check('Customer & Group Background', 'Ultimate Beneficial Owner (UBO)', 'uboInfo', uboText(oldData?.uboInfo), uboText(newData?.uboInfo));
   check(
     'Customer & Group Background',
     'Company Background',

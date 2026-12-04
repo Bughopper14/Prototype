@@ -2,7 +2,7 @@
 import {PreviewToolbar} from '@/features/pre-analysis/components/preview/PreviewToolbar';
 import {PreviewCanvas} from '@/features/pre-analysis/components/preview/PreviewCanvas';
 
-/** `alone`: it fills its place, and offers no "Original PDF" view (the uploaded file stands beside it). */
+/** `alone`: it fills its place (the uploaded file does not stand beside it). */
 export function PreviewColumn({alone}: {alone?: boolean}) {
   return (
     <div
@@ -24,7 +24,7 @@ export function PreviewColumn({alone}: {alone?: boolean}) {
       }}
     >
       {/* Ribbon Toolbar */}
-      <PreviewToolbar viewModes={!alone} />
+      <PreviewToolbar />
 
       {/* Viewport Canvas */}
       <PreviewCanvas />

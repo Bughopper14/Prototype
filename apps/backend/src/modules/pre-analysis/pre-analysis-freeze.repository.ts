@@ -113,6 +113,7 @@ export class PreAnalysisFreezeRepository {
     await copy(CRM.frozenPreanalysisProjects, inOrder(r.projects), p => ({...p, frozen_group_id: frozenId.get(p.group_id)}), ['group_id']);
     await copyParents(CRM.frozenPreanalysisGroupEntities, inOrder(r.entities));
     await copy(CRM.frozenPreanalysisEntityShareholders, inOrder(r.shareholders), s => ({...s, frozen_entity_id: frozenId.get(s.entity_id)}), ['entity_id']);
+    await copy(CRM.frozenPreanalysisUbos, inOrder(r.ubos));
     await copy(CRM.frozenPreanalysisMilestones, inOrder(r.milestones));
     await copy(CRM.frozenPreanalysisUnitCompositions, inOrder(r.units));
     // a review is not tied to a group entity on the screen (it is keyed by the project head), so its entity stays empty
