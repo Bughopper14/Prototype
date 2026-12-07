@@ -6,6 +6,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
+import {PA_DOCUMENT} from '../applications/constants';
 import {comparisonState} from '../fap/comparison-state';
 import {userNames} from '../../../core/db/user-names';
 import {type UserId} from '../../../core/db/user-id';
@@ -364,6 +365,7 @@ export class DocumentsRepository {
     );
     const targetStage =
       (code === 'DEED' ? stages.find(s => Boolean(s.has_deed_approval)) : null) ||
+      (code === PA_DOCUMENT ? stages.find(s => screenOfForm(s.form_code) === 'PRE_ANALYSIS') : null) ||
       stages.find(s => screenOfForm(s.form_code) === 'FAP') ||
       stages[0];
     ensure(targetStage, 'No workflow stage available for document checklist', 422);

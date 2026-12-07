@@ -56,6 +56,9 @@ export class DocumentUploadService {
       const canAddDeed = !(current.fapStageApproved || current.fapFormLocked) || ((current.legal?.deeds || []) as any[]).some((d: any) => !d.frozen);
       ensure(canAddDeed, 'The FAP stage is submitted, so no new deed file can be uploaded.', 409);
     }
+    // a signed FAP or Pre-analysis taken off the checklist comes back with its upload, but not once its stage is submitted
+    if (!row && code === FAP_DOCUMENT_CODE) ensure(!(current.fapStageApproved || current.fapFormLocked), 'The FAP stage is submitted, so no FAP file can be uploaded.', 409);
+    if (!row && code === PA_DOCUMENT) ensure(!(current as any).paComparisonLocked, 'The Pre-analysis is submitted, so no file can be uploaded.', 409);
     if (row && row.approval_status === 'IN_APPROVAL') {
       throw new Problem(409, 'The document is in approval, so no new file can be uploaded.');
     }
@@ -157,7 +160,7 @@ export class DocumentUploadService {
     try {
       saved = await this.db.transaction(async conn => {
         const targetRow =
-          row || (code === DEED_DOCUMENT ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
+          row || (code === DEED_DOCUMENT || code === FAP_DOCUMENT_CODE || code === PA_DOCUMENT ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
         const targetKey = targetRow?.id || String(req.body.checklistId || req.body.documentCode || '');
         return this.documents.addFile(
           conn,
