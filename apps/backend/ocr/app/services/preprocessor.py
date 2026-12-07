@@ -1,4 +1,7 @@
 import re
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from limits import check_image_bytes, check_pdf_document, check_pixels
 import cv2
 import pymupdf as fitz
 import numpy as np
@@ -18,13 +21,24 @@ class DocumentPreprocessor:
         file_ext = Path(name).suffix.lower() if name else file_path.suffix.lower()
         if file_ext == ".pdf":
             doc = fitz.open(stream=data, filetype="pdf") if data is not None else fitz.open(str(file_path))
+            try:
+                check_pdf_document(doc)
+            except Exception:
+                doc.close()
+                raise
             page_count = len(doc)
             if page_count == 0:
+                doc.close()
                 raise ValueError("PDF document contains no pages.")
             
             # Render page 1 at 300 DPI (zoom 300/72 = 4.1667)
             page = doc[0]
             zoom = 300 / 72.0
+            try:
+                check_pixels(page.rect.width, page.rect.height, zoom)  # before the pixmap is allocated
+            except Exception:
+                doc.close()
+                raise
             mat = fitz.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=mat, alpha=False)
             
@@ -34,7 +48,9 @@ class DocumentPreprocessor:
             doc.close()
             return img_bgr, page_count
         else:
-            # Standard image load
+            # Standard image load: the size is read from the header first (lazy), the pixels are decoded only when it is small enough
+            import io as _io
+            check_image_bytes(_io.BytesIO(data) if data is not None else str(file_path))
             img = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR) if data is not None else cv2.imread(str(file_path))
             if img is None:
                 # Fallback to PIL in case of special format

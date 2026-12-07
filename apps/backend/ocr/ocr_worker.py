@@ -16,6 +16,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import limits  # noqa: E402  (first: it sets the image pixel limits before OpenCV is imported)
+
 PROTOCOL = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace", line_buffering=True)
 sys.stdout = sys.stderr
 
@@ -37,12 +39,21 @@ def main() -> None:
         line = line.strip()
         if not line:
             continue
-        request = json.loads(line)
+        request_id = None
         try:
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError("The request must be a JSON object.")
+            request_id = request.get("id")
             data = base64.b64decode(request["data"]) if request.get("data") is not None else None
-            send({"id": request["id"], "result": process_document(request.get("file"), request.get("type", "auto"), data=data, name=request.get("name"), options=request.get("options"))})
+            send({"id": request_id, "result": process_document(request.get("file"), request.get("type", "auto"), data=data, name=request.get("name"), options=request.get("options"))})
         except Exception as error:
-            send({"id": request["id"], "error": str(error)})
+            # a bad line answers with an error for that line only; the worker keeps running (an unknown id cannot be matched, so it is only logged)
+            message = limits.scrub_paths(str(error)) or error.__class__.__name__
+            if request_id is None:
+                sys.stderr.write(f"[ocr] bad request line ignored: {message}\n")
+            else:
+                send({"id": request_id, "error": message})
 
 
 if __name__ == "__main__":

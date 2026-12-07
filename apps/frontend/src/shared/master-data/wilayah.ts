@@ -167,3 +167,120 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
 
   return next;
 }
+
+/** Letters only, no vowels: OCR drops and swaps vowels far more than consonants ("DK JKRTA" for "DKI JAKARTA"). */
+const consonants = (s: string) => cleanWilayahStr(s).replace(/[aeiou0-9]/g, '');
+
+/** 1 - edit distance / longest length, on the cleaned names. */
+function nameSimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const up = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return 1 - prev[b.length] / Math.max(a.length, b.length);
+}
+
+/** Names a master item is also written as on documents. */
+const aliasesOf = (item: MasterItem) =>
+  cleanWilayahStr(item.name) === 'daerahkhususibukotajakarta' ? ['DKI Jakarta'] : [];
+
+/**
+ * The master item a (possibly misread) printed name stands for, among `candidates` (the children of the level above): an exact or
+ * prefix-stripped match first, then a close spelling (edit distance) or the same consonants. A name that two items fit equally well is
+ * not guessed.
+ */
+export function fuzzyWilayahItem(candidates: MasterItem[], input: string): MasterItem | undefined {
+  const raw = String(input || '').trim();
+  if (!raw) return undefined;
+  const exact = candidates.find(x => x.active && matchesMasterItem(x, raw)) ?? candidates.find(x => matchesMasterItem(x, raw));
+  if (exact) return exact;
+  const core = cleanWilayahStr(stripWilayahPrefix(raw));
+  if (core.length < 4) return undefined;
+  const skeleton = consonants(core);
+  const scored = candidates
+    .filter(x => x.active)
+    .map(x => {
+      let best = 0;
+      for (const name of [x.name, ...aliasesOf(x)]) {
+        const c = cleanWilayahStr(stripWilayahPrefix(name));
+        let s = nameSimilarity(core, c);
+        if (skeleton.length >= 4 && consonants(c) === skeleton) s = Math.max(s, 0.9);
+        best = Math.max(best, s);
+      }
+      return {item: x, score: best};
+    })
+    .filter(x => x.score >= 0.8)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return undefined;
+  if (scored.length > 1 && scored[0].score - scored[1].score < 0.05) return undefined;
+  return scored[0].item;
+}
+
+/**
+ * Makes the region values of a record (province, city / cityRegency, district, village) ones the dropdowns can show: each value is
+ * matched against the master list of its level (children of the level above), a misread name is snapped to the closest item, and a
+ * value that matches nothing is cleared (and so is everything below it) instead of staying as free text with no option. Run
+ * resolveWilayahUpwards afterwards to fill what was cleared from the levels that did match.
+ */
+export function snapWilayahToMaster(record: any, data: MasterCatalog) {
+  if (!data || !record) return record;
+  const next = {...record};
+  const children = (list: MasterItem[], parent?: MasterItem) => (parent ? list.filter(x => x.parentValue === parent.value) : list);
+  let parent: MasterItem | undefined;
+  // a level that was filled in but matched nothing: everything below it is cleared, never searched without a parent
+  let broken = false;
+  const levels: Array<{keys: string[]; list: MasterItem[]; scoped: boolean}> = [
+    {keys: ['province'], list: data.province || [], scoped: false},
+    {keys: ['cityRegency', 'city'], list: data.city || [], scoped: true},
+    {keys: ['district'], list: data.district || [], scoped: true},
+    {keys: ['village'], list: data.village || [], scoped: true},
+  ];
+  for (const level of levels) {
+    const raw = level.keys.map(k => next[k]).find(Boolean);
+    if (!raw) {
+      parent = undefined;
+      continue;
+    }
+    let found: MasterItem | undefined;
+    if (!broken) {
+      if (!level.scoped || parent) {
+        found = fuzzyWilayahItem(level.scoped ? children(level.list, parent) : level.list, String(raw));
+      } else {
+        // the level above was empty on the document: an exact name is accepted only when it is unique in the whole list
+        const hits = level.list.filter(x => x.active && matchesMasterItem(x, String(raw)));
+        found = hits.length === 1 ? hits[0] : undefined;
+      }
+    }
+    if (found) {
+      for (const k of level.keys) if (k in next || k === level.keys[0]) next[k] = found.value;
+      parent = found;
+    } else {
+      for (const k of level.keys) if (k in next) next[k] = '';
+      parent = undefined;
+      broken = true;
+    }
+  }
+  return next;
+}
+
+/** The region keys of a person / form record whose printed (scanned) name is kept as a hint. */
+export const WILAYAH_HINT_KEYS = ['province', 'cityRegency', 'district', 'village'] as const;
+
+/**
+ * The hint line under a region dropdown after a scan: what the document printed, when it differs from the option now selected
+ * (`selectedName` empty = nothing selected, which also says no match). Empty text = no hint.
+ */
+export function detectedRegionHint(printed: string | undefined, selectedName: string | undefined): string {
+  const raw = String(printed || '').trim();
+  if (!raw) return '';
+  if (!selectedName) return `Detected as: ${raw} (no match, choose from the list)`;
+  return cleanWilayahStr(raw) === cleanWilayahStr(selectedName) ? '' : `Detected as: ${raw}`;
+}

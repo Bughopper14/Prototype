@@ -2,11 +2,14 @@
  * Dev/test helper: opens a real session for an existing portal user and prints the cookie,
  * so the API can be exercised with curl without knowing the password.
  *
+ * It needs the database of the .env (it writes a session row) and opens a session without a password: a development tool only, never run it
+ * against a production database. It is not part of the build (the build covers src only).
+ *
  * Usage: tsx --import ./src/config/load-env.ts scripts/dev/mint-session.ts <username>
  */
 import {pool} from '../../src/core/db/pool';
 import {USER_TABLES} from '../../src/core/db/user-tables';
-import {createSessionRecord, isAdminUser, signSession, SESSION_COOKIE} from '../../src/modules/auth/session';
+import {createSessionRecord, isAdminUser, signSession, SESSION_COOKIE} from '../../src/modules/users/auth/session';
 
 async function main() {
   const username = process.argv[2];

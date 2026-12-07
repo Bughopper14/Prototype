@@ -1,0 +1,19 @@
+/*
+ * The Pre-Analysis document keeps its original look; only the font is Arial.
+ * The app forces its own font on every element (`*` in crm/styles/01-base.css), so the document needs this scoped override.
+ * The same DOM is what is printed.
+ */
+.pre-analysis-digital-twin-doc,
+.pre-analysis-digital-twin-doc * {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+
+/* the app styles h1 with its own size and a negative letter spacing: not in the document */
+.pre-analysis-digital-twin-doc h1 {
+  letter-spacing: -0.2px !important;
+}
+
+/* a row of the document goes to its field in the form when it is clicked (only the pointer) */
+.pre-analysis-digital-twin-doc tr:has([id^='preana-preview-cell-']) {
+  cursor: pointer;
+}

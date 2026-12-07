@@ -1,0 +1,194 @@
+/** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person, and 100% shares bar. */
+import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
+import {MasterSelect} from '@/shared/master-data';
+import {Plus, Trash2} from 'lucide-react';
+import {formatPercent} from '@/shared/lib/format';
+
+function displayNameOf(r: any) {
+  if (r?.name && String(r.name).trim()) return String(r.name);
+  return [r?.firstName, r?.middleName, r?.lastName].filter(Boolean).join(' ');
+}
+
+function splitNameParts(raw: string) {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] || '',
+    middleName: parts.length > 2 ? parts.slice(1, -1).join(' ') : '',
+    lastName: parts.length > 1 ? parts[parts.length - 1] : '',
+  };
+}
+
+export function DeedEditorStepPeople({
+  onOpenMore,
+}: {
+  onOpenMore: (index: number) => void;
+}) {
+  const {editing, setEditing, editorLocked, safeUUID, activeAmendmentDeed, primaryEstablishmentDeed} =
+    useLegalEditorContext();
+  if (!editing) return null;
+
+  const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
+  const copiedFromNumber =
+    editing.type === 'amendment'
+      ? String(
+          editing.copiedFromDeedNumber ||
+            (editing.isNew ? activeAmendmentDeed?.deedNumber || primaryEstablishmentDeed?.deedNumber || '' : ''),
+        ).trim()
+      : '';
+
+  const updatePerson = (idx: number, patch: Record<string, any>) => {
+    setEditing((prev: any) => {
+      if (!prev) return prev;
+      const list = Array.isArray(prev.stakeholders) ? prev.stakeholders : [];
+      const nextList = list.map((row: any, i: number) => (i === idx ? {...row, ...patch} : row));
+      return {...prev, stakeholders: nextList};
+    });
+  };
+
+  const addPerson = () => {
+    if (editorLocked) return;
+    const blankRow = {
+      id: safeUUID(),
+      name: '',
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      positions: '',
+      sharePercentage: 0,
+      stakeholderType: 'INDIVIDUAL',
+      representativeType: 'SHAREHOLDER',
+      citizenship: 'INDONESIAN',
+      idType: 'KTP_NPWP',
+    };
+    setEditing((prev: any) =>
+      prev ? {...prev, stakeholders: [...(Array.isArray(prev.stakeholders) ? prev.stakeholders : []), blankRow]} : prev,
+    );
+  };
+
+  const removePerson = (idx: number) => {
+    if (editorLocked) return;
+    setEditing((prev: any) => {
+      if (!prev) return prev;
+      const list = Array.isArray(prev.stakeholders) ? prev.stakeholders : [];
+      return {...prev, stakeholders: list.filter((_: any, i: number) => i !== idx)};
+    });
+  };
+
+  const rawTotal = people.reduce((sum, r) => sum + (parseFloat(String(r.sharePercentage || 0)) || 0), 0);
+  const totalShares = Math.round(rawTotal * 100) / 100;
+  const isComplete = people.length > 0 && Math.abs(totalShares - 100) < 0.01;
+  const isExceeded = totalShares > 100.005;
+  const missingShares = Math.max(0, Math.round((100 - totalShares) * 100) / 100);
+  const extraShares = Math.max(0, Math.round((totalShares - 100) * 100) / 100);
+
+  return (
+    <div className="deed-editor-step">
+      {copiedFromNumber && (
+        <div className="deed-info-callout" role="note">
+          <strong>Copied from the current deed (No. {copiedFromNumber})</strong>
+          <span>Change only what this amendment changes.</span>
+        </div>
+      )}
+      <div className="deed-people-title">Who owns and manages the company in this deed?</div>
+
+      <div className="deed-people-table-wrap">
+        <div className="deed-people-head">
+          <span>NAME</span>
+          <span>ROLE</span>
+          <span>SHARES</span>
+          <span aria-label="Actions" />
+        </div>
+        {people.length === 0 ? (
+          <div className="deed-people-empty">No people added yet. Click below to add owners or directors.</div>
+        ) : (
+          <div className="deed-people-rows">
+            {people.map((row, i) => {
+              const nameVal = displayNameOf(row);
+              return (
+                <div className="deed-people-row" key={row.id || i}>
+                  <input
+                    type="text"
+                    placeholder="Full name"
+                    disabled={editorLocked}
+                    value={nameVal}
+                    onChange={e => {
+                      const typed = e.target.value;
+                      updatePerson(i, {name: typed, ...splitNameParts(typed)});
+                    }}
+                  />
+                  <div className="deed-people-role-cell">
+                    <MasterSelect
+                      fieldKey="positions"
+                      value={String(row.positions || '')}
+                      record={row}
+                      disabled={editorLocked}
+                      onChange={val => updatePerson(i, {positions: val})}
+                    />
+                  </div>
+                  <div className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded ? ' is-over' : ''}`}>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      disabled={editorLocked}
+                      value={row.sharePercentage === '' || row.sharePercentage === undefined ? '' : row.sharePercentage}
+                      onChange={e => {
+                        const raw = e.target.value;
+                        const num = raw === '' ? '' : Math.max(0, Math.min(100, Number(raw)));
+                        updatePerson(i, {sharePercentage: raw === '' ? 0 : Number.isNaN(num as number) ? 0 : num});
+                      }}
+                    />
+                    <span>%</span>
+                  </div>
+                  <div className="deed-people-row-actions">
+                    <button type="button" className="deed-more-link" onClick={() => onOpenMore(i)}>
+                      More
+                    </button>
+                    {!editorLocked && people.length > 1 && (
+                      <button
+                        type="button"
+                        className="icon-button small"
+                        aria-label={`Remove ${nameVal || 'person'}`}
+                        onClick={() => removePerson(i)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {!editorLocked && (
+        <button type="button" className="deed-add-person-btn" onClick={addPerson}>
+          <Plus size={14} />
+          Add person or company
+        </button>
+      )}
+
+      <div className={`deed-shares-banner ${isExceeded ? 'is-over' : isComplete ? 'is-ok' : 'is-warn'}`}>
+        <div className="deed-shares-banner-text">
+          <strong>Total shares: {formatPercent(totalShares)}%</strong>
+          <span>
+            {people.length === 0
+              ? 'Add at least one shareholder. Shares must add up to 100% before you can save.'
+              : isComplete
+                ? 'Adds up to 100%. Ready to save.'
+                : isExceeded
+                  ? `Exceeds by ${formatPercent(extraShares)}%. Shares must add up to 100% before you can save.`
+                  : `${formatPercent(missingShares)}% is missing. Shares must add up to 100% before you can save.`}
+          </span>
+        </div>
+        <div className="deed-shares-bar-track">
+          <div className="deed-shares-bar-fill" style={{width: `${Math.min(100, Math.max(0, totalShares))}%`}} />
+        </div>
+      </div>
+
+      <p className="deed-people-hint">ID numbers, KTP files and signing rights can be added with &quot;More&quot;, now or later.</p>
+    </div>
+  );
+}

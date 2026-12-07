@@ -13,5 +13,7 @@
     "sourceMap": true,
     "incremental": true
   },
-  "include": ["src", "scripts"]
+  "include": ["src", "scripts"],
+  // one-off ESM tools (top level await, not part of the build)
+  "exclude": ["scripts/dev/*.mts"]
 }

@@ -1,0 +1,308 @@
+{
+ "form": {
+  "preAnalysisNo": "014/PREANA/MKT/XII/2026",
+  "preAnalysisDate": "2026-12-04",
+  "customerProjectName": "PT Nusantara Karya Energi",
+  "taxId": "031234567011000",
+  "fapNumber": "014/AF/XII/2026",
+  "leadSource": "Dealer",
+  "customerArea": "Kota Administrasi Jakarta Selatan, Daerah Khusus Ibukota Jakarta",
+  "dealerPic": "Andi Saputra (PT Trakindo Utama)",
+  "lmiPic": "Chen Wei",
+  "lfiPic": "Putri Simanjuntak",
+  "customerPic": "Rudi Hartanto (Director)",
+  "equity": "3800000000",
+  "paidUpCapital": "2000000000",
+  "sourceOfRepayment": "Pembayaran termin proyek PLN dan Pertamina",
+  "projectName": "Pembangunan jaringan transmisi 150 kV Jawa Barat",
+  "projectLocation": "Cirebon, Garut, Karawang, Kuningan",
+  "projectAddress": "Jl. Gatot Subroto Kav. 21, Jakarta Selatan 12930",
+  "currentProjects": [
+   {
+    "id": "g1-0",
+    "headName": "Proyek Pertamina Palembang 1",
+    "projects": [
+     {
+      "id": "p1-0-0",
+      "projectName": "Paket 9-123",
+      "location": "Garut",
+      "scope": "Harvesting"
+     },
+     {
+      "id": "p1-0-1",
+      "projectName": "Paket 58-151",
+      "location": "Jambi",
+      "scope": "Maintenance"
+     }
+    ]
+   }
+  ],
+  "historyProjects": [
+   {
+    "id": "g11-0",
+    "headName": "Proyek Sinarmas Banjarmasin 1",
+    "projects": [
+     {
+      "id": "p11-0-0",
+      "projectName": "Paket 72-150",
+      "location": "Balikpapan",
+      "scope": "Logistik kayu"
+     },
+     {
+      "id": "p11-0-1",
+      "projectName": "Paket 76-115",
+      "location": "Karawang",
+      "scope": "Logistik kayu"
+     }
+    ]
+   }
+  ],
+  "investmentProjectPlans": [
+   {
+    "id": "g21-0",
+    "headName": "Proyek Pertamina Pelalawan 1",
+    "projects": [
+     {
+      "id": "p21-0-0",
+      "projectName": "Paket 89-144",
+      "location": "Jambi",
+      "scope": "Hauling"
+     },
+     {
+      "id": "p21-0-1",
+      "projectName": "Paket 62-118",
+      "location": "Makassar",
+      "scope": "Harvesting"
+     }
+    ]
+   }
+  ],
+  "customerRole": "<p>Perusahaan berdiri sejak 2015 dan bergerak di bidang kontraktor sipil, elektrikal dan penyediaan alat berat untuk proyek infrastruktur energi di Jawa Barat (ref 65). Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 66).</p><ul><li>Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 67).</li></ul>",
+  "otherContractors": "<p>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 68). Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 69).</p>",
+  "projectOwner": "<p>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 70). Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 71).</p>",
+  "projectOwnerMainBusiness": "Pengembangan pembangkit listrik tenaga surya dan transmisi",
+  "bowheerInfo": "<p>Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 72). Hasil pengecekan SLIK menunjukkan kolektibilitas 1 pada seluruh fasilitas aktif, tidak ada tunggakan, dan tidak ditemukan catatan negatif atas pengurus (ref 73).</p>",
+  "projectStatus": "OTHERS",
+  "projectStatusRemarks": "Tahap pekerjaan pondasi dan mobilisasi alat",
+  "investmentPlanSelected": [
+   "TENOR",
+   "RATE",
+   "DOWN-PAYMENT"
+  ],
+  "investmentPlanRemarks": {
+   "TENOR": "36 bulan",
+   "RATE": "floating 9,5 persen",
+   "DOWN-PAYMENT": "20 persen dari nilai unit"
+  },
+  "financingSchemeRequested": "<p>Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 74). Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 75).</p><ul><li>Perusahaan berdiri sejak 2015 dan bergerak di bidang kontraktor sipil, elektrikal dan penyediaan alat berat untuk proyek infrastruktur energi di Jawa Barat (ref 76).</li></ul>",
+  "uboInfo": [
+   {
+    "id": "u0",
+    "name": "Rudi Hartanto",
+    "dateOfBirth": "1960-01-10"
+   }
+  ],
+  "companyBackground": "<p>Hasil pengecekan SLIK menunjukkan kolektibilitas 1 pada seluruh fasilitas aktif, tidak ada tunggakan, dan tidak ditemukan catatan negatif atas pengurus (ref 77). Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 78).</p><ul><li>Perusahaan berdiri sejak 2015 dan bergerak di bidang kontraktor sipil, elektrikal dan penyediaan alat berat untuk proyek infrastruktur energi di Jawa Barat (ref 79).</li></ul>",
+  "showUboInformation": true,
+  "uboInformation": "<p>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 80). Hasil pengecekan SLIK menunjukkan kolektibilitas 1 pada seluruh fasilitas aktif, tidak ada tunggakan, dan tidak ditemukan catatan negatif atas pengurus (ref 81).</p><ul><li>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 82).</li></ul>",
+  "milestones": [
+   {
+    "year": "2015",
+    "milestone": "PT Nusantara Karya Energi tahap 1: Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 83)."
+   },
+   {
+    "year": "2016",
+    "milestone": "PT Nusantara Karya Energi tahap 2: Perusahaan berdiri sejak 2015 dan bergerak di bidang kontraktor sipil, elektrikal dan penyediaan alat berat untuk proyek infrastruktur energi di Jawa Barat (ref 84). Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 85)."
+   }
+  ],
+  "existingFincoBackup": "Bank Mandiri, BCA, ACC, SANF, MTF, SMFL",
+  "equipmentJobFit": "Excavator dan dump truck sesuai untuk pekerjaan tanah tower dan pembukaan lahan",
+  "utilizationDuration": "<p>Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 86). Hasil pengecekan SLIK menunjukkan kolektibilitas 1 pada seluruh fasilitas aktif, tidak ada tunggakan, dan tidak ditemukan catatan negatif atas pengurus (ref 87).</p>",
+  "unitComposition": [
+   {
+    "kategoriAset": "Heavy Equipment",
+    "brand": "LiuGong",
+    "type": "XL",
+    "qty": 2
+   },
+   {
+    "kategoriAset": "Truck",
+    "brand": "Hino",
+    "type": "XL",
+    "qty": 5
+   }
+  ],
+  "priorLiugongExperience": "<p>Perusahaan berdiri sejak 2015 dan bergerak di bidang kontraktor sipil, elektrikal dan penyediaan alat berat untuk proyek infrastruktur energi di Jawa Barat (ref 88). Unit yang dibiayai akan digunakan untuk pekerjaan pembukaan lahan, pemuatan kayu dan pemeliharaan jalan angkut di area konsesi seluas 40.000 hektar (ref 89).</p>",
+  "serviceAgreementFmc": "Ya, FMC 3 tahun dengan LMI dan garansi standar",
+  "deliveryStatus": "Delivered",
+  "deliveryDate": "2026-11-20",
+  "qaIlinkComment": "iLink GPS performance baik",
+  "qaDocumentName": "pre_analysis_sample.pdf",
+  "qaConclusion": "<p>Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 90). Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 91).</p>",
+  "dealerCheck": "<p>Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 92). Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 93).</p>",
+  "topDealerToCustomer": "30 hari setelah serah terima unit",
+  "topLmiToDealer": "14 hari",
+  "lmiArCheck": "<p>Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 94). Berdasarkan dokumen legal dan data keuangan, kondisi perusahaan sehat, rasio utang terhadap ekuitas 1,3 kali dan arus kas operasional positif dua tahun terakhir (ref 95).</p>",
+  "slikPefindoHighlight": "Dicek per 4 Desember 2026 melalui Pefindo dan SLIK OJK",
+  "entitySlikReviews": {
+   "current_A": {
+    "id": "current_A",
+    "entityName": "Proyek Pertamina Palembang 1",
+    "hasRecord": true,
+    "noRecordRemarks": "",
+    "lenderExposures": [
+     {
+      "lender": "PT Astra Sedaya Finance (ACC)",
+      "plafond": "4300000000",
+      "rate": "8.1",
+      "notes": ""
+     }
+    ],
+    "pefindoNotes": "<p>Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 50). Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 51).</p><ul><li>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 52).</li></ul>",
+    "pefindoTerms": "<p>Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 53). Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 54).</p>"
+   },
+   "history_A": {
+    "id": "history_A",
+    "entityName": "Proyek Sinarmas Banjarmasin 1",
+    "hasRecord": true,
+    "noRecordRemarks": "",
+    "lenderExposures": [
+     {
+      "lender": "PT Sinar Mas Multifinance",
+      "plafond": "8600000000",
+      "rate": "6.9",
+      "notes": ""
+     }
+    ],
+    "pefindoNotes": "<p>Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 55). Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 56).</p><ul><li>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 57).</li></ul>",
+    "pefindoTerms": "<p>Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 58). Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 59).</p>"
+   },
+   "investment_A": {
+    "id": "investment_A",
+    "entityName": "Proyek Pertamina Pelalawan 1",
+    "hasRecord": true,
+    "noRecordRemarks": "",
+    "lenderExposures": [
+     {
+      "lender": "PT Astra Sedaya Finance (ACC)",
+      "plafond": "6200000000",
+      "rate": "8.9",
+      "notes": ""
+     }
+    ],
+    "pefindoNotes": "<p>Operasional dikelola tim berpengalaman dengan latar belakang logistik, hauling dan harvesting; manajemen menyatakan target 100 unit sampai akhir 2026 (ref 60). Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 61).</p><ul><li>Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 62).</li></ul>",
+    "pefindoTerms": "<p>Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 63). Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 64).</p>"
+   }
+  },
+  "applicantPefindoCheck": "Entitas baru berdiri, belum ada catatan SLIK",
+  "goodProject": true,
+  "goodProjectNote": "Proyek BUMN dengan kontrak jelas dan termin bulanan",
+  "goodCustomer": true,
+  "goodCustomerNote": "Track record pembayaran baik pada seluruh fasilitas",
+  "briefNote": "<p>Proyek utama dibiayai pemilik proyek BUMN dengan pembayaran termin bulanan dan kontrak berjangka tiga tahun dengan opsi perpanjangan (ref 96). Rencana ekspansi mencakup 20 unit excavator LiuGong untuk proyek RAPP dan 30 unit untuk proyek Sinarmas dengan uang muka 20 persen dan tenor 36 bulan (ref 97).</p><ul><li>Mitigasi risiko berupa jaminan fidusia atas unit, asuransi all risk selama tenor, corporate guarantee dari induk perusahaan dan personal guarantee pemilik (ref 98).</li></ul>",
+  "recommendation": "RECOMMENDED-TO-FULL-DOCUMENTATION",
+  "suggestions": [
+   "Jaminan fidusia atas unit nomor 1 dan asuransi all risk selama tenor kredit",
+   "Jaminan fidusia atas unit nomor 2 dan asuransi all risk selama tenor kredit"
+  ],
+  "competitionTable": [
+   {
+    "finco": "BCA Finance",
+    "rate": "8.0",
+    "purpose": "Investasi"
+   },
+   {
+    "finco": "Mandiri Tunas Finance",
+    "rate": "9.25",
+    "purpose": "Modal kerja"
+   }
+  ],
+  "signatureDate": "2026-12-04",
+  "signatories": [
+   {
+    "id": "s0",
+    "role": "Propose by :",
+    "name": "Andi Saputra",
+    "position": "Account Officer, PT LiuGong Finance Indonesia",
+    "date": ""
+   },
+   {
+    "id": "s1",
+    "role": "Reviewed by :",
+    "name": "Putri Simanjuntak",
+    "position": "Credit Analyst",
+    "date": ""
+   },
+   {
+    "id": "s2",
+    "role": "Approved by :",
+    "name": "Maya Anggraini",
+    "position": "Head of Credit Division",
+    "date": ""
+   }
+  ]
+ },
+ "masters": {
+  "preanRecommendations": [
+   {
+    "value": "RECOMMENDED-TO-FULL-DOCUMENTATION",
+    "name": "Recommended to Full Documentation",
+    "active": true,
+    "negative": false
+   },
+   {
+    "value": "NOT-RECOMMENDED-FULL-DOCUMENTATION",
+    "name": "Not Recommend to Full Documentation",
+    "active": true,
+    "negative": true
+   }
+  ],
+  "preanProjectStatuses": [
+   {
+    "value": "NOT-YET-STARTED",
+    "name": "Not Yet Started",
+    "active": true
+   },
+   {
+    "value": "OTHERS",
+    "name": "Others",
+    "active": true,
+    "requiresRemarks": true
+   }
+  ],
+  "preanSignatoryRoles": [
+   {
+    "value": "PROPOSED-BY",
+    "name": "Propose by",
+    "active": true
+   },
+   {
+    "value": "REVIEWED-BY",
+    "name": "Reviewed by",
+    "active": true
+   },
+   {
+    "value": "APPROVED-BY",
+    "name": "Approved by",
+    "active": true
+   }
+  ],
+  "preanInvestmentPlanOptions": [
+   {
+    "value": "TENOR",
+    "name": "Tenor",
+    "active": true
+   },
+   {
+    "value": "RATE",
+    "name": "Rate",
+    "active": true
+   },
+   {
+    "value": "DOWN-PAYMENT",
+    "name": "Down Payment",
+    "active": true
+   }
+  ]
+ }
+}

@@ -6,7 +6,7 @@ export function businessToday(now = new Date()) {
     day: '2-digit',
   }).format(now);
 }
-export const historicalDateKeys = new Set([
+const historicalDateKeys = new Set([
   'establishmentDate',
   'latestDeedDate',
   'deedDate',

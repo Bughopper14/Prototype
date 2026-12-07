@@ -1,6 +1,6 @@
 import {createParamDecorator, type ExecutionContext} from '@nestjs/common';
 import type {Request, Response} from 'express';
-import type {Actor} from '../../modules/auth/session';
+import type {Actor} from './session-port';
 
 /** Prefix of the REST API used by the frontend. */
 export const API_PREFIX = 'api/v1';
@@ -19,6 +19,8 @@ export type ApiRequest = {
   query: Record<string, string>;
   body: any;
   headers: Headers;
+  /** Client address as Express resolves it (honours `trust proxy`). Never read X-Forwarded-For by hand: a client can forge it. */
+  ip?: string;
   file?: UploadedFile;
   actor: Actor;
 };
@@ -48,6 +50,7 @@ export function toApiRequest(req: HttpRequest): ApiRequest {
     query,
     body: WRITE_METHODS.has(req.method) ? (req.body ?? {}) : undefined,
     headers,
+    ip: req.ip,
     file: req.uploadedFile,
     actor: req.actor as Actor,
   };

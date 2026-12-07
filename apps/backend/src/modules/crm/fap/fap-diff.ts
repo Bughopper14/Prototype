@@ -1,0 +1,253 @@
+import {experienceFromEstablishmentDate, extractStreetAddress} from '@liugong/shared';
+import {parseAmount, toIsoDate} from '../../../core/domain/normalize';
+import {NOT_READ} from './fap-form-cells';
+
+/** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
+export type FapDiff = {field: string; label: string; oldValue: string; newValue: string; section?: string; matched?: boolean};
+
+/** Where the master form fields (crm_master_form_fields) name a field: its label and section. */
+export type FieldRule = {label: string; section: string};
+/** Finds the master rule of a field; `anchor` is a field that only exists in the wanted section (so a repeated key such as city picks the right one). */
+export type RuleLookup = (key: string, anchor?: string) => FieldRule | undefined;
+
+/** Sheet cell of a field whose key differs from the cell name (to know that its cell was not read). */
+const SHEET_CELL: Record<string, string> = {picPosition: 'position', picPhone: 'phone', picAddress: 'currentAddress', financingValue: 'prop-val', financingMethod: 'prop-method', applicationSource: 'prop-app-source'};
+
+const text = (v: any) => (v !== undefined && v !== null ? String(v).trim() : '');
+
+function formatStakeholders(v: any): string {
+  if (!v) return '';
+  if (Array.isArray(v)) {
+    if (v.length === 0) return '';
+    return v
+      .map((s: any) => {
+        const name = [s.firstName, s.middleName, s.lastName].filter(Boolean).join(' ') || s.name || '';
+        const cleanPct = s.sharePercentage != null && s.sharePercentage !== '' ? String(s.sharePercentage).replace(/%+$/, '').trim() : '';
+        const pct = cleanPct ? ` (${cleanPct}%)` : '';
+        return `${name}${pct}`.trim();
+      })
+      .filter(Boolean)
+      .join(', ');
+  }
+  return String(v).trim();
+}
+
+/** The field keys each comparison rule of differs() applies to (the keys the former substring matching hit on the FIELDS list). */
+const DATE_KEYS = new Set(['applicationDate', 'establishmentDate', 'latestDeedDate']);
+const DIGITS_KEYS = new Set(['nib', 'npwp']);
+const PHONE_KEYS = new Set(['phoneFax', 'picPhone']);
+const PROVINCE_KEYS = new Set(['province', 'picProvince']);
+const ADDRESS_KEYS = new Set(['companyAddress', 'picAddress']);
+const DEED_KEYS = new Set(['establishmentActNo', 'latestDeedNo', 'latestDeedDate']);
+const PURPOSE_KEYS = new Set(['facilityPurpose']);
+const METHOD_KEYS = new Set(['financingMethod', 'paymentMethod']);
+const PAYMENT_KEYS = new Set(['paymentMethod', 'repaymentSource']);
+
+/** True when the system value and the document value of one FAP field are not the same (after normalising). */
+export function differs(key: string, system: string, document: string, isNumber: boolean) {
+  if (!system && !document) return false;
+  if (isNumber) {
+    if ((key === 'experienceMonths' || key === 'experienceYears') && ((system === '0' && !document) || (document === '0' && !system))) return false;
+    if (!system || !document) return true;
+    // the system value is a database decimal (the dot is the decimal point); the document value is read the way it is printed
+    const a = parseAmount(system, {machine: true});
+    const b = parseAmount(document);
+    return !(a !== null && b !== null && a === b);
+  }
+  const upper = (s: string) => s.replace(/\s+/g, ' ').toUpperCase();
+  if (upper(system) === upper(document)) return false;
+  if (!system || !document) return true;
+  const same = (norm: (s: string) => string | null) => {
+    const a = norm(system);
+    return !!a && a === norm(document);
+  };
+  if (DATE_KEYS.has(key) && same(toIsoDate)) return false;
+  if (DIGITS_KEYS.has(key) && same(s => s.replace(/\D/g, ''))) return false;
+  if (PHONE_KEYS.has(key)) {
+    const a = system.replace(/\D/g, '');
+    const b = document.replace(/\D/g, '');
+    if (a && b && (a === b || a.endsWith(b) || b.endsWith(a))) return false;
+  }
+  if (PROVINCE_KEYS.has(key) && same(s => upper(s).replace(/TIMU\b/g, 'TIMUR').trim())) return false;
+  if (
+    ADDRESS_KEYS.has(key) &&
+    same(s =>
+      s
+        .replace(/\bJ[I1L]\.?\s*/gi, 'JL. ')
+        .replace(/TIMU\b/gi, 'TIMUR')
+        .replace(/[\s,.-]+/g, ' ')
+        .trim()
+        .toUpperCase(),
+    )
+  )
+    return false;
+  if (DEED_KEYS.has(key) && same(s => s.replace(/[\s\-_/.]/g, '').toUpperCase())) return false;
+  if (PURPOSE_KEYS.has(key)) {
+    const purpose = (s: string) => {
+      const u = s.toUpperCase();
+      if (u.includes('INVEST')) return 'INVESTMENT';
+      if (u.includes('MODAL') || u.includes('WORKING')) return 'WORKING-CAPITAL';
+      return u;
+    };
+    if (same(purpose)) return false;
+  }
+  if (METHOD_KEYS.has(key)) {
+    const method = (s: string) => {
+      const u = s.toUpperCase().replace(/[\s_-]+/g, '');
+      if (u.includes('INSTALLMENT') || u.includes('PEMBELIAN') || u.includes('ANGSURAN')) return 'INSTALLMENT-FINANCING';
+      if (u.includes('FINANCIAL') || u.includes('SEWA')) return 'FINANCIAL-LEASE';
+      if (u.includes('SALE') || u.includes('KEMBALI') || u.includes('SLB')) return 'SALE-AND-LEASE-BACK';
+      return u;
+    };
+    if (same(method)) return false;
+  }
+  if (PAYMENT_KEYS.has(key)) {
+    const payment = (s: string) => {
+      const u = s.toUpperCase().replace(/[\s_-]+/g, '');
+      if (u.includes('ADVANCE') || u.includes('MUKA')) return 'IN-ADVANCE';
+      if (u.includes('ARREAR') || u.includes('BELAKANG')) return 'IN-ARREAR';
+      return u;
+    };
+    if (same(payment)) return false;
+  }
+  return true;
+}
+
+/** The system keeps the full address (with village, city...); the form prints only its street part. */
+function matchesStreet(key: string, system: string, document: string, app: any) {
+  if ((key !== 'companyAddress' && key !== 'picAddress') || !system || !document) return false;
+  const street = extractStreetAddress(system, key === 'picAddress' ? app.pic || {} : app) || '';
+  return !!street && !differs(key, street, document, false);
+}
+
+/** Business experience of the application: the stored years/months, otherwise counted from the establishment date. */
+function experience(app: any) {
+  const pick = (a: any, b: any) => (a !== undefined && a !== null && a !== '' ? a : b !== undefined && b !== null && b !== '' ? b : '');
+  let years = pick(app.experienceYears, app.customer?.experienceYears);
+  let months = pick(app.experienceMonths, app.customer?.experienceMonths);
+  const established = app.establishmentDate || app.customer?.establishmentDate || app.legal?.establishmentDate;
+  if (years === '' && established) {
+    const e = experienceFromEstablishmentDate(established);
+    years = e.experienceYears;
+    months = e.experienceMonths;
+  }
+  return {years, months};
+}
+
+/**
+ * The FAP fields printed on the signed document (RT / RW are not on the form): key, system value and whether the value is
+ * a number. Province and city are compared by name. The label and section come from the master rule named by `rule`
+ * (`anchor` picks the section when a key repeats); `label` is only used for a field the master has no rule for.
+ */
+const FIELDS: {key: string; label: string; rule?: string; anchor?: string; section?: string; system: (app: any) => any; number?: boolean}[] = [
+  {key: 'applicationDate', label: 'Tanggal / Application Date', system: a => a.applicationDate},
+  {key: 'branchCode', rule: 'branchCode', anchor: 'companyAddress', label: 'Cabang / Branch', system: a => a.branchCode},
+  {key: 'customerStatus', rule: 'customerCategory', label: 'Status Debitur (New / Existing)', system: a => a.customerStatus || a.customerCategory},
+  {key: 'companyType', rule: 'companyType', label: 'Tipe Perusahaan / Segmen', system: a => a.customer?.companyType || a.companyType},
+  {key: 'companyName', rule: 'companyName', label: 'Nama Perusahaan', system: a => a.customer?.companyName || a.companyName},
+  {key: 'nib', rule: 'nib', label: 'Nomor Induk Berusaha (NIB)', system: a => a.customer?.nib || a.nib},
+  {key: 'npwp', rule: 'npwp', label: 'NPWP Perusahaan', system: a => a.customer?.npwp || a.npwp},
+  {key: 'companyAddress', rule: 'companyAddress', anchor: 'companyAddress', label: 'Alamat Perusahaan', system: a => a.companyAddress || a.customer?.companyAddress},
+  {key: 'city', rule: 'city', anchor: 'companyAddress', label: 'Kota / Kabupaten', system: a => a.city || a.customer?.city},
+  {key: 'province', rule: 'province', anchor: 'companyAddress', label: 'Provinsi', system: a => a.province || a.customer?.province},
+  {key: 'postalCode', rule: 'postalCode', anchor: 'companyAddress', label: 'Kode Pos', system: a => a.postalCode || a.customer?.postalCode},
+  {key: 'phoneFax', rule: 'phoneFax', label: 'Telepon / Fax', system: a => a.phoneFax},
+  {key: 'email', rule: 'email', anchor: 'companyAddress', label: 'Email Perusahaan', system: a => a.email},
+  {key: 'website', rule: 'website', label: 'Website Perusahaan', system: a => a.website},
+  {key: 'mainBusiness', rule: 'mainBusiness', label: 'Bidang Usaha Utama', system: a => a.mainBusiness},
+  {
+    key: 'establishmentActNo',
+    rule: 'establishmentActNo', label: 'Nomor Akta Pendirian',
+    system: a => a.establishmentActNo || a.legal?.establishmentActNo,
+  },
+  {
+    key: 'establishmentDate',
+    rule: 'establishmentDate', label: 'Tanggal Akta Pendirian',
+    system: a => a.establishmentDate || a.legal?.establishmentDate,
+  },
+  {key: 'experienceYears', rule: 'experienceYears', label: 'Pengalaman Usaha (Tahun)', system: a => experience(a).years, number: true},
+  {key: 'experienceMonths', rule: 'experienceMonths', label: 'Pengalaman Usaha (Bulan)', system: a => experience(a).months, number: true},
+  {key: 'latestDeedNo', rule: 'latestDeedNo', label: 'Nomor Akta Perubahan Terakhir', system: a => a.latestDeedNo || a.legal?.latestDeedNo},
+  {
+    key: 'latestDeedDate',
+    rule: 'latestDeedDate', label: 'Tanggal Akta Perubahan Terakhir',
+    system: a => a.latestDeedDate || a.legal?.latestDeedDate,
+  },
+  {key: 'repaymentSource', rule: 'repaymentSource', label: 'Sumber Pengembalian', system: a => a.repaymentSource},
+  {key: 'locationStatus', rule: 'locationStatus', label: 'Status Lokasi Usaha', system: a => a.locationStatus},
+  {key: 'picName', rule: 'picName', label: 'Nama PIC', system: a => a.pic?.picName || a.pic?.name},
+  {key: 'picPosition', rule: 'position', anchor: 'picName', label: 'Jabatan PIC', system: a => a.pic?.position},
+  {key: 'picPhone', rule: 'phone', anchor: 'picName', label: 'No. HP / Telepon PIC', system: a => a.pic?.phone || a.pic?.mobilePhone},
+  {key: 'picEmail', rule: 'email', anchor: 'picName', label: 'Email PIC', system: a => a.pic?.email},
+  {key: 'picAddress', rule: 'currentAddress', anchor: 'picName', label: 'Alamat Domisili PIC', system: a => a.pic?.currentAddress || a.pic?.address},
+  {key: 'picCity', rule: 'city', anchor: 'picName', label: 'Kota PIC', system: a => a.pic?.city},
+  {key: 'picProvince', rule: 'province', anchor: 'picName', label: 'Provinsi PIC', system: a => a.pic?.province},
+  {key: 'picPostalCode', rule: 'postalCode', anchor: 'picName', label: 'Kode Pos PIC', system: a => a.pic?.postalCode},
+  {key: 'financingValue', rule: 'financingValueProp', section: 'Financing Proposal', label: 'Nilai Pembiayaan', system: a => a.proposal?.financingValue, number: true},
+  {key: 'downPaymentValue', section: 'Financing Proposal', label: 'Uang Muka (DP)', system: a => a.proposal?.downPaymentValue, number: true},
+  {key: 'tenorMonths', section: 'Financing Proposal', label: 'Tenor (Bulan)', system: a => a.proposal?.tenorMonths, number: true},
+  {key: 'interestRate', section: 'Financing Proposal', label: 'Suku Bunga (%)', system: a => a.proposal?.interestRate, number: true},
+  {key: 'facilityPurpose', section: 'Financing Proposal', label: 'Tujuan Pembiayaan', system: a => a.proposal?.facilityPurpose || a.facilityPurpose},
+  {key: 'financingMethod', rule: 'financingMethod', section: 'Financing Proposal', label: 'Metode Pembayaran', system: a => a.proposal?.financingMethod},
+  {key: 'paymentMethod', section: 'Financing Proposal', label: 'Cara Pembayaran', system: a => a.proposal?.paymentMethod},
+  {key: 'currency', section: 'Financing Proposal', label: 'Mata Uang', system: a => a.proposal?.currency},
+  {key: 'applicationSource', section: 'Financing Proposal', label: 'Application Source', system: a => a.proposal?.applicationSource || a.applicationSource},
+  {
+    key: 'stakeholders',
+    label: 'Struktur Pemegang Saham',
+    system: a => {
+      const sh = a.stakeholders || a.shareholders || a.legal?.latestStakeholders || [];
+      return formatStakeholders(sh);
+    },
+  },
+];
+
+/**
+ * Every FAP field the OCR read on the signed document, with the system value of that moment and whether the two are the same. A field
+ * the OCR could not read (null / missing) is skipped; a field read as empty ('') is a difference.
+ */
+const withRule = (f: (typeof FIELDS)[number], rule: RuleLookup, diff: FapDiff): FapDiff => {
+  const found = f.rule ? rule(f.rule, f.anchor) : undefined;
+  const label = found?.label || f.label;
+  const section = found?.section || f.section;
+  return {...diff, label, section: section || diff.section};
+};
+
+export function computeFapFields(app: any, extracted: any, rule: RuleLookup): FapDiff[] {
+  const diffs: FapDiff[] = [];
+  const unread = new Set<string>(extracted.unread || []);
+  for (const f of FIELDS) {
+    // a cell the reader could not locate is reported, never counted as a match
+    if (extracted.cells && unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
+      const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
+      diffs.push(withRule(f, rule, {field: f.key, label: f.label, oldValue: system, newValue: NOT_READ, matched: false}));
+      continue;
+    }
+    if (extracted[f.key] === null || extracted[f.key] === undefined) continue;
+    // with the cell reader the shareholders are compared cell by cell
+    if (f.key === 'stakeholders' && extracted.cells) continue;
+    const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
+    const document = f.key === 'stakeholders' ? formatStakeholders(extracted[f.key]) : text(extracted[f.key]);
+    // Printed FAP shows the branch name, while older signed uploads may still carry the branch code.
+    const matchesBranchCode =
+      f.key === 'branchCode' &&
+      !!app.branchRawCode &&
+      !!document &&
+      document.replace(/\s+/g, ' ').toUpperCase() === text(app.branchRawCode).replace(/\s+/g, ' ').toUpperCase();
+    diffs.push(
+      withRule(f, rule, {
+        field: f.key,
+        label: f.label,
+        oldValue: system || '',
+        newValue: document || '',
+        matched: !differs(f.key, system, document, !!f.number) || matchesBranchCode || matchesStreet(f.key, system, document, app),
+      }),
+    );
+  }
+  return diffs;
+}
+
+/** The system value of every compared field (for comparisons made before the matching fields were stored). */
+export function systemValues(app: any): {key: string; label: string; rule?: string; anchor?: string; section?: string; value: string}[] {
+  return FIELDS.map(f => ({...f, value: f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app))}));
+}

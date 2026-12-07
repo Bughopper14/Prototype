@@ -1,6 +1,6 @@
 import {createContext, useContext, useEffect, useState, type ReactNode} from 'react';
 import {useLocation} from 'react-router';
-import {api} from './api';
+import {api, takeSessionReason} from './api';
 
 /** The signed-in user as returned by GET /api/v1/auth/me (the session id is never sent to the browser). */
 export type SessionUser = {
@@ -12,6 +12,8 @@ export type SessionUser = {
   role: string;
   displayRole: string;
   isAdmin: boolean;
+  /** False when the account has no role on the CRM app (portal only). */
+  crmAccess: boolean;
   authorities: string[];
   source: 'portal';
 };
@@ -29,6 +31,7 @@ export function RequireSession({children}: {children: ReactNode}) {
   useEffect(() => {
     let live = true;
     let retryCount = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     const checkSession = () => {
       api('/auth/me')
@@ -36,7 +39,7 @@ export function RequireSession({children}: {children: ReactNode}) {
           if (!live) return;
           if (!me) {
             const next = location.pathname + location.search;
-            window.location.replace(`/login?reason=${encodeURIComponent('No session was found, or your account has no access to this application yet. If you have just signed in, ask the IT admin for a role.')}&next=${encodeURIComponent(next)}`);
+            window.location.replace(`/login?reason=${takeSessionReason() || 'no-session'}&next=${encodeURIComponent(next)}`);
             return;
           }
           setUser(me);
@@ -46,10 +49,10 @@ export function RequireSession({children}: {children: ReactNode}) {
           console.warn('Network error checking session:', err);
           if (retryCount < 5) {
             retryCount++;
-            setTimeout(checkSession, 1500);
+            retryTimer = setTimeout(checkSession, 1500);
           } else {
             const next = location.pathname + location.search;
-            window.location.replace(`/login?reason=${encodeURIComponent('The connection to the server was lost or the server is restarting. Please sign in again.')}&next=${encodeURIComponent(next)}`);
+            window.location.replace(`/login?reason=${'offline'}&next=${encodeURIComponent(next)}`);
           }
         });
     };
@@ -57,6 +60,7 @@ export function RequireSession({children}: {children: ReactNode}) {
     checkSession();
     return () => {
       live = false;
+      clearTimeout(retryTimer);
     };
     // The session is checked once per page load; the API redirects on expiry afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,7 +92,7 @@ export function RequireSession({children}: {children: ReactNode}) {
             marginBottom: '16px',
           }}
         />
-        <p style={{fontSize: '14px', fontWeight: 500}}>Menghubungkan ke server...</p>
+        <p style={{fontSize: '14px', fontWeight: 500}}>Connecting to the server...</p>
         <style>{`@keyframes sessionSpin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );

@@ -8,11 +8,24 @@ import {AppModule} from './app.module';
 import {CRM} from './core/db/crm-tables';
 import {CrmDatabase} from './core/db/crm-database';
 import {bodyParserErrors, bodyParsers} from './core/http/body-parsers';
+import {rateLimiter} from './core/http/rate-limit';
+import {SESSION_COOKIE, readCookie} from './core/http/session-port';
+import {assertJwtSecret} from './modules/users/auth/session';
 import {installLogging, requestLogger} from './core/logging/app-logger';
 
 async function bootstrap() {
   // Console output, crashes and every request also go to the daily log files (apps/backend/logs).
   installLogging();
+
+  try {
+    assertJwtSecret();
+  } catch (e) {
+    console.error(`
+  Cannot start: ${(e as Error).message}
+  Set JWT_SECRET in apps/backend/.env (32 or more random characters).
+`);
+    process.exit(1);
+  }
 
   // Body parsing is configured below (JSON, form posts and multipart uploads), so Nest's default parser is off.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {bodyParser: false});
@@ -43,12 +56,15 @@ async function bootstrap() {
     .filter(Boolean);
   if (origins.length) app.enableCors({origin: origins, credentials: true});
 
-  app.use('/api', ...bodyParsers, bodyParserErrors);
+  // Requests per minute and address first (cheapest check), then the body parsers.
+  app.use('/api', rateLimiter(), ...bodyParsers, bodyParserErrors);
 
   // An application is addressed by its number (A-000-26-00001) in URLs; internally it is the uuid, so the number in the path is swapped for it before routing.
   const db = app.get(CrmDatabase);
   app.use('/api/v1/applications', async (req: any, _res: any, next: any) => {
     try {
+      // A signed-out request needs no lookup: it falls through to the guard's 401.
+      if (!readCookie(req.headers.cookie, SESSION_COOKIE)) return next();
       const m = /^\/(A-\d{3}-\d{2}-\d{5})(?=\/|$|\?)/.exec(req.url);
       if (m) {
         const [rows] = await db.pool.execute<any[]>(`SELECT id FROM ${CRM.applications} WHERE application_number=? AND deleted_at IS NULL`, [m[1]]);
@@ -69,4 +85,4 @@ async function bootstrap() {
   );
 }
 
-bootstrap();
+void bootstrap();

@@ -1,0 +1,125 @@
+import {Injectable} from '@nestjs/common';
+import type {PoolConnection} from 'mysql2/promise';
+import {CrmDatabase} from '../../../core/db/crm-database';
+import {CRM} from '../../../core/db/crm-tables';
+import {userId} from '../../../core/db/user-id';
+import {ensure} from '../../../core/domain';
+import type {Actor} from '../../../core/http/session-port';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {ApplicationsRepository} from '../applications/repositories/applications.repository';
+import {assertCanViewApplication} from '../applications/application-visibility';
+import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
+import {WorkflowsService} from '../workflows/workflows.service';
+import {DocumentsRepository} from './documents.repository';
+
+export type OverrideInput = {
+  action: 'ADD' | 'REMOVE';
+  stageCode: string;
+  workflowDocumentCode?: string | null;
+  documentCode?: string | null;
+  customName?: string | null;
+  description?: string | null;
+  departmentCode?: string | null;
+  isMandatory?: boolean | null;
+  reason?: string | null;
+};
+
+/** Documents of one application: add or remove against the workflow's checklist (the overrides of one application). */
+@Injectable()
+export class DocumentOverridesService {
+  constructor(
+    private readonly db: CrmDatabase,
+    private readonly apps: ApplicationsRepository,
+    private readonly documents: DocumentsRepository,
+    private readonly workflowRepo: WorkflowConfigRepository,
+    private readonly workflows: WorkflowsService,
+  ) {}
+
+  async options(applicationId: string, actor?: Actor) {
+    const app = await this.apps.get(applicationId);
+    ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
+    const wf = await this.workflowRepo.load(app.workflow_freeze_id);
+    return {
+      ...(await this.documents.overrideOptions(app.id, app.workflow_freeze_id)),
+      stages: wf.stages.map(s => ({code: s.code, name: s.name, departmentCode: s.departmentCode})),
+      departments: await this.workflows.departments(),
+    };
+  }
+
+  async add(applicationId: string, body: OverrideInput, actor: Actor) {
+    ensure(body.action !== 'REMOVE' || body.reason, 'Give the reason for removing the document', 422);
+    ensure(body.action !== 'ADD' || body.departmentCode, 'Choose the department responsible for the document', 422);
+    ensure(body.action !== 'ADD' || (await this.workflows.departments()).some(d => d.code === body.departmentCode), 'Department not found', 422);
+    const app = await this.apps.get(applicationId);
+    ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
+    const wf = await this.workflowRepo.load(app.workflow_freeze_id);
+    const stage = wf.stageByCode.get(body.stageCode);
+    ensure(stage, 'Stage not found in the workflow of this application', 422);
+    await this.db.transaction(async conn => {
+      await this.assertStageOpen(conn, app.id, stage.code, `The checklist of stage ${stage.name} cannot be changed because it is already submitted. It opens again if the stage is rejected.`);
+      await this.documents.addOverride(conn, {
+        applicationId: app.id,
+        workflowFreezeId: wf.id,
+        stageCode: stage.code,
+        action: body.action,
+        workflowDocumentCode: body.workflowDocumentCode,
+        documentCode: body.documentCode,
+        customName: body.customName,
+        description: body.description,
+        departmentCode: body.departmentCode,
+        isMandatory: body.isMandatory,
+        reason: body.reason,
+        by: userId(actor),
+      });
+    });
+    await recordActivity(
+      {
+        applicationId: app.id,
+        stageCode: stage.code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
+        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
+      },
+      actor,
+    );
+    return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+  }
+
+  async cancel(applicationId: string, overrideId: string, actor: Actor) {
+    const app = await this.apps.get(applicationId);
+    ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
+    const [[ov]] = await this.db.pool.query<any[]>(
+      `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      [overrideId, app.id],
+    );
+    await this.db.transaction(async conn => {
+      if (ov?.stage_code) await this.assertStageOpen(conn, app.id, ov.stage_code, 'The checklist of a submitted stage cannot be changed. It opens again if the stage is rejected.');
+      await this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, userId(actor));
+    });
+    await recordActivity(
+      {
+        applicationId: app.id,
+        stageCode: ov?.stage_code,
+        ...ACTIVITY_ITEM.checklist,
+        actionType: 'UPDATE',
+        title: 'Checklist customization cancelled',
+        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.custom_name || ov?.document_code || ''}`,
+      },
+      actor,
+    );
+    return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+  }
+
+  /** The checklist of a stage can change only while the stage is not submitted or approved: checked inside the transaction, with the progress row locked, so an approval cannot slip in between. */
+  private async assertStageOpen(conn: PoolConnection, applicationId: string, stageCode: string, message: string) {
+    const [[sp]] = await conn.query<any[]>(
+      `SELECT completed_at, approval_status, is_locked FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1 FOR UPDATE`,
+      [applicationId, stageCode],
+    );
+    ensure(!sp?.completed_at && !Number(sp?.is_locked || 0) && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED', message, 409);
+  }
+}

@@ -1,7 +1,7 @@
 /** Which fields only take digits / letters / Title Case, and the pure parts of editing one field. */
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {resetMasterChildren, resolveWilayahUpwards, type useMasterData} from '@/shared/master-data';
-import {parseAllAddressFields} from '@/features/ocr/lib/nib/address-wilayah';
+import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
 import type {Field} from '@liugong/shared';
 
 export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw'];

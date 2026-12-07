@@ -1,6 +1,6 @@
 import {type ArgumentsHost, Catch, type ExceptionFilter, NotFoundException} from '@nestjs/common';
 import type {Response} from 'express';
-import {sessionCookie} from '../../modules/auth/session';
+import {sessionCookie} from './session-port';
 import {Problem} from '../domain';
 import {toApiRequest, type HttpRequest} from './api-request';
 import {SessionRequired, toProblem} from './problem';
@@ -23,7 +23,7 @@ export class ProblemFilter implements ExceptionFilter {
         .status(401)
         .setHeader('Set-Cookie', sessionCookie(null, toApiRequest(req).headers))
         .setHeader('Cache-Control', 'no-store')
-        .json({error: error.reason, code: 'SESSION_TIMEOUT'});
+        .json({error: error.reason, code: 'SESSION_TIMEOUT', reason: error.reasonCode});
       return;
     }
 

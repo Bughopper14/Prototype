@@ -1,16 +1,21 @@
 import {type CanActivate, type ExecutionContext, Injectable} from '@nestjs/common';
 import {Reflector} from '@nestjs/core';
-import {SESSION_COOKIE, authenticate, readCookie} from '../../modules/auth/session';
+import {SESSION_COOKIE, authenticate, readCookie} from './session-port';
 import {Problem} from '../domain';
 import {ready} from '../ready';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
-import {IS_PUBLIC} from './public.decorator';
+import {IS_PORTAL, IS_PUBLIC} from './public.decorator';
 import {SessionRequired} from './problem';
 
 /**
  * Global guards, registered in this order in AppModule:
  *   OriginGuard → SessionGuard
  */
+
+const trustProxyEnabled = () => {
+  const value = (process.env.TRUST_PROXY || '').trim().toLowerCase();
+  return value !== '' && value !== 'false' && value !== '0';
+};
 
 /** CSRF protection: a write sent by a browser from another origin is refused. */
 @Injectable()
@@ -19,7 +24,8 @@ export class OriginGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<HttpRequest>();
     const origin = req.headers.origin;
     if (!origin || !WRITE_METHODS.has(req.method)) return true;
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    // X-Forwarded-Host is only believed behind a proxy the operator declared (TRUST_PROXY); otherwise a client could forge it.
+    const host = (trustProxyEnabled() && req.headers['x-forwarded-host']) || req.headers.host;
     let originHost: string | null = null;
     try {
       originHost = new URL(origin).host;
@@ -42,8 +48,12 @@ export class SessionGuard implements CanActivate {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
     if (isPublic) return true;
     const req = ctx.switchToHttp().getRequest<HttpRequest>();
-    const check = await authenticate(readCookie(req.headers.cookie, SESSION_COOKIE));
-    if (!check.ok) throw new SessionRequired(check.reason);
+    // the notification badge polls every few seconds: that must not count as the user being active
+    const background = req.method === 'GET' && /^\/api\/v1\/notifications\/?(\?|$)/.test(req.originalUrl || req.url || '');
+    const check = await authenticate(readCookie(req.headers.cookie, SESSION_COOKIE), {touch: !background});
+    if (!check.ok) throw new SessionRequired(check.reason, check.reasonCode);
+    const isPortal = this.reflector.getAllAndOverride<boolean>(IS_PORTAL, [ctx.getHandler(), ctx.getClass()]);
+    if (!isPortal && !check.actor.crmAccess) throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.');
     req.actor = check.actor;
     return true;
   }

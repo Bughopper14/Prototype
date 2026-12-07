@@ -44,7 +44,7 @@ class TesseractEngine:
             if scale > 1.0:
                 work_img = cv2.resize(img, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
 
-            d = pytesseract.image_to_data(work_img, config='--psm 6', output_type=pytesseract.Output.DICT)
+            d = pytesseract.image_to_data(work_img, config='--psm 6', output_type=pytesseract.Output.DICT, timeout=TESSERACT_TIMEOUT_SECONDS)
             lines = {}
             n = len(d['text'])
             for i in range(n):
@@ -115,17 +115,77 @@ def _load_backend_env():
                 os.environ.setdefault(k.strip(), v.strip())
 
 
-def get_db_conn():
-    """Connects with the same DB_* environment variables as the Next.js app."""
+_DB_CONN = None
+_DB_TIMEOUT_SECONDS = 10
+TESSERACT_TIMEOUT_SECONDS = int(os.environ.get("OCR_TESSERACT_TIMEOUT", "30") or 30)
+
+
+def crm_table_prefix() -> str:
+    """The CRM table prefix, from CRM_TABLE_PREFIX (the API passes its CRM_PREFIX), default crm_. Validated: it is put into SQL text."""
+    prefix = os.environ.get('CRM_TABLE_PREFIX')
+    if prefix is None:
+        prefix = 'crm_'
+    if not re.fullmatch(r'[A-Za-z0-9_]*', prefix):
+        raise RuntimeError('CRM_TABLE_PREFIX is not valid: use letters, digits and underscores only.')
+    return prefix
+
+
+def _new_db_conn():
     import pymysql  # type: ignore
     _load_backend_env()
+    user, password = os.environ.get('DB_USER'), os.environ.get('DB_PASSWORD')
+    if not user or password is None:
+        raise RuntimeError('Database credentials are missing: set DB_USER and DB_PASSWORD for the OCR worker.')
     return pymysql.connect(
         host=os.environ.get('DB_HOST', '127.0.0.1'),
         port=int(os.environ.get('DB_PORT', '3306')),
-        user=os.environ.get('DB_USER', 'root'),
-        password=os.environ.get('DB_PASSWORD', ''),
+        user=user,
+        password=password,
         database=os.environ.get('DB_NAME', 'crm_liugong'),
+        connect_timeout=_DB_TIMEOUT_SECONDS,
+        read_timeout=_DB_TIMEOUT_SECONDS,
+        write_timeout=_DB_TIMEOUT_SECONDS,
     )
+
+
+def get_db_conn():
+    """One connection per process, reused between calls; a dead one is replaced. Uses the same DB_* variables as the API. Never close it."""
+    global _DB_CONN
+    if _DB_CONN is not None:
+        try:
+            _DB_CONN.ping(reconnect=True)
+            return _DB_CONN
+        except Exception:
+            try:
+                _DB_CONN.close()
+            except Exception:
+                pass
+            _DB_CONN = None
+    _DB_CONN = _new_db_conn()
+    return _DB_CONN
+
+
+class _PrefixedCursor:
+    """Cursor wrapper: {P} in the SQL text becomes the CRM table prefix (a table name cannot be a query parameter)."""
+
+    def __init__(self, cursor, prefix: str):
+        self._cursor, self._prefix = cursor, prefix
+
+    def execute(self, sql, args=None):
+        return self._cursor.execute(sql.replace('{P}', self._prefix), args)
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+def _drop_db_conn():
+    global _DB_CONN
+    try:
+        if _DB_CONN is not None:
+            _DB_CONN.close()
+    except Exception:
+        pass
+    _DB_CONN = None
 
 
 def _wilayah_row_fits(row, city: str | None = "", province: str | None = "") -> bool:
@@ -146,7 +206,7 @@ def _wilayah_row_fits(row, city: str | None = "", province: str | None = "") -> 
 
 
 def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
-    """Resolves (village, postal_code, district, city, province) against crm_master_* tables."""
+    """Resolves (village, postal_code, district, city, province) against the master_* CRM tables (prefix from CRM_TABLE_PREFIX)."""
     import re
     import difflib
 
@@ -157,15 +217,17 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
 
     base_select = """
         SELECT v.name, p.postal_code, d.name, c.name, pr.name
-        FROM crm_master_villages v
-        JOIN crm_master_districts d ON v.district_id = d.id
-        JOIN crm_master_cities c ON d.city_id = c.id
-        JOIN crm_master_provinces pr ON c.province_id = pr.id
-        LEFT JOIN crm_master_postal_codes p ON p.village_id = v.id
+        FROM {P}master_villages v
+        JOIN {P}master_districts d ON v.district_id = d.id
+        JOIN {P}master_cities c ON d.city_id = c.id
+        JOIN {P}master_provinces pr ON c.province_id = pr.id
+        LEFT JOIN {P}master_postal_codes p ON p.village_id = v.id
     """
+    prefix = crm_table_prefix()
     conn = get_db_conn()
     try:
-        with conn.cursor() as cur:
+        with conn.cursor() as raw_cur:
+            cur = _PrefixedCursor(raw_cur, prefix)
             row = None
             if c_kec and c_kel:
                 cur.execute(
@@ -193,9 +255,9 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
             if not row and c_kec:
                 cur.execute("""
                     SELECT NULL, NULL, d.name, c.name, pr.name
-                    FROM crm_master_districts d
-                    JOIN crm_master_cities c ON d.city_id = c.id
-                    JOIN crm_master_provinces pr ON c.province_id = pr.id
+                    FROM {P}master_districts d
+                    JOIN {P}master_cities c ON d.city_id = c.id
+                    JOIN {P}master_provinces pr ON c.province_id = pr.id
                     WHERE REPLACE(UPPER(d.name), ' ', '') = %s
                     LIMIT 1
                 """, (c_kec,))
@@ -210,9 +272,9 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
             if not row and (c_kec or c_kel):
                 cur.execute("""
                     SELECT d.id, d.name, c.name, pr.name
-                    FROM crm_master_districts d
-                    JOIN crm_master_cities c ON d.city_id = c.id
-                    JOIN crm_master_provinces pr ON c.province_id = pr.id
+                    FROM {P}master_districts d
+                    JOIN {P}master_cities c ON d.city_id = c.id
+                    JOIN {P}master_provinces pr ON c.province_id = pr.id
                 """)
                 all_kecs = cur.fetchall()
                 scored_kecs = []
@@ -231,8 +293,8 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
                     for k_score, k_id, k_name, c_name, pr_name in top_kecs:
                         cur.execute("""
                             SELECT v.name, p.postal_code
-                            FROM crm_master_villages v
-                            LEFT JOIN crm_master_postal_codes p ON p.village_id = v.id
+                            FROM {P}master_villages v
+                            LEFT JOIN {P}master_postal_codes p ON p.village_id = v.id
                             WHERE v.district_id = %s
                         """, (k_id,))
                         all_kels = cur.fetchall()
@@ -265,8 +327,9 @@ def _lookup_wilayah_db(raw_kec: str = "", raw_kel: str = "", raw_pos: str = ""):
                             )
                     row = best_combo
             return row
-    finally:
-        conn.close()
+    except Exception:
+        _drop_db_conn()  # the next call connects again
+        raise
 
 
 

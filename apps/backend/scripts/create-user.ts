@@ -6,7 +6,7 @@
  */
 import {pool} from '../src/core/db/pool';
 import {USER_TABLES} from '../src/core/db/user-tables';
-import {hashPassword} from '../src/modules/auth/password';
+import {hashPassword} from '../src/modules/users/auth/password';
 
 async function main() {
   const [username, password, fullName] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
@@ -16,7 +16,7 @@ async function main() {
   }
   const [result] = await pool.execute<any>(
     `INSERT INTO ${USER_TABLES.users} (username, password_hash, full_name, is_admin, is_active) VALUES (?, ?, ?, ?, 1)`,
-    [username, hashPassword(password), fullName, admin ? 1 : 0],
+    [username, await hashPassword(password), fullName, admin ? 1 : 0],
   );
   const userId = result.insertId;
   if (admin) {

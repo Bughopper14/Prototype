@@ -30,7 +30,7 @@ type DeedActor = {
   authorities?: string[];
 };
 /** True when the actor holds the authority (from their DB roles). */
-export const actorCan = (actor: DeedActor | null | undefined, authority: string) => {
+const actorCan = (actor: DeedActor | null | undefined, authority: string) => {
   if (!actor) return false;
   const target = authority.toLowerCase();
   return (actor.authorities || []).some(a => String(a).toLowerCase() === target);
@@ -71,11 +71,6 @@ export function deedData(deed: any) {
 }
 export function deedApprovalStatus(deed: any) {
   return deed?.approval?.status || 'NOT_STARTED';
-}
-export function deedApprovalLabel(deed: any) {
-  if (deed?.approval?.submittedOnly) return 'Submitted';
-  const status = deedApprovalStatus(deed);
-  return deedApprovalLabels[status] || status;
 }
 /** A deed that waits for its approval: it cannot be changed or deleted. */
 export const deedInApproval = (deed: any) => deedApprovalStatus(deed) === 'IN_APPROVAL';
@@ -297,3 +292,17 @@ export const DEED_SECTION = 'LEGAL-DEEDS-AMENDMENTS';
 
 /** The master form section of the Document Comparison (the signed FAP document against the FAP form), approved as a whole. */
 export const COMPARISON_SECTION = 'DOCUMENT-COMPARISON';
+/** Code of the Pre-analysis form's Document Comparison approval section (crm_master_form_sections.code). */
+export const PA_COMPARISON_SECTION = 'PA-DOCUMENT-COMPARISON';
+
+/**
+ * The signed documents that are compared with a form and approved through a section of their own: the FAP (Document Comparison) and the Pre-analysis
+ * (Pre-analysis Document Comparison). Code that has to treat both the same loops over this list instead of naming one of them.
+ */
+export const COMPARISON_PROFILES = [
+  {key: 'fap', section: COMPARISON_SECTION, document: 'FAP', screen: 'FAP', label: 'Document Comparison', documentName: 'FAP'},
+  {key: 'pa', section: PA_COMPARISON_SECTION, document: 'PREANALYSIS', screen: 'PRE_ANALYSIS', label: 'Pre-analysis Document Comparison', documentName: 'Pre-analysis'},
+] as const;
+export type ComparisonProfile = (typeof COMPARISON_PROFILES)[number];
+export const comparisonProfileOfSection = (section?: string | null): ComparisonProfile | undefined => COMPARISON_PROFILES.find(p => p.section === section);
+export const comparisonProfileOfDocument = (document?: string | null): ComparisonProfile | undefined => COMPARISON_PROFILES.find(p => p.document === document);

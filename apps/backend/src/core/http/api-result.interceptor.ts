@@ -1,7 +1,7 @@
 import {type CallHandler, type ExecutionContext, Injectable, type NestInterceptor} from '@nestjs/common';
 import type {Response} from 'express';
 import {from, lastValueFrom, map} from 'rxjs';
-import {withActor} from '../../modules/auth/session';
+import {withActor} from './session-port';
 import type {HttpRequest} from './api-request';
 
 /**

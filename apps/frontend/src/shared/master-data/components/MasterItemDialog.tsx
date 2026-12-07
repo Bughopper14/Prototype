@@ -67,6 +67,9 @@ const GROUP_SINGULAR_LABELS: Record<string, string> = {
   currency: 'currency',
   paymentMethod: 'payment timing',
   preanInvestmentPlanOptions: 'investment plan option',
+  preanRecommendations: 'recommendation',
+  preanProjectStatuses: 'project status',
+  preanSignatoryRoles: 'signatory role',
   country: 'country',
   province: 'province',
   city: 'city / regency',
@@ -101,6 +104,9 @@ const GROUP_SECTIONS: Record<string, string> = {
   currency: 'Financing',
   paymentMethod: 'Financing',
   preanInvestmentPlanOptions: 'Financing',
+  preanRecommendations: 'Pre-Analysis',
+  preanProjectStatuses: 'Pre-Analysis',
+  preanSignatoryRoles: 'Pre-Analysis',
   country: 'Address',
   province: 'Address',
   city: 'Address',
@@ -809,6 +815,36 @@ export function MasterItemDialog({
                   value={draft.symbol || ''}
                   onChange={e => setDraft({...draft, symbol: e.target.value})}
                 />
+              </div>
+            )}
+
+            {groupKey === 'preanRecommendations' && (
+              <div className="master-drawer-field">
+                <label htmlFor="master-field-negative">
+                  <input
+                    id="master-field-negative"
+                    type="checkbox"
+                    checked={!!draft.negative}
+                    onChange={e => setDraft({...draft, negative: e.target.checked})}
+                  />{' '}
+                  Negative recommendation
+                </label>
+                <span className="master-field-hint">Shown in red on the Pre-Analysis form.</span>
+              </div>
+            )}
+
+            {groupKey === 'preanProjectStatuses' && (
+              <div className="master-drawer-field">
+                <label htmlFor="master-field-requires-remarks">
+                  <input
+                    id="master-field-requires-remarks"
+                    type="checkbox"
+                    checked={!!draft.requiresRemarks}
+                    onChange={e => setDraft({...draft, requiresRemarks: e.target.checked})}
+                  />{' '}
+                  Needs remarks
+                </label>
+                <span className="master-field-hint">The Pre-Analysis form asks for remarks when this status is chosen.</span>
               </div>
             )}
 

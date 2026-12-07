@@ -11,6 +11,10 @@ export type MasterItem = {
   zipCode?: string;
   /** Currency symbol (crm_master_currencies.symbol). */
   symbol?: string;
+  /** A recommendation shown as negative (crm_master_preanalysis_recommendations.is_negative). */
+  negative?: boolean;
+  /** A project status that needs remarks (crm_master_preanalysis_project_statuses.requires_remarks). */
+  requiresRemarks?: boolean;
   /** BANK / MULTIFINANCE / OTHER (crm_master_financial_institutions.institution_type). */
   institutionType?: string;
   /** ALL / ESTABLISHMENT / AMENDMENT (crm_master_legal_remark_categories.deed_scope). */
@@ -69,6 +73,9 @@ export const masterGroups: MasterGroup[] = [
   {key: 'paymentMethod', name: 'Payment Timing', section: 'Financing'},
   {key: 'documents', name: 'Document Types & Required', section: 'Documents'},
   {key: 'preanInvestmentPlanOptions', name: 'Investment Plan Options', section: 'Pre-Analysis'},
+  {key: 'preanRecommendations', name: 'Recommendations', section: 'Pre-Analysis'},
+  {key: 'preanProjectStatuses', name: 'Project Statuses', section: 'Pre-Analysis'},
+  {key: 'preanSignatoryRoles', name: 'Signatory Roles', section: 'Pre-Analysis'},
 ];
 export const masterKey = (key: string) => (key === 'cityRegency' ? 'city' : key);
 /**
@@ -83,7 +90,7 @@ export function emptyMasterCatalog(): MasterCatalog {
 export const sortableMasterGroups = new Set([
   'branchCode', 'companyType', 'industrySegment', 'businessRole', 'position', 'locationStatus',
   'projectRole', 'applicationSource', 'facilityPurpose', 'financingMethod', 'currency',
-  'representativeType', 'designation', 'positions', 'preanInvestmentPlanOptions',
+  'representativeType', 'designation', 'positions', 'preanInvestmentPlanOptions', 'preanRecommendations', 'preanProjectStatuses', 'preanSignatoryRoles',
 ]);
 
 export function validateMasterGroupItems(
@@ -177,6 +184,8 @@ export function validateMasterGroupItems(
       ...(row.parentValue ? {parentValue: String(row.parentValue)} : {}),
       ...(groupKey === 'paymentMethod' ? {timing: row.timing} : {}),
       ...(groupKey === 'currency' && typeof row.symbol === 'string' ? {symbol: row.symbol.trim().slice(0, 10)} : {}),
+      ...(groupKey === 'preanRecommendations' ? {negative: !!row.negative} : {}),
+      ...(groupKey === 'preanProjectStatuses' ? {requiresRemarks: !!row.requiresRemarks} : {}),
       ...(groupKey === 'bankOrFinInstitution' && ['BANK', 'MULTIFINANCE', 'OTHER'].includes(row.institutionType)
         ? {institutionType: row.institutionType}
         : {}),

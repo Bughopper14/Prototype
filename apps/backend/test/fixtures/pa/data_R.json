@@ -1,0 +1,152 @@
+{
+ "form": {
+  "preAnalysisNo": "015/PREANA/MKT/XII/2026",
+  "preAnalysisDate": "2026-12-04",
+  "customerProjectName": "PT Citra Mandala Perkasa",
+  "taxId": "029876543012000",
+  "fapNumber": "015/AF/XII/2026",
+  "leadSource": "Referral",
+  "customerArea": "",
+  "dealerPic": "Andi S2",
+  "lmiPic": "",
+  "lfiPic": "",
+  "customerPic": "",
+  "equity": "",
+  "paidUpCapital": "",
+  "sourceOfRepayment": "",
+  "projectName": "",
+  "projectLocation": "",
+  "projectAddress": "",
+  "currentProjects": [],
+  "historyProjects": [],
+  "investmentProjectPlans": [],
+  "customerRole": "",
+  "otherContractors": "",
+  "projectOwner": "",
+  "projectOwnerMainBusiness": "",
+  "bowheerInfo": "",
+  "projectStatus": "",
+  "projectStatusRemarks": "",
+  "investmentPlanSelected": [],
+  "investmentPlanRemarks": {},
+  "financingSchemeRequested": "",
+  "uboInfo": [],
+  "companyBackground": "",
+  "showUboInformation": true,
+  "uboInformation": "",
+  "milestones": [],
+  "existingFincoBackup": "",
+  "equipmentJobFit": "",
+  "utilizationDuration": "",
+  "unitComposition": [],
+  "priorLiugongExperience": "",
+  "serviceAgreementFmc": "",
+  "deliveryStatus": "",
+  "deliveryDate": "",
+  "qaIlinkComment": "",
+  "qaDocumentName": "",
+  "qaConclusion": "",
+  "dealerCheck": "",
+  "topDealerToCustomer": "",
+  "topLmiToDealer": "",
+  "lmiArCheck": "",
+  "slikPefindoHighlight": "",
+  "entitySlikReviews": {},
+  "applicantPefindoCheck": "",
+  "goodProject": true,
+  "goodProjectNote": "hjjhhjkhjkjbjbjk",
+  "goodCustomer": false,
+  "goodCustomerNote": "mantap wok hehehehehe :)",
+  "briefNote": "kenapa nyak :(( cyedih loh yaa huhuhuhuhuhuhu",
+  "recommendation": "",
+  "suggestions": [],
+  "competitionTable": [],
+  "signatureDate": "2026-12-05",
+  "signatories": [
+   {
+    "id": "s0",
+    "role": "Propose by :",
+    "name": "",
+    "position": "",
+    "date": ""
+   },
+   {
+    "id": "s1",
+    "role": "Reviewed by :",
+    "name": "",
+    "position": "",
+    "date": ""
+   },
+   {
+    "id": "s2",
+    "role": "Approved by :",
+    "name": "",
+    "position": "",
+    "date": ""
+   }
+  ]
+ },
+ "masters": {
+  "preanRecommendations": [
+   {
+    "value": "RECOMMENDED-TO-FULL-DOCUMENTATION",
+    "name": "Recommended to Full Documentation",
+    "active": true,
+    "negative": false
+   },
+   {
+    "value": "NOT-RECOMMENDED-FULL-DOCUMENTATION",
+    "name": "Not Recommend to Full Documentation",
+    "active": true,
+    "negative": true
+   }
+  ],
+  "preanProjectStatuses": [
+   {
+    "value": "NOT-YET-STARTED",
+    "name": "Not Yet Started",
+    "active": true
+   },
+   {
+    "value": "OTHERS",
+    "name": "Others",
+    "active": true,
+    "requiresRemarks": true
+   }
+  ],
+  "preanSignatoryRoles": [
+   {
+    "value": "PROPOSED-BY",
+    "name": "Propose by",
+    "active": true
+   },
+   {
+    "value": "REVIEWED-BY",
+    "name": "Reviewed by",
+    "active": true
+   },
+   {
+    "value": "APPROVED-BY",
+    "name": "Approved by",
+    "active": true
+   }
+  ],
+  "preanInvestmentPlanOptions": [
+   {
+    "value": "TENOR",
+    "name": "Tenor",
+    "active": true
+   },
+   {
+    "value": "RATE",
+    "name": "Rate",
+    "active": true
+   },
+   {
+    "value": "DOWN-PAYMENT",
+    "name": "Down Payment",
+    "active": true
+   }
+  ]
+ }
+}

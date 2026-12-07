@@ -16,7 +16,7 @@ export type FileTypeOption = {
   mimes: readonly string[];
 };
 
-export const EXTRA_DOCUMENT_FILE_TYPE_OPTIONS: readonly FileTypeOption[] = [
+const EXTRA_DOCUMENT_FILE_TYPE_OPTIONS: readonly FileTypeOption[] = [
   {
     key: 'DOCX',
     label: 'DOCX',
@@ -113,7 +113,7 @@ const CUSTOM_KEY_PATTERN = /^[A-Z0-9]{1,12}$/;
 const PREVIEWABLE_IMAGE_KEYS = new Set(['PNG', 'JPEG', 'WEBP', 'HEIC', 'TIFF', 'GIF', 'BMP']);
 
 /** File types that Python OCR / vision extraction can read cleanly. */
-export const OCR_READABLE_FILE_TYPES = new Set(['PDF', 'PNG', 'JPEG', 'WEBP', 'BMP', 'TIFF']);
+const OCR_READABLE_FILE_TYPES = new Set(['PDF', 'PNG', 'JPEG', 'WEBP', 'BMP', 'TIFF']);
 
 export function isOcrReadableDocumentType(key?: string | null): boolean {
   const canonical = key ? canonicalizeDocumentFileTypeKey(key) : null;
@@ -138,7 +138,7 @@ export function identityDocumentChecklistCodes(docType?: string | null, isStakeh
 }
 
 /** Resolves the single target master document code for an identity/OCR upload (matching the application checklist first). */
-export function resolveIdentityDocumentCode(
+function resolveIdentityDocumentCode(
   docType?: string | null,
   isStakeholder = false,
   checklistDocs?: ReadonlyArray<{documentCode?: string; code?: string}>,

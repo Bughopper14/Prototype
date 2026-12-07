@@ -5,7 +5,7 @@
  */
 export type Screen = 'FAP' | 'PRE_ANALYSIS' | 'DOCUMENTS';
 
-export const FORM_SCREEN: Record<string, Screen> = {
+const FORM_SCREEN: Record<string, Screen> = {
   'FAP-FORM': 'FAP',
   'PRE-ANALYSIS-FORM': 'PRE_ANALYSIS',
 };

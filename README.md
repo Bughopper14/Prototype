@@ -1,235 +1,224 @@
-# LiuGong Finance · Portal & CRM (LOS)
-### Modul CRM (Customer Relationship Management) & Pembuatan Aplikasi Pembiayaan
+# LiuGong Finance - Portal and CRM (LOS)
 
-Modul CRM pada **PT LiuGong Finance Indonesia (LFI)** dirancang khusus untuk mengelola seluruh siklus hubungan calon debitur dan penerbitan satu aplikasi pembiayaan alat berat (*Heavy Equipment*) serta truk komersial secara terpadu, cepat, dan akurat.
+The CRM of **PT LiuGong Finance Indonesia (LFI)** takes a financing application for heavy equipment from the first customer
+data to the final approval. One application collects the customer profile, legal deeds, stakeholders, financial statements,
+documents, financing terms and units, and a Pre-Analysis. Every stage, document and form goes through configurable approval
+steps, and every important step is kept as a frozen version.
 
----
+Nothing in the flow is hard-coded: stages, groups, required documents, mandatory fields, approval levels and roles are data in
+the database and are edited in the app (Workflow, Customize master data, User Management).
 
-## 📊 Diagram Alur Pembuatan Satu Aplikasi (End-to-End Lifecycle)
+## Getting in
 
-Diagram berikut menjelaskan secara rinci proses pembuatan satu aplikasi debitur dari awal (*Start*) hingga keputusan persetujuan pembiayaan (*Approved*):
+1. Open the app and sign in with your username and password.
+2. The **Apps Hub** (gallery) shows the applications your account may open: **CRM Dashboard** and **User Management**.
+3. After repeated failed sign-ins from one IP address, sign-in is locked for a while (10 failures, 15 minutes).
+
+A session ends after a period without activity. The default comes from `SESSION_INACTIVITY_MINUTES` (15 minutes when it is not
+set; `.env.example` sets 15). Each user can get their own timeout in User Management; `0` means no idle logout. Administrators
+(users flagged as admin, or holding the Super Admin role) have no idle logout unless a timeout is set for them. Every session also
+has a hard limit:
+
+| Setting | Applies to | Default when the key is not set | Minimum |
+| --- | --- | --- | --- |
+| `SESSION_INACTIVITY_MINUTES` | idle logout of users without their own timeout | 15 | - |
+| `SESSION_MAX_LIFETIME_MINUTES` | total length of a session of a user with an idle logout | 480 (8 hours); `.env.example` sets 120 for a stricter office policy | 60 |
+| `SESSION_ABSOLUTE_MINUTES` | total length of a session without idle logout (administrators, "unlimited" users) | 720 | 60 |
+
+## CRM menu
+
+The menu shows only the pages the account has authority for.
+
+| Page | Address | What it is for |
+| --- | --- | --- |
+| Overview | `/crm-dashboard` | Dashboard with metrics and the application list |
+| Applications | `/crm-dashboard/applications` (`/new`, `/:id`) | List of applications, **+ New application**, application workspace |
+| Document desk | `/crm-dashboard/document-desk` | Queue of checklist documents to verify, by status |
+| Customers | `/crm-dashboard/customers` (`/:customerKey`) | Customer directory and customer profile; start a new application for a customer; export |
+| Customize master data | `/crm-dashboard/master-data` (`/:category`, `/:category/:level`) | Master lists (branches, industries, banks, equipment, regions, legal lists and more) and **Master Approval** |
+| Workflow | `/crm-dashboard/workflows` (`/:workflowId`) | Workflow editor and history |
+| Notifications | `/crm-dashboard/notifications` | Notifications for the signed-in user (an admin authority shows all users) |
+| Activity | `/crm-dashboard/activity` | Audit trail of what users did |
+| Inbox | `/crm-dashboard/inbox` | Items waiting for the signed-in user (header button with a counter) |
+
+Other addresses: `/login`, `/gallery` (Apps Hub) and `/user-management`.
+
+The header also has an **Inbox** button with a counter (see below).
+
+## Creating an application
+
+**+ New application** opens a dialog. Choose a **new customer** or an **existing customer** (search the directory; if the
+company name is already registered the dialog offers the existing customer). The **PIC Marketing** defaults to the signed-in
+user and can be changed. A new application is created as a draft in the active workflow. It has no FAP number yet: the
+**Generate FAP number** button creates it when it is needed. Before the first save only the FAP form, Financial statements and
+Pre Analysis form tabs can be opened.
+
+## The application workspace
+
+The top stepper shows the stages of the workflow the application runs on. The tabs depend on the stage.
+
+| Tab | Content |
+| --- | --- |
+| FAP Form | The FAP form sections: Debtor Identity and Classification, Registration Office and Company Domicile, Primary Contact (PIC), Business Profile and Deed Legality, Industry Segmentation and Active Projects, Financing Purpose and Fixed Assets, References, Financing Proposal, Financial Statements. A live preview of the FAP sheet sits beside the form. |
+| Legal | Deeds (establishment and amendments) with number, date, ministerial decree and remarks category |
+| Stakeholders | Directors, commissioners and shareholders |
+| Document Comparison | The signed FAP compared with the data on the form |
+| Document Checklist | The documents the workflow requires, with upload and verification status |
+| Pre Analysis Form | The Pre-Analysis form (Pre-Analysis stage), with the **Pre-analysis Documents** comparison of the signed document (see below) |
+| Submit | What is still missing, and the button that submits the stage |
+| Approvals | Approval steps and rounds of the stage, group, sections and documents |
+| Activity | The audit trail of this application |
+
+A tab is offered only when the user has the matching view authority; saving a section needs the matching edit authority
+(for example `CRM_LEGAL_EDIT`, `CRM_STAKEHOLDER_EDIT`, `CRM_FINANCING-UNIT_EDIT`).
+
+### Legal and stakeholders
+
+A deed has its own approval state: Not submitted, In approval, Approved or Rejected. An approved deed is locked; a rejected
+deed (or one reopened by the rejection of its stage or group) is changed and submitted again. Who approves a deed is decided by
+the approval assigned to the Legal section in the workflow. Stakeholders are people or companies with their identity documents
+and share ownership.
+
+### OCR
+
+OCR is a suggestion. Names and dates must be checked by a person. It runs in a Python service that the backend starts and
+keeps loaded.
+
+| Where | Document | What it fills |
+| --- | --- | --- |
+| FAP Form, Debtor Identity section: NIB scan | NIB | NIB number, company name, address, administrative regions, contacts and issue date |
+| FAP Form: NPWP scan | Company NPWP | The NPWP data of the company (NPWP pop-up) |
+| Legal tab, stakeholder editor | KTP, NPWP, Passport, KITAS | The identity fields of the person (KTP + NPWP for Indonesian people, Passport + KITAS for foreigners) |
+| Document Comparison | Signed FAP | The differences between the signed document and the form data |
+
+The regions of a NIB are matched against the master data (village, district, city, province, postal code). If the OCR service
+cannot be reached, the NIB modal can fall back to reading the picture in the browser; if nothing can be read, the fields stay
+empty and are filled by hand. A signed FAP is checked to be a real FAP form before it is stored.
+
+### Pre-Analysis: the signed document comparison
+
+The Pre-Analysis form is printed, signed and uploaded again. The comparison checks that the signed paper still says what the
+system says.
+
+1. **Upload.** On the Pre-analysis Documents tab choose the signed file (PDF or image, up to 20 MB and 30 pages). The checklist
+   does not take this document: it can only be uploaded here. A file that is not a Pre-Analysis document is refused.
+2. **Scan.** The system freezes the form as it is now and the OCR service reads the file. While it reads, the tab shows
+   "scanning" and the **Submit** button stays disabled; a big file can take a minute or more. **Re-scan OCR** reads the same file
+   again, **Check again** reloads the result.
+3. **Differences table.** Every printed piece of the seven sections is listed with what the system says, what the signed paper
+   says and a status: **Match**, **Different**, **Not read** (the OCR was not sure; never counted as a difference), **Missing**
+   or **Extra**. Short fields (up to 40 letters), dates, numbers and ticks must be exactly equal; free text matches from 90 percent
+   equal letters when its numbers are equal. There is a table view, a focus view (one section with the page next to it) and a
+   side-by-side view of the system form and the signed file.
+4. **Notes.** The verification remarks are written under the table and saved with **Save remarks**; they are kept with the file.
+5. **Archive.** Every upload, submit and decision freezes a version. The archive lists them, newest first: the form exactly as it
+   was, the signed file, the differences and the remarks. An archived version can be read but never changed.
+6. **Submit.** **Submit Pre-analysis Document** locks the file and its comparison and hands it to the approvers (the
+   comparison section of the Pre-Analysis stage, or the document approval when the workflow has no section for it). Unsaved
+   remarks are saved first.
+7. **Approval.** Approvers decide on the Approvals tab or in the Inbox. A rejection shows who rejected it and why, and unlocks the
+   file: upload a corrected file (or fix the form) and submit again. After a submit, a new upload restarts the approval.
+
+## Workflow: stages, groups and approvals
+
+A **workflow** is a configuration made of:
+
+- **Groups** and **stages** inside them. Groups with the same order run in parallel, and so do stages with the same order inside
+  a group.
+- For each stage: the **form** it uses (FAP form, Pre-analysis form, ICLF form), the **documents** it needs (default and
+  mandatory flags) and the **mandatory fields**.
+- **Approval assignments** that attach a Master Approval to a group, a stage, a section (for example the Legal deeds) or a single
+  document.
+
+Only one workflow is active at a time and new applications use it. A workflow is edited as a draft, validated, activated,
+duplicated or deleted (never while active), and every saved version is kept in its history. The seed contains the workflows
+"Alur Pembiayaan Alat Berat" and two variants; the active one is **akta wajib** (mandatory documents plus at least one deed with
+number and date). Its default structure is:
 
 ```mermaid
-flowchart TD
-    classDef startNode fill:#0284c7,stroke:#0369a1,stroke-width:2px,color:#fff;
-    classDef mktNode fill:#eff6ff,stroke:#2563eb,stroke-width:2px,color:#1e3a8a;
-    classDef ocrNode fill:#f0fdf4,stroke:#16a34a,stroke-width:2px,color:#14532d;
-    classDef bsNode fill:#fefce8,stroke:#ca8a04,stroke-width:2px,color:#713f12;
-    classDef caNode fill:#faf5ff,stroke:#9333ea,stroke-width:2px,color:#581c87;
-    classDef comNode fill:#f0fdfa,stroke:#0d9488,stroke-width:2px,color:#134e4a;
-    classDef endNode fill:#16a34a,stroke:#15803d,stroke-width:2px,color:#fff;
-    classDef rejectNode fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#991b1b;
-
-    START([Mulai: Login Marketing / MKT]):::startNode --> NEW_APP[1. Klik '+ New Application'\nSistem Buat Draft & No. Register FAP Otomatis]:::mktNode
-
-    subgraph SUB_FAP ["TAHAP 1: FAP INTAKE (PROFIL & IDENTITAS DEBITUR)"]
-        NEW_APP --> CUST_TYPE{Pilih Kategori Debitur}:::mktNode
-        CUST_TYPE -- Customer Baru --> INPUT_NEW[Input Nama Perusahaan, NIB 13 Digit, NPWP 15/16 Digit]:::mktNode
-        CUST_TYPE -- Customer Lama --> INPUT_EXIST[Pilih dari Master Customer Directory CRM]:::mktNode
-        
-        INPUT_NEW --> OCR_NIB[Upload Berkas NIB ➔ Scan OCR NIB Engine]:::ocrNode
-        INPUT_EXIST --> OCR_NIB
-        
-        OCR_NIB --> RESOLVE_WILAYAH[Resolusi Wilayah Otomatis dari Master Data:\nKelurahan ➔ Kecamatan ➔ Kota ➔ Provinsi ➔ Kode Pos]:::ocrNode
-        RESOLVE_WILAYAH --> PIC_FORM[Input Identitas PIC: Nama, Jabatan, HP, Email, Alamat]:::mktNode
-        PIC_FORM --> MIRROR_PREVIEW[Live Excel Mirror Preview & Cetak Dokumen A4]:::mktNode
-        MIRROR_PREVIEW --> SAVE_FAP[Klik 'Save Changes'\nTersimpan ke DB & Tetap di FAP Stage]:::mktNode
+flowchart LR
+    subgraph MKT [Group: Marketing, runs in parallel]
+        FAP[FAP Stage<br/>FAP form]
+        PA[Pre-analysis<br/>Pre-analysis form]
     end
-
-    subgraph SUB_LEGAL ["TAHAP 2: LEGALITAS & STRUKTUR PEMEGANG SAHAM"]
-        SAVE_FAP --> LEGAL_TAB[Buka Tab Legal: Perekaman Akta Perusahaan]:::mktNode
-        LEGAL_TAB --> DEEDS_INPUT[Perekaman Akta Pendirian & Akta Perubahan Terakhir\n+ Tanggal SK Kemenkumham RI]:::mktNode
-        DEEDS_INPUT --> STAKEHOLDERS[Perekaman Pengurus & Pemegang Saham]:::mktNode
-        STAKEHOLDERS --> OCR_KTP[Upload KTP Pengurus ➔ Scan OCR KTP Engine]:::ocrNode
-        OCR_KTP --> KTP_AUTOFILL[Ekstrak NIK, Nama, Alamat, RT/RW, Pekerjaan\nKalkulasi Usia Otomatis & Masa Berlaku Seumur Hidup]:::ocrNode
-        KTP_AUTOFILL --> SHARE_CHECK{Total Porsi Saham <= 100%?}:::mktNode
-        SHARE_CHECK -- Melebihi 100% --> SHARE_ERR[Peringatan Validasi Saham]:::rejectNode
-        SHARE_ERR --> STAKEHOLDERS
-        SHARE_CHECK -- Valid --> SUBMIT_BS[Klik 'Submit to BS']:::mktNode
+    subgraph COM [Group: Committee]
+        ICLF[ICLF<br/>ICLF form]
     end
-
-    subgraph SUB_BS ["TAHAP 3: VERIFIKASI CABANG (BRANCH SUPPORT)"]
-        SUBMIT_BS --> BS_CHECK[BS Periksa Fisik Dokumen & Keabsahan Akta]:::bsNode
-        BS_CHECK --> BS_VERDICT{Hasil Pemeriksaan BS?}:::bsNode
-        BS_VERDICT -- Ditolak / Berkas Kurang --> BS_RETURN[Return ke MKT dengan Catatan Perbaikan]:::rejectNode
-        BS_RETURN --> NEW_APP
-        BS_VERDICT -- Sesuai (Checked) --> HEAD_BS_APP[Head BS Otorisasi: 'Approve Deed']:::bsNode
-        HEAD_BS_APP --> START_REVIEW[Klik 'Start CA & Legal Review'\nTahap Pre-Analysis Aktif]:::bsNode
-    end
-
-    subgraph SUB_REVIEW ["TAHAP 4: ANALISIS KREDIT & LEGAL (DUAL SIGN-OFF)"]
-        START_REVIEW --> CA_ANALYSIS[Credit Analyst / CA:\n• Input Fasilitas Bank Berjalan\n• Input Unit Alat Berat LiuGong\n• Spreading Laporan Keuangan 3 Tahun\n• Validasi Balance & Rasio: CR, DER, NPM]:::caNode
-        START_REVIEW --> LEGAL_ANALYSIS[Legal Counsel / LEGAL:\n• Analisis Anggaran Dasar & Kuasa Direksi\n• Legal Due Diligence\n• Penyusunan Opini Hukum]:::caNode
-        
-        CA_ANALYSIS --> SIGN_CA[Sign-off CA]:::caNode
-        LEGAL_ANALYSIS --> SIGN_LEGAL[Sign-off Legal]:::caNode
-        
-        SIGN_CA --> DUAL_CHECK{Keduanya Sudah Sign-off?}:::caNode
-        SIGN_LEGAL --> DUAL_CHECK
-    end
-
-    subgraph SUB_COMMITTEE ["TAHAP 5: KEPUTUSAN KOMITE PEMBIAYAAN"]
-        DUAL_CHECK -- Ya --> COMMITTEE_QUEUE[Aplikasi Masuk ke Antrean Komite Kredit]:::comNode
-        COMMITTEE_QUEUE --> COMMITTEE_MEETING[Sidang Komite Pembiayaan]:::comNode
-        COMMITTEE_MEETING --> DECISION{Keputusan Komite}:::comNode
-        DECISION -- Return --> COM_RETURN[Return ke Tahap Sebelumnya]:::rejectNode
-        COM_RETURN --> NEW_APP
-        DECISION -- Reject --> COM_REJECT([Aplikasi DITOLAK / REJECTED]):::rejectNode
-        DECISION -- Approve --> COM_APPROVE([Aplikasi DISETUJUI / APPROVED]):::endNode
-    end
-
-    COM_APPROVE --> POST_APPROVED[Data Aplikasi Terkunci & Siap Terbit Offering Letter]:::endNode
+    MKT --> COM
+    COM --> DONE([Approved])
 ```
 
----
+Documents of the active workflow: FAP, NIB, NPWP, KTP or passport and the Pre-analysis sheet are mandatory; the stakeholders'
+NPWP or E-KITAS, the Deed and the ICLF credit committee sheet are listed but optional.
 
-## 🎯 Panduan Alur Penggunaan CRM (Langkah demi Langkah)
+### Master Approval
 
-### 1. Inisiasi Aplikasi Baru (Role: Marketing / MKT)
-1. **Buka Workspace CRM**: Masuk ke menu **Applications** atau **Overview**.
-2. **Buat Aplikasi Baru**:
-   - Klik tombol **`+ New Application`**.
-   - Sistem secara otomatis membuat nomor registrasi FAP (*Financing Application Form*) baru yang unik (contoh: `018/AF/X/2026`).
-   - Aplikasi berada pada status awal `DRAFT` dan tahap **`FAP Stage`**.
-3. **Pilih Kategori Debitur**:
-   - **Customer Baru (*New Customer*)**: Masukkan Nama Perusahaan, jenis entitas usaha (*Corporate / Commercial / Micro*), nomor NIB (13 digit), dan nomor NPWP (15 atau 16 digit).
-   - **Customer Lama (*Existing Customer*)**: Pilih nama debitur dari direktori master customer yang sudah tersimpan untuk mengisi otomatis profil historisnya.
+A Master Approval (in Customize master data) is an ordered list of **levels**. Each level asks for an **authority** (anyone who
+holds it can decide) or for the **PIC Marketing** of the application. Several authorities on one level are asked together; the next
+level starts after the previous one is approved. Examples in the seed: FAP approval by Business Support, then Credit Analyst and
+Legal; Pre-analysis by PIC Marketing, Credit Analyst, then Business Support and Legal; ICLF by Legal, then Management. Approvals
+have their own history and versions and can be cloned, activated and deactivated.
 
----
+### Submit, approve, reject
 
-### 2. Otomasi Dokumen NIB & Resolusi Wilayah Master Data
-1. Klik tombol **`OCR Scan NIB`** pada panel formulir.
-2. Unggah berkas dokumen NIB calon debitur (format PDF atau gambar).
-3. Engine OCR membaca dan mengekstrak data penting:
-   - Nomor NIB (13 digit) & Tanggal Terbit NIB.
-   - Nama Perusahaan (*Company Name*).
-   - Alamat lengkap perusahaan, RT, RW, dan Kode Pos.
-4. **Hierarchical Master Data Lookup (Pencarian Wilayah Berjenjang)**:
-   - Jika dokumen hanya mencantumkan nama desa/kelurahan atau kode pos tertentu (misalnya: `"Karet Semanggi"` atau `"12930"`), sistem otomatis melakukan penelusuran hierarki ke atas pada Master Data:
-     $$\text{Kelurahan: Karet Semanggi} \longrightarrow \text{Kecamatan: Setiabudi} \longrightarrow \text{Kota: Jakarta Selatan} \longrightarrow \text{Provinsi: DKI Jakarta} \longrightarrow \text{Kode Pos: 12930}$$
-5. Klik **`Terapkan ke Formulir / Auto-Fill`** untuk memasukkan data hasil OCR langsung ke kolom Section 02 (Domisili & Wilayah).
+1. The Submit tab lists what is missing (mandatory fields, documents) and submits the stage. Everything under the stage is then locked: the form, the signed documents, Legal (no new deed, no new deed file), the documents that come in with the form and the documents that have no form (no new file, no new document type in the checklist). A change after that is a change request (planned); until it exists the only way back is a rejection.
+2. The steps of the assigned approval get status Waiting or Pending and the holders of the authority are notified.
+3. An approver approves or rejects a step in the Approvals tab or from the Inbox. A rejection reopens what the submit had locked
+   and the application is submitted again in a new round. Earlier rounds stay as history.
+4. When every step of a scope is approved the scope is Approved; states are In progress, In approval, Rejected and Approved.
 
----
+## Inbox, Document desk and notifications
 
-### 3. Perekaman Data PIC & Side-by-Side Live Excel Mirror
-1. **Identitas PIC (Penanggung Jawab)**:
-   - Masukkan Nama PIC, Jabatan (contoh: Direktur Utama), Nomor Telepon / HP, Email, dan Alamat Tempat Tinggal PIC.
-2. **Live Excel Mirror**:
-   - Tampilan di sebelah kanan menyajikan lembar formulir aplikasi (*Live Excel Mirror*) sesuai format cetak resmi PT LiuGong Finance Indonesia.
-   - Setiap ketikan pada formulir kiri langsung ter-sinkronisasi (*live update*) ke lembar formulir di sebelah kanan.
-3. **Cetak Dokumen Resmi A4**:
-   - Klik tombol **`Cetak Dokumen A4`** untuk membuka dialog cetak beresolusi tinggi yang terisolasi, siap dicetak langsung ke kertas A4 atau disimpan dalam format PDF tanpa terpotong dan tanpa elemen antarmuka web yang bocor.
-4. **Penyimpanan**:
-   - Klik tombol **`Save Changes`**. Data aplikasi dan profil debitur langsung tersimpan ke basis data (*database*), aplikasi **tetap berada di FAP Stage**, dan pengguna tidak terlempar ke halaman lain.
+- **Inbox** collects what waits for the signed-in user across all applications, in three tabs: **Document checklist** (files to upload or
+  fix), **Submit** (stages ready to submit) and **Approvals** (steps waiting for the user's approval). Notifications link
+  straight to the right item.
+- **Document desk** lists checklist documents by status: Needs action, Needs changes, Waiting verification, Missing file,
+  Verified, All documents, with search, sorting and export.
+- **Notifications** have a bell in the header and a page. They are created for workflow steps, documents, deeds, document
+  comparison and PIC assignment, and are marked as read by the user.
 
----
+## Freeze and versions
 
-### 4. Legalitas Perusahaan & OCR KTP Pengurus (Role: Marketing & Legal)
-1. Pindah ke tab **Legal**.
-2. **Perekaman Akta Notaris**:
-   - **Akta Pendirian**: Masukkan Nomor Akta Pendirian, Tanggal Akta Pendirian, dan Nama Notaris.
-   - **Akta Perubahan Terakhir**: Masukkan Nomor Akta Perubahan, Tanggal Akta, serta Nomor dan Tanggal SK Pengesahan Kemenkumham RI.
-3. **Perekaman Pengurus & Pemegang Saham (*Stakeholders*)**:
-   - Daftarkan susunan Direksi, Komisaris, dan Pemegang Saham.
-   - Klik tombol **`Scan KTP`** untuk stakeholder perorangan (WNI):
-     - Engine OCR mengekstrak NIK, Nama Lengkap, Alamat, RT/RW, dan Pekerjaan.
-     - Tanggal lahir dikonversi otomatis menjadi **Usia (*Age Years & Months*)** yang terkunci (*greyed out*).
-     - Masa berlaku KTP otomatis diatur sebagai **SEUMUR HIDUP**.
-   - Masukkan porsi saham masing-masing pihak. Sistem otomatis memvalidasi bahwa total persentase saham tidak boleh melebihi 100%.
-4. **Penyerahan Aplikasi ke Cabang**:
-   - Klik tombol **`Submit to BS`** untuk menyerahkan berkas ke tim Branch Support. Status berubah menjadi `SUBMITTED_TO_BS`.
+An immutable copy (a new version, the earlier one stays) is made when a signed FAP file is uploaded, when a stage is submitted
+and when its approval is decided. A freeze holds the FAP form data, the Pre-Analysis form, the approval steps of every round,
+the document checklist with its files, and the workflow version the application ran on. Master values are stored as literal
+codes and names, so later master data changes do not alter a snapshot. Workflows and Master Approvals keep their own version
+history, with the applications that ran on each version. The API refuses any change to a frozen FAP archive.
 
----
+## Activity
 
-### 5. Verifikasi Dokumen Cabang (Role: Branch Support & Head BS)
-1. **Branch Support (BS)**:
-   - Login dengan akun ber-role **Branch Support (BS)**.
-   - Buka aplikasi di antrean verifikasi.
-   - Periksa keabsahan fisik berkas akta dan KTP pengurus.
-   - Berikan status verifikasi akta: `Checked` atau `Reject` beserta catatan pemeriksaan notaris.
-2. **Head of Branch Support (HEAD_BS)**:
-   - Login dengan akun ber-role **Head of Branch Support (HEAD_BS)**.
-   - Lakukan otorisasi akhir pemeriksaan akta melalui tombol **`Approve Deed`**.
-3. **Mulai Tahap Analisis Kredit**:
-   - BS menekan tombol **`Start CA & Legal Review`**.
-   - Tahap aplikasi resmi beralih ke tahap **Pre-analysis**, dan status berubah menjadi `IN_CA_LEGAL_REVIEW`.
+The Activity page and the Activity tab show who did what, when, in which section and tab, with the status before and after and
+the changed values. Entries are written by the application as things happen; the application has no code that edits or deletes
+them. The database itself has no triggers that block changes to the table.
 
----
+## User Management
 
-### 6. Dual Review: Analisis Kredit & Legal (Role: CA & LEGAL)
-Pada tahap ini, Credit Analyst dan Legal Officer melakukan review secara independen:
+For accounts with `manage_system` (open from the Apps Hub): **Users**, **Roles**, **Authorities**, **Departments**,
+**Applications**, **Sessions** and **Audit**. Roles are data (`users_roles` with a set of authorities per role), not code. Admins
+create users, assign roles per application, set the session timeout, end sessions (force logout) and change authorities. The seed
+has CRM roles such as Marketing (MKT), Business Support (BS), Credit Analyst (CA), Legal Officer (LEGAL), Credit Committee, Quality
+Assurance (QA), Finance, Legal Approval and Super Admin; what each role may do is decided by its authorities in the database, so
+check User Management rather than this list.
 
-1. **Credit Analyst (CA)**:
-   - **Fasilitas Bank**: Mendaftarkan fasilitas kredit perbankan yang sedang aktif dimiliki debitur.
-   - **Unit Pembiayaan**: Menentukan nilai pembiayaan (*Financing Value*), uang muka (*Down Payment*), tenor, bunga, metode bayar (*In Advance / In Arrear*), dan unit alat berat LiuGong yang dipesan.
-   - **Laporan Keuangan 3 Tahun**: Memasukkan neraca dan laba rugi 3 tahun terakhir. Sistem otomatis memeriksa keseimbangan neraca (*Balance Check*) dan menghitung rasio likuiditas/profitabilitas (*Current Ratio*, *DER*, *NPM*).
-   - Klik **`Sign off · CA`** setelah analisa kredit tuntas.
-2. **Legal Counsel (LEGAL)**:
-   - Memeriksa anggaran dasar, batasan kewenangan meminjam (*Borrowing Authority*), dan potensi sengketa hukum.
-   - Menerbitkan dokumen **Legal Opinion**.
-   - Klik **`Sign off · Legal`** setelah aspek hukum terpenuhi.
+## Running the application
 
----
-
-### 7. Keputusan Komite Pembiayaan (Role: Credit Committee)
-1. Setelah kedua pihak memberikan tanda tangan digital (*Dual Sign-off*), status aplikasi otomatis bergerak ke `CREDIT_COMMITTEE_REVIEW`.
-2. Login dengan akun ber-role **Credit Committee**.
-3. Komite meninjau ringkasan komprehensif profil debitur, kelayakan kredit, opini legal, dan jaminan alat berat.
-4. Komite menetapkan keputusan final:
-   - **APPROVE**: Aplikasi disetujui penuh (`APPROVED`). Seluruh data terkunci permanen, dan siap diterbitkan *Offering Letter (Surat Penawaran Pembiayaan)*.
-   - **REJECT**: Permohonan ditolak (`REJECTED`) dengan pencatatan alasan resmi pada sistem.
-   - **RETURN**: Aplikasi dikembalikan (`RETURNED`) ke tahap sebelumnya untuk penyesuaian syarat pembiayaan.
-
----
-
-### 8. Audit Trail & Log Aktivitas Permanen
-- Seluruh riwayat perubahan status, waktu eksekusi, aktor pelaksana, dan catatan keputusan terekam secara otomatis di tab **Activity**.
-- Menggunakan database *append-only triggers* yang menjamin bahwa catatan audit tidak dapat diubah maupun dihapus (*tamper-proof*).
-
----
-
-## 🧭 Alur Masuk Aplikasi
-
-1. Buka alamat aplikasi, lalu **login** dengan username dan password dari portal.
-2. **Apps Hub (Gallery)** menampilkan aplikasi yang boleh diakses akun tersebut: *CRM Dashboard* dan *User Management*.
-3. **CRM Dashboard** berisi menu Overview, Applications, Document desk, Customers, Customize master data, Notifications, dan Activity.
-   Menu yang tampil mengikuti hak akses (authority) dari role akun.
-4. **User Management** (khusus yang punya akses `manage_system`) dipakai untuk menambah user, mengatur role dan akses per aplikasi,
-   menghentikan sesi, serta melihat audit log.
-
-Sesi berakhir otomatis bila tidak ada aktivitas (default 15 menit, bisa diatur per user; admin tanpa batas).
-
-## 👥 Role dalam Alur Pembiayaan
-
-| Role | Peran di alur |
-| :--- | :--- |
-| Marketing (MKT) | Membuat aplikasi, mengisi profil, PIC, legalitas, dokumen, dan mengajukan ke BS |
-| Business Support (BS) | Memeriksa dokumen dan akta, memulai review CA & Legal |
-| Head Branch Support | Menyetujui akta |
-| Credit Analyst (CA) | Fasilitas, unit, laporan keuangan, sign-off kredit |
-| Legal Officer | Analisis hukum, opini legal, sign-off legal |
-| Credit Committee | Keputusan akhir: Approve, Reject, atau Return |
-| Administrator | Akses penuh dan pengelolaan user |
-
-## 💻 Menjalankan Aplikasi
-
-Butuh Node.js 22+, pnpm 9, MySQL 8, dan Python 3.12 (untuk OCR).
+Needs Node.js 22+, pnpm 9, MySQL 8 and Python 3.12 (for OCR).
 
 ```sh
 pnpm install
-cp apps/backend/.env.example apps/backend/.env   # isi DB_HOST, DB_USER, DB_PASSWORD, DB_NAME (MySQL)
-mysql -u root -p < apps/backend/db/current-schema.sql   # membuat database crm_liugong dan semua tabel
-mysql -u root -p < apps/backend/db/current-seed.sql     # data referensi / master dan workflow default
-pnpm user:create admin "<password>" "System Admin" --admin   # hanya untuk database baru
-pnpm dev                                         # aplikasi: http://localhost:3000 · API: http://localhost:3001
+cp apps/backend/.env.example apps/backend/.env   # fill DB_HOST, DB_USER, DB_PASSWORD, DB_NAME (MySQL); JWT_SECRET unless NODE_ENV=development
+mysql -u root -p < apps/backend/db/1-schema.sql   # creates the crm_liugong database and every table
+mysql -u root -p < apps/backend/db/2-seed.sql     # reference / master data and the default workflow
+pnpm user:create admin "<password>" "System Admin" --admin   # new database only
+pnpm dev                                          # app: http://localhost:3000, API: http://localhost:3001
 ```
 
-Buka aplikasi di **<http://localhost:3000>**. Port 3001 hanya untuk API, bukan tampilan.
+Open the app at **<http://localhost:3000>**. Port 3001 is the API only, not a screen.
 
-OCR dokumen (KTP, NPWP, NIB, FAP, paspor, KITAS) memakai layanan Python di `apps/backend/ocr`. Cara memasangnya ada di bagian OCR
-di [TECHNICAL.md](TECHNICAL.md).
+Document OCR (KTP, NPWP, NIB, FAP, passport, KITAS, signed Pre-Analysis) uses the Python service in `apps/backend/ocr`. How to install it is in the OCR
+section of [TECHNICAL.md](TECHNICAL.md).
 
-Dokumentasi teknis (struktur monorepo, database, API, keamanan, skrip, performa) ada di **[TECHNICAL.md](TECHNICAL.md)**.
+Technical documentation (monorepo layout, database, API, security, scripts, performance) is in **[TECHNICAL.md](TECHNICAL.md)**.
 
 ---
-Hak Cipta © 2026 **PT LiuGong Finance Indonesia**. Seluruh hak cipta dilindungi undang-undang.
+Copyright © 2026 **PT LiuGong Finance Indonesia**. All rights reserved.

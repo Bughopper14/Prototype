@@ -1,10 +1,11 @@
-# Python OCR service (invoked by the Next.js API through ocr_cli.py)
+# Python OCR worker (apps/backend/ocr/ocr_worker.py, started by the NestJS API; ocr_cli.py is for use by hand).
+# Versions are the ones installed in .venv. Direct dependencies only; onnxruntime comes with rapidocr-onnxruntime
+# (OCR_DEVICE=auto uses DirectML when onnxruntime-directml is installed instead).
 rapidocr-onnxruntime==1.4.4
-opencv-python
-numpy
-Pillow
-pymupdf
-pydantic>=2
-pytesseract
-pdf2image
-pymysql
+opencv-python==5.0.0.93
+numpy==2.5.4
+Pillow==13.0.0
+pymupdf==2.1
+pydantic==2.14.3
+pytesseract==0.3.13
+PyMySQL==1.2.3
