@@ -21,17 +21,13 @@ export function PreAnalysisTab() {
   } = useWorkspace();
   return (
     <>
-      {tab === 8 && !draft.isNew && a?.id && (
-        <div className="customer-reference" style={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 12}}>
-          <PaArchiveButton a={a} notify={notify} />
-        </div>
-      )}
       {tab === 8 && (
         <PreAnalysisForm
           key={draft.isNew ? 'new-preana' : draft.id || a.id}
           applicationId={draft.id || a.id || 'new'}
           application={draft}
           isNew={draft.isNew}
+          headerActions={!draft.isNew && a?.id ? <PaArchiveButton a={a} notify={notify} /> : undefined}
           busy={busy}
           assignedPreAnalysisNo={assignedPreAnalysisNo}
           onSaveNewApplication={saveNewApplication}

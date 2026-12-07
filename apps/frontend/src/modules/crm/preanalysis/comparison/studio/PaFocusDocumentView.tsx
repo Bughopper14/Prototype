@@ -1,5 +1,5 @@
 /** Focused 3-column view: the differences of the section, the system document with the field outlined, and the signed file (the counterpart of FapFocusDocumentView). */
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
@@ -20,8 +20,13 @@ export function PaFocusDocumentView({
   onBack: () => void;
 }) {
   const {a, systemForm, systemNames} = usePaStudio();
-  const [pct, setPct] = useState(100);
+  const [pct, setPct] = useState(150);
   const {ref, fit} = useFitZoom();
+  // a text with no field in the system form has nothing to spotlight: the system page goes back to its top left instead of staying where the last field was
+  const noSystemField = !!rows.find(r => r.field === focusedField)?.noSystemField;
+  useEffect(() => {
+    if (noSystemField) ref.current?.scrollTo({top: 0, left: 0});
+  }, [focusedField, noSystemField, ref]);
 
   const currentIdx = Math.max(0, rows.findIndex(r => r.field === focusedField));
   const current = rows[currentIdx];
@@ -109,24 +114,14 @@ export function PaFocusDocumentView({
             </div>
           </div>
           <div className="fap-r2-doc-body">
-            {current.noSystemField ? (
-              <div style={{borderLeft: '3px solid #f59e0b', background: '#fffbeb', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 12.5, color: '#92400e'}}>
-                <strong>This text is on the signed document but has no field in the system form.</strong>
-                <div style={{marginTop: 2, color: '#475569'}}>Nothing is outlined on the system data.</div>
-              </div>
-            ) : (
-              <div style={{borderLeft: '3px solid #2563eb', background: '#ffffff', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 12.5, color: '#0f172a'}}>
-                <strong>{current.label}:</strong> {current.systemValue || 'Empty'}
-              </div>
-            )}
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={current.noSystemField ? [] : [current.field]} zoom={fit * (pct / 100)} tone="system" />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={rows.filter(r => r.status !== 'match' && !r.noSystemField).map(r => r.field)} focus={current.noSystemField ? undefined : {key: current.field, pill: current.systemValue || 'Empty'}} zoom={fit * (pct / 100)} tone="system" />
             </div>
           </div>
         </section>
 
         {/* Signed file pane */}
-        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(100)} focusKey={current.field} callout={{label: current.label, value: current.ocrValue || (current.detail === 'NOT_READ' ? 'Not read' : 'Not on document')}} />
+        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(150)} showPercent focusKey={current.field} />
       </div>
     </div>
   );

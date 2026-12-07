@@ -149,6 +149,8 @@ export interface SignatoryItem {
 export interface PreAnalysisFormProps {
   /** Only the document of the saved form, without the fields (the Document Comparison). */
   previewOnly?: boolean;
+  /** Buttons at the right end of the company bar (the FAP form has its archive and layout buttons there). */
+  headerActions?: React.ReactNode;
   applicationId: string;
   application?: any;
   customer?: any;

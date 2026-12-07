@@ -7,6 +7,7 @@ import {useLayoutEffect, useRef, useState} from 'react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {findPreviewCell} from '@/modules/crm/preanalysis/lib/preview-cells';
+import {leafCells, spotlight, tintCell} from '@/modules/crm/preanalysis/lib/spotlight';
 
 export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of the focus view: outlined harder and brought to the middle of the pane. */ focusKey?: string}) {
   const {rows, systemForm, systemNames} = usePaStudio();
@@ -18,40 +19,38 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
     const src = sourceRef.current;
     if (!src) return;
     const copy = src.cloneNode(true) as HTMLElement;
-    for (const row of rows) {
+    const diff = rows.filter(r => r.status !== 'match');
+    for (const row of diff) {
       const el = findPreviewCell(copy, row.field);
-      if (!el) continue;
-      const canWrite = !el.querySelector('img, svg, canvas');
-      if (canWrite && row.status !== 'match') el.textContent = row.ocrValue || (row.detail === 'NOT_READ' ? 'Not read' : '');
-      if (row.status !== 'match') {
-        el.style.outline = `${Math.max(3, Math.round(3 / Math.max(zoom, 0.1)))}px solid #f59e0b`;
-        el.style.outlineOffset = '2px';
-        el.style.background = 'rgba(245, 158, 11, 0.14)';
-        el.style.borderRadius = '4px';
-      }
-    }
-    if (focusKey) {
-      const el = findPreviewCell(copy, focusKey);
-      if (el) {
-        el.setAttribute('data-pa-focus', '1');
-        el.style.outline = `${Math.max(4, Math.round(4 / Math.max(zoom, 0.1)))}px solid #d97706`;
-        el.style.outlineOffset = '2px';
-        el.style.background = 'rgba(245, 158, 11, 0.22)';
-        el.style.borderRadius = '4px';
+      // a cell that prints a label before the value ("No. : ...") keeps it
+      if (el && !el.querySelector('img, svg, canvas')) {
+        const prefix = /^No\.\s*:\s*/.exec(el.textContent || '')?.[0] || '';
+        // an empty cell keeps the height of the system cell, so its box stays visible
+        const h = findPreviewCell(src, row.field)?.getBoundingClientRect().height || 0;
+        if (h) el.style.minHeight = `${Math.round(h)}px`;
+        el.textContent = prefix + (row.ocrValue || (row.detail === 'NOT_READ' ? 'Not read' : ''));
       }
     }
     setHtml(copy.innerHTML);
-  }, [rows, systemForm, systemNames, zoom, focusKey]);
+  }, [rows, systemForm, systemNames, zoom]);
 
-  // the focused field is brought to the middle of the pane that scrolls the document
+  // after the copy is on the screen: the differing fields are tinted, the focused one gets the spotlight
   useLayoutEffect(() => {
-    const el = shownRef.current?.querySelector<HTMLElement>('[data-pa-focus]');
-    const pane = shownRef.current?.closest<HTMLElement>('[data-pa-scroll]');
-    if (!el || !pane) return;
-    const r = el.getBoundingClientRect();
-    const c = pane.getBoundingClientRect();
-    pane.scrollTo({top: Math.max(0, pane.scrollTop + (r.top - c.top) - pane.clientHeight / 2 + r.height / 2)});
-  }, [html, focusKey]);
+    const shown = shownRef.current;
+    if (!shown) return;
+    const diff = rows.filter(r => r.status !== 'match');
+    const undo = leafCells(shown, diff.map(r => r.field)).map(el => tintCell(el, 'ocr'));
+    let clean: (() => void) | null = null;
+    if (focusKey) {
+      const el = findPreviewCell(shown, focusKey);
+      const row = rows.find(r => r.field === focusKey);
+      if (el) clean = spotlight(shown, el, row?.ocrValue || (row?.detail === 'NOT_READ' ? 'Not read' : 'Not on document'), 'ocr');
+    }
+    return () => {
+      undo.forEach(f => f());
+      clean?.();
+    };
+  }, [html, rows, focusKey]);
 
   return (
     <>

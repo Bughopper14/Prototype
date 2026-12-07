@@ -6,8 +6,8 @@ import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparis
 import {formatDateTime} from '@/shared/lib/format';
 
 export function PaFileHeaderCard() {
-  const {a, busy, preDoc, allFiles, activeFile, canUpload, scanning, stillReading, reload, sectionApproval, comparison, locked, approvalStatus, acceptAttr, setHistoryOpen, setError, upload, rerun} = usePaStudio();
-  const uploadLocked = !!preDoc?.replaceLocked || !!preDoc?.addLocked;
+  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, locked, approvalStatus, acceptAttr, setHistoryOpen, setError, upload, rerun} = usePaStudio();
+  const uploadLocked = !canUpload || !!preDoc?.replaceLocked || !!preDoc?.addLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -99,7 +99,7 @@ export function PaFileHeaderCard() {
           <span>Re-scan OCR</span>
         </button>
 
-        {canUpload && (
+        {mayUpload && (
           <>
             <button
               type="button"

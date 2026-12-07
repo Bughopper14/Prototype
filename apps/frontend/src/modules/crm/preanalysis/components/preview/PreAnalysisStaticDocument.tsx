@@ -11,6 +11,7 @@ import {useSlikReviews} from '@/modules/crm/preanalysis/hooks/useSlikReviews';
 import type {PreAnalysisState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisState';
 import {defaultInitialData} from '@/modules/crm/preanalysis/lib/defaults';
 import {findPreviewCell} from '@/modules/crm/preanalysis/lib/preview-cells';
+import {leafCells, spotlight, tintCell} from '@/modules/crm/preanalysis/lib/spotlight';
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 
 const noop = () => {};
@@ -41,6 +42,7 @@ export function PreAnalysisStaticDocument({
   zoom = 1,
   tone = 'system',
   scroll = true,
+  focus,
 }: {
   data: Partial<PreAnalysisData> | null | undefined;
   /** Names of the codes in the form (project status, recommendation) as frozen with it. */
@@ -50,6 +52,8 @@ export function PreAnalysisStaticDocument({
   tone?: 'system' | 'signed';
   /** Bring the first highlighted field to the middle of the pane. */
   scroll?: boolean;
+  /** The field of the focus view: spotlight with a pill of its value (the FAP focus view does the same). */
+  focus?: {key: string; pill: string};
 }) {
   const state = useStaticState(data || EMPTY, zoom, names);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -58,40 +62,20 @@ export function PreAnalysisStaticDocument({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const color = tone === 'system' ? '#2563eb' : '#f59e0b';
-    const fill = tone === 'system' ? 'rgba(37, 99, 235, 0.10)' : 'rgba(245, 158, 11, 0.14)';
-    const marked: {el: HTMLElement; outline: string; offset: string; background: string; radius: string}[] = [];
-    let first: HTMLElement | null = null;
-    for (const key of highlightKeys) {
-      const el = findPreviewCell(root, key);
-      if (!el) continue;
-      marked.push({el, outline: el.style.outline, offset: el.style.outlineOffset, background: el.style.background, radius: el.style.borderRadius});
-      el.style.outline = `${Math.max(3, Math.round(3 / Math.max(zoom, 0.1)))}px solid ${color}`;
-      el.style.outlineOffset = '2px';
-      el.style.background = fill;
-      el.style.borderRadius = '4px';
-      first = first || el;
-    }
-    // the first field is brought into the middle of the pane that scrolls the document (not the page)
-    const pane = root.closest<HTMLElement>('[data-pa-scroll]');
-    if (scroll && first && pane) {
-      const r = first.getBoundingClientRect();
-      const c = pane.getBoundingClientRect();
-      pane.scrollTo({
-        top: Math.max(0, pane.scrollTop + (r.top - c.top) - pane.clientHeight / 2 + r.height / 2),
-        left: Math.max(0, pane.scrollLeft + (r.left - c.left) - pane.clientWidth / 2 + r.width / 2),
-      });
+    const side = tone === 'system' ? 'system' : 'ocr';
+    // every field that differs is tinted like the FAP sheet; the focused one gets the spotlight
+    const undo = leafCells(root, highlightKeys).map(el => tintCell(el, side));
+    let clean: (() => void) | null = null;
+    if (focus) {
+      const el = findPreviewCell(root, focus.key);
+      if (el) clean = spotlight(root, el, focus.pill, side, scroll);
     }
     return () => {
-      for (const m of marked) {
-        m.el.style.outline = m.outline;
-        m.el.style.outlineOffset = m.offset;
-        m.el.style.background = m.background;
-        m.el.style.borderRadius = m.radius;
-      }
+      undo.forEach(f => f());
+      clean?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keysId, tone, zoom, scroll, state.data]);
+  }, [keysId, tone, zoom, scroll, state.data, focus?.key, focus?.pill]);
 
   return (
     <PreAnalysisContext.Provider value={state}>

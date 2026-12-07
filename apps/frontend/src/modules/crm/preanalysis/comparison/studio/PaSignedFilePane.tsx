@@ -11,6 +11,7 @@ export function PaSignedFilePane({
   onZoomIn,
   onZoomOut,
   onFit,
+  showPercent = false,
   callout,
   focusKey,
 }: {
@@ -20,6 +21,8 @@ export function PaSignedFilePane({
   onZoomOut: () => void;
   /** Back to a zoom that fits the width. */
   onFit?: () => void;
+  /** The focus view always shows the percentage (the FAP focus view does); the side by side view shows "Fit width" at 100%. */
+  showPercent?: boolean;
   /** The value the signed form shows for the focused field. */
   callout?: {label: string; value: string};
   /** The field of the focus view. */
@@ -64,7 +67,7 @@ export function PaSignedFilePane({
               setFitWidth(true);
               onFit?.();
             }}>
-            {fitWidth && pct === 100 ? 'Fit width' : `${pct}%`}
+            {!showPercent && fitWidth && pct === 100 ? 'Fit width' : `${pct}%`}
           </button>
           <button
             type="button"
