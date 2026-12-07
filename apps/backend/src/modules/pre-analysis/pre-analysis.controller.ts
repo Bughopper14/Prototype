@@ -1,6 +1,7 @@
 import {Controller, Get, Post, Put, Res} from '@nestjs/common';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/http/api-request';
 import {requireAuthority} from '../auth/session';
+import {APPLICATION_VIEW_AUTHORITIES} from '../applications/application-visibility';
 import {PreAnalysisService} from './pre-analysis.service';
 
 @Controller(API_PREFIX)
@@ -9,7 +10,7 @@ export class PreAnalysisController {
 
   @Get('applications/:id/pre-analysis')
   async get(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     return {success: true, ...(await this.preAnalysis.get(req.params.id, req.actor))};
   }
 

@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import {CRM} from '../../core/db/crm-tables';
 import {pool} from '../../core/db/pool';
+import {actorHasApplicationAdminView, visibleApplicationIdsForActor} from '../applications/application-visibility';
+import type {Actor} from '../auth/session';
 
 /** The items of the audit trail: the tab of the application where it happened (the ids are the screen's tab ids). */
 export const ACTIVITY_ITEM = {
@@ -98,17 +100,31 @@ export async function recordActivity(entry: ActivityEntry, actor: ActivityActor)
   }
 }
 
-/** Newest entries first, for the Activity page (all applications) or one application's Activity tab. */
-export async function activityFeed(options: {applicationId?: string; limit?: number} = {}) {
+/** Newest entries first, for the Activity page (filtered by applications visible to `actor`) or one application's Activity tab. */
+export async function activityFeed(options: {applicationId?: string; limit?: number; actor?: Actor} = {}) {
   const limit = Math.min(Math.max(Number(options.limit) || 200, 1), 500);
+  let whereSql = '';
+  let params: any[] = [];
+  if (options.applicationId) {
+    whereSql = 'WHERE l.application_id=?';
+    params = [options.applicationId];
+  } else if (options.actor && !actorHasApplicationAdminView(options.actor)) {
+    const [apps] = await pool.query<any[]>(
+      `SELECT id,workflow_freeze_id,created_by,mkt_pic_id FROM ${CRM.applications} WHERE deleted_at IS NULL`,
+    );
+    const visibleIds = [...(await visibleApplicationIdsForActor(pool, options.actor, apps))];
+    if (!visibleIds.length) return [];
+    whereSql = `WHERE l.application_id IN (${visibleIds.map(() => '?').join(',')})`;
+    params = visibleIds;
+  }
   const [rows] = await pool.query<any[]>(
     `SELECT l.*,p.company_name,a.application_number,a.workflow_freeze_id
      FROM ${CRM.applicationActivityLogs} l
      JOIN ${CRM.applications} a ON a.id=l.application_id AND a.deleted_at IS NULL
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
-     ${options.applicationId ? 'WHERE l.application_id=?' : ''}
+     ${whereSql}
      ORDER BY l.action_timestamp DESC,l.id LIMIT ${limit}`,
-    options.applicationId ? [options.applicationId] : [],
+    params,
   );
   const stageOf = await stagesOfEntries(rows);
   return rows.map(r => {

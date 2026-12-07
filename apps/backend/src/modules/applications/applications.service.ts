@@ -8,6 +8,7 @@ import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, reco
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {newNotification, notifyUsers} from '../activity/notifications';
 import type {Actor as SessionActor} from '../auth/session';
+import {assertCanViewApplication, filterVisibleApplications} from './application-visibility';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
 import {comparisonState} from '../documents/comparison-state';
 import {DocumentsRepository} from '../documents/documents.repository';
@@ -198,7 +199,7 @@ export class ApplicationsService {
   }
 
   async list(actor?: Actor, pendingApprovals?: {applicationId: string}[]) {
-    const [rows, branches, categories, premises, segments, roles, financing, deedApprovals, docCounts] = await Promise.all([
+    const [rawRows, branches, categories, premises, segments, roles, financing, deedApprovals, docCounts] = await Promise.all([
       this.apps.list(),
       this.ids.codes('branch'),
       this.ids.codes('businessCategory'),
@@ -209,6 +210,7 @@ export class ApplicationsService {
       this.legalData.approvalCounts(),
       this.documents.counts(),
     ]);
+    const rows = await filterVisibleApplications(this.db.pool, actor, rawRows);
     const progress = rows.length
       ? (
           await this.apps.pool.query<any[]>(
@@ -625,6 +627,7 @@ export class ApplicationsService {
   async detail(id: string, actor?: Actor): Promise<any> {
     const app = await this.apps.get(id);
     if (!app) return null;
+    if (actor) await assertCanViewApplication(this.db.pool, actor, app);
     const [cfg, saved, pic, progress, loadedChecks, raw] = await Promise.all([
       this.config.load(app.workflow_freeze_id),
       this.profiles.getProfile(id),
@@ -977,15 +980,17 @@ export class ApplicationsService {
     return application;
   }
 
-  async getNpwpPerusahaan(id: string) {
+  async getNpwpPerusahaan(id: string, actor?: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    if (actor) await assertCanViewApplication(this.db.pool, actor, app);
     return (await this.npwpPerusahaan.getByApplicationId(id)) ?? null;
   }
 
   async saveNpwpPerusahaan(id: string, body: Record<string, any>, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     this.assertFapFormOpen(app);
     const saved = await this.db.transaction(async conn => {
       const row = await this.npwpPerusahaan.upsertForApplication(id, body, by(actor), conn);
@@ -1030,23 +1035,35 @@ export class ApplicationsService {
 
     const placeholders = ids.map(() => '?').join(',');
     const [existing] = await this.apps.pool.query<any[]>(
-      `SELECT a.id, a.application_number, a.mkt_pic_id, p.company_name
+      `SELECT a.id, a.application_number, a.workflow_freeze_id, a.created_by, a.mkt_pic_id, p.company_name
        FROM ${CRM.applications} a
        LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
        WHERE a.id IN (${placeholders}) AND a.deleted_at IS NULL`,
       ids,
     );
     ensure(existing.length > 0, 'No matching applications found');
+    const visible = await filterVisibleApplications(this.db.pool, actor, existing);
+    ensure(visible.length === existing.length, 'You do not have permission to view or reassign one or more selected applications.', 403);
 
     const oldIds = existing.map((r: any) => r.mkt_pic_id).filter(Boolean);
     const oldNames = oldIds.length ? await this.mktPics.names(oldIds) : new Map();
 
-    await this.apps.pool.execute(
-      `UPDATE ${CRM.applications}
-       SET mkt_pic_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
-       WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-      [mktPicId, by(actor), ...ids],
-    );
+    await this.db.transaction(async conn => {
+      await conn.execute(
+        `UPDATE ${CRM.applications}
+         SET mkt_pic_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+        [mktPicId, by(actor), ...ids],
+      );
+      await conn.execute(
+        `UPDATE ${CRM.applicationApprovalSteps}
+         SET approver_user_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE application_id IN (${placeholders})
+           AND is_pic_marketing = 1
+           AND status IN ('WAITING', 'PENDING')`,
+        [mktPicId, by(actor), ...ids],
+      );
+    });
 
     const newPicLabel = pic.name || pic.username;
     for (const app of existing) {
@@ -1693,6 +1710,7 @@ export class ApplicationsService {
   async submitFapDocument(id: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
     const {fap} = await this.documents.currentFapFile(id);
     const cfg = await this.config.load(app.workflow_freeze_id);
@@ -1735,6 +1753,7 @@ export class ApplicationsService {
     await this.db.transaction(async conn => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
+      await assertCanViewApplication(this.db.pool, actor, app);
       this.assertFapFormOpen(app);
       await this.assertFresh(app, expectedUpdatedAt, actor);
       let changed = await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
@@ -1783,6 +1802,7 @@ export class ApplicationsService {
     await this.db.transaction(async conn => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
+      await assertCanViewApplication(this.db.pool, actor, app);
       // sections 05-08 belong to the FAP form and are locked with it; the financial statements (09) have their own rule below
       if (Array.isArray(body.projects) || Array.isArray(body.bankReferences) || body.proposal || financingProposal || (profile.financingPurposeDetail ?? body.financingPurposeDetail) !== undefined) this.assertFapFormOpen(app);
       await this.assertFresh(app, expectedUpdatedAt, actor);
@@ -1826,6 +1846,7 @@ export class ApplicationsService {
   async generateFapNumber(id: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const cfg = await this.config.load(app.workflow_freeze_id);
     ensure(!app.fap_registration_number, 'This application already has a FAP number.', 409);
     const today = businessToday();
@@ -1870,6 +1891,7 @@ export class ApplicationsService {
   async submitStage(id: string, stageCode: string, actor: Actor, remarks?: string) {
     const app0 = await this.apps.get(id);
     ensure(app0, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app0);
     const cfg = await this.config.load(app0.workflow_freeze_id);
     const stage = cfg.stageByCode.get(stageCode);
     ensure(stage, `Stage ${stageCode} is not in this application's workflow.`, 404);
@@ -1890,6 +1912,7 @@ export class ApplicationsService {
     await this.db.transaction(async conn => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
+      await assertCanViewApplication(this.db.pool, actor, app);
       const progress = await this.apps.stageProgress(id, conn);
       const raw = await this.approvals.raw(id, app.workflow_freeze_id, conn);
       // a document the workflow offers and the application does not have a row for yet gets it now (idempotent)
@@ -2352,6 +2375,7 @@ export class ApplicationsService {
   async submitDocumentApproval(id: string, checklistId: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const row = await this.documents.approvalRow(id, checklistId);
     ensure(row, 'Document not found', 404);
     ensure(row.fileCount > 0, 'Upload the document before asking for its approval.', 422);
@@ -2394,6 +2418,7 @@ export class ApplicationsService {
   async submitWholeSectionApproval(id: string, sectionCode: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const [sections] = await this.db.pool.query<any[]>(`SELECT is_repeating,name FROM ${CRM.masterFormSections} WHERE code=?`, [sectionCode]);
     ensure(sections[0], 'Section not found', 404);
     ensure(!sections[0].is_repeating, 'This section is approved row by row, not as a whole.', 422);
@@ -2440,6 +2465,7 @@ export class ApplicationsService {
   async submitSectionApproval(id: string, sectionCode: string, subjectId: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const [sections] = await this.db.pool.query<any[]>(`SELECT is_repeating FROM ${CRM.masterFormSections} WHERE code=?`, [sectionCode]);
     ensure(sections[0], 'Section not found', 404);
     ensure(sections[0].is_repeating, 'This section is approved as a whole, not row by row.', 422);
@@ -2490,9 +2516,10 @@ export class ApplicationsService {
   }
 
   /** What this stage still lacks before it can be submitted: the same list the Submit refuses with, shown before the button is pressed. */
-  async stageCheck(id: string, stageCode: string) {
+  async stageCheck(id: string, stageCode: string, actor?: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    if (actor) await assertCanViewApplication(this.db.pool, actor, app);
     const cfg = await this.config.load(app.workflow_freeze_id);
     ensure(cfg.stageByCode.get(stageCode), `Stage ${stageCode} is not in this application's workflow.`, 404);
     const checkData = await this.collectStageCheckData(id, app, stageCode);
@@ -2525,6 +2552,7 @@ export class ApplicationsService {
   async decide(id: string, stepId: string, actor: Actor, input: {decision: 'APPROVED' | 'REJECTED'; remarks?: string | null; via?: 'WEB' | 'LARK'; reopenStages?: string[]; keepApproved?: {documents: string[]; deeds: string[]}; reopenItems?: {documents: string[]; deeds: string[]}}) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const cfg = await this.config.load(app.workflow_freeze_id);
     // Rejecting a group opens the stages the approver chose (all of the group when none were chosen) and what hangs under them.
     const reopenOf = (step: AppStep) => {
@@ -2820,8 +2848,10 @@ export class ApplicationsService {
   }
 
   /** Activity of one application, newest first. */
-  async activityOf(id: string) {
-    ensure(await this.apps.get(id), 'Application not found', 404);
+  async activityOf(id: string, actor?: Actor) {
+    const app = await this.apps.get(id);
+    ensure(app, 'Application not found', 404);
+    if (actor) await assertCanViewApplication(this.db.pool, actor, app);
     return activityFeed({applicationId: id, limit: 500});
   }
 
@@ -2833,6 +2863,7 @@ export class ApplicationsService {
   ) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const view = this.viewStage(await this.config.load(app.workflow_freeze_id), await this.apps.stageProgress(id));
     await logActivity(
       {

@@ -1,7 +1,9 @@
 /** Master-data catalog shared by every form: in-memory store, React hook and save. */
 import {api} from '@/shared/lib/api';
 import {
+  DEFAULT_DOCUMENT_FILE_TYPES,
   emptyMasterCatalog,
+  normalizeDocumentFileTypes,
   validateMasterCatalog,
   validateMasterGroupItems,
   type MasterCatalog,
@@ -12,33 +14,51 @@ export const equipmentChildren = new Set(['brand', 'unitType', 'modelName', 'ass
 export const locationGroups = new Set(['province', 'city', 'district', 'village']);
 
 let catalog = emptyMasterCatalog(),
-  revision = 0;
+  revision = 0,
+  allowedDocumentFileTypes: string[] = [...DEFAULT_DOCUMENT_FILE_TYPES];
 /** The current catalog outside React (helpers and plain functions). */
 export const currentMasterData = () => catalog;
+
+/** Global allowed upload file types read from backend .env outside React. */
+export const currentAllowedDocumentFileTypes = () => allowedDocumentFileTypes;
 
 /** The name of a branch from its code (the screens show the name, the code is only what is stored); the code itself when the branch is not in the list. */
 export const branchNameOf = (code?: string | null) => (code ? catalog.branchCode?.find(b => b.value === code)?.name || code : '');
 
-export function setMasterData(data: {catalog: MasterCatalog; revision: number}) {
+function sameFileTypeList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+export function setMasterData(data: {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}) {
   catalog = {...emptyMasterCatalog(), ...data.catalog};
   revision = data.revision;
+  if (data.allowedDocumentFileTypes?.length) {
+    allowedDocumentFileTypes = normalizeDocumentFileTypes(data.allowedDocumentFileTypes);
+  }
   window.dispatchEvent(new Event('master-data-updated'));
 }
 
-let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number}> | null = null;
+let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> | null = null;
 let lastRefreshAt = 0;
 
 /** Refreshes the in-memory master catalog from `/master-data` (deduplicated and lightly throttled). */
-export function refreshMasterData(force = false): Promise<{catalog: MasterCatalog; revision: number}> {
+export function refreshMasterData(
+  force = false,
+): Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> {
   const now = Date.now();
   if (inFlightRefresh) return inFlightRefresh;
   if (!force && revision > 0 && now - lastRefreshAt < 2_000) {
-    return Promise.resolve({catalog, revision});
+    return Promise.resolve({catalog, revision, allowedDocumentFileTypes});
   }
   inFlightRefresh = api('/master-data')
     .then(data => {
       lastRefreshAt = Date.now();
-      if (data.revision !== revision) setMasterData(data);
+      const nextTypes = data.allowedDocumentFileTypes
+        ? normalizeDocumentFileTypes(data.allowedDocumentFileTypes)
+        : allowedDocumentFileTypes;
+      if (data.revision !== revision || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
+        setMasterData(data);
+      }
       return data;
     })
     .finally(() => {
@@ -54,6 +74,16 @@ export function useMasterData() {
     return () => window.removeEventListener('master-data-updated', update);
   }, []);
   return data;
+}
+
+export function useAllowedDocumentFileTypes(): string[] {
+  const [types, setTypes] = useState(allowedDocumentFileTypes);
+  useEffect(() => {
+    const update = () => setTypes(allowedDocumentFileTypes);
+    window.addEventListener('master-data-updated', update);
+    return () => window.removeEventListener('master-data-updated', update);
+  }, []);
+  return types;
 }
 
 /** Saves the catalog; with `groupKey` only that list is sent and stored (much faster than the whole catalog). */

@@ -8,6 +8,7 @@ import {StorageService} from '../../core/storage';
 import {itemOfDocument, recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority, signFileToken, verifyFileToken} from '../auth/session';
+import {APPLICATION_VIEW_AUTHORITIES, assertCanViewApplication} from '../applications/application-visibility';
 import {FapComparisonService} from '../fap/fap-comparison.service';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {submittedFiles} from '../applications/workflow/file-approval';
@@ -72,12 +73,7 @@ export class DocumentsController {
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     const row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
-    const validated = await validateUploadedDocumentFile(this.db.pool, {
-      file,
-      applicationId: id,
-      documentTypeId: row?.document_type_id || null,
-      candidateCodes: code ? [code] : [],
-    });
+    const validated = validateUploadedDocumentFile(file);
     // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
     const rowLocked = row
       ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)
@@ -330,11 +326,19 @@ export class DocumentsController {
       req.actor,
       'CRM_DOCUMENT_VIEW',
       'CRM_DOCUMENT-DESK_VIEW',
-      'CRM_APPLICATION_VIEW',
+      ...APPLICATION_VIEW_AUTHORITIES,
       'CRM_LEGAL_EDIT',
     );
     const file = await this.documents.readFile(req.params.id);
     ensure(file, 'File not found', 404);
+    if (file.applicationId) {
+      const [[app]] = await this.db.pool.execute<any[]>(
+        `SELECT id, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
+        [file.applicationId],
+      );
+      ensure(app, 'Application not found', 404);
+      await assertCanViewApplication(this.db.pool, req.actor, app);
+    }
     const download = req.query.download === '1';
     const url = `/api/v1/files/${file.id}/content?token=${signFileToken(file.id, req.actor.id)}${download ? '&download=1' : ''}`;
     return {url, expiresIn: 900};

@@ -18,10 +18,9 @@ import {
   IdOcrScanError,
 } from '@/features/ocr/lib/id-documents/extract';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
-import {useMandatoryRules, useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes, useMandatoryRules} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {
-  acceptedFileTypesForIdentityDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   documentFileBadgeInfo,
@@ -220,15 +219,9 @@ export function DeedEditorStepPersonDetail({
 }) {
   const {application, editorLocked, setFormError, notify} = useLegalEditorContext();
   const mandatoryRules = useMandatoryRules();
-  const master = useMasterData();
-
-  const allowedTypesFor = (docType: StakeholderDocType) =>
-    acceptedFileTypesForIdentityDocument(
-      master.documents,
-      docType.toLowerCase(),
-      true,
-      application?.documentChecks,
-    ).allowedTypes;
+  const allowedDocTypes = useAllowedDocumentFileTypes();
+  const docAcceptAttr = documentAcceptAttr(allowedDocTypes);
+  const docAcceptLabel = formatDocumentFileTypes(allowedDocTypes);
 
   const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
@@ -377,10 +370,9 @@ export function DeedEditorStepPersonDetail({
     if (!f || editorLocked) return;
 
     const spec = DOC_SPECS[docType];
-    const allowedTypes = allowedTypesFor(docType);
     const detected = detectDocumentFileType(f.name, f.type);
-    if (!detected || !allowedTypes.includes(detected)) {
-      const msg = `Only ${formatDocumentFileTypes(allowedTypes)} files are allowed for ${spec.label}.`;
+    if (!detected || !allowedDocTypes.includes(detected)) {
+      const msg = `Only ${docAcceptLabel} files are allowed for ${spec.label}.`;
       setScanErrors(prev => ({
         ...prev,
         [docType]: {
@@ -662,9 +654,6 @@ export function DeedEditorStepPersonDetail({
               const scanned = (curVal[`${docType.toLowerCase()}Data`] || {}) as Record<string, unknown>;
               const READ_SKIP = new Set(['scan', 'rawText', 'fileUrl', 'fileName', 'documentPath', 'ocrRecordId', 'tempatTglLahir', 'tanggalLahir', 'nama', 'status', 'kewarganegaraan', 'rtRw']);
               const filledCount = Object.entries(scanned).filter(([k, v]) => !READ_SKIP.has(k) && typeof v !== 'object' && String(v ?? '').trim() !== '').length;
-              const docAllowed = allowedTypesFor(docType);
-              const docAcceptAttr = documentAcceptAttr(docAllowed);
-              const docAcceptLabel = formatDocumentFileTypes(docAllowed);
 
               return (
                 <div key={docType} className="deed-doc-ocr-slot">

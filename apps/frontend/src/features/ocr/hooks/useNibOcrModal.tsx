@@ -10,9 +10,8 @@ import {
 import {rescanSavedFile, useSavedDocument} from '@/features/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/features/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
 import {
-  acceptedFileTypesForIdentityDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   formatCompanyName,
@@ -68,7 +67,7 @@ export function useNibOcrModal({
   isApproved,
 }: NibOcrModalProps) {
   const master = useMasterData();
-  const {allowedTypes: nibAllowedTypes} = acceptedFileTypesForIdentityDocument(master.documents, 'nib', false);
+  const nibAllowedTypes = useAllowedDocumentFileTypes();
   const nibAcceptAttr = documentAcceptAttr(nibAllowedTypes);
   const nibAcceptLabel = formatDocumentFileTypes(nibAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);

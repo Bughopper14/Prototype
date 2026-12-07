@@ -1,5 +1,4 @@
 import path from 'node:path';
-import type {Pool} from 'mysql2/promise';
 import {
   BLOCKED_CUSTOM_FILE_TYPES,
   DEFAULT_DOCUMENT_FILE_TYPES,
@@ -11,7 +10,6 @@ import {
   normalizeDocumentFileTypes,
   type DocumentFileTypeKey,
 } from '@liugong/shared';
-import {CRM} from '../../core/db/crm-tables';
 import {Problem} from '../../core/domain';
 import {documentExtension} from '../../core/storage';
 
@@ -135,7 +133,14 @@ function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): Docume
   return null;
 }
 
-/** Validates file signature & extension against allowed master document file types. */
+/** Global allowed upload file types read from backend .env (ALLOWED_DOCUMENT_FILE_TYPES). */
+export function configuredAllowedDocumentFileTypes(): string[] {
+  const raw = process.env.ALLOWED_DOCUMENT_FILE_TYPES;
+  if (!raw || !raw.trim()) return [...DEFAULT_DOCUMENT_FILE_TYPES];
+  return normalizeDocumentFileTypes(raw);
+}
+
+/** Validates file signature & extension against allowed global document file types. */
 export function detectValidUploadType(
   file: {buffer: Buffer; mimetype: string; originalname: string},
   allowedTypes: readonly string[],
@@ -168,110 +173,34 @@ export function detectValidUploadType(
   return null;
 }
 
-/** Resolves the master document rule (`code` + `accepted_file_types`) from a direct `documentTypeId`, application checklist row, or ordered `candidateCodes`. */
-export async function resolveUploadRuleForDocument(
-  pool: Pool,
-  opts: {
-    applicationId?: string | null;
-    documentTypeId?: string | null;
-    candidateCodes?: readonly string[];
-  },
-): Promise<{code: string | null; allowedTypes: string[]}> {
-  const cleanCodes = (opts.candidateCodes || [])
-    .map(c => String(c || '').trim().toUpperCase())
-    .filter(Boolean);
-
-  if (opts.documentTypeId) {
-    const [[byId]] = await pool.execute<any[]>(
-      `SELECT code, accepted_file_types FROM ${CRM.masterDocumentTypes} WHERE id=? LIMIT 1`,
-      [opts.documentTypeId],
-    );
-    if (byId) {
-      return {
-        code: String(byId.code || '').toUpperCase() || cleanCodes[0] || null,
-        allowedTypes: normalizeDocumentFileTypes(byId.accepted_file_types),
-      };
-    }
-  }
-
-  let resolvedCode: string | null = cleanCodes[0] || null;
-
-  if (cleanCodes.length > 1 && opts.applicationId) {
-    const [chkRows] = await pool.query<any[]>(
-      `SELECT COALESCE(t.code, c.document_code) AS code, t.accepted_file_types
-       FROM ${CRM.applicationDocumentChecklists} c
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id OR t.code = c.document_code
-       WHERE c.application_id = ? AND COALESCE(t.code, c.document_code) IN (?)`,
-      [opts.applicationId, cleanCodes],
-    );
-    for (const candidate of cleanCodes) {
-      const hit = (chkRows as any[]).find(r => String(r.code || '').toUpperCase() === candidate);
-      if (hit) {
-        resolvedCode = candidate;
-        if (hit.accepted_file_types) {
-          return {
-            code: resolvedCode,
-            allowedTypes: normalizeDocumentFileTypes(hit.accepted_file_types),
-          };
-        }
-        break;
-      }
-    }
-  }
-
-  if (resolvedCode) {
-    const [[docRule]] = await pool.execute<any[]>(
-      `SELECT accepted_file_types FROM ${CRM.masterDocumentTypes} WHERE code=? LIMIT 1`,
-      [resolvedCode],
-    );
-    if (docRule) {
-      return {
-        code: resolvedCode,
-        allowedTypes: normalizeDocumentFileTypes(docRule.accepted_file_types),
-      };
-    }
-  }
-
-  return {
-    code: resolvedCode,
-    allowedTypes: [...DEFAULT_DOCUMENT_FILE_TYPES],
-  };
-}
-
-/** Validates an uploaded file against crm_master_document_types.accepted_file_types and returns canonical storage metadata. */
-export async function validateUploadedDocumentFile(
-  pool: Pool,
-  opts: {
-    file: {buffer: Buffer; mimetype: string; originalname: string};
-    applicationId?: string | null;
-    documentTypeId?: string | null;
-    candidateCodes?: readonly string[];
-  },
-): Promise<{
-  code: string | null;
+/** Validates an uploaded file against global ALLOWED_DOCUMENT_FILE_TYPES from .env and returns canonical storage metadata. */
+export function validateUploadedDocumentFile(file: {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+}): {
   allowedTypes: string[];
   detectedType: DocumentFileTypeKey;
   extension: string;
   mimeType: string;
-}> {
-  const {code, allowedTypes} = await resolveUploadRuleForDocument(pool, opts);
-  const detectedType = detectValidUploadType(opts.file, allowedTypes);
+} {
+  const allowedTypes = configuredAllowedDocumentFileTypes();
+  const detectedType = detectValidUploadType(file, allowedTypes);
   if (!detectedType) {
     throw new Problem(422, `Upload a valid ${formatDocumentFileTypes(allowedTypes)} file`);
   }
   if (!allowedTypes.includes(detectedType)) {
     throw new Problem(
       422,
-      `File type ${detectedType} is not allowed for this document. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
+      `File type ${detectedType} is not allowed. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
     );
   }
   return {
-    code,
     allowedTypes,
     detectedType,
     extension:
-      documentFileTypePrimaryExtension(detectedType, opts.file.originalname) ||
-      documentExtension(opts.file.originalname, opts.file.mimetype),
-    mimeType: documentFileTypeMime(detectedType) || opts.file.mimetype || 'application/octet-stream',
+      documentFileTypePrimaryExtension(detectedType, file.originalname) ||
+      documentExtension(file.originalname, file.mimetype),
+    mimeType: documentFileTypeMime(detectedType) || file.mimetype || 'application/octet-stream',
   };
 }

@@ -1,7 +1,6 @@
 /** State and actions of the Document Checklist: quick filter, upload, delete and download. */
 import {useCrm} from '@/features/crm/components/CrmProvider';
 import {
-  acceptedFileTypesForDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   formatDocumentFileTypes,
@@ -11,7 +10,7 @@ import {api} from '@/shared/lib/api';
 import {downloadChecklistZip} from '@/features/documents/lib/download-zip';
 import {buildChecklistRows} from '@/features/documents/lib/checklist/build-rows';
 import {documentDefinitions} from '@/features/documents/lib/checklist/definitions';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
 import {hasAuthority} from '@/shared/lib/auth';
 import {collectStakeholders} from '@/features/documents/lib/checklist/collect-stakeholders';
 import type {ChecklistRow} from '@/features/documents/lib/checklist/types';
@@ -35,7 +34,9 @@ export function useDocumentChecklist({
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string} | null>(null);
-  const [acceptAttr, setAcceptAttr] = useState(() => documentAcceptAttr());
+  const master = useMasterData();
+  const allowedFileTypes = useAllowedDocumentFileTypes();
+  const [acceptAttr, setAcceptAttr] = useState(() => documentAcceptAttr(allowedFileTypes));
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
   const canRequestApproval = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
@@ -54,7 +55,6 @@ export function useDocumentChecklist({
     }
   };
 
-  const master = useMasterData();
   const definitions = useMemo(() => documentDefinitions(master), [master]);
   const allStakeholders = useMemo(() => collectStakeholders(a, draft), [a, draft]);
   const checklistRows = useMemo(
@@ -84,9 +84,7 @@ export function useDocumentChecklist({
 
   // Handler Upload File
   const handleTriggerUpload = (code: string, chkId?: string) => {
-    const row = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === code);
-    const allowed = acceptedFileTypesForDocument(master.documents, code, row?.acceptedFileTypes);
-    const nextAccept = documentAcceptAttr(allowed);
+    const nextAccept = documentAcceptAttr(allowedFileTypes);
     setAcceptAttr(nextAccept);
     setTargetUpload({code, chkId});
     if (fileInputRef.current) {
@@ -105,7 +103,6 @@ export function useDocumentChecklist({
     if (!files.length) return;
 
     const targetRow = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
-    const allowed = acceptedFileTypesForDocument(master.documents, docCode, targetRow?.acceptedFileTypes);
     setUploadingCode(chkId || docCode);
     try {
       const checklistId = chkId || targetRow?.chkId || docCode;
@@ -113,8 +110,8 @@ export function useDocumentChecklist({
       const failed: string[] = [];
       for (const file of files) {
         const detected = detectDocumentFileType(file.name, file.type);
-        if (!detected || !allowed.includes(detected)) {
-          failed.push(`${file.name}: Only ${formatDocumentFileTypes(allowed)} allowed`);
+        if (!detected || !allowedFileTypes.includes(detected)) {
+          failed.push(`${file.name}: Only ${formatDocumentFileTypes(allowedFileTypes)} allowed`);
           continue;
         }
         try {

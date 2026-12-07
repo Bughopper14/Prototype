@@ -166,7 +166,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   }, [user, applyFetchedNotifications]);
 
   const refreshInboxCount = useCallback(async () => {
-    if (hasAuthority(user, 'CRM_APPLICATION_VIEW')) {
+    if (hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW')) {
       try {
         const res = await api('/inbox');
         setInboxCount(Number(res?.counts?.total || 0));
@@ -200,8 +200,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     try {
       // Only ask for what the user's role may read; the API refuses the rest.
       const can = (authority: string) => hasAuthority(user, authority);
+      const canViewApps = hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW');
       const [applications, customerList, masterData, notifications] = await Promise.all([
-        can('CRM_APPLICATION_VIEW') ? api('/applications') : [],
+        canViewApps ? api('/applications') : [],
         can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
         api('/master-data'),
         hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') ? api('/notifications') : [],
@@ -211,7 +212,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       setRows(applications);
       setCustomers(customerList);
       if (can('CRM_ACTIVITY_VIEW')) fetchActivities().then(setActivities).catch(() => {});
-      if (can('CRM_APPLICATION_VIEW')) {
+      if (canViewApps) {
         api('/inbox')
           .then(res => setInboxCount(Number(res?.counts?.total || 0)))
           .catch(() => {});

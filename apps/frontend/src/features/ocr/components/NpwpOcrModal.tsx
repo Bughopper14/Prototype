@@ -23,9 +23,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import {api} from '@/shared/lib/api';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {
-  acceptedFileTypesForIdentityDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   formatDocumentFileTypes,
@@ -82,8 +81,7 @@ export function NpwpOcrModal({
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
-  const master = useMasterData();
-  const {allowedTypes: npwpAllowedTypes} = acceptedFileTypesForIdentityDocument(master.documents, 'npwp', false);
+  const npwpAllowedTypes = useAllowedDocumentFileTypes();
   const npwpAcceptAttr = documentAcceptAttr(npwpAllowedTypes);
   const npwpAcceptLabel = formatDocumentFileTypes(npwpAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);

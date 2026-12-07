@@ -7,6 +7,10 @@ export const AUTHORITY_CATALOG: AuthorityDef[] = [
   {name: 'CRM_DASHBOARD_ACCESS', description: 'Akses Operasional CRM Dashboard'},
   {name: 'CRM_OVERVIEW_VIEW', description: 'Melihat tab dan ringkasan metrik Overview CRM'},
   {name: 'CRM_APPLICATION_VIEW', description: 'Melihat menu dan daftar pengajuan Applications'},
+  {
+    name: 'CRM_APPLICATION_ADMIN_VIEW',
+    description: 'Melihat semua pengajuan aplikasi pembiayaan lintas pengguna (Admin View)',
+  },
   {name: 'CRM_APPLICATION_CREATE', description: 'Membuat draf aplikasi pembiayaan baru (+ New application)'},
   {name: 'CRM_DOCUMENT-DESK_VIEW', description: 'Melihat menu dan antrean berkas Document Desk'},
   {name: 'CRM_DOCUMENT-DESK_MANAGE', description: 'Mengelola dan memeriksa berkas pada Document Desk'},

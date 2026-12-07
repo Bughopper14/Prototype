@@ -1,10 +1,9 @@
 import {PreAnalysisForm} from '@/features/crm/components/lazy';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {
-  acceptedFileTypesForDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   documentFileBadgeInfo,
@@ -98,12 +97,7 @@ export function PreAnalysisDocumentsView({
     docs.find(d => (d.documentCode || '').includes('PRE_ANALYSIS') || (d.documentCode || '').includes('PREANALYSIS')) ||
     null;
 
-  const master = useMasterData();
-  const allowedFileTypes = acceptedFileTypesForDocument(
-    master.documents,
-    preDoc?.documentCode || 'PREANALYSIS',
-    preDoc?.acceptedFileTypes,
-  );
+  const allowedFileTypes = useAllowedDocumentFileTypes();
   const acceptAttr = documentAcceptAttr(allowedFileTypes);
   const acceptLabel = formatDocumentFileTypes(allowedFileTypes);
 

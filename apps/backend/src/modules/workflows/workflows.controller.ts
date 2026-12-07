@@ -6,6 +6,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../core/
 import {ensure} from '../../core/domain';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
+import {APPLICATION_VIEW_AUTHORITIES, assertCanViewApplication} from '../applications/application-visibility';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {requireAuthority, type Actor} from '../auth/session';
 import {DocumentsRepository} from '../documents/documents.repository';
@@ -139,9 +140,10 @@ export class WorkflowsController {
 
   @Get('applications/:id/document-options')
   async documentOptions(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     const app = await this.apps.get(uuidParam(req.params.id));
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, req.actor, app);
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     return {
       ...(await this.documents.overrideOptions(app.id, app.workflow_freeze_id)),
@@ -172,6 +174,7 @@ export class WorkflowsController {
     ensure(body.action !== 'ADD' || (await this.workflows.departments()).some(d => d.code === body.departmentCode), 'Department not found', 422);
     const app = await this.apps.get(uuidParam(req.params.id));
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, req.actor, app);
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     const stage = wf.stageByCode.get(body.stageCode);
     ensure(stage, 'Stage not found in the workflow of this application', 422);
@@ -220,6 +223,7 @@ export class WorkflowsController {
     requireAuthority(req.actor, 'CRM_DOCUMENT_UPLOAD');
     const app = await this.apps.get(uuidParam(req.params.id));
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, req.actor, app);
     const overrideId = uuidParam(req.params.overrideId);
     const [[ov]] = await this.db.pool.query<any[]>(
       `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,

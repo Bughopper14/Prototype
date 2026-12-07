@@ -1,5 +1,5 @@
-import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
-import {CRM_BASE, CRM_PAGES} from '@/shared/lib/routes';
+import {hasAnyAuthority} from '@/shared/lib/auth';
+import {CRM_BASE, CRM_PAGES, canAccessCrmPage} from '@/shared/lib/routes';
 import {ShieldAlert} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {Link} from 'react-router';
@@ -19,7 +19,7 @@ export function AccessGate({
   const required = Array.isArray(authority) ? authority : [authority];
   if (hasAnyAuthority(user, ...required)) return <>{children}</>;
 
-  const firstAllowed = CRM_PAGES.find(item => hasAuthority(user, item.authority));
+  const firstAllowed = CRM_PAGES.find(item => canAccessCrmPage(user, item));
   const displayAuthority = required.join(' / ');
   return (
     <div

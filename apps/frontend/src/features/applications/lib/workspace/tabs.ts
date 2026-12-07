@@ -26,14 +26,14 @@ export function stageTabOrder(activeStage: string): number[] {
 }
 
 /** A tab is only offered when the user's role may view that section. */
-export const TAB_VIEW_AUTHORITY: Record<number, string> = {
+export const TAB_VIEW_AUTHORITY: Record<number, string | readonly string[]> = {
   0: 'CRM_CUSTOMER-PIC_VIEW',
   1: 'CRM_STAKEHOLDER_VIEW',
   5: 'CRM_LEGAL_VIEW',
   6: 'CRM_DOCUMENT_VIEW',
   7: 'CRM_APPLICATION-ACTIVITY_VIEW',
-  8: 'CRM_APPLICATION_VIEW',
+  8: ['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW'],
   9: 'CRM_DOCUMENT_VIEW',
-  10: 'CRM_APPLICATION_VIEW',
+  10: ['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW'],
   11: 'CRM_WORKFLOW_SUBMIT',
 };

@@ -5,11 +5,10 @@ import {useLegalEditorContext} from '@/features/legal/components/legal-editor/Le
 import {normalizeRemarksToHtml} from '@/features/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {
-  acceptedFileTypesForDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   documentFileBadgeInfo,
@@ -47,8 +46,7 @@ export function DeedEditorStepDetails() {
     notify,
   } = useLegalEditorContext();
 
-  const master = useMasterData();
-  const deedAllowedTypes = acceptedFileTypesForDocument(master.documents, 'DEED');
+  const deedAllowedTypes = useAllowedDocumentFileTypes();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
