@@ -49,12 +49,15 @@ export function CatalogGroupView({
   const sortable = sortableMasterGroups.has(groupKey);
   const hasActiveToggle = usage ? usage.hasActiveToggle : groupKey !== 'documents';
 
+  const usageRequest = useRef(0);
   const loadUsage = useCallback(async () => {
+    // only the newest request may set the state (the group can change while an answer is on its way)
+    const mine = ++usageRequest.current;
     try {
       const res: MasterGroupUsagePayload = await api(`/master-data/groups/${encodeURIComponent(groupKey)}/usage`);
-      setUsage(res);
+      if (mine === usageRequest.current) setUsage(res);
     } catch {
-      setUsage(null);
+      if (mine === usageRequest.current) setUsage(null);
     }
   }, [groupKey]);
 

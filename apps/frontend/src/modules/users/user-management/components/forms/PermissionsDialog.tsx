@@ -26,7 +26,7 @@ export function PermissionsDialog({
   }, [userId]);
   return (
     <Dialog
-      title={`Access Permissions · ${name}`}
+      title={`Access Permissions - ${name}`}
       onClose={onClose}
       onSubmit={f => onSave(Object.fromEntries([...f.entries()].map(([k, v]) => [k, v || null])))}
     >

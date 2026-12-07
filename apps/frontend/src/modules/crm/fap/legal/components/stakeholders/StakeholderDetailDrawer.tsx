@@ -19,6 +19,7 @@ import {documentFileBadgeInfo, storedDocumentUrl} from '@liugong/shared';
 import {X} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 type DocCardItem = {
   key: string;
@@ -184,7 +185,7 @@ export function StakeholderDetailDrawer({
           </header>
 
           <div className="deed-drawer-body stk-drawer-body">
-            <p className="stk-drawer-subline">{sublineParts.join(' \u00b7 ')}</p>
+            <p className="stk-drawer-subline">{sublineParts.join(' \- ')}</p>
 
             <dl className="stk-drawer-meta-grid">
               <div>
@@ -250,7 +251,7 @@ export function StakeholderDetailDrawer({
                 {filesSourceDeed?.deedNumber && (
                   <span className="stk-drawer-files-source">
                     From deed No. {filesSourceDeed.deedNumber}
-                    {filesSourceDeed.deedDate ? ` \u00b7 ${date(filesSourceDeed.deedDate)}` : ''}
+                    {filesSourceDeed.deedDate ? ` \- ${date(filesSourceDeed.deedDate)}` : ''}
                   </span>
                 )}
               </div>
@@ -267,7 +268,7 @@ export function StakeholderDetailDrawer({
                             <strong className="deed-drawer-doc-name">{doc.fileName}</strong>
                             <span className="deed-drawer-doc-meta">
                               {doc.docLabel}
-                              {filesSourceDeed?.deedNumber ? ` \u00b7 Deed No. ${filesSourceDeed.deedNumber}` : ''}
+                              {filesSourceDeed?.deedNumber ? ` \- Deed ${deedNoLabel(filesSourceDeed.deedNumber)}` : ''}
                             </span>
                           </div>
                         </div>
@@ -291,7 +292,7 @@ export function StakeholderDetailDrawer({
 
             <div className="stk-drawer-footer-note">
               Data comes from deed No. {sourceDeedNo}.
-              {filesDifferFromDeed && ` Identity files are taken from latest deed No. ${filesSourceDeed.deedNumber}.`} To
+              {filesDifferFromDeed && ` Identity files are taken from latest deed ${deedNoLabel(filesSourceDeed.deedNumber)}.`} To
               change it, add an amendment deed in Legal.
             </div>
           </div>

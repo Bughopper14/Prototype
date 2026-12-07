@@ -5,6 +5,7 @@
 import {date} from '@/shared/lib/format';
 import {formatFieldDisplayValue} from '@/shared/master-data';
 import {stakeholderFields} from '@liugong/shared';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 const POSITIONS_FIELD = stakeholderFields.find(f => f.key === 'positions');
 
@@ -103,8 +104,8 @@ export function formatDeedPillLabel(deed: any, kind: 'id' | 'en' = 'id'): string
   const isEst = deed.type === 'establishment';
   const typeLabel =
     kind === 'id' ? (isEst ? 'Akta Pendirian' : 'Akta Perubahan') : isEst ? 'Establishment' : 'Amendment';
-  const numPart = deed.deedNumber ? `No. ${deed.deedNumber}` : 'No. —';
-  const datePart = deed.deedDate ? ` · ${date(deed.deedDate)}` : '';
+  const numPart = deed.deedNumber ? `${deedNoLabel(deed.deedNumber)}` : 'No. —';
+  const datePart = deed.deedDate ? ` - ${date(deed.deedDate)}` : '';
   return `${typeLabel} ${numPart}${datePart}`;
 }
 

@@ -49,7 +49,7 @@ export async function readRows(q: Queryable, applicationId: string): Promise<Sto
 
 /** The master rows the form refers to by id, as id -> code (and name for the signatory roles). */
 export async function readMasters(q: Queryable): Promise<PaMasters> {
-  const rows = async (table: string) => (await q.query(`SELECT id,code,name FROM ${table}`))[0] as any[];
+  const rows = async (table: string) => (await q.query(`SELECT id,code,name,${table === CRM.masterPreanalysisInvestmentOptions ? 'sort_order' : '0 AS sort_order'} FROM ${table}`))[0] as any[];
   const [status, recommendation, option, role] = await Promise.all([
     rows(CRM.masterPreanalysisProjectStatuses),
     rows(CRM.masterPreanalysisRecommendations),
@@ -60,6 +60,7 @@ export async function readMasters(q: Queryable): Promise<PaMasters> {
     projectStatus: new Map(status.map(r => [r.id, r.code])),
     recommendation: new Map(recommendation.map(r => [r.id, r.code])),
     option: new Map(option.map(r => [r.id, r.code])),
+    optionOrder: new Map(option.map(r => [r.code, Number(r.sort_order)])),
     role: new Map(role.map(r => [r.id, {code: r.code, name: r.name}])),
   };
 }

@@ -19,7 +19,7 @@ import {api} from '@/shared/lib/api';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
 import {refreshMasterData, setMasterData} from '@/shared/master-data';
-import {useConfirm, type ConfirmAsk} from '@/modules/crm/workflow/ConfirmDialog';
+import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
 
@@ -81,6 +81,8 @@ type CrmContextValue = {
   markNotificationsRead: (ids: string[]) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   activities: SystemActivity[];
+  /** False until the first read of the activity feed has finished (so the Activity screen does not show "No activity yet" while it loads). */
+  activitiesLoaded: boolean;
 };
 
 const CrmContext = createContext<CrmContextValue | null>(null);
@@ -125,6 +127,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const seenNotifUserRef = useRef<number | string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const [activities, setActivities] = useState<SystemActivity[]>([]);
+  const [activitiesLoaded, setActivitiesLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirm, confirmDialog] = useConfirm();
@@ -239,7 +242,12 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       setMasterData(masterData);
       setRows(applications);
       setCustomers(customerList);
-      if (can('CRM_ACTIVITY_VIEW')) fetchActivities().then(setActivities).catch(() => {});
+      if (can('CRM_ACTIVITY_VIEW')) {
+        fetchActivities()
+          .then(setActivities)
+          .catch(() => {})
+          .finally(() => setActivitiesLoaded(true));
+      } else setActivitiesLoaded(true);
       if (can('CRM_APPLICATION_VIEW')) {
         api('/inbox')
           .then(res => setInboxCount(Number(res?.counts?.total || 0)))
@@ -395,7 +403,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const startNewApplication = useCallback(
     (customerId?: string) => {
       if (!hasAuthority(user, 'CRM_APPLICATION_CREATE')) {
-        notify('Your role is not allowed to create applications.');
+        notify('Your role is not allowed to create applications.', 'error');
         return;
       }
       setNewAppModal({open: true, customerId});
@@ -514,6 +522,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     markNotificationsRead,
     markAllNotificationsRead,
     activities,
+    activitiesLoaded,
   };
 
   return (

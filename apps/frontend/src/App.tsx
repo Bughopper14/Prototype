@@ -1,6 +1,8 @@
 import {lazy, Suspense} from 'react';
-import {Navigate, Route, Routes} from 'react-router';
+import {Navigate, Route, Routes, useLocation} from 'react-router';
 import {RequireSession} from '@/shared/lib/session';
+import {ErrorBoundary} from '@/shared/ui/ErrorBoundary';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 
 // Each area is its own chunk, downloaded the first time the user opens it.
 const LoginPage = lazy(() => import('@/modules/users/auth/LoginPage'));
@@ -20,7 +22,9 @@ const ActivityPage = lazy(() => import('@/modules/crm/activity/ActivityPage'));
 const InboxPage = lazy(() => import('@/modules/crm/inbox/InboxPage'));
 
 export function App() {
+  const location = useLocation();
   return (
+    <ErrorBoundary resetKey={location.key}>
     <Suspense fallback={<div className="loading-strip" />}>
       <Routes>
         <Route path="/" element={<Navigate to="/gallery" replace />} />
@@ -65,9 +69,11 @@ export function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="inbox" element={<InboxPage />} />
+          <Route path="*" element={<ErrorPage kind="page-not-found" homeHref="/crm-dashboard" homeLabel="Back to dashboard" embedded />} />
         </Route>
-        <Route path="*" element={<Navigate to="/gallery" replace />} />
+        <Route path="*" element={<ErrorPage kind="page-not-found" />} />
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }

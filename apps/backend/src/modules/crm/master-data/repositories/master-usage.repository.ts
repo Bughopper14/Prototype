@@ -4,6 +4,7 @@ import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {userName} from '../../../../core/db/user-names';
 import {Problem} from '../../../../core/domain';
+import {placeholders} from '../../../../core/db/placeholders';
 
 type Queryable = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -575,7 +576,7 @@ export class MasterUsageRepository {
 
     let businessPartnersCount = 0;
     if (spec.partnerFkColumn && masterIds.length) {
-      const idPlaceholders = masterIds.map(() => '?').join(',');
+      const idPlaceholders = placeholders(masterIds.length);
       const [[bpRow]] = await q.query<any[]>(
         `SELECT COUNT(*) AS n FROM ${CRM.masterBusinessPartners} WHERE ${spec.partnerFkColumn} IN (${idPlaceholders})`,
         masterIds,
@@ -652,7 +653,7 @@ export class MasterUsageRepository {
       groupKey === 'postalCode' ? await this.findPostalIds(conn, value, parentValue) : [row.id];
 
     try {
-      const idPlaceholders = targetIds.map(() => '?').join(',');
+      const idPlaceholders = placeholders(targetIds.length);
       await conn.execute(`DELETE FROM ${spec.table} WHERE id IN (${idPlaceholders})`, targetIds);
     } catch (e: any) {
       if (e?.errno === 1451 || e?.code === 'ER_ROW_IS_REFERENCED_2' || e?.sqlState === '23000') {
@@ -729,7 +730,7 @@ export class MasterUsageRepository {
   private async findRefAppIds(q: Queryable, masterIds: string | string[], refs: RefQuerySpec[]): Promise<string[]> {
     const ids = Array.isArray(masterIds) ? masterIds : [masterIds];
     if (!refs.length || !ids.length) return [];
-    const idPlaceholders = ids.map(() => '?').join(',');
+    const idPlaceholders = placeholders(ids.length);
     const parts = refs.map(
       ref =>
         `SELECT r.application_id AS app_id
@@ -752,7 +753,7 @@ export class MasterUsageRepository {
     const uniqueIds = [...new Set(rawIds.filter(Boolean))];
     if (!uniqueIds.length) return {totalCount: 0, inProgressCount: 0, rows: []};
 
-    const placeholders = uniqueIds.map(() => '?').join(',');
+    const idMarks = placeholders(uniqueIds.length);
     const [rows] = await q.query<any[]>(
       `SELECT a.id,
               COALESCE(NULLIF(a.application_number, ''), a.id) AS application_number,
@@ -766,7 +767,7 @@ export class MasterUsageRepository {
        FROM ${CRM.applications} a
        LEFT JOIN ${CRM.fapApplicationProfiles} fp ON fp.application_id = a.id
        LEFT JOIN ${CRM.masterBusinessPartners} bp ON bp.id = a.business_partner_id
-       WHERE a.id IN (${placeholders}) AND a.deleted_at IS NULL
+       WHERE a.id IN (${idMarks}) AND a.deleted_at IS NULL
        ORDER BY a.created_at DESC`,
       uniqueIds,
     );

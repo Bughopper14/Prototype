@@ -36,10 +36,10 @@ export function LocationCountryPicker({
       </label>
       {canManage && (
         <>
-          <button className="button small" aria-label="Edit country" disabled={!country} onClick={onEdit}>
+          <button type="button" className="button small" aria-label="Edit country" disabled={!country} onClick={onEdit}>
             <Pencil size={14} />
           </button>
-          <button className="button small" onClick={onAdd}>
+          <button type="button" className="button small" onClick={onAdd}>
             <Plus size={14} />
             Country
           </button>

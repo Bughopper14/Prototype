@@ -27,7 +27,7 @@ export function useDocumentChecklist({
   draft: any;
   user: any;
   onChange: (updatedApp: any) => void;
-  notify: (msg: string) => void;
+  notify: (msg: string, tone?: 'info' | 'error') => void;
 }) {
   const {confirm} = useCrm();
   const [zipping, setZipping] = useState(false);
@@ -47,7 +47,7 @@ export function useDocumentChecklist({
       notify(`${row.name} sent for approval`);
       return true;
     } catch (e: any) {
-      notify(e.message || 'Could not ask for approval');
+      notify(e.message || 'Could not ask for approval', 'error');
       return false;
     } finally {
       setApprovalBusy(null);

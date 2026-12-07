@@ -23,7 +23,7 @@ export class ProblemFilter implements ExceptionFilter {
         .status(401)
         .setHeader('Set-Cookie', sessionCookie(null, toApiRequest(req).headers))
         .setHeader('Cache-Control', 'no-store')
-        .json({error: error.reason, code: 'SESSION_TIMEOUT'});
+        .json({error: error.reason, code: 'SESSION_TIMEOUT', reason: error.reasonCode});
       return;
     }
 

@@ -1,14 +1,15 @@
 import type {PoolConnection} from 'mysql2/promise';
 import {Injectable} from '@nestjs/common';
-import {COMPARISON_SECTION, DEED_SECTION} from '@liugong/shared';
+import {comparisonProfileOfSection, DEED_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
 import {notifyHolders, notifyUsers} from '../activity/notifications';
-import {actorHasAuthority, type Actor} from '../../users/auth/session';
+import type {Actor} from '../../../core/http/session-port';
 import {ApprovalsRepository, type AppStep, type Decision, type ScopeRef, type StepStatus, type TemplateStep} from './approvals.repository';
 import {UsersNamesLookup} from './users-names.lookup';
 import {userId} from '../../../core/db/user-id';
+import {placeholders} from '../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -25,10 +26,11 @@ export type Hooks = {
   onRejected?: (conn: Conn, step: AppStep) => Promise<void>;
   /** Inside the transaction, when every step of a scope is approved. */
   onScopeApproved?: (conn: Conn, scope: ScopeRef) => Promise<void>;
-  /** Inside the transaction, after an approval: may throw to refuse it (the final approval checks the data and documents here). */
   /** Runs before anything is written for an Approve: a rule that must hold BEFORE the approval changes the state of stages (it can refuse). */
   beforeApproved?: (conn: Conn, step: AppStep) => Promise<void>;
+  /** Runs before anything is written for a Reject: a rule that can refuse it. */
   beforeRejected?: (conn: Conn, step: AppStep) => Promise<void>;
+  /** Inside the transaction, after an approval: may throw to refuse it (the final approval checks the data and documents here). */
   afterApproved?: (conn: Conn, step: AppStep) => Promise<void>;
 };
 
@@ -36,8 +38,6 @@ type Asked = {isPicMarketing: boolean; approverUserId: number | null; authorityN
 /** Is this person one the step asks: the PIC Marketing step belongs to one user; any other step to whoever holds its authority. */
 const isAsked = (actor: Actor, s: Asked) =>
   s.isPicMarketing ? Number.isInteger(actor.portalUserId) && actor.portalUserId === s.approverUserId : (actor.authorities || []).includes(s.authorityName);
-/** May this person act on the step: strictly those who hold the step's authority (or the assigned PIC Marketing). */
-const canActOn = (actor: Actor, s: Asked) => isAsked(actor, s);
 const by = (actor: Actor) => userId(actor);
 
 const scopeOf = (s: AppStep): ScopeRef => ({type: s.scope, groupCode: s.groupCode, stageCode: s.stageCode, documentCode: s.documentCode, checklistId: s.checklistId, sectionCode: s.sectionCode, subjectId: s.subjectId});
@@ -86,7 +86,8 @@ export function stateOf(input: {
       // a repeating section has one approval per row; a whole section one, once its document (the signed FAP) is there
       const rows = input.rows.filter(r => r.sectionCode === t.sectionCode);
       for (const r of rows) required.add(scopeKey({scope: 'SECTION', stageCode: t.stageCode, sectionCode: t.sectionCode, subjectId: r.subjectId}));
-      if (t.sectionCode === COMPARISON_SECTION && input.documents.some(d => d.documentCode === 'FAP' && d.fileCount > 0))
+      const profile = comparisonProfileOfSection(t.sectionCode);
+      if (profile && input.documents.some(d => d.documentCode === profile.document && d.fileCount > 0))
         required.add(scopeKey({scope: 'SECTION', stageCode: t.stageCode, sectionCode: t.sectionCode, subjectId: null}));
     } else {
       const doc = input.documents.find(d => d.stageCode === t.stageCode && d.documentCode === t.documentCode);
@@ -192,7 +193,7 @@ export class ApprovalsService {
   /* ---------- decide ---------- */
 
   /**
-   * One person's decision on a PENDING step. Anyone holding the step's authority may act (administrators always); one approval
+   * One person's decision on a PENDING step. Only a person the step asks may act (who holds the step's authority, or the assigned PIC Marketing); one approval
    * completes the step, one rejection rejects it (remarks required). Everything is written in one transaction; the hooks run inside
    * it. Returns what changed so the caller can notify and log.
    */
@@ -216,7 +217,7 @@ export class ApprovalsService {
       ensure(found, 'Approval step not found', 404);
       step = found;
       ensure(step.status === 'PENDING', 'This step is not waiting for a decision.', 409);
-      ensure(canActOn(actor, step), 'This account is not allowed to do this action.', 403);
+      ensure(isAsked(actor, step), 'This account is not allowed to do this action.', 403);
       ensure(Number.isInteger(actor.portalUserId), 'The decision needs a signed-in user.', 401);
       if (input.decision === 'APPROVED') await hooks.beforeApproved?.(conn, step);
       else await hooks.beforeRejected?.(conn, step);
@@ -286,13 +287,15 @@ export class ApprovalsService {
     const submittedBy = actor.name || actor.username || 'Team member';
     const actorRef = {portalUserId: actor.portalUserId, username: actor.username, name: actor.name} as any;
     for (const s of pendingSteps) {
-      const baseSubject = text.subjectName || s.name.replace(/,\s*level\s+\d+$/i, '').replace(/\s*·\s*level\s+\d+$/i, '').trim();
+      // the Pre-analysis comparison section shares its master name with the FAP one: say which document it is about (the FAP wording stays)
+      const paLabel = s.scope === 'SECTION' && s.sectionCode === PA_COMPARISON_SECTION ? comparisonProfileOfSection(s.sectionCode)?.label : undefined;
+      const baseSubject = paLabel || text.subjectName || s.name.replace(/,\s*level\s+\d+$/i, '').replace(/\s*\u00b7\s*level\s+\d+$/i, '').trim();
       const subject =
         s.scope === 'STAGE' && !/\bstage$/i.test(baseSubject)
           ? `${baseSubject} stage`
           : baseSubject;
       const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
-      const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
+      const isComparison = s.scope === 'SECTION' && !!comparisonProfileOfSection(s.sectionCode);
       const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : s.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
       const authorityLabel = s.isPicMarketing ? 'PIC Marketing' : s.authorityName;
       const payload = {
@@ -300,8 +303,8 @@ export class ApprovalsService {
         stageCode: s.stageCode ?? null,
         type,
         action: 'ACTION',
-        title: `Waiting for your approval: ${subject} · level ${s.sortOrder}`,
-        message: `${text.company ? `${text.company} · ` : ''}${subject} · level ${s.sortOrder} needs your approval (${authorityLabel}) · submitted by ${submittedBy}`,
+        title: `Waiting for your approval: ${subject}, level ${s.sortOrder}`,
+        message: `${text.company ? `${text.company} - ` : ''}${subject}, level ${s.sortOrder} needs your approval (${authorityLabel}), submitted by ${submittedBy}`,
       };
       if (s.isPicMarketing) {
         if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
@@ -344,18 +347,17 @@ export class ApprovalsService {
     if (!apps.length) return out;
     const ids = apps.map(a => a.id);
     const codes = [...new Set(apps.map(a => a.workflow_freeze_id))];
-    const marks = (n: number) => Array(n).fill('?').join(',');
     const [steps, [stages], [progress], [docs], [deeds]] = await Promise.all([
       this.repo.stepsOfMany(ids),
-      this.db.pool.query<any[]>(`SELECT code,workflow_freeze_id FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${marks(codes.length)})`, codes),
-      this.db.pool.query<any[]>(`SELECT application_id,stage_code FROM ${CRM.applicationStageProgress} WHERE submitted_at IS NOT NULL AND application_id IN (${marks(ids.length)})`, ids),
+      this.db.pool.query<any[]>(`SELECT code,workflow_freeze_id FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${placeholders(codes.length)})`, codes),
+      this.db.pool.query<any[]>(`SELECT application_id,stage_code FROM ${CRM.applicationStageProgress} WHERE submitted_at IS NOT NULL AND application_id IN (${placeholders(ids.length)})`, ids),
       this.db.pool.query<any[]>(
         `SELECT c.application_id,c.id,c.stage_code,c.document_code,
                 (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS n
-         FROM ${CRM.applicationDocumentChecklists} c WHERE c.document_code IS NOT NULL AND c.application_id IN (${marks(ids.length)})`,
+         FROM ${CRM.applicationDocumentChecklists} c WHERE c.document_code IS NOT NULL AND c.application_id IN (${placeholders(ids.length)})`,
         ids,
       ),
-      this.db.pool.query<any[]>(`SELECT id,application_id FROM ${CRM.fapLegalDeeds} WHERE deleted_at IS NULL AND application_id IN (${marks(ids.length)})`, ids),
+      this.db.pool.query<any[]>(`SELECT id,application_id FROM ${CRM.fapLegalDeeds} WHERE deleted_at IS NULL AND application_id IN (${placeholders(ids.length)})`, ids),
     ]);
     const templates = new Map<string, TemplateStep[]>();
     for (const code of codes) templates.set(code, await this.repo.templatesOf(code));
@@ -427,8 +429,8 @@ export class ApprovalsService {
         sortOrder: s.sortOrder,
         startedAt: s.startedAt,
         completedAt: s.completedAt,
-        canAct: !locked && !!actor && s.status === 'PENDING' && canActOn(actor, s) && !ds.some(d => d.userId === actor.portalUserId),
-        /** Only the administrator's right: the step does not ask this person. */
+        canAct: !locked && !!actor && s.status === 'PENDING' && isAsked(actor, s) && !ds.some(d => d.userId === actor.portalUserId),
+        /** True when the step does not ask this person (they can only look at it). */
         asAdmin: !!actor && !isAsked(actor, s),
         decisions: ds.map(d => ({by: names.get(d.userId) ?? `User ${d.userId}`, decision: d.decision, remarks: d.remarks, decidedAt: d.decidedAt, via: d.via})),
       };
@@ -467,7 +469,7 @@ export class ApprovalsService {
       /** True when a step waits for this person's authority or PIC assignment. */
       myTurn: current.some(c => c.steps.some(s => s.canAct)),
       /** True for whoever holds the authority of a step of this application (any round): they get the Approvals tab. */
-      involved: !!actor && steps.some(s => canActOn(actor, s)),
+      involved: !!actor && steps.some(s => isAsked(actor, s)),
     };
   }
 
@@ -475,172 +477,4 @@ export class ApprovalsService {
   async inbox(actor: Actor) {
     return this.repo.pendingFor(actor.authorities || [], Number.isInteger(actor.portalUserId) ? Number(actor.portalUserId) : null);
   }
-
-  /**
-   * Live approval notifications linked to the actor's authorities (or PIC Marketing assignment).
-   * When `includeAllForAdmin` is true and the actor holds `CRM_NOTIFICATION_ADMIN`, returns all unlocked PENDING steps across all applications
-   * annotated with `targetRecipient` (who the approval is currently aimed at).
-   */
-  async liveApprovalNotifications(actor: Actor, authorities: string[], opts: {includeAllForAdmin?: boolean} = {}) {
-    const userId = Number.isInteger(actor?.portalUserId) ? Number(actor.portalUserId) : null;
-    if (!userId) return [];
-    const adminView = Boolean(opts.includeAllForAdmin && actorHasAuthority(actor, 'CRM_NOTIFICATION_ADMIN'));
-    const candidates = adminView ? await this.repo.allPendingSteps() : await this.repo.pendingStepsFor(authorities, userId);
-    if (!candidates.length) return [];
-
-    const appIds = [...new Set(candidates.map(s => s.applicationId))];
-    const freezeIds = [...new Set(candidates.map(s => s.workflowFreezeId).filter(Boolean))];
-    const checklistIds = [...new Set(candidates.map(s => s.checklistId).filter((x): x is string => !!x))];
-    const deedIds = [...new Set(candidates.filter(s => s.scope === 'SECTION' && s.sectionCode === DEED_SECTION && !!s.subjectId).map(s => s.subjectId as string))];
-    const sectionCodes = [...new Set(candidates.filter(s => s.scope === 'SECTION' && !!s.sectionCode).map(s => s.sectionCode as string))];
-    const lookupUserIds = [
-      ...candidates.map(s => s.createdBy).filter((x): x is number => x !== null),
-      ...(adminView ? candidates.filter(s => s.isPicMarketing && s.approverUserId !== null).map(s => s.approverUserId as number) : []),
-    ];
-    const authorityNames = adminView
-      ? [...new Set(candidates.filter(s => !s.isPicMarketing).map(s => s.authorityName).filter(Boolean))]
-      : [];
-    const marks = (n: number) => Array(n).fill('?').join(',');
-
-    const [allSteps, [appRows], [stageRows], [groupRows], [docRows], [deedRows], [sectionRows], names, holderMap] = await Promise.all([
-      this.repo.stepsOfMany(appIds),
-      this.db.pool.query<any[]>(
-        `SELECT a.id, a.application_number, a.workflow_freeze_id, a.created_at, a.updated_at,
-                COALESCE(NULLIF(TRIM(p.company_name), ''), a.application_number, 'Untitled') AS company_name
-         FROM ${CRM.applications} a
-         LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
-         WHERE a.id IN (${marks(appIds.length)}) AND a.deleted_at IS NULL`,
-        appIds,
-      ),
-      freezeIds.length
-        ? this.db.pool.query<any[]>(
-            `SELECT id, workflow_freeze_id, code, group_code, name FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (${marks(freezeIds.length)})`,
-            freezeIds,
-          )
-        : Promise.resolve([[]] as any[]),
-      freezeIds.length
-        ? this.db.pool.query<any[]>(
-            `SELECT workflow_freeze_id, code, name FROM ${CRM.frozenWorkflowStageGroups} WHERE workflow_freeze_id IN (${marks(freezeIds.length)})`,
-            freezeIds,
-          )
-        : Promise.resolve([[]] as any[]),
-      checklistIds.length
-        ? this.db.pool.query<any[]>(
-            `SELECT c.id, COALESCE(t.name, o.custom_name, c.document_code) AS name
-             FROM ${CRM.applicationDocumentChecklists} c
-             LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
-             LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
-             WHERE c.id IN (${marks(checklistIds.length)})`,
-            checklistIds,
-          )
-        : Promise.resolve([[]] as any[]),
-      deedIds.length
-        ? this.db.pool.query<any[]>(`SELECT id, deed_number FROM ${CRM.fapLegalDeeds} WHERE id IN (${marks(deedIds.length)}) AND deleted_at IS NULL`, deedIds)
-        : Promise.resolve([[]] as any[]),
-      sectionCodes.length
-        ? this.db.pool.query<any[]>(`SELECT code, name FROM ${CRM.masterFormSections} WHERE code IN (${marks(sectionCodes.length)})`, sectionCodes)
-        : Promise.resolve([[]] as any[]),
-      this.users.names(lookupUserIds),
-      adminView ? this.users.holderNamesByAuthority(authorityNames) : Promise.resolve(new Map<string, string[]>()),
-    ]);
-
-    const stepsByApp = new Map<string, AppStep[]>();
-    for (const s of allSteps) stepsByApp.set(s.applicationId, [...(stepsByApp.get(s.applicationId) ?? []), s]);
-
-    const appById = new Map<string, any>(appRows.map((r: any) => [r.id, r]));
-    const stageIdMap = new Map<string, string>();
-    const stageNameMap = new Map<string, string>();
-    const groupStagesMap = new Map<string, string[]>();
-    for (const r of stageRows as any[]) {
-      if (r.id) stageIdMap.set(`${r.workflow_freeze_id}:${r.code}`, r.id);
-      stageNameMap.set(`${r.workflow_freeze_id}:${r.code}`, r.name);
-      if (r.group_code) {
-        const gk = `${r.workflow_freeze_id}:${r.group_code}`;
-        groupStagesMap.set(gk, [...(groupStagesMap.get(gk) ?? []), r.code]);
-      }
-    }
-    const groupNameMap = new Map<string, string>((groupRows as any[]).map(r => [`${r.workflow_freeze_id}:${r.code}`, r.name]));
-    const docNameMap = new Map<string, string>((docRows as any[]).map(r => [r.id, r.name]));
-    const deedNameMap = new Map<string, string>((deedRows as any[]).map(r => [r.id, r.deed_number ? `Deed ${r.deed_number}` : 'Deed']));
-    const sectionNameMap = new Map<string, string>((sectionRows as any[]).map(r => [r.code, r.name]));
-    const roleAuthorities = new Set(authorities);
-
-    const out: any[] = [];
-    for (const s of candidates) {
-      if (s.decidedByUserId !== null && s.decidedByUserId === userId) continue;
-      const app = appById.get(s.applicationId);
-      if (!app) continue;
-      const groupStages = s.groupCode ? groupStagesMap.get(`${s.workflowFreezeId}:${s.groupCode}`) ?? [] : [];
-      if (lowerOpen(stepsByApp.get(s.applicationId) ?? [], s, groupStages) > 0) continue;
-
-      const isDeed = s.scope === 'SECTION' && s.sectionCode === DEED_SECTION;
-      const isComparison = s.scope === 'SECTION' && s.sectionCode === COMPARISON_SECTION;
-      const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : s.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
-      const stageId = s.stageCode ? stageIdMap.get(`${s.workflowFreezeId}:${s.stageCode}`) ?? null : null;
-      let subject = s.name.replace(/,\s*level\s+\d+$/i, '').replace(/\s*·\s*level\s+\d+$/i, '').trim();
-      if (s.scope === 'GROUP' && s.groupCode) {
-        subject = groupNameMap.get(`${s.workflowFreezeId}:${s.groupCode}`) || subject || s.groupCode;
-      } else if (s.scope === 'STAGE' && s.stageCode) {
-        const stageName = stageNameMap.get(`${s.workflowFreezeId}:${s.stageCode}`) || s.stageCode;
-        subject = /\bstage$/i.test(stageName) ? stageName : `${stageName} stage`;
-      } else if (s.scope === 'DOCUMENT') {
-        subject = (s.checklistId ? docNameMap.get(s.checklistId) : null) || s.documentCode || subject || 'Document';
-      } else if (s.scope === 'SECTION') {
-        subject = isDeed && s.subjectId
-          ? deedNameMap.get(s.subjectId) || 'Deed'
-          : (s.sectionCode ? sectionNameMap.get(s.sectionCode) : null) || subject || s.sectionCode || 'Section';
-      }
-
-      const authorityLabel = s.isPicMarketing ? 'PIC Marketing' : s.authorityName;
-      const submittedBy = s.createdBy !== null ? names.get(s.createdBy) ?? null : null;
-      const companyName = String(app.company_name || '');
-      const detailParts = [
-        companyName,
-        `Level ${s.sortOrder}`,
-        authorityLabel,
-        submittedBy ? `submitted by ${submittedBy}` : '',
-      ].filter(Boolean);
-
-      let targetRecipient: string | null = null;
-      const isPersonalTurn = s.isPicMarketing ? s.approverUserId === userId : roleAuthorities.has(s.authorityName);
-      if (adminView) {
-        if (s.isPicMarketing) {
-          targetRecipient = s.approverUserId
-            ? names.get(s.approverUserId) ?? `User #${s.approverUserId}`
-            : 'PIC Marketing (unassigned)';
-        } else {
-          const holders = holderMap.get(s.authorityName) ?? [];
-          targetRecipient = holders.length
-            ? holders.length > 3
-              ? `${holders.slice(0, 3).join(', ')} +${holders.length - 3} more`
-              : holders.join(', ')
-            : `No active user (${authorityLabel})`;
-        }
-      }
-
-      out.push({
-        id: `approval:${s.id}`,
-        applicationId: s.applicationId,
-        applicationNumber: app.application_number ?? null,
-        stageId,
-        type,
-        action: 'ACTION',
-        companyName,
-        authorityName: authorityLabel,
-        targetRecipient,
-        scopeType: s.scope,
-        stageCode: s.stageCode,
-        documentCode: s.documentCode,
-        levelNo: s.sortOrder,
-        isLiveAction: true,
-        title: `${subject} · level ${s.sortOrder} is waiting for ${isPersonalTurn ? 'your approval' : 'approval'}`,
-        message: detailParts.join(' · '),
-        isRead: false,
-        readAt: null,
-        createdAt: s.startedAt ?? s.updatedAt ?? app.updated_at ?? app.created_at,
-      });
-    }
-    return out;
-  }
 }
-

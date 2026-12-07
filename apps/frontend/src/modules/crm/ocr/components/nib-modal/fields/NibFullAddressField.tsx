@@ -1,7 +1,7 @@
 /** Full extracted address. */
 import {Check, Copy, MapPin} from 'lucide-react';
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
-import {parseAllAddressFields} from '@/modules/crm/ocr/lib/nib/address-wilayah';
+import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
 
 export function NibFullAddressField() {
   const {copiedKey, formData, setFormData, copyToClipboard, master} = useNibOcrModalContext();

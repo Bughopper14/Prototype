@@ -20,6 +20,7 @@ import {
 import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DeedComparison} from './DeedComparison';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 function fmtSubmittedAt(raw: any): string {
   if (!raw) return '';
@@ -227,7 +228,7 @@ export function DeedApprovalDialog({
                     </strong>
                     <span>
                       {deed.type === 'amendment' && baseline?.deedNumber
-                        ? `Only the changes vs the current deed (No. ${baseline.deedNumber}) are shown.`
+                        ? `Only the changes vs the current deed (${deedNoLabel(baseline.deedNumber)}) are shown.`
                         : 'Check the details against the deed file.'}
                     </span>
                   </div>

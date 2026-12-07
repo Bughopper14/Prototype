@@ -133,7 +133,8 @@ function subjectHintFromTitle(title: string): string | undefined {
   const cleaned = title
     .replace(/^Waiting for (?:your )?approval:\s*/i, '')
     .replace(/^Legal approved\s+/i, '')
-    .replace(/\s*·\s*level\s+\d+.*$/i, '')
+    // accepts the old stored format (middle dot before 'level N') and the new one (' - ' or ', ')
+    .replace(/\s*(?:,|-|\xB7)\s*level\s+\d+.*$/i, '')
     .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
     .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
     .replace(/\s+stage$/i, '')
@@ -359,14 +360,14 @@ export function getNotificationVisual(
   };
 }
 
-/** Ensures application number, company name, and detail line are joined with middle dots ("A-001 · PT X · Credit Analyst: ..."). */
+/** Ensures application number, company name, and detail line are joined with ' - ' ("A-001 - PT X - Credit Analyst: ..."). */
 export function formatNotificationSubtitle(
   item: Pick<SystemNotificationItem, 'applicationNumber' | 'companyName' | 'message'>,
 ): string {
   const appNo = String(item.applicationNumber || '').trim();
   const company = String(item.companyName || '').trim();
   const msg = String(item.message || '').trim();
-  const prefix = [appNo, company].filter(Boolean).join(' · ');
+  const prefix = [appNo, company].filter(Boolean).join(' - ');
 
   if (!prefix) return msg;
   if (!msg) return prefix;
@@ -374,9 +375,9 @@ export function formatNotificationSubtitle(
   const lowerMsg = msg.toLowerCase();
   if (appNo && lowerMsg.startsWith(appNo.toLowerCase())) return msg;
   if (company && lowerMsg.startsWith(company.toLowerCase())) {
-    return appNo && !lowerMsg.includes(appNo.toLowerCase()) ? `${appNo} · ${msg}` : msg;
+    return appNo && !lowerMsg.includes(appNo.toLowerCase()) ? `${appNo} - ${msg}` : msg;
   }
-  return `${prefix} · ${msg}`;
+  return `${prefix} - ${msg}`;
 }
 
 /** Local HH:mm timestamp shown on the right of each notification card. */
@@ -434,34 +435,3 @@ export function groupNotificationsByDay<T extends {createdAt: string}>(items: T[
   return groups;
 }
 
-export interface NotificationAppGroup<T = SystemNotificationItem> {
-  applicationId: string;
-  applicationNumber: string | null;
-  companyName: string;
-  items: T[];
-}
-
-/** Groups notifications by application while preserving newest-application-first order. */
-export function groupNotificationsByApplication<
-  T extends {applicationId?: string; applicationNumber?: string | null; companyName: string},
->(items: T[]): NotificationAppGroup<T>[] {
-  const groups: NotificationAppGroup<T>[] = [];
-  const byApp = new Map<string, NotificationAppGroup<T>>();
-
-  for (const item of items) {
-    const key = item.applicationId || 'general';
-    let group = byApp.get(key);
-    if (!group) {
-      group = {
-        applicationId: item.applicationId || '',
-        applicationNumber: item.applicationNumber ?? null,
-        companyName: item.companyName || item.applicationNumber || 'Application',
-        items: [],
-      };
-      byApp.set(key, group);
-      groups.push(group);
-    }
-    group.items.push(item);
-  }
-  return groups;
-}

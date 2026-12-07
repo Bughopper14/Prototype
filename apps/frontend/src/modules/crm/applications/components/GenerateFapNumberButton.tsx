@@ -11,7 +11,7 @@ export function GenerateFapNumberButton({
   applicationId: string;
   /** Called with the updated application, so the screen shows the new number. */
   onGenerated: (application: any) => void;
-  notify: (message: string) => void;
+  notify: (message: string, tone?: 'info' | 'error') => void;
 }) {
   const [busy, setBusy] = useState(false);
   async function generate() {
@@ -21,7 +21,7 @@ export function GenerateFapNumberButton({
       onGenerated(updated);
       notify(`FAP number ${updated.fapNumber} generated`);
     } catch (e: any) {
-      notify(e.message || 'Could not generate the FAP number');
+      notify(e.message || 'Could not generate the FAP number', 'error');
     } finally {
       setBusy(false);
     }

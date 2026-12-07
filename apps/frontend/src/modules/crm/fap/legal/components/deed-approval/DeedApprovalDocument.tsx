@@ -2,12 +2,7 @@
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {deedApprovalStatus, documentFileBadgeInfo} from '@liugong/shared';
 import {useState} from 'react';
-
-function fmtSize(bytes?: number | null): string {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
+import {formatBytes} from '@/shared/lib/format';
 
 export function DeedApprovalDocument({
   deed,
@@ -34,7 +29,7 @@ export function DeedApprovalDocument({
   if (!documentId) return null;
   const fileObj = files.find((f: any) => f.id === documentId) || null;
   const badge = documentFileBadgeInfo(fileObj?.fileName, fileObj?.mimeType);
-  const sizeText = fmtSize(fileObj?.fileSize);
+  const sizeText = formatBytes(fileObj?.fileSize, {placeholder: ''});
 
   return (
     <section className="deed-drawer-section">

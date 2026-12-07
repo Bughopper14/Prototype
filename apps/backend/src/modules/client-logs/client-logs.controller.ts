@@ -2,6 +2,7 @@ import {Controller, Post} from '@nestjs/common';
 import {API_PREFIX, ApiReq, type ApiRequest} from '../../core/http/api-request';
 import {Public} from '../../core/http/public.decorator';
 import {Problem} from '../../core/domain';
+import {createWindowCounter} from '../../core/http/rate-limit';
 import {logFrontend} from '../../core/logging/app-logger';
 import type {LogLevel, LogService} from '../../core/logging/log-format';
 import {SESSION_COOKIE, authenticate, readCookie} from '../users/auth/session';
@@ -11,7 +12,7 @@ const SERVICES = new Set<LogService>(['API', 'JS', 'NAV', 'CONS']);
 const MAX_EVENTS = 100;
 /** The browser sends its log in small batches; more than this many batches a minute from one address is refused. */
 const MAX_BATCHES_PER_MINUTE = 120;
-const batches = new Map<string, {since: number; count: number}>();
+const batches = createWindowCounter(MAX_BATCHES_PER_MINUTE);
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -28,9 +29,7 @@ export class ClientLogsController {
   async receive(@ApiReq() req: ApiRequest) {
     const ip = req.ip || 'local';
     const now = Date.now();
-    const slot = batches.get(ip);
-    if (!slot || now - slot.since > 60_000) batches.set(ip, {since: now, count: 1});
-    else if (++slot.count > MAX_BATCHES_PER_MINUTE) throw new Problem(429, 'Too many log uploads');
+    if (!batches.hit(ip)) throw new Problem(429, 'Too many log uploads');
 
     const events = Array.isArray(req.body?.events) ? req.body.events.slice(0, MAX_EVENTS) : [];
     if (!events.length) return;

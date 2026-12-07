@@ -74,7 +74,11 @@ export function CrmShell({children}: {children: ReactNode}) {
   const closeDrawer = () => setDrawerOpen(false);
 
   async function logout() {
-    await fetch('/api/auth/logout', {method: 'POST'}).catch(() => {});
+    try {
+      await fetch('/api/auth/logout', {method: 'POST'});
+    } catch {
+      /* the server could not be reached: the sign in page still opens */
+    }
     window.location.href = '/login';
   }
 
@@ -209,7 +213,7 @@ export function CrmShell({children}: {children: ReactNode}) {
           {error && (
             <div className="error">
               {error}
-              <button onClick={reload}>Retry</button>
+              <button type="button" onClick={reload}>Retry</button>
             </div>
           )}
           {loading && <div className="loading-strip" />}

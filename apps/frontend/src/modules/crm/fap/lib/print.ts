@@ -6,18 +6,18 @@ export function printFapDocument(_fapNumber?: string, side: 'system' | 'ocr' = '
 
   if (side === 'ocr') {
     targetIframe = document.querySelector<HTMLIFrameElement>(
-      '#excel-fap-iframe-ocr, .fap-pane-body-ocr iframe',
+      'iframe[data-fap-side="ocr"], .fap-pane-body-ocr iframe',
     );
   } else {
     targetIframe = document.querySelector<HTMLIFrameElement>(
-      '#excel-fap-iframe-system, .fap-pane-body-system iframe',
+      'iframe[data-fap-side="system"], .fap-pane-body-system iframe',
     );
   }
 
   // Fallback to FAP Form tab preview iframe or any FAP iframe
   if (!targetIframe) {
     targetIframe = document.querySelector<HTMLIFrameElement>(
-      '#excel-fap-iframe, .fap-detail-preview-col iframe, iframe[title="Application Form APPROVED"], iframe.excel-fap-iframe',
+      '.fap-detail-preview-col iframe, iframe[title="Application Form APPROVED"], iframe.excel-fap-iframe',
     );
   }
 

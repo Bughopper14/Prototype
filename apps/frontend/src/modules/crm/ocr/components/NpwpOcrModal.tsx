@@ -23,6 +23,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import {api} from '@/shared/lib/api';
+import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
+import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
 import {useMasterData} from '@/shared/master-data';
 import {
   acceptedFileTypesForIdentityDocument,
@@ -87,6 +89,12 @@ export function NpwpOcrModal({
   const npwpAcceptAttr = documentAcceptAttr(npwpAllowedTypes);
   const npwpAcceptLabel = formatDocumentFileTypes(npwpAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const trackObjectUrl = useOwnedObjectUrl();
+  // only the newest scan may write its result: a slow older answer (or one that arrives after the pop-up is gone) is dropped
+  const scanRun = useRef(0);
+  useEffect(() => () => {
+    scanRun.current++;
+  }, []);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
@@ -184,6 +192,8 @@ export function NpwpOcrModal({
   const processFile = async (f: File) => {
     if (!f || !validateNpwpFile(f)) return;
     picked.current = true;
+    const runId = ++scanRun.current;
+    const isStale = () => scanRun.current !== runId;
     setFileName(f.name);
     setOcrLoading(true);
     setErrorMessage(null);
@@ -192,8 +202,7 @@ export function NpwpOcrModal({
     setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
 
     try {
-      const objectUrl = URL.createObjectURL(f);
-      setFileUrl(objectUrl);
+      setFileUrl(trackObjectUrl(f));
     } catch {}
     setZoom(1);
     setRotation(0);
@@ -210,13 +219,8 @@ export function NpwpOcrModal({
 
     try {
       // 1. Primary: send file to OCR backend scanner (enforces NPWP accepted_file_types on server too)
-      const uploadPayload = new FormData();
-      uploadPayload.append('file', f);
-      uploadPayload.append('doc_type', 'npwp');
-      uploadPayload.append('sub_type', 'NPWPUSAHA');
-      if (applicationId) uploadPayload.append('application_id', applicationId);
-
-      const res = await api('/ocr/scan', 'POST', uploadPayload);
+      const res = await scanDocumentFile(f, {docType: 'npwp', subType: 'NPWPUSAHA', applicationId});
+      if (isStale()) return;
       setTempKey(res?.temp_key || null);
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
         setOcrLoading(false);
@@ -237,8 +241,9 @@ export function NpwpOcrModal({
         extractedCustom = d.custom_fields && typeof d.custom_fields === 'object' ? d.custom_fields : {};
       }
     } catch (backendErr: any) {
+      if (isStale()) return;
       console.warn('Backend NPWP OCR scan error:', backendErr);
-      const isValidationRejection = backendErr?.status >= 400 && backendErr?.status < 500;
+      const isValidationRejection = isScanRejection(backendErr);
       if (isValidationRejection || isPdf) {
         setOcrLoading(false);
         const msg = backendErr?.message || 'The file could not be processed by OCR';
@@ -659,7 +664,7 @@ export function NpwpOcrModal({
                     </span>
                   </div>
                   <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
-                    <button
+                    <button aria-label="Zoom Out"
                       type="button"
                       onClick={() => setZoom(z => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
                       title="Zoom Out"
@@ -670,7 +675,7 @@ export function NpwpOcrModal({
                     <span style={{fontSize: '0.8rem', color: '#94a3b8', minWidth: 44, textAlign: 'center', fontWeight: 700}}>
                       {Math.round(zoom * 100)}%
                     </span>
-                    <button
+                    <button aria-label="Zoom In"
                       type="button"
                       onClick={() => setZoom(z => Math.min(3, Number((z + 0.15).toFixed(2))))}
                       title="Zoom In"
@@ -678,10 +683,10 @@ export function NpwpOcrModal({
                     >
                       <ZoomIn size={14} />
                     </button>
-                    <button type="button" onClick={() => setRotation(r => (r + 90) % 360)} title="Rotate 90°" style={iconBtn}>
+                    <button aria-label="Rotate 90°" type="button" onClick={() => setRotation(r => (r + 90) % 360)} title="Rotate 90°" style={iconBtn}>
                       <RotateCw size={14} />
                     </button>
-                    <button
+                    <button aria-label="Reset Zoom"
                       type="button"
                       onClick={() => {
                         setZoom(1);

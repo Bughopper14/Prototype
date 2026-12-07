@@ -39,9 +39,9 @@ export function CompetitionPreview() {
         <tbody>
           {(data.competitionTable || []).map((c, idx) => (
             <tr key={idx}>
-              <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.finco}</td>
-              <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.rate}</td>
-              <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.purpose}</td>
+              <td id={`preana-preview-cell-competitionTable-${idx}-finco`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.finco}</td>
+              <td id={`preana-preview-cell-competitionTable-${idx}-rate`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.rate}</td>
+              <td id={`preana-preview-cell-competitionTable-${idx}-purpose`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{c.purpose}</td>
             </tr>
           ))}
         </tbody>

@@ -18,7 +18,14 @@ import {
   IdOcrScanError,
 } from '@/modules/crm/ocr/lib/id-documents/extract';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
-import {useMandatoryRules, useMasterData} from '@/shared/master-data';
+import {
+  WILAYAH_HINT_KEYS,
+  detectedRegionHint,
+  resolveWilayahUpwards,
+  snapWilayahToMaster,
+  useMandatoryRules,
+  useMasterData,
+} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {
   acceptedFileTypesForIdentityDocument,
@@ -33,12 +40,7 @@ import {
 import {ChevronLeft, IdCard, Upload} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
+import {formatPercent} from '@/shared/lib/format';
 
 const ROLE_FIELD_KEYS = new Set([
   'representativeType',
@@ -233,6 +235,8 @@ export function DeedEditorStepPersonDetail({
   const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
   const scanRunIdsRef = useRef<Partial<Record<StakeholderDocType, number>>>({});
+  /** A scanned KTP writes the printed region names: snap them to master items (misread ones too) so the dropdowns can show them. */
+  const snapRegions = (record: any) => resolveWilayahUpwards(snapWilayahToMaster(record, master), master);
   const latestPersonRef = useRef<any>(person);
 
   const curVal = useMemo(() => applyForeignAddress(person || {}), [person]);
@@ -242,6 +246,8 @@ export function DeedEditorStepPersonDetail({
   const [scanErrors, setScanErrors] = useState<Partial<Record<StakeholderDocType, ScanErrorState>>>({});
   const [previewDoc, setPreviewDoc] = useState<StakeholderDocType | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Region names as the scan printed them (screen state only, never saved): shown as a hint under the region dropdowns. */
+  const [detectedRegions, setDetectedRegions] = useState<Record<string, string>>({});
   const [missingPrompt, setMissingPrompt] = useState<{key: string; label: string; seq: number} | null>(null);
 
   const rawIdType = String(curVal.idType || '')
@@ -280,6 +286,14 @@ export function DeedEditorStepPersonDetail({
       else if (val.citizenship === 'INDONESIAN' && normalizeStakeholderIdType(val.idType, val) === 'PASSPORT_KITAS') changed = {...val, idType: 'KTP_NPWP'};
     }
     const next = applyForeignAddress(changed, curVal);
+    // a region dropdown changed by hand no longer needs the hint of the scan
+    setDetectedRegions(prev => {
+      const stale = WILAYAH_HINT_KEYS.filter(k => prev[k] !== undefined && next[k] !== curVal[k]);
+      if (!stale.length) return prev;
+      const rest = {...prev};
+      for (const k of stale) delete rest[k];
+      return rest;
+    });
     if (next.idType !== curVal.idType) {
       const allowed =
         next.idType === 'KTP_NPWP'
@@ -329,6 +343,16 @@ export function DeedEditorStepPersonDetail({
   };
 
   const foreign = activeIdGroup === 'PASSPORT_KITAS' && curVal.citizenship === 'FOREIGN';
+
+  const regionHints: Record<string, React.ReactNode> = {};
+  if (!foreign) {
+    const lists: Record<string, string> = {province: 'province', cityRegency: 'city', district: 'district', village: 'village'};
+    for (const k of WILAYAH_HINT_KEYS) {
+      const selected = master[lists[k]]?.find((x: any) => x.value === curVal[k])?.name;
+      const text = detectedRegionHint(detectedRegions[k], selected);
+      if (text) regionHints[k] = <div className="muted">{text}</div>;
+    }
+  }
 
   const mappedFields = stakeholderFields.map(f => {
     if (f.key === 'idType') {
@@ -392,9 +416,10 @@ export function DeedEditorStepPersonDetail({
         [docType]: {
           title: 'Unsupported file type',
           message: msg,
+          fileName: f.name,
         },
       }));
-      notify?.(msg);
+      notify?.(msg, 'error');
       return;
     }
 
@@ -438,7 +463,18 @@ export function DeedEditorStepPersonDetail({
       if (scanRunIdsRef.current[docType] !== runId) return;
 
       const base = latestPersonRef.current || curVal;
-      const merged = applyForeignAddress(spec.merge(base, extracted, dataUrl, f), base);
+      const printed = spec.merge(base, extracted, dataUrl, f);
+      const merged = applyForeignAddress(snapRegions(printed), base);
+      // the names the scan wrote, before they were snapped to the master list
+      setDetectedRegions(prev => {
+        const nextHints = {...prev};
+        for (const k of WILAYAH_HINT_KEYS) {
+          if (printed[k] === base[k]) continue;
+          if (printed[k]) nextHints[k] = String(printed[k]);
+          else delete nextHints[k];
+        }
+        return nextHints;
+      });
       onChangePerson(merged);
       notify?.(spec.successNote(f.name, extracted));
     } catch (err: any) {
@@ -455,7 +491,14 @@ export function DeedEditorStepPersonDetail({
         `Couldn't read the ${spec.label}. Try a sharper photo, or fill the fields below manually.`;
       if (err?.code === 'PHOTO_UNCLEAR') {
         const base = latestPersonRef.current || curVal;
-        onChangePerson(applyForeignAddress(clearDocScanData(base, docType), base));
+        const cleared = applyForeignAddress(clearDocScanData(base, docType), base);
+        onChangePerson(cleared);
+        // the region fields were emptied: the hints of an earlier scan no longer describe them
+        setDetectedRegions(prev => {
+          const rest = {...prev};
+          for (const k of WILAYAH_HINT_KEYS) if (cleared[k] !== base[k]) delete rest[k];
+          return rest;
+        });
       }
       setScanErrors(prev => ({
         ...prev,
@@ -468,7 +511,7 @@ export function DeedEditorStepPersonDetail({
           isPdf,
         },
       }));
-      notify?.(message);
+      notify?.(message, 'error');
     } finally {
       if (scanRunIdsRef.current[docType] === runId) {
         if (previewUrl) {
@@ -610,7 +653,7 @@ export function DeedEditorStepPersonDetail({
           Back to people
         </button>
         <strong>{displayName}</strong>
-        <span className="deed-person-share-pill">{fmtPct(curVal.sharePercentage)}% shares</span>
+        <span className="deed-person-share-pill">{formatPercent(curVal.sharePercentage)}% shares</span>
       </div>
 
       {/* ROLE ON THIS DEED */}
@@ -835,6 +878,7 @@ export function DeedEditorStepPersonDetail({
             disabled={editorLocked}
             onChange={handleFieldChange}
             customErrors={fieldCustomErrors}
+            customFieldFooters={regionHints}
             mandatoryHighlightKey={missingPrompt?.key || null}
           />
         </div>

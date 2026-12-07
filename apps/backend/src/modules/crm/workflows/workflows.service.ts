@@ -19,6 +19,8 @@ import {
   type WorkflowDefinition,
 } from './workflow-definition';
 import {type UserId} from '../../../core/db/user-id';
+import {parseOrProblem} from '../../../core/db/parse-or-problem';
+import {placeholders} from '../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const uuid = () => crypto.randomUUID();
@@ -270,9 +272,7 @@ export class WorkflowsService {
 
   /** The definition as it may be stored: the shape, the references and everything it points at in the masters. */
   private async checked(raw: unknown): Promise<WorkflowDefinition> {
-    const parsed = definitionSchema.safeParse(raw);
-    if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
-    const def = parsed.data;
+    const def = parseOrProblem(definitionSchema, raw);
     const issues = referenceIssues(def, await this.documentCodes()).filter(i => i.level === 'error');
     const departments = new Set((await this.departments()).map(d => d.code));
     for (const s of def.stages)
@@ -370,12 +370,15 @@ export class WorkflowsService {
       );
     }
     const stageGroup = new Map(def.stages.map(s => [s.key, s.groupKey]));
+    const [documentTypes] = def.documents.length ? await conn.query<any[]>(`SELECT id,code FROM ${CRM.masterDocumentTypes}`) : [[] as any[]];
+    const documentTypeId = new Map<string, string>(documentTypes.map(t => [String(t.code), t.id as string]));
     for (const [i, d] of def.documents.entries()) {
-      const [rows] = await conn.query<any[]>(`SELECT id FROM ${CRM.masterDocumentTypes} WHERE code=?`, [d.documentCode]);
+      const typeId = documentTypeId.get(d.documentCode);
+      ensure(typeId, `Document ${d.documentCode} does not exist`, 422);
       await conn.execute(
         `INSERT INTO ${CRM.workflowStageDocuments} (id,workflow_code,group_code,stage_code,document_type_id,document_code,is_default,is_mandatory,sort_order,created_by)
          VALUES (?,?,?,?,?,?,?,?,?,?)`,
-        [uuid(), workflowCode, groupCodes.get(stageGroup.get(d.stageKey)!)!, stageCodes.get(d.stageKey)!, rows[0].id, d.documentCode, +d.isDefault, +d.isMandatory, i, by],
+        [uuid(), workflowCode, groupCodes.get(stageGroup.get(d.stageKey)!)!, stageCodes.get(d.stageKey)!, typeId, d.documentCode, +d.isDefault, +d.isMandatory, i, by],
       );
     }
     // The approvals: one row per place, pointing at a master approval. The code names the place (group, stage, section or document).
@@ -408,21 +411,26 @@ export class WorkflowsService {
   /** Problems that stop setting a workflow active (errors) and things worth a look (warnings). */
   async validate(id: string): Promise<{ok: boolean; issues: Issue[]}> {
     const {definition} = await this.get(id);
+    return this.issuesOf(definition);
+  }
+
+  private async issuesOf(definition: WorkflowDefinition): Promise<{ok: boolean; issues: Issue[]}> {
     const issues = [...referenceIssues(definition, await this.documentCodes()), ...activationIssues(definition)];
     return {ok: !issues.some(i => i.level === 'error'), issues};
   }
 
   /** The workflow becomes the one new applications start in (the newest freeze of it); the one that was active is switched off. */
   async activate(id: string, by: UserId) {
-    const result = await this.validate(id);
-    if (!result.ok)
-      throw new Problem(
-        422,
-        'The workflow is not ready: ' + result.issues.filter(i => i.level === 'error').map(i => i.message).join(' '),
-        result.issues.filter(i => i.level === 'error').map(i => ({field: 'workflow', detail: i.message})),
-      );
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
+      // validated while the workflow row is locked, so a save cannot change the definition between the check and the activation
+      const result = await this.issuesOf(await this.definition(row.code, conn));
+      if (!result.ok)
+        throw new Problem(
+          422,
+          'The workflow is not ready: ' + result.issues.filter(i => i.level === 'error').map(i => i.message).join(' '),
+          result.issues.filter(i => i.level === 'error').map(i => ({field: 'workflow', detail: i.message})),
+        );
       ensure(!row.is_active, 'This workflow is already active', 409);
       ensure(await this.freezes.latestWorkflowFreezeId(row.code, conn), 'This workflow has no freeze yet. Save it first.', 409);
       const [[was]] = await conn.query<any[]>(`SELECT name FROM ${CRM.workflows} WHERE is_active=1 LIMIT 1`);
@@ -457,8 +465,9 @@ export class WorkflowsService {
     const apps = await this.freezes.applicationsOn(rows.map(r => r.id));
     const out = [];
     let before: VersionContent | null = null;
+    const contents = await this.versionContents(rows);
     for (const r of rows) {
-      const content = await this.versionContent(r);
+      const content = contents.get(r.id)!;
       const changes = before ? diffVersions(before, content) : null;
       before = content;
       const used = apps.get(r.id) ?? {total: 0, items: []};
@@ -494,36 +503,58 @@ export class WorkflowsService {
     return {...content, previous: before ? {id: before.id, freezeVersion: Number(before.freeze_version)} : null, changes: before ? diffVersions(await this.versionContent(before), content) : null};
   }
 
-  private async versionContent(head: any): Promise<VersionContent & {freeze: any; stages: any[]; fields: any[]}> {
-    const freezeId = head.id;
-    const q = async (sql: string) => (await this.db.pool.query<any[]>(sql, [freezeId]))[0];
-    const groups = await q(`SELECT code,name,sort_order FROM ${CRM.frozenWorkflowStageGroups} WHERE workflow_freeze_id=? ORDER BY sort_order,name`);
-    const stages = await q(`SELECT code,group_code,name,department_code,form_code,sort_order FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id=? ORDER BY sort_order,name`);
-    const fields = await q(
-      `SELECT sf.stage_code,sf.is_mandatory,sf.form_field_code AS code,ff.label,ff.form_code,fs.name AS section_name FROM ${CRM.frozenWorkflowStageFields} sf
-       LEFT JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code LEFT JOIN ${CRM.masterFormSections} fs ON fs.code=ff.section_code WHERE sf.workflow_freeze_id=? ORDER BY sf.stage_code,ff.sort_order`,
-    );
-    const documents = await q(
-      `SELECT sd.stage_code,sd.document_code,sd.is_default,sd.is_mandatory,t.name FROM ${CRM.frozenWorkflowStageDocuments} sd
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.code=sd.document_code WHERE sd.workflow_freeze_id=? ORDER BY sd.sort_order`,
-    );
-    const approvals = await q(
-      `SELECT a.approval_freeze_id,a.scope_type,a.group_code,a.stage_code,a.section_code,a.document_code,a.approval_code,fa.name AS approval_name,fa.freeze_version AS approval_version,
-              (SELECT GROUP_CONCAT(CONCAT(l.level_no,': ',IF(l.is_pic_marketing=1,'PIC Marketing',l.authority_name)) ORDER BY l.level_no SEPARATOR '; ') FROM ${CRM.frozenApprovalLevels} l WHERE l.approval_freeze_id=a.approval_freeze_id) AS levels
-       FROM ${CRM.frozenWorkflowApprovalAssignments} a LEFT JOIN ${CRM.frozenApprovals} fa ON fa.id=a.approval_freeze_id WHERE a.workflow_freeze_id=? ORDER BY a.scope_type,a.code`,
-    );
-    const approvalIds = [...new Set(approvals.map(a => a.approval_freeze_id as string))];
-    const levelRows = approvalIds.length
-      ? (await this.db.pool.query<any[]>(`SELECT approval_freeze_id,level_no,authority_name,is_pic_marketing FROM ${CRM.frozenApprovalLevels} WHERE approval_freeze_id IN (${approvalIds.map(() => '?').join(',')}) ORDER BY level_no,is_pic_marketing,authority_name`, approvalIds))[0]
-      : [];
-    return {
-      freeze: {id: head.id, freezeVersion: Number(head.freeze_version), at: head.frozen_at, by: head.frozen_by_name, name: head.name, isLatest: !!head.is_latest_freeze},
-      groups: groups.map(g => ({code: g.code, name: g.name, order: Number(g.sort_order)})),
-      stages: stages.map(s => ({code: s.code, groupCode: s.group_code, name: s.name, departmentCode: s.department_code, formCode: s.form_code, order: Number(s.sort_order)})),
-      fields: fields.map(f => ({stageCode: f.stage_code, formCode: f.form_code, section: f.section_name ?? '', code: f.code, label: f.label ?? f.code, mandatory: !!f.is_mandatory})),
-      documents: documents.map(d => ({stageCode: d.stage_code, code: d.document_code, name: d.name ?? d.document_code, isDefault: !!d.is_default, isMandatory: !!d.is_mandatory})),
-      approvals: approvals.map(a => ({scope: a.scope_type, groupCode: a.group_code, stageCode: a.stage_code, sectionCode: a.section_code, documentCode: a.document_code, approvalCode: a.approval_code, approvalName: a.approval_name ?? a.approval_code, approvalVersion: a.approval_version == null ? null : Number(a.approval_version), levels: a.levels ?? '', levelList: levelRows.filter(l => l.approval_freeze_id === a.approval_freeze_id).map(l => ({levelNo: Number(l.level_no), authorityName: l.authority_name ?? '', isPicMarketing: !!l.is_pic_marketing}))})),
+  private async versionContent(head: any) {
+    return (await this.versionContents([head])).get(head.id)!;
+  }
+
+  /** The content of several freezes: one query per table for all of them (rows keep the order each freeze had when it was read alone). */
+  private async versionContents(heads: any[]): Promise<Map<string, VersionContent & {freeze: any; stages: any[]; fields: any[]}>> {
+    const out = new Map<string, VersionContent & {freeze: any; stages: any[]; fields: any[]}>();
+    if (!heads.length) return out;
+    const freezeIds = heads.map(h => h.id as string);
+    const q = async (sql: string) => (await this.db.pool.query<any[]>(sql, [freezeIds]))[0];
+    const ofFreeze = (rows: any[], column: string) => {
+      const map = new Map<string, any[]>();
+      for (const r of rows) map.set(r[column], [...(map.get(r[column]) ?? []), r]);
+      return (id: string) => map.get(id) ?? [];
     };
+    const groups = ofFreeze(await q(`SELECT workflow_freeze_id,code,name,sort_order FROM ${CRM.frozenWorkflowStageGroups} WHERE workflow_freeze_id IN (?) ORDER BY sort_order,name`), 'workflow_freeze_id');
+    const stages = ofFreeze(await q(`SELECT workflow_freeze_id,code,group_code,name,department_code,form_code,sort_order FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (?) ORDER BY sort_order,name`), 'workflow_freeze_id');
+    const fields = ofFreeze(
+      await q(
+        `SELECT sf.workflow_freeze_id,sf.stage_code,sf.is_mandatory,sf.form_field_code AS code,ff.label,ff.form_code,fs.name AS section_name FROM ${CRM.frozenWorkflowStageFields} sf
+         LEFT JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code LEFT JOIN ${CRM.masterFormSections} fs ON fs.code=ff.section_code WHERE sf.workflow_freeze_id IN (?) ORDER BY sf.stage_code,ff.sort_order`,
+      ),
+      'workflow_freeze_id',
+    );
+    const documents = ofFreeze(
+      await q(
+        `SELECT sd.workflow_freeze_id,sd.stage_code,sd.document_code,sd.is_default,sd.is_mandatory,t.name FROM ${CRM.frozenWorkflowStageDocuments} sd
+         LEFT JOIN ${CRM.masterDocumentTypes} t ON t.code=sd.document_code WHERE sd.workflow_freeze_id IN (?) ORDER BY sd.sort_order`,
+      ),
+      'workflow_freeze_id',
+    );
+    const allApprovals = await q(
+      `SELECT a.workflow_freeze_id,a.approval_freeze_id,a.scope_type,a.group_code,a.stage_code,a.section_code,a.document_code,a.approval_code,fa.name AS approval_name,fa.freeze_version AS approval_version,
+              (SELECT GROUP_CONCAT(CONCAT(l.level_no,': ',IF(l.is_pic_marketing=1,'PIC Marketing',l.authority_name)) ORDER BY l.level_no SEPARATOR '; ') FROM ${CRM.frozenApprovalLevels} l WHERE l.approval_freeze_id=a.approval_freeze_id) AS levels
+       FROM ${CRM.frozenWorkflowApprovalAssignments} a LEFT JOIN ${CRM.frozenApprovals} fa ON fa.id=a.approval_freeze_id WHERE a.workflow_freeze_id IN (?) ORDER BY a.scope_type,a.code`,
+    );
+    const approvals = ofFreeze(allApprovals, 'workflow_freeze_id');
+    const approvalIds = [...new Set(allApprovals.map(a => a.approval_freeze_id as string))];
+    const levelRows = approvalIds.length
+      ? (await this.db.pool.query<any[]>(`SELECT approval_freeze_id,level_no,authority_name,is_pic_marketing FROM ${CRM.frozenApprovalLevels} WHERE approval_freeze_id IN (${placeholders(approvalIds.length)}) ORDER BY level_no,is_pic_marketing,authority_name`, approvalIds))[0]
+      : [];
+    for (const head of heads) {
+      out.set(head.id, {
+        freeze: {id: head.id, freezeVersion: Number(head.freeze_version), at: head.frozen_at, by: head.frozen_by_name, name: head.name, isLatest: !!head.is_latest_freeze},
+        groups: groups(head.id).map(g => ({code: g.code, name: g.name, order: Number(g.sort_order)})),
+        stages: stages(head.id).map(s => ({code: s.code, groupCode: s.group_code, name: s.name, departmentCode: s.department_code, formCode: s.form_code, order: Number(s.sort_order)})),
+        fields: fields(head.id).map(f => ({stageCode: f.stage_code, formCode: f.form_code, section: f.section_name ?? '', code: f.code, label: f.label ?? f.code, mandatory: !!f.is_mandatory})),
+        documents: documents(head.id).map(d => ({stageCode: d.stage_code, code: d.document_code, name: d.name ?? d.document_code, isDefault: !!d.is_default, isMandatory: !!d.is_mandatory})),
+        approvals: approvals(head.id).map(a => ({scope: a.scope_type, groupCode: a.group_code, stageCode: a.stage_code, sectionCode: a.section_code, documentCode: a.document_code, approvalCode: a.approval_code, approvalName: a.approval_name ?? a.approval_code, approvalVersion: a.approval_version == null ? null : Number(a.approval_version), levels: a.levels ?? '', levelList: levelRows.filter(l => l.approval_freeze_id === a.approval_freeze_id).map(l => ({levelNo: Number(l.level_no), authorityName: l.authority_name ?? '', isPicMarketing: !!l.is_pic_marketing}))})),
+      });
+    }
+    return out;
   }
 
   /** The applications running on one version of a workflow (paged, searchable). */

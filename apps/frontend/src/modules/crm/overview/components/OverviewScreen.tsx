@@ -102,7 +102,7 @@ export function OverviewScreen({
             {stages.map(([s, l, match], i) => {
               const count = rows.filter(match).length;
               return (
-                <button className="pipeline-stage" key={s} onClick={() => navigate('Applications')}>
+                <button type="button" className="pipeline-stage" key={s} onClick={() => navigate('Applications')}>
                   <div className="bar-top">
                     <strong>{String(count).padStart(2, '0')}</strong>
                     <span>{rows.length ? Math.round((count / rows.length) * 100) : 0}%</span>
@@ -130,7 +130,7 @@ export function OverviewScreen({
             <span>
               <i /> {review.length} applications are currently in approval
             </span>
-            <button className="text-link" onClick={() => navigate('Applications')}>
+            <button type="button" className="text-link" onClick={() => navigate('Applications')}>
               View pipeline <ArrowRight size={14} />
             </button>
           </div>
@@ -141,7 +141,7 @@ export function OverviewScreen({
             <span className="count-pill">{needs.length}</span>
           </div>
           {needs.slice(0, 3).map(r => (
-            <button
+            <button type="button"
               className="attention-item"
               key={r.id}
               onClick={() =>

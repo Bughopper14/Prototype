@@ -41,7 +41,7 @@ export function DeedActionMenu() {
         style={{left: actionMenu.left, top: actionMenu.top}}
         onClick={e => e.stopPropagation()}
       >
-        <button
+        <button type="button"
           role="menuitem"
           autoFocus
           onClick={() => {
@@ -58,7 +58,7 @@ export function DeedActionMenu() {
         </button>
         {canEdit && (
           <>
-            <button
+            <button type="button"
               role="menuitem"
               onClick={() => {
                 setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 1});
@@ -68,7 +68,7 @@ export function DeedActionMenu() {
               <Pencil size={15} />
               Edit draft
             </button>
-            <button
+            <button type="button"
               role="menuitem"
               onClick={() => {
                 setEditing({...structuredClone(target), stakeholders: rowsFor(target), initialStep: 2});
@@ -83,7 +83,7 @@ export function DeedActionMenu() {
         {canDelete && (
           <>
             <div className="legal-action-menu-divider" role="separator" />
-            <button
+            <button type="button"
               role="menuitem"
               className="legal-delete-button"
               onClick={() => {

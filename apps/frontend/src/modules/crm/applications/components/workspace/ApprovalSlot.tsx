@@ -67,7 +67,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
       onChange(await api(path, 'POST', body));
       notify(done);
     } catch (e: any) {
-      notify(e.message || 'Could not complete this');
+      notify(e.message || 'Could not complete this', 'error');
     } finally {
       setBusy(false);
     }

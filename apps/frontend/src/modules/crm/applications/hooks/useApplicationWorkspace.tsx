@@ -36,7 +36,7 @@ export type ApplicationWorkspaceProps = {
   onBack: () => void;
   onChange: (a: any) => void;
   onCustomerCreated?: (c: any) => void;
-  notify: (s: string) => void;
+  notify: (s: string, tone?: 'info' | 'error') => void;
 };
 
 /** Customer fields of the FAP form (section 02). */

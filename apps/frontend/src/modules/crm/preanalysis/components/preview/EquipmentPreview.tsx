@@ -70,18 +70,18 @@ export function EquipmentPreview() {
                 <tbody>
                   {(data.unitComposition || []).map((u, idx) => (
                     <tr key={idx}>
-                      <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
+                      <td id={`preana-preview-cell-unitComposition-${idx}-category`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
                         {u.kategoriAset || ''}
                       </td>
-                      <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{u.brand}</td>
-                      <td style={{padding: '3px 6px', border: '1px solid #e2e8f0', textAlign: 'right'}}>
+                      <td id={`preana-preview-cell-unitComposition-${idx}-brand`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{u.brand}</td>
+                      <td id={`preana-preview-cell-unitComposition-${idx}-qty`} style={{padding: '3px 6px', border: '1px solid #e2e8f0', textAlign: 'right'}}>
                         {u.qty}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr style={{background: '#f8fafc', fontWeight: 700}}>
+                  <tr id="preana-preview-cell-unitComposition-total" style={{background: '#f8fafc', fontWeight: 700}}>
                     <td colSpan={2} style={{padding: '4px 6px', border: '1px solid #cbd5e1'}}>
                       TOTAL
                     </td>

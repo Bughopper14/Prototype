@@ -1,6 +1,7 @@
 /** Tab: Pre Analysis form. */
 import {recordSystemActivity} from '@/modules/crm/activity/lib/activity-store';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
+import {PaArchiveButton} from '@/modules/crm/preanalysis/comparison/studio/PaArchiveButton';
 import {PreAnalysisForm} from '@/modules/crm/shell/components/lazy';
 
 export function PreAnalysisTab() {
@@ -20,6 +21,11 @@ export function PreAnalysisTab() {
   } = useWorkspace();
   return (
     <>
+      {tab === 8 && !draft.isNew && a?.id && (
+        <div className="customer-reference" style={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 12}}>
+          <PaArchiveButton a={a} notify={notify} />
+        </div>
+      )}
       {tab === 8 && (
         <PreAnalysisForm
           key={draft.isNew ? 'new-preana' : draft.id || a.id}

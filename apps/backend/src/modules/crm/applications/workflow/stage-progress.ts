@@ -1,4 +1,4 @@
-import {COMPARISON_SECTION, DEED_SECTION} from '@liugong/shared';
+import {COMPARISON_PROFILES, COMPARISON_SECTION, DEED_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 import type {MandatoryEvaluation} from './mandatory-check';
 
 /**
@@ -26,8 +26,13 @@ export interface StageProgressInput {
   comparisonRequiredOnStage: boolean;
   fapHasOwnApproval: boolean;
   comparisonStale: boolean;
+  /** The same three facts for the Pre-analysis document and its Pre-analysis Document Comparison section. */
+  pa?: {comparisonRequiredOnStage: boolean; hasOwnApproval: boolean; comparisonStale: boolean};
   mergedGapsCount: number;
 }
+
+/** Where each comparison section keeps its approval in the application detail. */
+const DETAIL_KEY: Record<string, string> = {[COMPARISON_SECTION]: 'comparisonApproval', [PA_COMPARISON_SECTION]: 'paComparisonApproval'};
 
 function approvedStepFraction(steps: any[]): number {
   const active = steps.filter(s => s.status !== 'CANCELLED');
@@ -95,9 +100,9 @@ function scoreLegalPillar(input: StageProgressInput, hasDeedApproval: boolean): 
   return {active: true, score: LEGAL_COLUMNS_SHARE * colScore + LEGAL_DEEDS_SHARE * deedsScore};
 }
 
-function scoreComparisonState(detail: any, hasFapFile: boolean, comparisonStale: boolean): number {
-  const compState = String(detail?.comparisonApproval?.state || 'NOT_STARTED').toUpperCase();
-  const compSteps = approvalRoundSteps(detail, 'SECTION', COMPARISON_SECTION);
+function scoreComparisonState(detail: any, hasFapFile: boolean, comparisonStale: boolean, section: string = COMPARISON_SECTION): number {
+  const compState = String(detail?.[DETAIL_KEY[section]]?.state || 'NOT_STARTED').toUpperCase();
+  const compSteps = approvalRoundSteps(detail, 'SECTION', section);
 
   if (compState === 'REJECTED' || compState === 'REOPENED' || compSteps.some(s => s.status === 'REJECTED')) {
     return 0.25;
@@ -116,6 +121,7 @@ function scoreDocumentItem(
     usesComparisonApproval: boolean;
     detail: any;
     comparisonStale: boolean;
+    section?: string;
   },
 ): number {
   const files: any[] = Array.isArray(doc.files) ? doc.files : [];
@@ -128,7 +134,7 @@ function scoreDocumentItem(
   const docState = String(doc.approval?.state || approvalStatus || 'NOT_STARTED').toUpperCase();
 
   if (usesComparisonApproval) {
-    const compScore = scoreComparisonState(detail, true, comparisonStale);
+    const compScore = scoreComparisonState(detail, true, comparisonStale, opts.section);
     if (!hasOwnDocApproval) return compScore;
 
     // Both own DOCUMENT approval and Document Comparison apply to FAP.
@@ -156,9 +162,16 @@ function scoreDocumentItem(
 function scoreDocumentsPillar(
   input: StageProgressInput,
   docApprovalCodes: Set<string>,
-  hasComparisonApproval: boolean,
+  hasComparisonApproval: Set<string>,
 ): {active: boolean; score: number} {
-  const {stageCode, detail, comparisonRequiredOnStage, fapHasOwnApproval, comparisonStale} = input;
+  const {stageCode, detail} = input;
+  // per comparison section: is its approval on this stage, is the document required by the stage, has the document an approval of its own, is the file newer than the round
+  const facts = COMPARISON_PROFILES.map(p => {
+    const pa = p.key === 'pa';
+    const f = pa ? input.pa : {comparisonRequiredOnStage: input.comparisonRequiredOnStage, hasOwnApproval: input.fapHasOwnApproval, comparisonStale: input.comparisonStale};
+    return {profile: p, hasApproval: hasComparisonApproval.has(p.section), required: !!f?.comparisonRequiredOnStage, own: !!f?.hasOwnApproval, stale: !!f?.comparisonStale};
+  });
+  const factOf = (code: string) => facts.find(f => f.profile.document === code);
   const allDocs: any[] = Array.isArray(detail?.documentChecks) ? detail.documentChecks : [];
 
   const stageDocs: any[] = [];
@@ -171,7 +184,7 @@ function scoreDocumentsPillar(
 
   for (const d of allDocs) {
     const isStageMandatory = d.stageCode === stageCode && Boolean(d.isMandatory);
-    const isRequiredComparisonFap = d.documentCode === 'FAP' && comparisonRequiredOnStage;
+    const isRequiredComparisonFap = !!factOf(d.documentCode)?.required;
     const isUploadedOptionalWithApproval =
       d.stageCode === stageCode && !d.isMandatory && (d.files || []).length > 0 && docApprovalCodes.has(d.documentCode);
     if (isStageMandatory || isRequiredComparisonFap || isUploadedOptionalWithApproval) {
@@ -179,19 +192,22 @@ function scoreDocumentsPillar(
     }
   }
 
-  const scores = stageDocs.map(d =>
-    scoreDocumentItem(d, {
-      hasOwnDocApproval: d.stageCode === stageCode ? docApprovalCodes.has(d.documentCode) : d.documentCode === 'FAP' && fapHasOwnApproval,
-      usesComparisonApproval: d.documentCode === 'FAP' && hasComparisonApproval,
+  const scores = stageDocs.map(d => {
+    const fact = factOf(d.documentCode);
+    return scoreDocumentItem(d, {
+      hasOwnDocApproval: d.stageCode === stageCode ? docApprovalCodes.has(d.documentCode) : !!fact?.own,
+      usesComparisonApproval: !!fact?.hasApproval,
       detail,
-      comparisonStale,
-    }),
-  );
+      comparisonStale: !!fact?.stale,
+      section: fact?.profile.section,
+    });
+  });
 
-  // When Document Comparison approval is assigned to this stage without any FAP row yet, track Comparison itself.
-  if (hasComparisonApproval && !stageDocs.some(d => d.documentCode === 'FAP')) {
-    const fapDoc = allDocs.find(d => d.documentCode === 'FAP');
-    scores.push(scoreComparisonState(detail, (fapDoc?.files || []).length > 0, comparisonStale));
+  // When a comparison approval is assigned to this stage without any row of its document yet, track the comparison itself.
+  for (const fact of facts) {
+    if (!fact.hasApproval || stageDocs.some(d => d.documentCode === fact.profile.document)) continue;
+    const doc = allDocs.find(d => d.documentCode === fact.profile.document);
+    scores.push(scoreComparisonState(detail, (doc?.files || []).length > 0, fact.stale, fact.profile.section));
   }
 
   if (!scores.length) return {active: false, score: 1};
@@ -210,8 +226,8 @@ export function calculateWeightedStageProgress(input: StageProgressInput): numbe
   const hasDeedApproval = places.some(
     p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION && p.stageCode === input.stageCode,
   );
-  const hasComparisonApproval = places.some(
-    p => p.scope === 'SECTION' && p.sectionCode === COMPARISON_SECTION && p.stageCode === input.stageCode,
+  const hasComparisonApproval = new Set(
+    COMPARISON_PROFILES.filter(c => places.some(p => p.scope === 'SECTION' && p.sectionCode === c.section && p.stageCode === input.stageCode)).map(c => c.section),
   );
   const docApprovalCodes = new Set<string>(
     places

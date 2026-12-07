@@ -38,3 +38,4 @@ export function ratios(r: any) {
     dscrNote: 'Depreciation is not captured in FSD v1; DSCR is unavailable.',
   };
 }
+export * from './normalize';

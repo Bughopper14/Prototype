@@ -4,11 +4,7 @@
  */
 import {decideTitle, isMyTurn, layersOf, shownStatus, whoOf, type Scope, type Step} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {Check, Lock, X} from 'lucide-react';
-
-function fmtShortDate(v?: string | null): string {
-  if (!v) return '';
-  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
-}
+import {formatShortDateTime} from '@/shared/lib/format';
 
 /** `ended`: the round was rejected or opened again, so nobody decides on it any more. */
 export function ApprovalLevels({steps, ended}: {steps: Step[]; ended?: boolean}) {
@@ -56,17 +52,17 @@ export function ApprovalLevels({steps, ended}: {steps: Step[]; ended?: boolean})
 
                 const subText = sDone
                   ? lastDec
-                    ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+                    ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${formatShortDateTime(lastDec.decidedAt)}` : ''}`
                     : 'Approved'
                   : sRej && lastDec
-                    ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+                    ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${formatShortDateTime(lastDec.decidedAt)}` : ''}`
                     : sYours
                       ? 'Waiting for your decision'
                       : sPeer
                         ? layer.some(isMyTurn)
                           ? 'Waiting (parallel with you)'
                           : step.startedAt
-                            ? `Waiting since ${fmtShortDate(step.startedAt)}`
+                            ? `Waiting since ${formatShortDateTime(step.startedAt)}`
                             : 'Waiting for decision'
                         : isClosed || li === 0
                           ? 'Not decided'

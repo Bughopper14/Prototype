@@ -1,5 +1,6 @@
 import {pool} from '../../../../core/db/pool';
 import {USER_TABLES} from '../../../../core/db/user-tables';
+import {placeholders} from '../../../../core/db/placeholders';
 
 /**
  * Read-only bridge to the users tables: which active users hold an authority, and which ids are active. Used to pick
@@ -15,7 +16,7 @@ export async function holdersOf(authorityNames: string[]): Promise<number[]> {
      JOIN ${USER_TABLES.user_app_roles} uar ON uar.user_id = u.id
      JOIN ${USER_TABLES.role_authorities} ra ON ra.role_id = uar.role_id
      JOIN ${USER_TABLES.authorities} au ON au.id = ra.authority_id AND au.app_id = uar.app_id
-     WHERE u.is_active = 1 AND au.authority_name IN (${names.map(() => '?').join(',')})`,
+     WHERE u.is_active = 1 AND au.authority_name IN (${placeholders(names.length)})`,
     names,
   );
   return rows.map(r => Number(r.id));
@@ -40,7 +41,7 @@ export async function authoritiesOfUser(userId: number): Promise<string[]> {
 export async function activeOf(userIds: number[]): Promise<number[]> {
   const ids = [...new Set(userIds.filter(id => Number.isInteger(id) && id > 0))];
   if (!ids.length) return [];
-  const [rows] = await pool.query<any[]>(`SELECT id FROM ${USER_TABLES.users} WHERE is_active = 1 AND id IN (${ids.map(() => '?').join(',')})`, ids);
+  const [rows] = await pool.query<any[]>(`SELECT id FROM ${USER_TABLES.users} WHERE is_active = 1 AND id IN (${placeholders(ids.length)})`, ids);
   return rows.map(r => Number(r.id));
 }
 
@@ -50,7 +51,7 @@ export async function userDisplayNames(userIds: number[]): Promise<Map<number, s
   if (!ids.length) return new Map();
   const [rows] = await pool.query<any[]>(
     `SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name
-     FROM ${USER_TABLES.users} WHERE id IN (${ids.map(() => '?').join(',')})`,
+     FROM ${USER_TABLES.users} WHERE id IN (${placeholders(ids.length)})`,
     ids,
   );
   return new Map(rows.map(r => [Number(r.id), String(r.display_name || `User #${r.id}`)]));

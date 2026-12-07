@@ -30,7 +30,7 @@ export class LegalService {
    * Validates the incoming deeds against the stored ones (shared mergeLegal: a deed in approval cannot change, dates in
    * order) and stores them. An approved deed is locked: it only changes after its stage or group is rejected.
    */
-  private async store(id: string, previous: any, incoming: any, actor: Actor, closed: boolean) {
+  private async store(id: string, previous: any, incoming: any, actor: Actor, closed: boolean, submitted = false) {
     ensure(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'The legal data is not valid.', 422);
     if (incoming.deeds !== undefined) {
       ensure(Array.isArray(incoming.deeds), 'The list of deeds must be an array.', 422);
@@ -39,9 +39,11 @@ export class LegalService {
         if (!d.id) d.id = crypto.randomUUID();
       }
     }
-    // a new deed is added until the FAP stage is approved
+    // a new deed is added until the FAP stage is submitted (a rejection of the stage opens it again)
     const known = new Set(((previous.deeds || []) as any[]).map(d => d.id));
-    ensure(!closed || !(incoming.deeds || []).some((d: any) => !known.has(d.id)), 'The FAP stage is approved, so no new deed can be added.', 409);
+    const adds = (incoming.deeds || []).some((d: any) => !known.has(d.id));
+    ensure(!closed || !adds, 'The FAP stage is approved, so no new deed can be added.', 409);
+    ensure(!submitted || !adds, 'The FAP stage is submitted, so no new deed can be added.', 409);
     // a submitted or approved deed stays as it is (it is not written again)
     const frozen: any[] = ((previous.deeds || []) as any[]).filter(d => d.frozen);
     const text = (key: string, v: any) => {
@@ -77,7 +79,7 @@ export class LegalService {
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
       if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
-    await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved);
+    await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved, !!existing.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
     return this.applications.recordFormChanges(id, existing, 'legal', actor);
   }
@@ -87,7 +89,7 @@ export class LegalService {
     const a = await this.applications.detailOr404(id, actor);
     const legal = a.legal || {deeds: []};
     ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
-    await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved);
+    await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved, !!a.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
     return this.applications.recordFormChanges(id, a, 'legal', actor, `Deed ${deed?.deedNumber || ''} saved for review`);
   }

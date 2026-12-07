@@ -31,6 +31,8 @@ import {useMasterTableSelection} from '@/modules/crm/master-data/hooks/useMaster
 import {downloadCsv} from '@/modules/crm/master-data/masterFormat';
 import {ApplicationsDialog} from '@/shared/ui/ApplicationsDialog';
 import {VersionTimeline} from '@/shared/ui/VersionTimeline';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
+import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
 
 type Draft = {code: string | null; name: string; description: string; levels: ApprovalLevelInput[]};
 
@@ -92,7 +94,7 @@ function ApprovalEditor({
   authorities: AuthorityChoice[];
   onClose: () => void;
   onSaved: () => void;
-  notify: (m: string) => void;
+  notify: (m: string, tone?: 'info' | 'error') => void;
 }) {
   const [name, setName] = useState(draft.name);
   const [description, setDescription] = useState(draft.description);
@@ -100,13 +102,7 @@ function ApprovalEditor({
   const [busy, setBusy] = useState(false);
   const known = useMemo(() => new Set(authorities.map(a => a.name)), [authorities]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, onClose]);
+  useEscapeKey(onClose, !busy);
 
   const setApprover = (si: number, ai: number, value: string) =>
     setSteps(steps.map((st, i) => (i === si ? st.map((a, k) => (k === ai ? value : a)) : st)));
@@ -129,7 +125,7 @@ function ApprovalEditor({
       notify(draft.code ? 'Approval saved' : 'Approval created');
       onSaved();
     } catch (e: any) {
-      notify(e.message || 'Could not save the approval');
+      notify(e.message || 'Could not save the approval', 'error');
     } finally {
       setBusy(false);
     }
@@ -203,6 +199,7 @@ function ApprovalEditor({
                   {steps.length > 1 && (
                     <button
                       type="button"
+                      aria-label={`Remove step ${si + 1}`}
                       className="wf-icon-btn danger"
                       title={`Remove step ${si + 1}`}
                       onClick={() => removeStep(si)}
@@ -233,7 +230,7 @@ function ApprovalEditor({
                       />{' '}
                       PIC MKT
                     </label>
-                    <button
+                    <button aria-label="Remove this approver"
                       type="button"
                       className="wf-icon-btn danger"
                       title="Remove this approver"
@@ -301,15 +298,11 @@ function HistoryDialog({code, onClose}: {code: string; onClose: () => void}) {
     (q: string, page: number) => masterApprovalApi.versionApplications(code, appsOf!.id, q, page),
     [code, appsOf],
   );
-  useEffect(() => {
-    void masterApprovalApi
-      .versions(code)
-      .then(setVersions)
-      .catch(() => setVersions([]));
-    void masterApprovalApi
-      .history(code)
-      .then(setRows)
-      .catch(() => setRows([]));
+  useAsyncEffect(async signal => {
+    const [v, h] = await Promise.all([masterApprovalApi.versions(code).catch(() => []), masterApprovalApi.history(code).catch(() => [])]);
+    if (signal.aborted) return;
+    setVersions(v);
+    setRows(h);
   }, [code]);
   return (
     <Modal title="History of this approval" onClose={onClose} className="wf-apl-modal wf-history-modal">
@@ -467,7 +460,7 @@ export function MasterApprovals({
       masterApprovalApi
         .list()
         .then(setRows)
-        .catch(e => notify(e.message)),
+        .catch(e => notify(e.message, 'error')),
     [notify],
   );
   useEffect(() => {
@@ -475,7 +468,7 @@ export function MasterApprovals({
     masterApprovalApi
       .authorities()
       .then(setAuthorities)
-      .catch(e => notify(e.message));
+      .catch(e => notify(e.message, 'error'));
   }, [reload, notify]);
 
   const query = q.trim().toLowerCase();

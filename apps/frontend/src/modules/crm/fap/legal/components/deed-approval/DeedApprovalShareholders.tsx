@@ -2,12 +2,7 @@
 import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
 import {stakeholderFields} from '@liugong/shared';
 import {Check, ChevronRight} from 'lucide-react';
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
+import {formatPercent} from '@/shared/lib/format';
 
 const initialsOf = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -32,7 +27,7 @@ export function DeedApprovalShareholders({
       <div className="deed-approval-shareholders-head">
         <h3>People on this deed</h3>
         <span className={`deed-drawer-total-badge${isComplete ? ' is-complete' : ''}`}>
-          <span>Total {fmtPct(totalPct)}%</span>
+          <span>Total {formatPercent(totalPct)}%</span>
           {isComplete && <Check size={13} strokeWidth={3} />}
         </span>
       </div>
@@ -66,7 +61,7 @@ export function DeedApprovalShareholders({
                     <small>{subtitle}</small>
                   </span>
                   <span className="deed-holder-right">
-                    <b>{pct > 0 ? `${fmtPct(pct)}%` : roleText || '—'}</b>
+                    <b>{pct > 0 ? `${formatPercent(pct)}%` : roleText || '—'}</b>
                     <ChevronRight size={14} className="deed-holder-chevron" />
                   </span>
                 </button>

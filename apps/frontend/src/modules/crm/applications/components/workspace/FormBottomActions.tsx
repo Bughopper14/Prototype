@@ -36,7 +36,7 @@ export function FormBottomActions() {
         ) : (
           tab === 0 &&
           canSaveTab && (
-            <button
+            <button type="button"
               className="button primary"
               disabled={busy}
               onClick={save}

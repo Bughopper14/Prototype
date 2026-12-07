@@ -359,10 +359,6 @@ export function categorySlug(id: string): string {
   return findCategoryById(id)?.slug || id;
 }
 
-export function equipmentLevelSlug(levelKey: string): string {
-  return EQUIPMENT_LEVELS.find(l => l.key === levelKey)?.slug || EQUIPMENT_LEVELS[0].slug;
-}
-
 export function resolveEquipmentLevelParam(param?: string): string {
   if (!param) return EQUIPMENT_LEVELS[0].key;
   const p = param.trim().toLowerCase();

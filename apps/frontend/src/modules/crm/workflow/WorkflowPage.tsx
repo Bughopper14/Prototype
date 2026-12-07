@@ -14,7 +14,8 @@ import {workflowApi, type Catalog, type WorkflowHeader, type WorkflowLogRow} fro
 import {WorkflowHistory} from './WorkflowHistory';
 import {WorkflowEditor} from './editor/WorkflowEditor';
 import {GROUP_COLORS} from './palette';
-import {useConfirm} from './ConfirmDialog';
+import {useConfirm} from '@/shared/ui/ConfirmDialog';
+import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
 
 const STATUS_LABEL = {ACTIVE: 'Active', INACTIVE: 'Not active'} as const;
 
@@ -97,7 +98,7 @@ function NewWorkflowDialog({
   rows: WorkflowHeader[];
   onClose: () => void;
   onCreated: (id: string) => void;
-  notify: (m: string) => void;
+  notify: (m: string, tone?: 'info' | 'error') => void;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -110,7 +111,7 @@ function NewWorkflowDialog({
       const r = await workflowApi.create({name: name.trim(), description: description.trim() || undefined});
       onCreated(r.workflow.id);
     } catch (e: any) {
-      notify(e.message || 'Could not create the workflow');
+      notify(e.message || 'Could not create the workflow', 'error');
     } finally {
       setBusy(false);
     }
@@ -163,10 +164,10 @@ function NewWorkflowDialog({
         </label>
 
         <div className="wf-new-actions">
-          <button className="wf-btn" onClick={onClose}>
+          <button type="button" className="wf-btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="wf-btn primary big" disabled={busy || !name.trim()} onClick={create}>
+          <button type="button" className="wf-btn primary big" disabled={busy || !name.trim()} onClick={create}>
             <Plus size={18} /> {busy ? 'Creating…' : 'Create workflow'}
           </button>
         </div>
@@ -178,11 +179,9 @@ function NewWorkflowDialog({
 /** The log of every workflow, also the ones that were deleted (their versions stay, this log says who deleted them). */
 function AllLogDialog({onClose}: {onClose: () => void}) {
   const [rows, setRows] = useState<WorkflowLogRow[] | null>(null);
-  useEffect(() => {
-    workflowApi
-      .activity()
-      .then(setRows)
-      .catch(() => setRows([]));
+  useAsyncEffect(async signal => {
+    const r = await workflowApi.activity().catch(() => []);
+    if (!signal.aborted) setRows(r);
   }, []);
   return (
     <Modal title="Activity log of all workflows" onClose={onClose} className="wf-history-modal">
@@ -193,11 +192,9 @@ function AllLogDialog({onClose}: {onClose: () => void}) {
 
 function HistoryDialog({workflow, onClose}: {workflow: WorkflowHeader; onClose: () => void}) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof workflowApi.history>> | null>(null);
-  useEffect(() => {
-    workflowApi
-      .history(workflow.id)
-      .then(setRows)
-      .catch(() => setRows([]));
+  useAsyncEffect(async signal => {
+    const r = await workflowApi.history(workflow.id).catch(() => []);
+    if (!signal.aborted) setRows(r);
   }, [workflow.id]);
   return (
     <Modal title={`History of ${workflow.name}`} onClose={onClose} className="wf-history-modal">
@@ -221,7 +218,7 @@ function WorkflowList({
   onOpen: (id: string) => void;
   onNew: () => void;
   onChanged: () => void;
-  notify: (m: string) => void;
+  notify: (m: string, tone?: 'info' | 'error') => void;
 }) {
   const {user} = useCrm();
   // Reading a workflow needs CRM_WORKFLOW_VIEW; creating, changing, deleting and switching the active one need CRM_WORKFLOW_EDIT
@@ -237,7 +234,7 @@ function WorkflowList({
       notify(done);
       onChanged();
     } catch (e: any) {
-      notify(e.message);
+      notify(e.message, 'error');
     }
   }
   const activate = async (w: WorkflowHeader) =>
@@ -283,11 +280,11 @@ function WorkflowList({
           <option value="ACTIVE">{STATUS_LABEL.ACTIVE}</option>
           <option value="INACTIVE">{STATUS_LABEL.INACTIVE}</option>
         </select>
-        <button className="wf-btn" onClick={() => setLogAll(true)} title="Who created, saved, activated or deleted which workflow">
+        <button type="button" className="wf-btn" onClick={() => setLogAll(true)} title="Who created, saved, activated or deleted which workflow">
           <History size={17} /> Activity log
         </button>
         {canEdit && (
-          <button className="wf-btn primary" onClick={onNew}>
+          <button type="button" className="wf-btn primary" onClick={onNew}>
             <Plus size={17} /> Create new workflow
           </button>
         )}
@@ -325,21 +322,21 @@ function WorkflowList({
                 </div>
               </dl>
               <Pipeline flow={w.flow || []} />
-              <button className="wf-open" onClick={() => onOpen(w.id)}>
+              <button type="button" className="wf-open" onClick={() => onOpen(w.id)}>
                 <Pencil size={16} /> {canEdit ? 'Manage steps & stages' : 'See details'} (
                 {stageCount})
               </button>
               <footer>
-                <button className="wf-btn small" onClick={() => setHistory(w)}>
+                <button type="button" className="wf-btn small" onClick={() => setHistory(w)}>
                   <History size={15} /> History
                 </button>
                 {canEdit && !w.isActive && (
-                  <button className="wf-btn small" onClick={() => remove(w)} title="Delete this workflow (its versions stay)">
+                  <button type="button" className="wf-btn small" onClick={() => remove(w)} title="Delete this workflow (its versions stay)">
                     <Trash2 size={15} /> Delete
                   </button>
                 )}
                 {canEdit && !w.isActive && (
-                  <button className="wf-btn small accent" onClick={() => activate(w)}>
+                  <button type="button" className="wf-btn small accent" onClick={() => activate(w)}>
                     <Power size={15} /> Set active
                   </button>
                 )}
@@ -348,7 +345,7 @@ function WorkflowList({
           );
         })}
         {canEdit && (
-          <button className="wf-card-new" onClick={onNew}>
+          <button type="button" className="wf-card-new" onClick={onNew}>
             <Plus size={26} />
             <b>Create new workflow</b>
             <span>Start empty, then add groups, stages and documents</span>
@@ -377,14 +374,16 @@ function WorkflowSetup() {
       workflowApi
         .list()
         .then(setRows)
-        .catch(e => notify(e.message)),
+        .catch(e => notify(e.message, 'error')),
     [notify],
   );
-  useEffect(() => {
-    workflowApi
-      .catalog()
-      .then(setCatalog)
-      .catch(e => notify(e.message));
+  useAsyncEffect(async signal => {
+    try {
+      const c = await workflowApi.catalog();
+      if (!signal.aborted) setCatalog(c);
+    } catch (e: any) {
+      if (!signal.aborted) notify(e.message, 'error');
+    }
   }, [notify]);
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import {clean} from './company-record';
 import {MasterIdLookup, type CodeMaster} from './master-ids';
 import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
+import {placeholders} from '../../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string) => Object.assign(new Error(message), {status: 422});
@@ -236,7 +237,7 @@ export class FapSectionsRepository {
       else {
         const all = {...scope, ...values, created_by: by};
         await conn.execute(
-          `INSERT INTO ${section.table} (id,${Object.keys(all).join(',')}) VALUES (?,${Object.keys(all).map(() => '?').join(',')})`,
+          `INSERT INTO ${section.table} (id,${Object.keys(all).join(',')}) VALUES (?,${placeholders(Object.keys(all).length)})`,
           [id, ...Object.values(all)],
         );
       }
@@ -244,7 +245,7 @@ export class FapSectionsRepository {
     const gone = [...known].filter(id => !kept.has(id));
     if (gone.length)
       await conn.execute(
-        `UPDATE ${section.table} SET deleted_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE deleted_at IS NULL AND id IN (${gone.map(() => '?').join(',')})`,
+        `UPDATE ${section.table} SET deleted_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE deleted_at IS NULL AND id IN (${placeholders(gone.length)})`,
         [by, ...gone],
       );
   }

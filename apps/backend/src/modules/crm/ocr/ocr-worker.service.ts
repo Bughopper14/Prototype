@@ -3,6 +3,8 @@ import {existsSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Injectable, type OnModuleDestroy} from '@nestjs/common';
+import {CRM_PREFIX} from '../../../core/db/crm-tables';
+import {Problem} from '../../../core/domain';
 import {appLog, describeOcrTiming, logOcrWorkerLine, OCR_SLOW_MS, parseOcrTiming, type OcrTiming} from '../../../core/logging/app-logger';
 
 /**
@@ -13,6 +15,8 @@ import {appLog, describeOcrTiming, logOcrWorkerLine, OCR_SLOW_MS, parseOcrTiming
  * busy one. When more than OCR_MAX_QUEUE requests are already waiting, a new one is refused with OcrBusyError (503) instead of waiting for minutes.
  * A request that exceeds its timeout kills its worker only; it is started again on the next call.
  */
+
+let ocrDirWarned = false;
 
 function resolveOcrDir(): string {
   if (process.env.OCR_DIR) {
@@ -29,7 +33,35 @@ function resolveOcrDir(): string {
   if (existsSync(path.join(inBackend, 'ocr_worker.py'))) return inBackend;
   const inRepo = path.resolve(__dirname, '../../../../../../apps/backend/ocr');
   if (existsSync(path.join(inRepo, 'ocr_worker.py'))) return inRepo;
-  return path.resolve(process.env.OCR_DIR || 'ocr');
+  const fallback = path.resolve(process.env.OCR_DIR || 'ocr');
+  if (!ocrDirWarned) {
+    ocrDirWarned = true;
+    console.warn(
+      `OCR folder not found: ocr_worker.py was not in OCR_DIR, the working folder or the usual places. Falling back to ${fallback}; OCR will fail until OCR_DIR points to the folder that holds ocr_worker.py.`,
+    );
+  }
+  return fallback;
+}
+
+/**
+ * The environment the Python worker gets: only what it needs (the system variables Windows and Python rely on, OCR_*, the database login for the
+ * address lookup, the table prefix). Secrets of the API that the worker never reads (session keys, mail, Lark and so on) stay out.
+ */
+const WORKER_ENV_ALLOWED =
+  /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES(\(X86\))?|PROGRAMW6432|COMMONPROGRAMFILES(\(X86\))?|NUMBER_OF_PROCESSORS|PROCESSOR_\w+|OS|LANG|LANGUAGE|LC_\w+|TZ|VIRTUAL_ENV|DB_(HOST|PORT|USER|PASSWORD|NAME)|OCR_\w+|TESSERACT_CMD|TESSDATA_PREFIX|OMP_\w+)$/i;
+
+function workerEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && WORKER_ENV_ALLOWED.test(key)) env[key] = value;
+  return env;
+}
+
+/** Replaces absolute file paths in a message with the bare file name, so no folder of the server reaches a client. */
+export function scrubFilePaths(message: unknown): string {
+  const base = (match: string) => match.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || 'file';
+  return String(message ?? '')
+    .replace(/[A-Za-z]:[\\/][^\s'"<>|:*?]*/g, base)
+    .replace(/(?<![\w:./])\/(?:[^\s/'"<>|]+\/)+[^\s/'"<>|]*/g, base);
 }
 
 const POOL_SIZE = Math.max(1, Math.floor(Number(process.env.OCR_WORKERS) || 2));
@@ -65,6 +97,32 @@ export class OcrBusyError extends Error {
   }
 }
 
+/**
+ * Maps what the OCR client throws to a Problem for the API: a full pool is 503, a document over the limits of the reader (pages, size, pixels: the messages of
+ * ocr/limits.py) is 422 with that message, a timeout is 504, a Problem passes through, anything else is returned as it is.
+ */
+export function toOcrProblem<E>(err: E): E | Problem {
+  if (err instanceof OcrBusyError) return new Problem(503, 'The scanner is busy. Try again in a moment.');
+  if (err instanceof Error && !(err instanceof Problem)) {
+    if (/most allowed is|too large to read/i.test(err.message)) return new Problem(422, scrubFilePaths(err.message));
+    // a file that claims to be a PDF or an image but cannot be opened (a header with something else behind it, a cut-off file)
+    if (/failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|must be a PDF or an image|contains no pages/i.test(err.message))
+      return new Problem(422, 'The file could not be read. Upload a valid PDF or image.');
+    if (/^OCR (request )?timed out/i.test(err.message)) return new Problem(504, 'The document took too long to read. Try a smaller or clearer file.');
+  }
+  return err;
+}
+
+/** Stops a worker and the programs it started (tesseract.exe): on Windows kill() only ends the python.exe itself. */
+function killTree(child: ChildProcessWithoutNullStreams) {
+  if (process.platform === 'win32' && child.pid) {
+    const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {windowsHide: true, stdio: 'ignore'});
+    killer.on('error', () => child.kill());
+    return;
+  }
+  child.kill('SIGKILL');
+}
+
 /** One Python worker process with its own queue (it reads one document at a time). */
 class OcrWorker {
   /** Requests queued or running on this worker. */
@@ -96,7 +154,8 @@ class OcrWorker {
       const child = spawn(pythonExecutable(), [path.join(OCR_DIR, 'ocr_worker.py')], {
         cwd: OCR_DIR,
         env: {
-          ...process.env,
+          ...workerEnv(),
+          CRM_TABLE_PREFIX: CRM_PREFIX,
           OCR_THREADS: String(OCR_THREADS),
           OMP_THREAD_LIMIT: String(OCR_THREADS),
           PYTHONIOENCODING: 'utf-8',
@@ -119,17 +178,21 @@ class OcrWorker {
         this.stderrTail = (this.stderrTail + chunk).slice(-2000);
         this.forwardStderr(String(chunk), child.pid);
       });
+      // a worker that died while a request was written to it: the pipe fails (EPIPE), the request must not wait for its timeout
+      child.stdin.on('error', error => {
+        if (this.process === child) this.stop(new Error(`OCR worker is not reachable: ${scrubFilePaths(error.message)}`));
+      });
       child.on('error', error => {
         clearTimeout(startupTimer);
-        reject(new Error(`OCR service could not be started: ${error.message}`));
-        this.reset(error);
+        reject(new Error(`OCR service could not be started: ${scrubFilePaths(error.message)}`));
+        if (this.process === child) this.reset(error);
       });
       child.on('exit', code => {
         clearTimeout(startupTimer);
         const detail = this.stderrTail.trim().split('\n').slice(-3).join(' | ');
-        const error = new Error(`OCR worker stopped (exit ${code})${detail ? `: ${detail}` : ''}`);
+        const error = new Error(`OCR worker stopped (exit ${code})${detail ? `: ${scrubFilePaths(detail)}` : ''}`);
         reject(error);
-        this.reset(error);
+        if (this.process === child) this.reset(error); // a worker stopped on purpose was already replaced: its exit must not reset the new one
       });
     });
     this.starting.catch(() => undefined);
@@ -194,7 +257,13 @@ class OcrWorker {
           reject(error);
         },
       });
-      child.stdin.write(JSON.stringify({id, ...source, type, ...(options ? {options} : {})}) + '\n');
+      child.stdin.write(JSON.stringify({id, ...source, type, ...(options ? {options} : {})}) + '\n', error => {
+        if (!error) return;
+        const waiting = this.pending.get(id);
+        this.pending.delete(id);
+        waiting?.reject(new Error(`OCR worker did not take the request: ${scrubFilePaths(error.message)}`));
+        if (this.process === child) this.stop(new Error('OCR worker is not reachable'));
+      });
     });
   }
 
@@ -219,15 +288,16 @@ class OcrWorker {
       } else if (message.id !== undefined) {
         const waiting = this.pending.get(message.id);
         this.pending.delete(message.id);
-        if (message.error) waiting?.reject(new Error(message.error));
+        if (message.error) waiting?.reject(new Error(scrubFilePaths(message.error)));
         else waiting?.resolve(message.result);
       }
     }
   }
 
   stop(reason: Error) {
-    this.process?.kill();
+    const child = this.process;
     this.reset(reason);
+    if (child) killTree(child);
   }
 
   private reset(reason: Error) {

@@ -1,4 +1,5 @@
 import {api} from '@/shared/lib/api';
+import {isSafeAppLink} from '@/shared/lib/safe-path';
 import {usePageTitle, useSession} from '@/shared/lib/session';
 import {useEffect, useState} from 'react';
 import {PortalShell} from './components/PortalShell';
@@ -50,19 +51,31 @@ export default function GalleryPage() {
             </p>
           </div>
         ) : (
-          apps.map(app => (
-            <a key={app.id} href={app.url_path} className="pt-app-card">
-              <div className="pt-app-icon">
-                <i className={app.icon_class || 'fas fa-layer-group'} />
+          apps.map(app => {
+            const content = (
+              <>
+                <div className="pt-app-icon">
+                  <i className={app.icon_class || 'fas fa-layer-group'} />
+                </div>
+                <div className="pt-app-name">{app.app_name}</div>
+                <div className="pt-app-desc">{app.description}</div>
+                <span className="pt-role-badge">
+                  <i className="fas fa-user-tag" style={{marginRight: 4}} />
+                  {app.role_name}
+                </span>
+              </>
+            );
+            // only a same-site path or an http(s) address becomes a link; anything else is shown but disabled
+            return isSafeAppLink(app.url_path) ? (
+              <a key={app.id} href={app.url_path} className="pt-app-card">
+                {content}
+              </a>
+            ) : (
+              <div key={app.id} className="pt-app-card" aria-disabled="true" title="This application has no valid address" style={{opacity: 0.55, cursor: 'not-allowed'}}>
+                {content}
               </div>
-              <div className="pt-app-name">{app.app_name}</div>
-              <div className="pt-app-desc">{app.description}</div>
-              <span className="pt-role-badge">
-                <i className="fas fa-user-tag" style={{marginRight: 4}} />
-                {app.role_name}
-              </span>
-            </a>
-          ))
+            );
+          })
         )}
       </div>
     </PortalShell>

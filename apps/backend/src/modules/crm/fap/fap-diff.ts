@@ -1,4 +1,5 @@
 import {experienceFromEstablishmentDate, extractStreetAddress} from '@liugong/shared';
+import {parseAmount, toIsoDate} from '../../../core/domain/normalize';
 import {NOT_READ} from './fap-form-cells';
 
 /** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
@@ -31,42 +32,45 @@ function formatStakeholders(v: any): string {
   return String(v).trim();
 }
 
-const toIsoDate = (val: string) => {
-  const mIso = val.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  if (mIso) return `${mIso[1]}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
-  const mDmy = val.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (mDmy) return `${mDmy[3]}-${mDmy[2].padStart(2, '0')}-${mDmy[1].padStart(2, '0')}`;
-  return null;
-};
+/** The field keys each comparison rule of differs() applies to (the keys the former substring matching hit on the FIELDS list). */
+const DATE_KEYS = new Set(['applicationDate', 'establishmentDate', 'latestDeedDate']);
+const DIGITS_KEYS = new Set(['nib', 'npwp']);
+const PHONE_KEYS = new Set(['phoneFax', 'picPhone']);
+const PROVINCE_KEYS = new Set(['province', 'picProvince']);
+const ADDRESS_KEYS = new Set(['companyAddress', 'picAddress']);
+const DEED_KEYS = new Set(['establishmentActNo', 'latestDeedNo', 'latestDeedDate']);
+const PURPOSE_KEYS = new Set(['facilityPurpose']);
+const METHOD_KEYS = new Set(['financingMethod', 'paymentMethod']);
+const PAYMENT_KEYS = new Set(['paymentMethod', 'repaymentSource']);
 
 /** True when the system value and the document value of one FAP field are not the same (after normalising). */
-function differs(key: string, system: string, document: string, isNumber: boolean) {
+export function differs(key: string, system: string, document: string, isNumber: boolean) {
   if (!system && !document) return false;
   if (isNumber) {
     if ((key === 'experienceMonths' || key === 'experienceYears') && ((system === '0' && !document) || (document === '0' && !system))) return false;
     if (!system || !document) return true;
-    const a = Number(system.replace(/[^\d.-]/g, ''));
-    const b = Number(document.replace(/[^\d.-]/g, ''));
-    return !(!isNaN(a) && !isNaN(b) && a === b);
+    // the system value is a database decimal (the dot is the decimal point); the document value is read the way it is printed
+    const a = parseAmount(system, {machine: true});
+    const b = parseAmount(document);
+    return !(a !== null && b !== null && a === b);
   }
   const upper = (s: string) => s.replace(/\s+/g, ' ').toUpperCase();
   if (upper(system) === upper(document)) return false;
   if (!system || !document) return true;
-  const k = key.toLowerCase();
   const same = (norm: (s: string) => string | null) => {
     const a = norm(system);
     return !!a && a === norm(document);
   };
-  if (k.includes('date') && same(toIsoDate)) return false;
-  if ((key === 'nib' || key === 'npwp') && same(s => s.replace(/\D/g, ''))) return false;
-  if (k.includes('phone')) {
+  if (DATE_KEYS.has(key) && same(toIsoDate)) return false;
+  if (DIGITS_KEYS.has(key) && same(s => s.replace(/\D/g, ''))) return false;
+  if (PHONE_KEYS.has(key)) {
     const a = system.replace(/\D/g, '');
     const b = document.replace(/\D/g, '');
     if (a && b && (a === b || a.endsWith(b) || b.endsWith(a))) return false;
   }
-  if (k.includes('province') && same(s => upper(s).replace(/TIMU\b/g, 'TIMUR').trim())) return false;
+  if (PROVINCE_KEYS.has(key) && same(s => upper(s).replace(/TIMU\b/g, 'TIMUR').trim())) return false;
   if (
-    k.includes('address') &&
+    ADDRESS_KEYS.has(key) &&
     same(s =>
       s
         .replace(/\bJ[I1L]\.?\s*/gi, 'JL. ')
@@ -77,8 +81,8 @@ function differs(key: string, system: string, document: string, isNumber: boolea
     )
   )
     return false;
-  if ((k.includes('deed') || k.includes('act')) && same(s => s.replace(/[\s\-_/.]/g, '').toUpperCase())) return false;
-  if (k.includes('purpose')) {
+  if (DEED_KEYS.has(key) && same(s => s.replace(/[\s\-_/.]/g, '').toUpperCase())) return false;
+  if (PURPOSE_KEYS.has(key)) {
     const purpose = (s: string) => {
       const u = s.toUpperCase();
       if (u.includes('INVEST')) return 'INVESTMENT';
@@ -87,7 +91,7 @@ function differs(key: string, system: string, document: string, isNumber: boolea
     };
     if (same(purpose)) return false;
   }
-  if (k.includes('method') || k === 'financingmethod') {
+  if (METHOD_KEYS.has(key)) {
     const method = (s: string) => {
       const u = s.toUpperCase().replace(/[\s_-]+/g, '');
       if (u.includes('INSTALLMENT') || u.includes('PEMBELIAN') || u.includes('ANGSURAN')) return 'INSTALLMENT-FINANCING';
@@ -97,7 +101,7 @@ function differs(key: string, system: string, document: string, isNumber: boolea
     };
     if (same(method)) return false;
   }
-  if (k.includes('payment') || k === 'paymentmethod') {
+  if (PAYMENT_KEYS.has(key)) {
     const payment = (s: string) => {
       const u = s.toUpperCase().replace(/[\s_-]+/g, '');
       if (u.includes('ADVANCE') || u.includes('MUKA')) return 'IN-ADVANCE';

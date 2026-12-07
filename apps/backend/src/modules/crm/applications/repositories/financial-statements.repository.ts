@@ -6,6 +6,7 @@ import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {money, ratios} from '../../../../core/domain';
 import {type UserId} from '../../../../core/db/user-id';
+import {placeholders} from '../../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -70,7 +71,7 @@ export class FinancialStatementsRepository {
       throw Object.assign(new Error('Fiscal years must be unique'), {status: 422});
     await conn.execute(
       `UPDATE ${CRM.fapFinancialStatements} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=NULL,updated_by=?
-       WHERE application_id=? AND is_active=1 ${years.length ? `AND fiscal_year NOT IN (${years.map(() => '?').join(',')})` : ''}`,
+       WHERE application_id=? AND is_active=1 ${years.length ? `AND fiscal_year NOT IN (${placeholders(years.length)})` : ''}`,
       [by, applicationId, ...years],
     );
     for (const row of rows as any[]) {
@@ -98,7 +99,7 @@ export class FinancialStatementsRepository {
       else
         await conn.execute(
           `INSERT INTO ${CRM.fapFinancialStatements} (id,application_id,fiscal_year,is_active,${cols.join(',')},created_by)
-           VALUES (?,?,?,1,${cols.map(() => '?').join(',')},?)`,
+           VALUES (?,?,?,1,${placeholders(cols.length)},?)`,
           [crypto.randomUUID(), applicationId, row.fiscalYear, ...Object.values(values), by],
         );
     }

@@ -17,7 +17,7 @@ import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {masterDisplayValue, useMasterData} from '@/shared/master-data';
-import {COMPARISON_SECTION, DEED_SECTION, documentFileBadgeInfo, label} from '@liugong/shared';
+import {COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SECTION, documentFileBadgeInfo, label} from '@liugong/shared';
 import {Check, ChevronRight, Loader2, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 
@@ -232,7 +232,7 @@ export function DocumentDeskReviewDrawer({
 
     const currentScopes: Scope[] = appDetail?.approval?.current || [];
     const docScope = currentScopes.find(c => c.scope === 'DOCUMENT' && c.checklistId === (doc?.id || item.checklist_id));
-    const comparisonScope = currentScopes.find(c => c.scope === 'SECTION' && c.sectionCode === COMPARISON_SECTION);
+    const comparisonScope = currentScopes.find(c => c.scope === 'SECTION' && c.sectionCode === (comparisonProfileOfDocument(doc?.documentCode)?.section || COMPARISON_SECTION));
     const inherited = doc?.approval?.inheritedFrom;
     const formStageCode =
       inherited?.type === 'FORM'
@@ -327,7 +327,7 @@ export function DocumentDeskReviewDrawer({
 
   const bannerHeadline = actionStep
     ? myTurn
-      ? `Waiting on you · ${stepRoleTitle(actionStep)}`
+      ? `Waiting on you - ${stepRoleTitle(actionStep)}`
       : `Waiting on ${stepRoleTitle(actionStep)} (Admin)`
     : isAllApproved
       ? 'All approvals complete'
@@ -336,13 +336,13 @@ export function DocumentDeskReviewDrawer({
         : files.length === 0
           ? 'Missing file'
           : pendingNames.length > 0
-            ? `Waiting verification · ${pendingSteps.map(stepRoleTitle).filter((v, i, a) => a.indexOf(v) === i).join(' & ')}`
+            ? `Waiting verification - ${pendingSteps.map(stepRoleTitle).filter((v, i, a) => a.indexOf(v) === i).join(' & ')}`
             : notSubmitted
-              ? 'Uploaded · Not submitted for approval'
+              ? 'Uploaded - Not submitted for approval'
               : 'Uploaded, waiting verification';
 
   const bannerSubline = actionStep?.startedAt
-    ? `Waiting since ${fmtDate(actionStep.startedAt)}${nextLayerAfterPending ? ` · ${nextLayerAfterPending} is next` : ''}`
+    ? `Waiting since ${fmtDate(actionStep.startedAt)}${nextLayerAfterPending ? ` - ${nextLayerAfterPending} is next` : ''}`
     : isAllApproved
       ? `${approvedSteps} of ${totalSteps} approved`
       : isRejected || isReopened
@@ -351,7 +351,7 @@ export function DocumentDeskReviewDrawer({
           ? 'No file uploaded yet'
           : notSubmitted
             ? totalSteps > 0
-              ? `Not submitted yet · ${totalSteps} approval step${totalSteps === 1 ? '' : 's'} will start once submitted`
+              ? `Not submitted yet - ${totalSteps} approval step${totalSteps === 1 ? '' : 's'} will start once submitted`
               : 'Not submitted for approval yet'
             : item.statusSubtitle || 'Approval in progress';
 
@@ -366,7 +366,7 @@ export function DocumentDeskReviewDrawer({
       category ? label(category) : '',
     ]
       .filter(Boolean)
-      .join(' · ') || '—';
+      .join(' - ') || '—';
   const requestedAmount = fmtIdr(
     appDetail?.proposal?.financingValue ??
       appDetail?.fap?.financing?.financingValue ??
@@ -450,7 +450,7 @@ export function DocumentDeskReviewDrawer({
               </span>
               <h3>{item.document_name}</h3>
               <p>
-                {companyName} · {appNumber} · {stageTitle(stageLabel)} · owner {ownerBadge}
+                {companyName} - {appNumber} - {stageTitle(stageLabel)} - owner {ownerBadge}
               </p>
             </div>
             <button type="button" className="r1-icon-btn" onClick={onClose} aria-label="Close drawer">
@@ -710,11 +710,11 @@ export function DocumentDeskReviewDrawer({
               </button>
             </div>
             <p className="dd-decision-sub">
-              {item.document_name} · {companyName} · goes back to {ownerName}
+              {item.document_name} - {companyName} - goes back to {ownerName}
             </p>
 
             <label className="dd-decision-label">
-              Reason <span>· choose one or more</span>
+              Reason <span>- choose one or more</span>
             </label>
             <div className="dd-reason-chips">
               {REJECT_REASONS.map(reason => {
@@ -734,7 +734,7 @@ export function DocumentDeskReviewDrawer({
             </div>
 
             <label className="dd-decision-label" htmlFor="dd-decision-remarks">
-              Note for {ownerName} <span>· required</span>
+              Note for {ownerName} <span>- required</span>
             </label>
             <div className="dd-textarea-wrap">
               <textarea
@@ -806,7 +806,7 @@ export function DocumentDeskReviewDrawer({
             </p>
 
             <label className="dd-decision-label" htmlFor="dd-decision-remarks">
-              Note <span>· optional</span>
+              Note <span>- optional</span>
             </label>
             <div className="dd-textarea-wrap">
               <textarea

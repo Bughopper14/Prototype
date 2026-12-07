@@ -77,7 +77,7 @@ export function FapDiffActions() {
       setFapComparison((await api(`/applications/${a.id}/fap-comparison`))?.comparison || null);
       notify('FAP document submitted');
     } catch (e: any) {
-      notify(e.message || 'Could not submit the FAP document');
+      notify(e.message || 'Could not submit the FAP document', 'error');
     } finally {
       setSubmitting(false);
       setConfirming(false);

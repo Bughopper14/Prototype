@@ -32,7 +32,7 @@ export function ViewerToolbar() {
         </span>
       </div>
       <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
-        <button
+        <button aria-label="Zoom Out"
           type="button"
           onClick={() => setZoom(z => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
           title="Zoom Out"
@@ -60,7 +60,7 @@ export function ViewerToolbar() {
         >
           {Math.round(zoom * 100)}%
         </span>
-        <button
+        <button aria-label="Zoom In"
           type="button"
           onClick={() => setZoom(z => Math.min(3, Number((z + 0.15).toFixed(2))))}
           title="Zoom In"
@@ -77,7 +77,7 @@ export function ViewerToolbar() {
         >
           <ZoomIn size={14} />
         </button>
-        <button
+        <button aria-label="Rotate 90°"
           type="button"
           onClick={() => setRotation(r => (r + 90) % 360)}
           title="Rotate 90°"
@@ -94,7 +94,7 @@ export function ViewerToolbar() {
         >
           <RotateCw size={14} />
         </button>
-        <button
+        <button aria-label="Reset Zoom"
           type="button"
           onClick={() => {
             setZoom(1);

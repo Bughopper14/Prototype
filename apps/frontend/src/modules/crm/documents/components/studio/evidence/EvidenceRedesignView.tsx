@@ -2,7 +2,7 @@
  * Redesign 2 / Step 1 unified view for non-FAP, non-Pre-analysis evidence stages (e.g. ICLF / Committee):
  * - When the stage is LOCKED by workflow prerequisites: shows the Step 1 Locked Card with links to prerequisite stages.
  * - When UNLOCKED: shows `{Stage} documents` (multi-file list with Preview & Download + Upload/Replace) AND
- *   `From earlier stages · read only` card with quick jump links.
+ *   `From earlier stages - read only` card with quick jump links.
  */
 import {useRef, useState} from 'react';
 import {
@@ -46,7 +46,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
   const {
     a,
     busy,
-    canUpload,
+    canUpload: canUploadAuthority,
     activeItem,
     activeFiles,
     setShowHistoryModal,
@@ -60,6 +60,10 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
   const [inspectFileId, setInspectFileId] = useState<string | null>(null);
   const emptyInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
+
+  // The server decides what the stage lock allows: no new file when addLocked, no replacement when replaceLocked
+  const lockChk = activeItem.chk;
+  const canUpload = canUploadAuthority && !(activeFiles.length > 0 ? lockChk?.replaceLocked : lockChk?.addLocked);
 
   const stageProgressList: any[] = a.stageProgress || [];
   const wfStages: any[] = a.workflow?.stages || [];
@@ -374,7 +378,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
         )}
       </section>
 
-      {/* From earlier stages · read only (matches Step 1 SVG 06_documents_iclf.png) */}
+      {/* From earlier stages - read only (matches Step 1 SVG 06_documents_iclf.png) */}
       {earlierStages.length > 0 && (
         <section className="r1-card r1-card-pad">
           <div style={{display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12}}>

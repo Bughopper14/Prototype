@@ -1,38 +1,9 @@
-/** Fetch wrapper for /api/v1/um (redirects to login on an expired session) and a date formatter. */
+/** User-management API: the shared api() helper with the /um prefix (it redirects to login on an expired session), and a date formatter. */
+import {api} from '@/shared/lib/api';
 
-let isUmRedirecting = false;
-
-export async function call(path: string, method = 'GET', body?: unknown) {
-  const response = await fetch(`/api/v1/um${path}`, {
-    method,
-    headers: body ? {'Content-Type': 'application/json'} : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (response.status === 401) {
-    if (typeof window !== 'undefined' && !isUmRedirecting) {
-      isUmRedirecting = true;
-      const current = window.location.pathname + window.location.search;
-      window.location.replace(
-        `/login?reason=${encodeURIComponent('Your session has ended. Please sign in again.')}&next=${encodeURIComponent(current)}`,
-      );
-    }
-    return new Promise(() => {});
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (['SESSION_TIMEOUT', 'NO_SESSION', 'SESSION_EXPIRED'].includes(data?.code)) {
-      if (typeof window !== 'undefined' && !isUmRedirecting) {
-        isUmRedirecting = true;
-        const current = window.location.pathname + window.location.search;
-        window.location.replace(
-          `/login?reason=${encodeURIComponent(data.error || 'Your session has ended. Please sign in again.')}&next=${encodeURIComponent(current)}`,
-        );
-      }
-      return new Promise(() => {});
-    }
-    throw new Error(data.message || data.error || 'Request failed');
-  }
-  return data;
+export function call(path: string, method = 'GET', body?: unknown) {
+  return api(`/um${path}`, method, body);
 }
 
+// id-ID text (day/month/year with dots in the time) is kept: it is what the tables show today
 export const fmt = (value: unknown) => (value ? new Date(String(value)).toLocaleString('id-ID') : '-');

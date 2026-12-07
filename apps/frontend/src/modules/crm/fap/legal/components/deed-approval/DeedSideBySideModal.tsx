@@ -6,12 +6,8 @@ import {isImageDocumentFile, stakeholderFields} from '@liugong/shared';
 import {Check, Download, ExternalLink, Loader2, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
+import {formatPercent} from '@/shared/lib/format';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export function DeedSideBySideModal({
   deed,
@@ -120,7 +116,7 @@ export function DeedSideBySideModal({
         h.role ||
         '';
       const pct = Number(h.sharePercentage || 0);
-      const summary = [pct > 0 ? `${fmtPct(pct)}%` : '', role].filter(Boolean).join(', ') || '—';
+      const summary = [pct > 0 ? `${formatPercent(pct)}%` : '', role].filter(Boolean).join(', ') || '—';
       items.push({
         id: `holder-${h.id || idx}`,
         label: name,
@@ -135,7 +131,7 @@ export function DeedSideBySideModal({
     setCheckedIds(prev => ({...prev, [id]: !prev[id]}));
 
   const typeTitle = deed?.type === 'amendment' ? 'Amendment deed' : 'Establishment deed';
-  const heading = deed?.deedNumber ? `${typeTitle} No. ${deed.deedNumber}` : typeTitle;
+  const heading = deed?.deedNumber ? `${typeTitle} ${deedNoLabel(deed.deedNumber)}` : typeTitle;
   const fileName = fileObj?.fileName || 'Deed document';
   const isImage = isImageDocumentFile(fileName, fileObj?.mimeType);
 

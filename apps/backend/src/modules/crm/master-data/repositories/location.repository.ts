@@ -7,6 +7,7 @@ import {CrmDatabase} from '../../../../core/db/crm-database';
 import {uniqueCode} from '../../../../core/domain/code';
 import {CRM} from '../../../../core/db/crm-tables';
 import {type UserId} from '../../../../core/db/user-id';
+import {placeholders} from '../../../../core/db/placeholders';
 
 /**
  * Location masters: country → province → city → district → village → postal codes.
@@ -73,9 +74,9 @@ async function savePostalCodes(c: PoolConnection, catalog: MasterCatalog, by: Us
       throw fail('At least one Sub-District / Village is required for a new ZIP code.');
     }
     if (old.active !== row.active && old.ids.length) {
-      const placeholders = old.ids.map(() => '?').join(',');
+      const idMarks = placeholders(old.ids.length);
       await c.execute(
-        `UPDATE ${CRM.masterPostalCodes} SET is_active=?,updated_by=? WHERE id IN (${placeholders})`,
+        `UPDATE ${CRM.masterPostalCodes} SET is_active=?,updated_by=? WHERE id IN (${idMarks})`,
         [row.active ? 1 : 0, by, ...old.ids],
       );
     }
@@ -179,7 +180,7 @@ export class LocationRepository {
     if (!uniqueVillageIds.length) {
       throw new Problem(422, 'At least one Sub-District / Village is required for a ZIP code.');
     }
-    const vPlaceholders = uniqueVillageIds.map(() => '?').join(',');
+    const vPlaceholders = placeholders(uniqueVillageIds.length);
     const [villageRows] = await conn.query<any[]>(
       `SELECT v.id, d.city_id
        FROM ${CRM.masterVillages} v
@@ -231,7 +232,7 @@ export class LocationRepository {
       }
       if (cityId !== origCity || postalCode !== origZip) {
         const origIds = origRows.map(r => String(r.id));
-        const oPlaceholders = origIds.map(() => '?').join(',');
+        const oPlaceholders = placeholders(origIds.length);
         const [dupRows] = await conn.query<any[]>(
           `SELECT z.id
            FROM ${CRM.masterPostalCodes} z
@@ -261,7 +262,7 @@ export class LocationRepository {
       // If NOT splitting, remove detached village links from this ZIP (unless still referenced by apps/partners)
       if (!isPartialSplit && removedOrig.length) {
         const remIds = removedOrig.map(r => String(r.id));
-        const rPlaceholders = remIds.map(() => '?').join(',');
+        const rPlaceholders = placeholders(remIds.length);
         try {
           await conn.execute(`DELETE FROM ${CRM.masterPostalCodes} WHERE id IN (${rPlaceholders})`, remIds);
         } catch (e: any) {
@@ -335,7 +336,7 @@ export class LocationRepository {
           );
           columns.push('code'), values.push(code);
           await c.execute(
-            `INSERT INTO ${level.table} (id,${columns.join(',')},created_by) VALUES (?,${columns.map(() => '?').join(',')},?)`,
+            `INSERT INTO ${level.table} (id,${columns.join(',')},created_by) VALUES (?,${placeholders(columns.length)},?)`,
             [row.value, ...values, by],
           );
           rowId = row.value;

@@ -53,7 +53,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('currentProjects', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {renderProjectGroupListPreview(data.currentProjects)}
+              {renderProjectGroupListPreview(data.currentProjects, 'currentProjects')}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -63,7 +63,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('historyProjects', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {renderProjectGroupListPreview(data.historyProjects)}
+              {renderProjectGroupListPreview(data.historyProjects, 'historyProjects')}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
@@ -73,7 +73,7 @@ export function ProjectInfoPreview() {
               onClick={() => handlePreviewCellClick('investmentProjectPlans', 'sec2')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              {renderProjectGroupListPreview(data.investmentProjectPlans)}
+              {renderProjectGroupListPreview(data.investmentProjectPlans, 'investmentProjectPlans')}
             </td>
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>

@@ -4,6 +4,8 @@
  * document checklist and financial statements. The field key is the cell id of the on-screen FAP sheet, so a difference can
  * be highlighted on the sheet. System values come from the FAP form frozen at the upload.
  */
+import {businessToday} from '@liugong/shared';
+import {htmlToPlain, parseAmount, str} from '../../../core/domain/normalize';
 import type {FapDiff} from './fap-diff';
 
 /** Marks a stored comparison made with the cell-by-cell comparison (older comparisons never read these cells). */
@@ -47,21 +49,10 @@ const STATEMENT_ROWS: [string, string, string][] = [
   ['tax', 'tax', 'Tax'], ['net-income', 'net_income', 'Net income'],
 ];
 
-const text = (v: any) => (v === null || v === undefined ? '' : String(v).trim());
+const text = (v: any) => str(v).trim();
 const amount = (v: any) => (v === null || v === undefined || Number(v) === 0 ? '' : String(Number(v)));
 const check = (v: boolean) => (v ? '✓' : '');
-const plain = (html: any) =>
-  text(html)
-    .replace(/<br\s*\/?>|<\/p>|<\/li>|<\/div>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/\n\s*\n/g, '\n')
-    .trim();
+const plain = (html: any) => htmlToPlain(html);
 
 /** The terms column of the printed form that belongs to a financing method code. */
 export function termsColumn(method: any): 'fl' | 'slb' | 'if' | null {
@@ -81,7 +72,7 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     out.push({key: `fap-cell-${cell}`, label, section, kind, value: text(value)});
 
   add('fapNumber', 'Registration number', 'Identity', h.fap_registration_number);
-  const deedDate = h.latest_deed_date ? new Date(h.latest_deed_date).toLocaleDateString('en-GB', {timeZone: 'Asia/Jakarta'}) : '';
+  const deedDate = h.latest_deed_date ? businessToday(new Date(h.latest_deed_date)).split('-').reverse().join('/') : '';
   add('shareholderDeedRef', 'Shareholder structure: based on deed', 'Shareholders', `Based on Act No: ${h.latest_deed_no || h.establishment_act_no || '.....'} Tanggal/Date: ${deedDate || '.....'}`, 'deed');
   add('sign-debtor-company', 'Signature block: debtor company', 'Identity', h.company_name, 'company');
 
@@ -189,13 +180,7 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
   return out;
 }
 
-const number = (v: string) => {
-  let s = v.replace(/[^\d.,-]/g, '');
-  if (!s) return 0;
-  // 6.300.000.000 and 1,000,000,000 are grouped thousands; 11.5 and 12,50 are decimals
-  s = /^-?\d{1,3}([.,]\d{3})+$/.test(s) ? s.replace(/[.,]/g, '') : s.replace(',', '.');
-  return Number(s);
-};
+const number = (v: string) => parseAmount(v) ?? 0;
 
 const NORMAL: Record<SheetKind, (v: string) => string> = {
   text: v => v.replace(/\s+/g, '').toUpperCase(),

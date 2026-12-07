@@ -1,7 +1,8 @@
 import type {PoolConnection} from 'mysql2/promise';
 import crypto from 'node:crypto';
-import {Injectable} from '@nestjs/common';
+import {Injectable, type OnModuleInit} from '@nestjs/common';
 import {z} from 'zod';
+import {registerAuthorityUsage} from '../../../core/db/authority-usage-port';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {diffApprovals, summarize, type ApprovalContent} from '../workflows/workflow-diff';
 import {CRM} from '../../../core/db/crm-tables';
@@ -11,6 +12,8 @@ import {UsersNamesLookup} from '../approvals/users-names.lookup';
 import {WorkflowFreezeRepository} from '../workflows/workflow-freeze.repository';
 import {userName} from '../../../core/db/user-names';
 import {type UserId} from '../../../core/db/user-id';
+import {parseOrProblem} from '../../../core/db/parse-or-problem';
+import {placeholders} from '../../../core/db/placeholders';
 
 export const approvalInput = z.object({
   name: z.string().trim().min(1, 'Give the approval a name').max(100),
@@ -31,6 +34,8 @@ export const approvalInput = z.object({
 });
 export type ApprovalInput = z.infer<typeof approvalInput>;
 
+const parseApprovalInput = (raw: unknown): ApprovalInput => parseOrProblem(approvalInput, raw);
+
 /**
  * Master approval: an approval that stands on its own, outside any workflow. It is a code, a name and levels; a level names an
  * authority (free text made in User Management; this file only stores the name and never writes users tables). A workflow only points
@@ -40,12 +45,27 @@ export type ApprovalInput = z.infer<typeof approvalInput>;
  * approval are frozen again so new applications get the change; applications already running keep the freeze they started with.
  */
 @Injectable()
-export class MasterApprovalsService {
+export class MasterApprovalsService implements OnModuleInit {
   constructor(
     private readonly db: CrmDatabase,
     private readonly users: UsersNamesLookup,
     private readonly freezes: WorkflowFreezeRepository,
   ) {}
+
+  /** User Management asks before it deletes an authority: the names of the Master Approvals that still use it (same query as before, now on the CRM side). */
+  onModuleInit() {
+    registerAuthorityUsage(async (appId, authorityName) => {
+      const [rows] = await this.db.pool.query<any[]>(
+        `SELECT DISTINCT COALESCE(ma.name, mal.approval_code) AS name
+         FROM ${CRM.masterApprovalLevels} mal
+         LEFT JOIN ${CRM.masterApprovals} ma ON ma.code = mal.approval_code
+         WHERE mal.app_id = ? AND mal.authority_name = ?
+         ORDER BY name`,
+        [appId, authorityName],
+      );
+      return rows.map(r => String(r.name));
+    });
+  }
 
   /** The authorities a level can use (from User Management). */
   authorities() {
@@ -67,7 +87,7 @@ export class MasterApprovalsService {
     );
     // the workflows that use each approval (to open them from the card)
     const [uses] = await this.db.pool.query<any[]>(
-      `SELECT DISTINCT a.approval_code,w.id,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code ORDER BY w.name`,
+      `SELECT DISTINCT a.approval_code,w.id,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code ORDER BY w.name, w.id`,
     );
     return approvals.map(a => ({
       ...this.shape(a, levels.filter(l => l.approval_code === a.code)),
@@ -168,9 +188,7 @@ export class MasterApprovalsService {
   }
 
   async create(raw: unknown, by: UserId) {
-    const parsed = approvalInput.safeParse(raw);
-    if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
-    const input = parsed.data;
+    const input = parseApprovalInput(raw);
     const apps = await this.checkAuthorities(input);
     const code = await this.nextCode(input.name);
     await this.db.transaction(async conn => {
@@ -189,12 +207,12 @@ export class MasterApprovalsService {
   }
 
   async update(code: string, raw: unknown, by: UserId) {
-    const parsed = approvalInput.safeParse(raw);
-    if (!parsed.success) throw new Problem(422, parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
-    const input = parsed.data;
-    const before = await this.get(code);
+    const input = parseApprovalInput(raw);
+    await this.get(code); // 404 first
     const apps = await this.checkAuthorities(input);
     await this.db.transaction(async conn => {
+      // the row is locked before the 'before' value is read, so two edits at once do not log the same 'before'
+      const before = await this.lockApproval(conn, code);
       await conn.execute(`UPDATE ${CRM.masterApprovals} SET name=?,description=?,updated_by=? WHERE code=?`, [input.name, input.description || null, by, code]);
       await conn.execute(`DELETE FROM ${CRM.masterApprovalLevels} WHERE approval_code=?`, [code]);
       await this.writeLevels(conn, code, input, apps, by);
@@ -243,7 +261,7 @@ export class MasterApprovalsService {
     let runningApplicationsCount = 0;
 
     if (freezeIds.length > 0) {
-      const marks = freezeIds.map(() => '?').join(',');
+      const marks = placeholders(freezeIds.length);
       const [appRows] = await this.db.pool.query<any[]>(
         `SELECT ap.id,
                 COALESCE(NULLIF(ap.application_number, ''), ap.id) AS application_number,
@@ -301,16 +319,28 @@ export class MasterApprovalsService {
     };
   }
 
+  /** Locks the row of an approval (FOR UPDATE) and reads its name and levels on the same connection. */
+  private async lockApproval(conn: PoolConnection, code: string) {
+    const [rows] = await conn.query<any[]>(`SELECT code,name FROM ${CRM.masterApprovals} WHERE code=? FOR UPDATE`, [code]);
+    ensure(rows[0], 'Approval not found', 404);
+    const [levels] = await conn.query<any[]>(
+      `SELECT approval_code,level_no,authority_name,is_pic_marketing FROM ${CRM.masterApprovalLevels} WHERE approval_code=? ORDER BY level_no,is_pic_marketing,authority_name`,
+      [code],
+    );
+    return {name: rows[0].name as string, levels: levels.map(l => ({levelNo: Number(l.level_no), authorityName: (l.authority_name ?? '') as string, isPicMarketing: !!l.is_pic_marketing}))};
+  }
+
   /** An approval used in active workflows, frozen workflow versions, or applications cannot be removed. */
   async remove(code: string, by: UserId) {
-    const before = await this.get(code);
-    const usage = await this.usageDetails(code);
-    ensure(
-      usage.canDelete,
-      `This approval is used in ${usage.blockReasons.join(', ')}, so it cannot be deleted.`,
-      409,
-    );
     await this.db.transaction(async conn => {
+      // locked first: nothing can start using the approval between the usage check and the delete
+      const before = await this.lockApproval(conn, code);
+      const usage = await this.usageDetails(code);
+      ensure(
+        usage.canDelete,
+        `This approval is used in ${usage.blockReasons.join(', ')}, so it cannot be deleted.`,
+        409,
+      );
       try {
         await conn.execute(`DELETE FROM ${CRM.masterApprovals} WHERE code=?`, [code]);
       } catch (e: any) {
@@ -352,7 +382,7 @@ export class MasterApprovalsService {
     const [rows] = await this.db.pool.query<any[]>(`SELECT * FROM ${CRM.frozenApprovals} WHERE source_approval_code=? ORDER BY freeze_version ASC`, [code]);
     if (!rows.length) throw new Problem(404, 'This approval has no versions.');
     const ids = rows.map(r => r.id);
-    const marks = ids.map(() => '?').join(',');
+    const marks = placeholders(ids.length);
     const [lv] = await this.db.pool.query<any[]>(
       `SELECT approval_freeze_id,level_no,authority_name,is_pic_marketing FROM ${CRM.frozenApprovalLevels} WHERE approval_freeze_id IN (${marks}) ORDER BY level_no,is_pic_marketing,authority_name`,
       ids,

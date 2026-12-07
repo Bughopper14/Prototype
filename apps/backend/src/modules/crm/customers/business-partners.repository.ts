@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
+import {Problem} from '../../../core/domain';
 import {uniqueCode} from '../../../core/domain/code';
 import {CRM} from '../../../core/db/crm-tables';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
@@ -71,12 +72,16 @@ export class BusinessPartnersRepository {
    */
   async create(input: Record<string, any>, by: UserId) {
     const companyName = clean(input.companyName);
-    if (!companyName) throw Object.assign(new Error('Company name is required'), {status: 422});
+    if (!companyName) throw new Problem(422, 'Company name is required');
     const nib = clean(input.nib) as string | null;
     const npwp = clean(String(input.npwp ?? '').replace(/\D/g, '')) as string | null;
-    if (nib && !/^\d{13}$/.test(nib)) throw Object.assign(new Error('NIB must contain 13 digits'), {status: 422});
-    if (npwp && !/^\d{15,16}$/.test(npwp))
-      throw Object.assign(new Error('NPWP must contain 15 or 16 digits'), {status: 422});
+    if (nib && !/^\d{13}$/.test(nib)) throw new Problem(422, 'NIB must contain 13 digits');
+    if (npwp && !/^\d{15,16}$/.test(npwp)) throw new Problem(422, 'NPWP must contain 15 or 16 digits');
+    // The table has no unique key on the NPWP, so two requests with the same NPWP are serialised by a named lock.
+    return npwp ? this.db.withNamedLock(`crm_customer_npwp_${npwp}`, () => this.createUnlocked(companyName as string, nib, npwp, input, by), 'This NPWP is being saved by another request. Try again.') : this.createUnlocked(companyName as string, nib, npwp, input, by);
+  }
+
+  private async createUnlocked(companyName: string, nib: string | null, npwp: string | null, input: Record<string, any>, by: UserId) {
     if (npwp) {
       const [existing] = await this.db.pool.execute<any[]>(
         `SELECT id FROM ${CRM.masterBusinessPartners} WHERE npwp=? AND deleted_at IS NULL LIMIT 1`,
@@ -101,7 +106,6 @@ export class BusinessPartnersRepository {
     return this.get(id);
   }
 
-  /** Keeps the golden record in step with an application's customer and profile data. */
   /** The customer number (the 3 digits of an application number): 1 for the first customer, +1 for every next one; kept once given. The caller holds the number lock. */
   async customerNo(conn: Conn, id: string): Promise<number> {
     const [[row]] = await conn.query<any[]>(`SELECT customer_no FROM ${CRM.masterBusinessPartners} WHERE id=?`, [id]);
@@ -112,6 +116,7 @@ export class BusinessPartnersRepository {
     return next;
   }
 
+  /** Keeps the golden record in step with an application's customer and profile data. */
   async saveFromApplication(
     conn: Conn,
     id: string,
@@ -123,7 +128,7 @@ export class BusinessPartnersRepository {
       ...(await this.companies.columns(customer, profile, conn, 'email')),
       branch_id: await this.ids.idOf('branch', profile.branchCode, conn),
     };
-    if (!values.company_name) throw Object.assign(new Error('Company name is required'), {status: 422});
+    if (!values.company_name) throw new Problem(422, 'Company name is required');
     // The backend builds the code from the company name (kept once it exists)
     const [stored] = await conn.query<any[]>(`SELECT code FROM ${CRM.masterBusinessPartners} WHERE id=?`, [id]);
     if (!stored[0]?.code)

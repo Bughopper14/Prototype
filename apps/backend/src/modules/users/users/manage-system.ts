@@ -1,16 +1,9 @@
 import {one} from '../../../core/db/query';
 import {USER_TABLES} from '../../../core/db/user-tables';
 import {Problem} from '../../../core/domain';
-import {
-  type CallHandler,
-  type CanActivate,
-  type ExecutionContext,
-  Injectable,
-  type NestInterceptor,
-} from '@nestjs/common';
-import {tap} from 'rxjs';
+import {type CanActivate, type ExecutionContext, Injectable} from '@nestjs/common';
 import type {HttpRequest} from '../../../core/http/api-request';
-import {clearSessionCache, type Actor} from '../auth/session';
+import type {Actor} from '../auth/session';
 
 /** True when the user holds the portal-wide `manage_system` authority (required for everything under /um). */
 export async function canManageSystem(actor: Actor) {
@@ -38,14 +31,3 @@ export class ManageSystemGuard implements CanActivate {
   }
 }
 
-/**
- * After any user-management change the cached session checks are dropped, so role changes, force-logouts and
- * deactivations take effect on the very next request.
- */
-@Injectable()
-export class ClearSessionCacheInterceptor implements NestInterceptor {
-  intercept(ctx: ExecutionContext, next: CallHandler) {
-    const method = ctx.switchToHttp().getRequest<HttpRequest>().method;
-    return next.handle().pipe(tap(() => method !== 'GET' && clearSessionCache()));
-  }
-}

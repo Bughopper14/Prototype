@@ -4,6 +4,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
+import {placeholders} from '../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
 type Row = Record<string, unknown>;
@@ -17,7 +18,7 @@ export type FreezeResult = 'UPLOADED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
 async function insert(conn: Conn, table: string, row: Row) {
   const cols = Object.keys(row);
   await conn.execute(
-    `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
+    `INSERT INTO ${table} (${cols.join(',')}) VALUES (${placeholders(cols.length)})`,
     cols.map(c => (row[c] === undefined ? null : (row[c] as any))),
   );
 }

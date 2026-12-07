@@ -31,10 +31,10 @@ import {MoveMenu} from './MoveMenu';
 import {GROUP_COLORS} from '../palette';
 import {ApprovalList} from './ApprovalList';
 import {StagePanel, type StageTab} from './StagePanel';
-import {useConfirm} from '../ConfirmDialog';
+import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {WorkflowDiagramView} from '../WorkflowDiagram';
 
-export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catalog: Catalog; onBack: () => void; notify: (m: string) => void}) {
+export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catalog: Catalog; onBack: () => void; notify: (m: string, tone?: 'info' | 'error') => void}) {
   // Changing a workflow needs CRM_WORKFLOW_EDIT; without it the editor is a read-only view
   const {user} = useCrm();
   const canEdit = hasAuthority(user, 'CRM_WORKFLOW_EDIT');
@@ -68,7 +68,11 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     setPanel(null);
     setIssues([]);
     setHistory(null);
-    load().catch(e => notify(e.message));
+    let alive = true;
+    load().catch(e => alive && notify(e.message, 'error'));
+    return () => {
+      alive = false;
+    };
   }, [load, notify]);
 
   useEffect(() => {
@@ -98,7 +102,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
       notify('Saved');
       return true;
     } catch (e: any) {
-      notify(e.message || 'Could not save');
+      notify(e.message || 'Could not save', 'error');
       return false;
     } finally {
       setSaving(false);
@@ -120,14 +124,14 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     try {
       const check = await workflowApi.validate(id);
       setIssues(check.issues);
-      if (!check.ok) return notify('Fix the problems shown first');
+      if (!check.ok) return notify('Fix the problems shown first', 'error');
       if (!(await confirmAsk({title: 'Set workflow active', message: `New applications will start in "${workflow.name}". Applications that are already running keep the version they started with, and the current active workflow is switched off.`, confirmLabel: 'Set active', icon: 'power'}))) return;
       await workflowApi.activate(id);
       void refreshMandatoryRules();
       notify(`${workflow.name} is now active`);
       await load();
     } catch (e: any) {
-      notify(e.message || 'Could not activate');
+      notify(e.message || 'Could not activate', 'error');
     } finally {
       setBusy(false);
     }
@@ -137,7 +141,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     try {
       setHistory(await workflowApi.history(id));
     } catch (e: any) {
-      notify(e.message);
+      notify(e.message, 'error');
     }
   }
 
@@ -176,7 +180,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
   return (
     <div className="wf-editor">
       <header className="wf-bar">
-        <button className="wf-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
+        <button type="button" className="wf-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
           <ArrowLeft size={18} /> Workflows
         </button>
         <div className="wf-title">
@@ -194,16 +198,16 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
           <span>v{workflow.freezeVersion ?? 0}</span>
           <span>{workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}</span>
         </span>
-        <button className="wf-btn" onClick={openHistory}>
+        <button type="button" className="wf-btn" onClick={openHistory}>
           <History size={18} /> History
         </button>
         {canEdit && !workflow.isActive && (
-          <button className="wf-btn" disabled={busy || saving} onClick={activate}>
+          <button type="button" className="wf-btn" disabled={busy || saving} onClick={activate}>
             <Power size={18} /> Set active
           </button>
         )}
         {!locked && (
-          <button className="wf-btn primary" disabled={!dirty || saving} onClick={save}>
+          <button type="button" className="wf-btn primary" disabled={!dirty || saving} onClick={save}>
             <Save size={18} /> {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </button>
         )}
@@ -245,7 +249,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
               <b>Nothing here yet</b>
               <span>Add the first group. Each group holds the stages of one part of the process.</span>
               {!locked && (
-                <button className="wf-btn primary big" onClick={() => addGroup(1)}>
+                <button type="button" className="wf-btn primary big" onClick={() => addGroup(1)}>
                   <Plus size={20} /> Add the first group
                 </button>
               )}
@@ -274,7 +278,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
                       <div className="wf-group-head">
                         <input className="wf-group-name" style={{color: groupColor(group.key)}} disabled={locked} value={group.name} onChange={e => patchGroup(group.key, {name: e.target.value})} aria-label="Group name" />
                         {!locked && (
-                          <button
+                          <button aria-label="Remove this group and its stages" type="button"
                             className="wf-icon-btn danger"
                             title="Remove this group and its stages"
                             onClick={async () => (await confirmAsk({title: 'Remove group', message: `Remove "${group.name}" together with its stages?`, confirmLabel: 'Remove', tone: 'danger'})) && setDef(removePart(def, 'group', group.key))}
@@ -296,7 +300,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
                               <div className="wf-stage-top">
                                 <input className="wf-stage-name" disabled={locked} value={stage.name} onChange={e => patchStage(stage.key, {name: e.target.value})} aria-label="Stage name" />
                                 {!locked && (
-                                  <button
+                                  <button aria-label="Remove stage" type="button"
                                     className="wf-icon-btn danger"
                                     title="Remove stage"
                                     onClick={async () => (await confirmAsk({title: 'Remove stage', message: `Remove "${stage.name}" together with its rules?`, confirmLabel: 'Remove', tone: 'danger'})) && setDef(removePart(def, 'stage', stage.key))}
@@ -315,17 +319,17 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
                                 </div>
                               )}
                               <div className="wf-stage-actions three">
-                                <button className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
+                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
                                   <ListChecks size={18} />
                                   <b>{requiredCount(stage.key)}</b>
                                   <span>fields</span>
                                 </button>
-                                <button className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
+                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
                                   <FileText size={18} />
                                   <b>{docCount(stage.key)}</b>
                                   <span>documents</span>
                                 </button>
-                                <button className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
+                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
                                   <ShieldCheck size={18} />
                                   <b>{approvalCount(stage.key)}</b>
                                   <span>approvals</span>
@@ -338,7 +342,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
                       </div>
                       <ApprovalList def={def} setDef={setDef} catalog={catalog} locked={locked} target={{scope: 'GROUP', groupKey: group.key}} title="Approval of the whole group" />
                       {!locked && (
-                        <button className="wf-add" onClick={() => addStage(group)}>
+                        <button type="button" className="wf-add" onClick={() => addStage(group)}>
                           <Plus size={18} /> Add stage
                         </button>
                       )}
@@ -346,7 +350,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
                   );
                 })}
                 {!locked && (
-                  <button className="wf-add dashed" onClick={() => addGroup(step.order)}>
+                  <button type="button" className="wf-add dashed" onClick={() => addGroup(step.order)}>
                     <Plus size={18} /> Add a group that runs together
                   </button>
                 )}
@@ -358,7 +362,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
               <div className="wf-arrow" aria-hidden>
                 <ArrowRight size={26} />
               </div>
-              <button className="wf-new-step" onClick={() => addGroup(nextStepNo)}>
+              <button type="button" className="wf-new-step" onClick={() => addGroup(nextStepNo)}>
                 <Plus size={22} />
                 <b>Add a step</b>
                 <span>A new group after the last step</span>

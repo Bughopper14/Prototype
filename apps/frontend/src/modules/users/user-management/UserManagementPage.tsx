@@ -3,7 +3,7 @@ import {UserManagement} from '@/modules/users/user-management/components/UserMan
 import {api} from '@/shared/lib/api';
 import {usePageTitle, useSession} from '@/shared/lib/session';
 import {useEffect, useState} from 'react';
-import {Navigate} from 'react-router';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 
 export default function UserManagementPage() {
   usePageTitle('User Management - LiuGong Apps Portal');
@@ -17,7 +17,7 @@ export default function UserManagementPage() {
   }, []);
 
   if (allowed === null) return <div className="loading-strip" />;
-  if (!allowed) return <Navigate to="/gallery" replace />;
+  if (!allowed) return <ErrorPage kind="access-restricted" />;
 
   return (
     <PortalShell name={user.name} wide>

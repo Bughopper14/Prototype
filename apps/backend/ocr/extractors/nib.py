@@ -188,7 +188,7 @@ def extract_nib(boxes: list) -> tuple:
     def format_company_name(name: str) -> str:
         if not name:
             return ""
-        name = re.sub(r'^[:\s.\-–—=]+', '', name).strip()
+        name = re.sub(r'^[:：\s.\-–—=]+', '', name).strip()  # ：: a full-width colon the OCR reads after the label
         name = re.sub(r'\s+', ' ', name).strip()
         vocab = [
             'JASA', 'PEMERIKSAAN', 'INSTALASI', 'KELISTRIKAN', 'INDONESIA', 'TEKNIK', 'KARYA',

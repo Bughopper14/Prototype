@@ -1,6 +1,7 @@
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {USER_TABLES} from '../../../core/db/user-tables';
+import {placeholders} from '../../../core/db/placeholders';
 
 /**
  * Read-only bridge to the users tables, which belong to the users module: the name of the PIC Marketing of an application (crm_applications.mkt_pic_id
@@ -26,7 +27,7 @@ export class MktPicLookup {
       `SELECT u.id, u.username, u.full_name, u.dept_id, d.department_code, d.department_name
        FROM ${USER_TABLES.users} u
        LEFT JOIN ${USER_TABLES.departments} d ON d.dept_id = u.dept_id
-       WHERE u.id IN (${wanted.map(() => '?').join(',')})`,
+       WHERE u.id IN (${placeholders(wanted.length)})`,
       wanted,
     );
     return new Map(

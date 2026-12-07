@@ -1,5 +1,6 @@
 /** One deed row tailored to its workflow section (Drafts, Waiting, Active deeds, or History). */
 import {ApprovalSlot} from '@/modules/crm/applications/components/workspace/ApprovalSlot';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 import {deedExpiry} from '@/modules/crm/fap/legal/lib/deed-expiry';
 import {DeedSubmitDialog} from '@/modules/crm/fap/legal/components/legal-editor/DeedSubmitDialog';
 import type {LegalSectionKind} from '@/modules/crm/fap/legal/components/legal-editor/DeedTable';
@@ -53,6 +54,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     primaryEstablishmentDeed,
     activeAmendmentDeed,
     replacedByMap,
+    autoSaveError,
   } = useLegalEditorContext();
 
   const [submitBusy, setSubmitBusy] = useState(false);
@@ -60,6 +62,8 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
   const [submitAsk, setSubmitAsk] = useState<{send: () => void} | null>(null);
 
   const rowLocked = locked(x);
+  // a deed that only exists in the FAP form and was never stored, while the stage is submitted: nothing can be done with it
+  const unsavedClosed = String(x.id).startsWith('system-') && !!application?.fapFormLocked;
   const status = deedApprovalStatus(x);
   const reopened = isDeedReopened(application, x);
   const rejectDetails = getDeedRejectionDetails(application, x);
@@ -96,6 +100,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
     );
   const hasStoredDeed = Boolean(application?.legal?.deeds?.some((d: any) => d.id === x.id));
   const openView = () => {
+    if (unsavedClosed) return;
     if (hasStoredDeed) {
       onOpenApproval(x.id);
     } else {
@@ -104,7 +109,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
   };
 
   const titleLabel = x.type === 'establishment' ? 'Establishment deed' : 'Amendment deed';
-  const numberText = x.deedNumber ? `No. ${x.deedNumber}` : 'Number not filled';
+  const numberText = x.deedNumber ? deedNoLabel(x.deedNumber) : 'Number not filled';
   const replacedByNumber = replacedByMap?.[x.id];
 
   let sublineText = numberText;
@@ -118,7 +123,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
       hasSublineTag = true;
     }
   } else if (section === 'history') {
-    sublineText = replacedByNumber ? `${numberText}, Replaced by No. ${replacedByNumber}` : `${numberText}, Historical`;
+    sublineText = replacedByNumber ? `${numberText}, Replaced by ${deedNoLabel(replacedByNumber)}` : `${numberText}, Historical`;
     hasSublineTag = true;
   } else if (x.type === 'establishment' && !primaryEstablishmentDeed) {
     sublineText = `${numberText}, Primary`;
@@ -309,7 +314,23 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
           )}
           {section === 'drafts' && !isRejectedOrReopened && (
             <>
-              {!rowLocked && masterApproves && (
+              {!rowLocked && masterApproves && String(x.id).startsWith('system-') && (
+                <>
+                  <span className="legal-deed-sub text-red" style={{display: 'inline-block', maxWidth: 300, whiteSpace: 'normal', textAlign: 'right'}} title="This deed comes from the FAP form and is not stored yet, so it cannot be sent for approval.">
+                    Needs an edit to be saved: {autoSaveError || (application?.fapFormLocked ? 'the FAP stage was submitted before this deed was stored' : 'enter the deed number and date')}
+                  </span>
+                  {!application?.fapFormLocked && (
+                    <button
+                      type="button"
+                      className="r1-btn-navy sm"
+                      onClick={() => setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: 1})}
+                    >
+                      Fix
+                    </button>
+                  )}
+                </>
+              )}
+              {!rowLocked && masterApproves && !String(x.id).startsWith('system-') && (
                 <ApprovalSlot
                   scope="SECTION"
                   code={DEED_SECTION}
@@ -329,7 +350,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   {submitBusy ? 'Submitting...' : 'Submit'}
                 </button>
               )}
-              {rowLocked ? (
+              {unsavedClosed ? null : rowLocked ? (
                 <button
                   type="button"
                   className="r1-btn-outline sm legal-view-btn"

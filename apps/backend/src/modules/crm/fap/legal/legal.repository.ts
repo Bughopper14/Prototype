@@ -6,7 +6,7 @@ import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {clean} from '../../applications/repositories/company-record';
 import {MasterIdLookup, type CodeMaster} from '../../applications/repositories/master-ids';
-import {parseAmount} from '../../applications/repositories/fap-sections.repository';
+import {numOrNull, parseAmount} from '../../../../core/domain/normalize';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../../../core/db/user-names';
 import {DEED_SECTION} from '@liugong/shared';
@@ -60,7 +60,7 @@ const LOCATION = [
 const isForeignStakeholder = (s: any) =>
   String(s?.citizenship || '').toUpperCase() === 'FOREIGN' && ['PASSPORT_KITAS', 'PASSPORT', 'KITAS'].includes(String(s?.idType || s?.id_type || '').toUpperCase());
 
-const num = (v: any) => (v === null || v === undefined ? null : Number(v));
+const num = numOrNull;
 const enumValue = (v: any) => {
   const text = clean(v);
   return text === null ? null : String(text).toUpperCase();

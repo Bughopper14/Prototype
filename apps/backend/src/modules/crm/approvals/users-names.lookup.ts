@@ -2,6 +2,7 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {USER_TABLES} from '../../../core/db/user-tables';
+import {placeholders} from '../../../core/db/placeholders';
 
 /**
  * Read-only bridge to the users tables, which belong to the users module: the names of users (to show who decided) and which
@@ -19,36 +20,10 @@ export class UsersNamesLookup {
     const unique = [...new Set(ids.filter(id => Number.isInteger(id)))];
     if (!unique.length) return new Map();
     const [rows] = await conn.query<any[]>(
-      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE id IN (${unique.map(() => '?').join(',')})`,
+      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE id IN (${placeholders(unique.length)})`,
       unique,
     );
     return new Map(rows.map(r => [Number(r.id), String(r.full_name || r.username)]));
-  }
-
-  /** authority_name -> active CRM user display names holding that authority via roles. */
-  async holderNamesByAuthority(authorityNames: string[], conn: Pick<PoolConnection, 'query'> = this.db.pool): Promise<Map<string, string[]>> {
-    const unique = [...new Set(authorityNames.filter(Boolean))];
-    if (!unique.length) return new Map();
-    const [rows] = await conn.query<any[]>(
-      `SELECT DISTINCT au.authority_name, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name
-       FROM ${USER_TABLES.users} u
-       JOIN ${USER_TABLES.user_app_roles} uar ON uar.user_id = u.id
-       JOIN ${USER_TABLES.role_authorities} ra ON ra.role_id = uar.role_id
-       JOIN ${USER_TABLES.authorities} au ON au.id = ra.authority_id AND au.app_id = uar.app_id
-       WHERE u.is_active = 1 AND uar.app_id = 2 AND au.authority_name IN (${unique.map(() => '?').join(',')})
-       ORDER BY display_name`,
-      unique,
-    );
-    const out = new Map<string, string[]>();
-    for (const r of rows) {
-      const key = String(r.authority_name);
-      const name = String(r.display_name || '').trim();
-      if (!name) continue;
-      const list = out.get(key) ?? [];
-      if (!list.includes(name)) list.push(name);
-      out.set(key, list);
-    }
-    return out;
   }
 
   /**

@@ -2,6 +2,7 @@
 import '@/modules/crm/applications/components/ApplicationTable.css';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useClickOutside} from '@/shared/lib/useClickOutside';
 
 const QUICK_RANGES = [
   { key: 'TODAY', label: 'Today' },
@@ -100,18 +101,7 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(() => new Date());
   const datePopoverRef = useRef<HTMLDivElement>(null);
 
-  // Click outside to close date popover
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (datePopoverRef.current && !datePopoverRef.current.contains(event.target as Node)) {
-        setDatePopoverOpen(false);
-      }
-    }
-    if (datePopoverOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [datePopoverOpen]);
+  useClickOutside(datePopoverRef, () => setDatePopoverOpen(false), datePopoverOpen);
 
   const openDatePopover = () => {
     setTempDateFrom(dateFrom);
@@ -342,7 +332,7 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
                 {/* Left Month Calendar */}
                 <div className="app-date-calendar">
                   <div className="app-date-cal-header">
-                    <button
+                    <button aria-label="Previous month"
                       type="button"
                       className="app-date-nav-btn"
                       onClick={() =>
@@ -404,7 +394,7 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
                     <span className="app-date-cal-title">
                       {MONTH_NAMES[rightMonthDate.getMonth()]} {rightMonthDate.getFullYear()}
                     </span>
-                    <button
+                    <button aria-label="Next month"
                       type="button"
                       className="app-date-nav-btn"
                       onClick={() =>

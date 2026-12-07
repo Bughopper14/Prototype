@@ -1,6 +1,8 @@
 import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
 import {date} from '@/shared/lib/format';
 import {deedBaseline, stakeholderFields} from '@liugong/shared';
+import {formatPercent} from '@/shared/lib/format';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 const personName = (r: any) =>
   [r?.firstName, r?.middleName, r?.lastName].filter(Boolean).join(' ') || r?.name || 'No name';
@@ -17,12 +19,6 @@ const equal = (a: any, b: any) =>
     Number.isFinite(Number(a)) &&
     Number.isFinite(Number(b)) &&
     Number(a) === Number(b));
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
 
 export function DeedComparison({
   legal,
@@ -64,7 +60,7 @@ export function DeedComparison({
     if (!r) return '—';
     const pct = Number(r.sharePercentage || 0);
     const role = resolveRole(r);
-    const parts = [pct > 0 ? `${fmtPct(pct)}%` : '', role].filter(Boolean);
+    const parts = [pct > 0 ? `${formatPercent(pct)}%` : '', role].filter(Boolean);
     return parts.join(', ') || '0%';
   };
 
@@ -88,7 +84,7 @@ export function DeedComparison({
   const display = (v: any) => String(v ?? '').trim() || '—';
 
   const title = before?.deedNumber
-    ? `What this deed changes vs No. ${before.deedNumber} (current)`
+    ? `What this deed changes vs ${deedNoLabel(before.deedNumber)} (current)`
     : 'What this deed changes';
 
   return (
@@ -141,10 +137,10 @@ export function DeedComparison({
               <tfoot>
                 <tr>
                   <th>Total shares</th>
-                  <td>{fmtPct(oldTotal)}%</td>
+                  <td>{formatPercent(oldTotal)}%</td>
                   <td>
                     <span className={Math.abs(newTotal - 100) < 0.01 ? 'diff-added' : 'diff-changed'}>
-                      {fmtPct(newTotal)}%{Math.abs(newTotal - 100) < 0.01 ? ' ✓' : ''}
+                      {formatPercent(newTotal)}%{Math.abs(newTotal - 100) < 0.01 ? ' ✓' : ''}
                     </span>
                   </td>
                 </tr>

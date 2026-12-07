@@ -20,6 +20,7 @@ import {useMasterData} from '@/shared/master-data';
 import {deedInApproval, publishedDeeds} from '@liugong/shared';
 import {Check, ChevronDown, ChevronRight, Users} from 'lucide-react';
 import {type ReactNode, useMemo, useState} from 'react';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 function sortApprovedDeedsNewest(deeds: any[]): any[] {
   return [...deeds].sort((a, b) => {
@@ -307,7 +308,7 @@ export function StakeholdersView({
           >
             {sharesComplete && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
             <span>
-              Total shares {formatStakeholderPct(totalShares)}% &middot; {signersCount}{' '}
+              Total shares {formatStakeholderPct(totalShares)}% - {signersCount}{' '}
               {signersCount === 1 ? 'person' : 'people'} can sign for the company
             </span>
           </div>
@@ -332,8 +333,8 @@ export function StakeholdersView({
                   const prevDeed = deedIndex >= 0 ? approvedDeeds[deedIndex + 1] || null : null;
                   const deedTitle = `${
                     deed.type === 'establishment' ? 'Establishment' : 'Amendment'
-                  } No. ${deed.deedNumber || '—'}`;
-                  const subText = `${deed.deedDate ? date(deed.deedDate) : 'Date not filled'} · Replaced`;
+                  } ${deedNoLabel(deed.deedNumber || '—')}`;
+                  const subText = `${deed.deedDate ? date(deed.deedDate) : 'Date not filled'} - Replaced`;
 
                   return (
                     <div

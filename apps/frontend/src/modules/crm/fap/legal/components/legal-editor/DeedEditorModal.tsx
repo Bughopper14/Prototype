@@ -8,6 +8,7 @@ import {date} from '@/shared/lib/format';
 import {Check, ChevronRight, Send, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export function DeedEditorModal() {
   const {
@@ -96,7 +97,7 @@ export function DeedEditorModal() {
   const title = isFixMode
     ? `Fix ${typeWords}`
     : isExisting
-      ? `${editing.type === 'establishment' ? 'Establishment deed' : 'Amendment deed'}${editing.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
+      ? `${editing.type === 'establishment' ? 'Establishment deed' : 'Amendment deed'}${editing.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`
       : `Add ${typeWords}`;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];

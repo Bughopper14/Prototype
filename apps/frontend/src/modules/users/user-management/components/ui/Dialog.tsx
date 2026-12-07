@@ -33,7 +33,7 @@ export function Dialog({
           <button type="button" className="pt-btn-light" onClick={onClose}>
             Cancel
           </button>
-          <button className="pt-btn-primary">Save Changes</button>
+          <button type="submit" className="pt-btn-primary">Save Changes</button>
         </div>
       </form>
     </div>

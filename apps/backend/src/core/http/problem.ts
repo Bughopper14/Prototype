@@ -1,9 +1,10 @@
 import {HttpException} from '@nestjs/common';
 import {z} from 'zod';
+import {Problem} from '../domain';
 
 /** Thrown by SessionGuard; answered with 401 + a cleared session cookie (see ProblemFilter). */
 export class SessionRequired extends Error {
-  constructor(public reason: string) {
+  constructor(public reason: string, public reasonCode?: string) {
     super(reason);
   }
 }
@@ -41,11 +42,20 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
   } else if (error?.code === 'ER_NO_REFERENCED_ROW_2') {
     status = 422;
     message = 'Referenced record was not found';
+  } else if (error?.code === 'EBUSY') {
+    // Windows: a file the OCR reader holds open cannot be moved or deleted until the read ends
+    status = 409;
+    message = 'The file is being read right now, so it cannot be changed yet. Try again in a moment.';
+  } else if (error?.code === 'ER_LOCK_WAIT_TIMEOUT' || error?.code === 'ER_LOCK_DEADLOCK') {
+    status = 409;
+    message = 'Another change to this record is still running. Try again in a moment.';
   } else if (error?.code === 'ER_ROW_IS_REFERENCED_2') {
     status = 409;
     message = 'This record is used by other data, so it cannot be deleted.';
   }
-  if (status >= 500) {
+  // 503 (the scanner is busy) and 504 (a read took too long) are answers the user can act on: their own text stays; any other 5xx says nothing about the cause
+  const speaks = error instanceof Problem && (status === 503 || status === 504);
+  if (status >= 500 && !speaks) {
     console.error('API error:', error);
     message = 'An unexpected server error occurred';
   }

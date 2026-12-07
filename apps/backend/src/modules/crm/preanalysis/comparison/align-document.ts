@@ -4,13 +4,14 @@
  * A section whose title was not found (a bad scan) is aligned together with the next section that was found.
  */
 import type {DocSection} from './pa-doc-fields';
-import {alignLetters, type Extra, type ObsToken, type PieceResult} from './letter-diff';
+import {alignLetters, newBudget, type AlignBudget, type Extra, type ObsToken, type PieceResult} from './letter-diff';
 
 export type ReadSection = {id: string; start: number; page?: number};
 
 export type DocumentAlignment = {pieces: PieceResult[]; extras: Extra[]; /** sections the reader could not find: aligned together with the next one */ merged: string[]};
 
-export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSections: ReadSection[]): DocumentAlignment {
+/** `budget`: the work the whole document may cost (see letter-diff); what is above it comes back as pieces that are "not read". */
+export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSections: ReadSection[], budget: AlignBudget = newBudget()): DocumentAlignment {
   const starts = new Map<string, number>();
   for (const s of readSections) if (!starts.has(s.id)) starts.set(s.id, s.start);
   // the first section has no printed title: it begins at the first word
@@ -37,7 +38,7 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
     // aligned one by one with the end of the section, after the rest of the section has been aligned.
     const main = all.filter(p => p.group !== 'signoff').map(p => ({key: p.key, text: p.text}));
     const sign = all.filter(p => p.group === 'signoff').map(p => ({key: p.key, text: p.text}));
-    const result = alignLetters(main, slice);
+    const result = alignLetters(main, slice, budget);
     let tail = 0;
     for (const p of result.pieces) if (p.tokens.length) tail = Math.max(tail, p.tokens[p.tokens.length - 1] + 1);
     // token numbers are relative to the slice: made absolute
@@ -48,7 +49,7 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
     if (sign.length) {
       const rest = slice.slice(tail);
       for (const piece of sign) {
-        const one = alignLetters([piece], rest).pieces[0];
+        const one = alignLetters([piece], rest, budget).pieces[0];
         one.tokens = one.tokens.map(t => t + from + tail);
         pieces.push(one);
       }

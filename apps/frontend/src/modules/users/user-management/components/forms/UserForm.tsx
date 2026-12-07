@@ -70,7 +70,7 @@ export function UserForm({
           const authorities = picked[a.id] ? authoritiesOf(picked[a.id]) : [];
           return (
             <div key={a.id} className="pt-field">
-              <span className="pt-form-label">Role · {a.app_name}</span>
+              <span className="pt-form-label">Role - {a.app_name}</span>
               <SearchableRoleSelect
                 name={`access_${a.id}`}
                 roles={roles}

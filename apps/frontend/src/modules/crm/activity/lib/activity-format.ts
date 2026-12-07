@@ -38,9 +38,6 @@ const asDate = (isoString: string) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-export const formatTime = (isoString: string) =>
-  asDate(isoString)?.toLocaleString('en-GB', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) || 'Recently';
-
 /** The day heading of the audit trail, and the time within that day. */
 export const formatDay = (isoString: string) => asDate(isoString)?.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) || 'Recently';
 export const formatClock = (isoString: string) => asDate(isoString)?.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) || '';

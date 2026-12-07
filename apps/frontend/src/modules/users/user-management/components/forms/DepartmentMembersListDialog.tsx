@@ -140,7 +140,7 @@ export function DepartmentMembersListDialog({
                 }}
               >
                 {department.department_name}
-                {department.description ? ` · ${department.description}` : ''}
+                {department.description ? ` - ${department.description}` : ''}
               </p>
             </div>
           </div>

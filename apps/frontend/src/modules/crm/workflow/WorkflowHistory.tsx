@@ -11,6 +11,7 @@ import {
   type WorkflowLogRow,
   type WorkflowVersion,
 } from './api';
+import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
 
 /** The saved versions of one workflow (newest first) as a timeline; each one can be opened to see everything it contained. */
 export function WorkflowHistory({workflowId, rows}: {workflowId: string; rows: WorkflowHistoryRow[]}) {
@@ -19,11 +20,9 @@ export function WorkflowHistory({workflowId, rows}: {workflowId: string; rows: W
   const [appsOf, setAppsOf] = useState<WorkflowHistoryRow | null>(null);
   const [tab, setTab] = useState<'versions' | 'log'>('versions');
   const [log, setLog] = useState<WorkflowLogRow[] | null>(null);
-  useEffect(() => {
-    void workflowApi
-      .activity(workflowId)
-      .then(setLog)
-      .catch(() => setLog([]));
+  useAsyncEffect(async signal => {
+    const r = await workflowApi.activity(workflowId).catch(() => []);
+    if (!signal.aborted) setLog(r);
   }, [workflowId, rows]);
   const loadApps = useCallback(
     (q: string, page: number) => workflowApi.versionApplications(workflowId, appsOf!.id, q, page),
@@ -68,14 +67,14 @@ export function WorkflowHistory({workflowId, rows}: {workflowId: string; rows: W
           onViewApplications={setAppsOf}
           facts={v => (
             <span>
-              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'} · {v.counts.fields} field
-              {v.counts.fields === 1 ? '' : 's'} · {v.counts.documents} document
-              {v.counts.documents === 1 ? '' : 's'} · {v.counts.approvals} approval
+              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'}, {v.counts.fields} field
+              {v.counts.fields === 1 ? '' : 's'}, {v.counts.documents} document
+              {v.counts.documents === 1 ? '' : 's'}, {v.counts.approvals} approval
               {v.counts.approvals === 1 ? '' : 's'}
             </span>
           )}
           extra={v => (
-            <button className="wf-btn small" onClick={() => open(v.id)}>
+            <button type="button" className="wf-btn small" onClick={() => open(v.id)}>
               View full content
             </button>
           )}
@@ -197,7 +196,7 @@ function StageCard({
                 <span
                   key={d.code}
                   className={`vd-chip doc ${d.isMandatory ? 'req' : ''}`}
-                  title={`${d.isMandatory ? 'Required' : 'Optional'}${ap ? ` · approved by: ${ap.approvalName}` : ''}`}
+                  title={`${d.isMandatory ? 'Required' : 'Optional'}${ap ? ` - approved by: ${ap.approvalName}` : ''}`}
                 >
                   {d.name}
                   {ap && (
@@ -261,7 +260,7 @@ function Overview({
               →
             </span>
             <div className={`vo-step ${step.groups.length > 1 ? 'parallel' : ''}`}>
-              <small>{step.groups.length > 1 ? `Step ${si + 1} · together` : `Step ${si + 1}`}</small>
+              <small>{step.groups.length > 1 ? `Step ${si + 1} - together` : `Step ${si + 1}`}</small>
               {step.groups.map(g => {
                 const stages = v.stages.filter(s => s.groupCode === g.code);
                 const tiers: Ver['stages'][] = [];
@@ -323,11 +322,9 @@ function VersionDetail({version: v, onClose}: {version: WorkflowVersion; onClose
   const [tab, setTab] = useState<'overview' | 'details'>('overview');
   const [picked, setPicked] = useState<string | null>(null);
   const [base, setBase] = useState<Catalog | null>(null);
-  useEffect(() => {
-    void workflowApi
-      .catalog()
-      .then(setBase)
-      .catch(() => setBase(null));
+  useAsyncEffect(async signal => {
+    const c = await workflowApi.catalog().catch(() => null);
+    if (!signal.aborted) setBase(c);
   }, []);
   const sectionName = (code: string | null) => base?.sections.find(x => x.code === code)?.name || code || '';
   const docName = (code: string | null) =>

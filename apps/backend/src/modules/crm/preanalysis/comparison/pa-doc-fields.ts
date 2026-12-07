@@ -9,6 +9,8 @@
  * document ("Project Name"); the reader drops those, so the comparison leaves them out.
  */
 
+import {htmlToPlain, str} from '../../../../core/domain/normalize';
+
 export type DocKind = 'text' | 'rich' | 'number' | 'date' | 'tick' | 'fixed' | 'image';
 export type DocPiece = {key: string; label: string; section: string; kind: DocKind; text: string; printedLabel?: boolean; group?: string};
 export type DocSection = {id: string; title: string; pieces: DocPiece[]};
@@ -16,27 +18,9 @@ export type DocNames = {projectStatus?: string; recommendation?: string; investm
 
 type Form = Record<string, any>;
 
-const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 
 /** Saved rich text as the document prints it: the text of the markup, lines kept (renderRichHtml / stripHtmlTags). */
-export function plain(v: unknown): string {
-  const s = str(v);
-  if (!s.trim()) return '';
-  return s
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(td|th)>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{2,}/g, '\n')
-    .trim();
-}
+export const plain = (v: unknown): string => htmlToPlain(v);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -233,9 +217,10 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   // 3. customer and group background
   const ubos = (Array.isArray(form.uboInfo) ? form.uboInfo : []).filter((u: any) => u.name || u.dateOfBirth);
   add('3', 'uboInfo:label', 'UBO (label)', 'fixed', 'UBO (Ultimate Beneficiary Owner)', {printedLabel: true});
-  ubos.forEach((u: any, i: number) => add('3', `uboInfo-${i}-name`, `UBO ${i + 1}, name`, 'text', `${i + 1}. ${str(u.name)}`, {group: 'uboInfo'}));
-  add('3', 'uboDob:label', 'Date of Birth (label)', 'fixed', 'Date of Birth', {printedLabel: true});
-  ubos.forEach((u: any, i: number) => u.dateOfBirth && add('3', `uboInfo-${i}-dob`, `UBO ${i + 1}, date of birth`, 'date', `${i + 1}. ${previewDate(u.dateOfBirth)}`, {group: 'uboInfo'}));
+  // printed as one line per UBO: name (date of birth)
+  ubos.forEach((u: any, i: number) =>
+    add('3', `uboInfo-${i}-name`, `UBO ${i + 1}`, 'text', `${str(u.name) || '-'}${u.dateOfBirth ? ` (${previewDate(u.dateOfBirth)})` : ''}`, {group: 'uboInfo'}),
+  );
   row('3', 'companyBackground', 'Company Background', 'rich', plain(form.companyBackground), 'Company Background');
   if (form.showUboInformation !== false) {
     add('3', 'uboInformation:label', 'UBO Information (label)', 'fixed', 'UBO Information (Group Shareholding Structure & Legal Profile)', {printedLabel: true});
@@ -260,7 +245,7 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
     add('4', `unitComposition-${i}-brand`, `Unit ${i + 1}, brand`, 'text', str(u.brand), {group: 'unitComposition'});
     add('4', `unitComposition-${i}-qty`, `Unit ${i + 1}, qty`, 'number', str(u.qty), {group: 'unitComposition'});
   });
-  add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition'});
+  if (units.length) add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition'});
   row('4', 'priorLiugongExperience', 'Prior LiuGong Experience', 'rich', plain(form.priorLiugongExperience), 'Prior LiuGong Experience');
   row('4', 'serviceAgreementFmc', 'Have Service Agreement / FMC', 'rich', plain(form.serviceAgreementFmc), 'Have Service Agreement / FMC');
 

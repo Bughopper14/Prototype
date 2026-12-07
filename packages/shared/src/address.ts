@@ -119,37 +119,3 @@ export function extractStreetAddress(
   street = street.replace(/[,\s]+\d{5}$/, '');
   return street.replace(/[,;\s\-–—]+$/, '').trim();
 }
-
-/** An address as the OCR read it, without a leading "ALAMAT" label (also when it is quoted, "ALAMAT": "JL. ...") and without wrapping quotes. */
-export function cleanAddressText(raw?: string | null): string {
-  return String(raw || '')
-    .replace(/^[\s"'`]*(?:alamat|alamal|alama|alanat)[\s"'`]*[:.\-–—=~*+]*[\s"'`]*/i, '')
-    .replace(/^[\s"'`]+|[\s"'`]+$/g, '')
-    .trim();
-}
-
-export type FullAddressParts = StreetAddressHints & {
-  alamat?: string | null;
-  rtRw?: string | null;
-  rt?: string | null;
-  rw?: string | null;
-};
-
-/** Combines street/raw address with RT/RW and administrative regions into a single display string. */
-export function formatKtpFullAddress(parts: FullAddressParts): string {
-  const kel = parts.kelDesa || parts.village;
-  const kec = parts.kecamatan || parts.district;
-  const rtRw =
-    parts.rtRw || (parts.rt && parts.rw ? `${parts.rt}/${parts.rw}` : '');
-  return [
-    parts.alamat,
-    rtRw ? `RT/RW ${rtRw}` : '',
-    kel ? `Kel. ${kel}` : '',
-    kec ? `Kec. ${kec}` : '',
-    parts.cityRegency || parts.city,
-    parts.province,
-    parts.kodePos || parts.postalCode,
-  ]
-    .filter(Boolean)
-    .join(', ');
-}

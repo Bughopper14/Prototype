@@ -1,14 +1,7 @@
 /** TinyMCE editor used by every rich-text field of the Pre-Analysis form. */
-import {
-  RICH_EDITOR_CONTENT_STYLE,
-  pickImageFile,
-  imageUploadHandler,
-} from '@/modules/crm/preanalysis/lib/rich-editor';
-import {
-  CRM_EDITOR_TOOLBAR,
-  CRM_EDITOR_TOOLBAR_GROUPS,
-  richEditorCss,
-} from '@/shared/ui/rich-editor/editor-css';
+import {RICH_EDITOR_CONTENT_STYLE} from '@/modules/crm/preanalysis/lib/rich-editor';
+import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
+import {fullEditorInit} from '@/shared/ui/rich-editor/editor-config';
 import {useRef, useMemo} from 'react';
 import {getStaticAssetUrl} from '@/shared/lib/static-asset';
 import {Editor} from '@tinymce/tinymce-react';
@@ -86,53 +79,10 @@ export function PreAnalysisRichEditor({
             onChange(newHtml);
           }
         }}
-        init={{
+        init={fullEditorInit({
           height: Math.max(height + 100, 260),
           min_height: 240,
-          menubar: 'file edit insert view format table tools',
-          menu: {
-            file: {title: 'File', items: 'newdocument | preview | print'},
-            edit: {title: 'Edit', items: 'undo redo | cut copy paste pastetext | selectall | searchreplace'},
-            insert: {title: 'Insert', items: 'image link table | hr charmap emoticons | insertdatetime'},
-            view: {title: 'View', items: 'visualaid visualblocks | fullscreen'},
-            format: {
-              title: 'Format',
-              items:
-                'bold italic underline strikethrough superscript subscript | styles blocks fontfamily fontsize | forecolor backcolor | align lineheight | removeformat',
-            },
-            table: {title: 'Table', items: 'inserttable | cell row column | tableprops deletetable'},
-            tools: {title: 'Tools', items: 'wordcount'},
-          },
-          block_formats:
-            'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Heading 4=h4; Heading 5=h5; Preformatted=pre; Blockquote=blockquote',
           placeholder: '',
-          branding: false,
-          elementpath: false,
-          toolbar_mode: 'floating',
-          plugins: [
-            'advlist',
-            'autolink',
-            'lists',
-            'link',
-            'image',
-            'charmap',
-            'emoticons',
-            'searchreplace',
-            'visualblocks',
-            'fullscreen',
-            'preview',
-            'insertdatetime',
-            'table',
-            'wordcount',
-          ],
-          toolbar: CRM_EDITOR_TOOLBAR,
-          toolbar_groups: CRM_EDITOR_TOOLBAR_GROUPS,
-          image_title: true,
-          automatic_uploads: true,
-          file_picker_types: 'image',
-          file_picker_callback: pickImageFile,
-          paste_data_images: true,
-          images_upload_handler: imageUploadHandler,
           setup: (editor: any) => {
             let userReady = false;
             editor.on('init', () => {
@@ -151,7 +101,7 @@ export function PreAnalysisRichEditor({
             });
           },
           content_style: RICH_EDITOR_CONTENT_STYLE,
-        }}
+        })}
       />
     </div>
   );

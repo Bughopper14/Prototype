@@ -70,9 +70,11 @@ export class FapOcrRepository {
     const diffs = fields.filter(d => !d.matched);
     await this.db.transaction(async conn => {
       const [old] = await conn.execute<any[]>(
-        `SELECT id,remarks FROM ${CRM.fapDocumentOcrComparisons} WHERE application_id=? AND document_file_id=? FOR UPDATE`,
+        `SELECT id,remarks,comparison_status FROM ${CRM.fapDocumentOcrComparisons} WHERE application_id=? AND document_file_id=? FOR UPDATE`,
         [applicationId, fileId],
       );
+      // the review was closed while the scan ran: its decision stands (checked here, under the row lock)
+      if (old.length && FINAL_COMPARISON.includes(old[0].comparison_status)) return;
       let id: string;
       const status = diffs.length ? 'HAS_DIFFERENCES' : 'MATCHED';
       if (old.length) {
@@ -100,13 +102,19 @@ export class FapOcrRepository {
              (id,comparison_id,section_name,field_key,field_label,resolution_status) VALUES (?,?,'FAP',?,'Whole form compared','ACCEPTED_SYSTEM')`,
           [crypto.randomUUID(), id, SHEET_MARKER],
         );
-      for (const d of diffs)
+      // a difference the reviewer noted stays as the one row of its field: the same field is not stored again as open
+      const [noted] = await conn.execute<any[]>(`SELECT field_key FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND resolution_status<>'OPEN' AND field_key<>?`, [id, SHEET_MARKER]);
+      const taken = new Set<string>(noted.map(r => r.field_key));
+      for (const d of diffs) {
+        if (taken.has(d.field)) continue;
+        taken.add(d.field);
         await conn.execute(
           `INSERT INTO ${CRM.fapDocumentOcrDiscrepancies}
              (id,comparison_id,section_name,field_key,field_label,system_value,ocr_value,resolution_status)
            VALUES (?,?,?,?,?,?,?,'OPEN')`,
           [crypto.randomUUID(), id, d.section || 'FAP', d.field, d.label, d.oldValue || null, d.newValue || null],
         );
+      }
     });
   }
 

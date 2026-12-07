@@ -41,16 +41,6 @@ export interface MasterItemUsageDetailsPayload {
   blockReasons: string[];
 }
 
-export function itemUsageUrl(groupKey: string, value: string, parentValue?: string): string {
-  const q = parentValue ? `?parentValue=${encodeURIComponent(parentValue)}` : '';
-  return `/master-data/groups/${encodeURIComponent(groupKey)}/items/${encodeURIComponent(value)}/usage${q}`;
-}
-
-export function itemDeleteUrl(groupKey: string, value: string, parentValue?: string): string {
-  const q = parentValue ? `?parentValue=${encodeURIComponent(parentValue)}` : '';
-  return `/master-data/groups/${encodeURIComponent(groupKey)}/items/${encodeURIComponent(value)}${q}`;
-}
-
 const DATE_FMT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
@@ -67,15 +57,6 @@ export function formatMasterDate(value?: string | null): string {
 export function formatUsedInCount(count: number): string {
   if (!count) return 'Not used yet';
   return count === 1 ? '1 application' : `${count} applications`;
-}
-
-export function formatCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-/** Counts active + total items displayed on the overview card for a category. */
-export function overviewItemCount(items: MasterItem[] | undefined): number {
-  return items ? items.length : 0;
 }
 
 export function escapeCsvCell(value: string | number | boolean | null | undefined): string {

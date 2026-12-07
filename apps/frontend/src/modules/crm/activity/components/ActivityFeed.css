@@ -49,37 +49,6 @@
   margin-left: auto;
 }
 
-.af-filter-button > span {
-  display: block;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-branch-dropdown-popover.af-popover-wide {
-  width: 340px;
-}
-
-.af-option-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.af-option-count {
-  font-size: 11px;
-  font-weight: 500;
-  color: #94a3b8;
-}
-
-.af-option-none {
-  padding: 8px 0;
-  font-size: 11px;
-  text-align: center;
-  color: #94a3b8;
-}
-
 .af-link {
   display: inline-flex;
   align-items: center;

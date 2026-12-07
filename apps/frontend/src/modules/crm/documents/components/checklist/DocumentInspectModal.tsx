@@ -867,7 +867,7 @@ export function DocumentInspectModal({
             <div className="doc-inspect-fs-title-wrap">
               <span className="doc-inspect-fs-title">{row.name}</span>
               <span className="doc-inspect-fs-sub">
-                {[companyName, appNumber].filter(Boolean).join(' · ')}
+                {[companyName, appNumber].filter(Boolean).join(' - ')}
               </span>
             </div>
 
@@ -896,7 +896,7 @@ export function DocumentInspectModal({
               </button>
               <span style={{minWidth: 82, textAlign: 'center'}}>
                 {zoom === 100 ? 'Fit page' : `${zoom}%`}
-                {isPdf ? ` · ${pageNum} / ${numPages}` : ' · 1 / 1'}
+                {isPdf ? ` - ${pageNum} / ${numPages}` : ' - 1 / 1'}
               </span>
               <button
                 type="button"

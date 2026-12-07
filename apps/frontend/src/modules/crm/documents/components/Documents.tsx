@@ -1,7 +1,7 @@
 import {DocumentsContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
 import {EvidenceRedesignView} from '@/modules/crm/documents/components/studio/evidence/EvidenceRedesignView';
 import {FapRedesignView} from '@/modules/crm/fap/comparison/studio/FapRedesignView';
-import {PreAnalysisDocumentsView} from '@/modules/crm/preanalysis/PreAnalysisDocumentsView';
+import {PaRedesignView} from '@/modules/crm/preanalysis/comparison/studio/PaRedesignView';
 import {UploadHistoryModal} from '@/modules/crm/documents/components/studio/UploadHistoryModal';
 import {useDocumentsStudio, type DocumentsProps} from '@/modules/crm/documents/hooks/useDocumentsStudio';
 import {SCREEN} from '@/shared/master-data';
@@ -9,7 +9,7 @@ import {SCREEN} from '@/shared/master-data';
 export function Documents(props: DocumentsProps & {onOpenChecklist?: () => void}) {
   if (props.filterStage === SCREEN.PRE_ANALYSIS) {
     return (
-      <PreAnalysisDocumentsView
+      <PaRedesignView
         a={props.a}
         user={props.user}
         onChange={props.onChange}

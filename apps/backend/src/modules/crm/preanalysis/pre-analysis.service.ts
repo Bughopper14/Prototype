@@ -1,9 +1,10 @@
-import {businessToday} from '@liugong/shared';
+import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
 import {StorageService} from '../../../core/storage';
 import {ApplicationsService} from '../applications/applications.service';
+import {detectValidUploadType} from '../documents/document-file-validation';
 import type {Actor} from '../../users/auth/session';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
@@ -18,12 +19,15 @@ const by = (actor: Actor) => userId(actor);
 /** The form and its version (the time of its last change, to be sent back when saving). */
 export type PreAnalysisForm = {data: any; version: string; /** the stage was submitted or approved: the form cannot be changed */ locked?: boolean};
 
-const MIME_EXT: Record<string, string> = {
-  'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg',
-  'application/pdf': '.pdf',
+/** What the QA document may be (the types of the shared document file types; no SVG: it can carry script). */
+const ALLOWED_FILE_TYPES = ['PDF', 'PNG', 'JPEG', 'GIF', 'WEBP'];
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** The MIME type to send a stored file back with, from its extension. */
+const mimeOfExtension = (ext: string) => {
+  const type = detectDocumentFileType(`file${ext}`);
+  return (type && ALLOWED_FILE_TYPES.includes(type) ? documentFileTypeMime(type) : undefined) ?? 'application/octet-stream';
 };
-const EXT_MIME: Record<string, string> = Object.fromEntries(Object.entries(MIME_EXT).map(([mime, ext]) => [ext, mime]));
-EXT_MIME['.jpeg'] = 'image/jpeg';
 
 /** A file of the form (the QA document): the screens send and read it as a data URL, the table keeps its path in the storage. */
 type FileField = {key: 'qaDocumentFile'; column: 'qa_document_path'; jenis: string};
@@ -84,7 +88,7 @@ export class PreAnalysisService {
       try {
         const body = await this.storage.read(key);
         const ext = key.slice(key.lastIndexOf('.')).toLowerCase();
-        data[field.key] = `data:${EXT_MIME[ext] ?? 'application/octet-stream'};base64,${body.toString('base64')}`;
+        data[field.key] = `data:${mimeOfExtension(ext)};base64,${body.toString('base64')}`;
       } catch {
         // a file that is gone from the storage shows as no file
       }
@@ -116,9 +120,16 @@ export class PreAnalysisService {
       }
       const match = /^data:([^;,]+);base64,(.*)$/s.exec(incoming);
       if (!match) continue; // not a file payload: leave what is stored
-      const ext = MIME_EXT[match[1].toLowerCase()];
-      ensure(ext, 'This file type is not accepted here. Use an image (PNG, JPG, GIF, WEBP) or a PDF.', 422);
+      const declared = detectDocumentFileType(null, match[1]);
+      const typeError = 'This file type is not accepted here. Use an image (PNG, JPG, GIF, WEBP) or a PDF.';
+      ensure(declared && ALLOWED_FILE_TYPES.includes(declared), typeError, 422);
+      ensure(Math.floor((match[2].length * 3) / 4) <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
       const body = Buffer.from(match[2], 'base64');
+      ensure(body.length <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
+      // the content decides, not the type the screen declared: the first bytes must be the file type that was declared
+      const ext = documentFileTypePrimaryExtension(declared!);
+      const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, ALLOWED_FILE_TYPES);
+      ensure(real === declared, typeError, 422);
       if (current && (await this.storage.read(current).then(old => old.equals(body), () => false))) continue;
       const saved = await this.storage.saveDocument(applicationNumber, field.jenis, ext, body);
       written.push(saved.key);
@@ -178,21 +189,19 @@ export class PreAnalysisService {
     ensure(!stored.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
     ensure(missing(form.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
     const today = businessToday();
-    const lockName = `crm_preanalysis_number_${today.slice(0, 4)}`;
-    const conn = await this.db.pool.getConnection();
-    try {
-      const [lock] = await conn.query<any[]>('SELECT GET_LOCK(?, 10) AS ok', [lockName]);
-      ensure(Number(lock[0]?.ok) === 1, 'The Pre-Analysis number is being made by another user. Try again.', 409);
-      try {
+    return this.db.withNamedLock(
+      `crm_preanalysis_number_${today.slice(0, 4)}`,
+      async () => {
+        // checked again under the lock: another request may have made the number, or the form was submitted, since the first check
+        const now = (await this.repo.load(id))!;
+        ensure(!now.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
+        ensure(missing(now.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
         await this.repo.setNumber(id, generatePreAnalysisNo(await this.repo.numbers(), today), by(actor));
         await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
         const saved = (await this.repo.load(id))!;
         return {data: await this.withFiles(saved), version: saved.version};
-      } finally {
-        await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
-      }
-    } finally {
-      conn.release();
-    }
+      },
+      'The Pre-Analysis number is being made by another user. Try again.',
+    );
   }
 }

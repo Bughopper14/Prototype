@@ -1330,6 +1330,27 @@
   color: #b45309;
 }
 
+.fap-r2-status-pill {
+  gap: 4px;
+}
+
+/* Pre-analysis: same amber as Different, told apart by icon and border style (Missing dashed, Extra dotted, Not read dashed on grey text) */
+.fap-r2-status-pill.detail-missing {
+  border-style: dashed;
+}
+
+.fap-r2-status-pill.detail-extra {
+  border-style: dotted;
+  border-width: 2px;
+}
+
+.fap-r2-status-pill.detail-not-read {
+  border-style: dashed;
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
 .fap-r2-status-pill.match {
   background: #ecfdf5;
   border: 1px solid #bbf7d0;

@@ -89,7 +89,7 @@ function BubbleCard({
         {!isCompact && (
           <div className="notif-bubble-meta-row">
             <span className="notif-bubble-tag">
-              {[item.type, item.action].filter(Boolean).join(' · ') || 'Notification'}
+              {[item.type, item.action].filter(Boolean).join(' - ') || 'Notification'}
             </span>
             {(item.stageName || item.stageCode) && (
               <span className="notif-bubble-stage">{item.stageName || item.stageCode}</span>

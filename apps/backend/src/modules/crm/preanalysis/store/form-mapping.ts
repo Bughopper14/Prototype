@@ -11,10 +11,11 @@
  * starGroupMilestonesNarrative, businessDevBackground, operationalTeamInfo, hasGroupStructure).
  */
 import {Problem} from '../../../../core/domain';
+import {numText, str} from '../../../../core/domain/normalize';
+import {cleanRichText} from '../../../../core/sanitize-html';
 
 type Json = Record<string, any>;
 
-const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 /** An empty value is stored as NULL, a filled one as it was typed (rich text keeps its markup). */
 const text = (v: unknown): string | null => (str(v).trim() === '' ? null : str(v));
 const flag = (v: unknown) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
@@ -50,6 +51,18 @@ export function toDate(v: unknown, label: string): string | null {
     throw new Problem(422, `${label} must be a valid date.`, [{field: label, detail: `${label} must be a valid date.`}]);
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
+
+/**
+ * The form keys the screen edits with the rich text editor (the markup is cleaned on the server before it is stored: print, e-mail, Excel and the archive show
+ * what is stored). The same pieces print as `rich` in comparison/pa-doc-fields.ts; the test of that file keeps the two lists equal. The rich child fields
+ * (SLIK notes, terms and no-record remarks, the remarks of an investment plan option) are cleaned where they are mapped below.
+ */
+export const RICH_FORM_KEYS = [
+  'sourceOfRepayment', 'customerRole', 'otherContractors', 'projectOwner', 'bowheerInfo', 'financingSchemeRequested', 'companyBackground', 'uboInformation',
+  'existingFincoBackup', 'utilizationDuration', 'priorLiugongExperience', 'serviceAgreementFmc', 'qaConclusion', 'dealerCheck', 'topDealerToCustomer',
+  'topLmiToDealer', 'lmiArCheck', 'slikPefindoHighlight', 'briefNote',
+] as const;
+const richText = (v: unknown): string | null => cleanRichText(text(v)) as string | null;
 
 /** Form key -> text column of crm_preanalysis_forms. */
 export const TEXT_COLUMNS: Record<string, string> = {
@@ -156,7 +169,7 @@ export const roleKey = (label: string) => label.replace(/[:\s]+$/g, '').trim().t
 
 export function toWrite(data: Json): PaWrite {
   const header: Record<string, unknown> = {};
-  for (const [key, column] of Object.entries(TEXT_COLUMNS)) header[column] = text(data[key]);
+  for (const [key, column] of Object.entries(TEXT_COLUMNS)) header[column] = (RICH_FORM_KEYS as readonly string[]).includes(key) ? richText(data[key]) : text(data[key]);
   for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label);
   for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) header[column] = toNumber(data[key], label);
   for (const [key, column] of Object.entries(BOOLEAN_COLUMNS)) header[column] = flag(data[key]);
@@ -189,9 +202,9 @@ export function toWrite(data: Json): PaWrite {
       key,
       name: str(r.entityName).slice(0, 255),
       hasRecord: flag(r.hasRecord),
-      noRecordRemarks: text(r.noRecordRemarks),
-      terms: text(r.pefindoTerms),
-      notes: text(r.pefindoNotes),
+      noRecordRemarks: richText(r.noRecordRemarks),
+      terms: richText(r.pefindoTerms),
+      notes: richText(r.pefindoNotes),
       lenders: rows,
     };
     if (out.name || out.hasRecord || out.noRecordRemarks || out.terms || out.notes || rows.length) slik.push(out);
@@ -209,7 +222,7 @@ export function toWrite(data: Json): PaWrite {
     investment: (Array.isArray(data.investmentPlanSelected) ? data.investmentPlanSelected : [])
       .map((code: unknown) => str(code).trim())
       .filter(Boolean)
-      .map((option: string) => ({option, remarks: text(data.investmentPlanRemarks?.[option])})),
+      .map((option: string) => ({option, remarks: richText(data.investmentPlanRemarks?.[option])})),
     groups,
     // an entry needs a name; a date of birth without a name is refused (it would belong to nobody)
     ubos: (Array.isArray(data.uboInfo) ? data.uboInfo : [])
@@ -256,10 +269,12 @@ export type PaMasters = {
   projectStatus: Map<string, string>;
   recommendation: Map<string, string>;
   option: Map<string, string>;
+  /** option code -> sort order of the master, so the investment plan reads in one fixed order (live and frozen) */
+  optionOrder?: Map<string, number>;
   role: Map<string, {code: string; name: string}>;
 };
 
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? '' : String(Number(v)));
+const num = numText;
 const empty = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
 const byPosition = (a: Json, b: Json) => Number(a.row_position) - Number(b.row_position);
@@ -285,7 +300,9 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
       }));
 
   const choices = rows.choices.filter(c => Number(c.is_selected) === 1);
-  const selected = choices.map(c => masters.option.get(String(c.option_id))).filter((x): x is string => !!x);
+  const order = (code: string) => masters.optionOrder?.get(code) ?? Number.MAX_SAFE_INTEGER;
+  const byOption = (a: string, b: string) => order(a) - order(b) || a.localeCompare(b);
+  const selected = choices.map(c => masters.option.get(String(c.option_id))).filter((x): x is string => !!x).sort(byOption);
 
   const reviews: Json = {};
   for (const r of [...rows.slik].sort(byPosition)) {

@@ -2,6 +2,7 @@
 import {getDeedWaitingText, isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {deedApprovalStatus} from '@liugong/shared';
 import {X} from 'lucide-react';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export function getDrawerDeedStatusInfo(application: any, deed: any): {tone: string; label: string} {
   const status = deedApprovalStatus(deed);
@@ -31,10 +32,10 @@ export function DeedApprovalHeader({
 }) {
   const info = getDrawerDeedStatusInfo(application, deed);
   const typeTitle = deed.type === 'amendment' ? 'Amendment deed' : 'Establishment deed';
-  const heading = deed.deedNumber ? `${typeTitle} No. ${deed.deedNumber}` : typeTitle;
+  const heading = deed.deedNumber ? `${typeTitle} ${deedNoLabel(deed.deedNumber)}` : typeTitle;
 
   const eyebrow = personName
-    ? `PERSON ON DEED${deed.deedNumber ? ` No. ${deed.deedNumber}` : ''}`
+    ? `PERSON ON DEED${deed.deedNumber ? ` ${deedNoLabel(deed.deedNumber)}` : ''}`
     : canDecide
       ? 'DEED - YOUR REVIEW'
       : 'DEED';

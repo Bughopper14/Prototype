@@ -47,7 +47,7 @@ export function SlikEntityHeader({
               borderRadius: '10px',
             }}
           >
-            {projectTypeLabel} · Head {entity.letter}
+            {projectTypeLabel} - Head {entity.letter}
           </span>
         </div>
 

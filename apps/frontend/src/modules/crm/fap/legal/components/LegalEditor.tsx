@@ -5,6 +5,7 @@ import {safeHtml} from '@/shared/lib/sanitize-html';
 import {stakeholderEditorValues} from '@/modules/crm/fap/legal/lib/stakeholder-values';
 import {date} from '@/shared/lib/format';
 import {Modal} from '@/shared/ui/Modal';
+import {SafeHtml} from '@/shared/ui/SafeHtml';
 import {stakeholderFields} from '@liugong/shared';
 import {Trash2, X} from 'lucide-react';
 
@@ -13,6 +14,7 @@ import {DeedTable} from '@/modules/crm/fap/legal/components/legal-editor/DeedTab
 import {DeedEditorModal} from '@/modules/crm/fap/legal/components/legal-editor/DeedEditorModal';
 import {LegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {useLegalEditor, type LegalEditorProps} from '@/modules/crm/fap/legal/hooks/useLegalEditor';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export function LegalEditor(props: LegalEditorProps) {
   const state = useLegalEditor(props);
@@ -106,7 +108,7 @@ export function LegalEditor(props: LegalEditorProps) {
         {deleting &&
           (() => {
             const delTypeLabel = deleting.type === 'amendment' ? 'amendment deed' : 'establishment deed';
-            const delTitle = `Delete ${delTypeLabel}${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}?`;
+            const delTitle = `Delete ${delTypeLabel}${deleting.deedNumber ? ` ${deedNoLabel(deleting.deedNumber)}` : ''}?`;
             const companyLabel =
               application?.customer?.companyName || application?.companyName || 'Application';
             const rejectInfo = getDeedRejectionDetails(application, deleting);
@@ -117,14 +119,7 @@ export function LegalEditor(props: LegalEditorProps) {
               : 'draft';
             const delPeopleCount = rowsFor(deleting).length;
             return (
-              <div className="modal-scrim" onClick={() => setDeleting(null)}>
-                <div
-                  className="modal deed-confirm-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={delTitle}
-                  onClick={e => e.stopPropagation()}
-                >
+              <Modal title={delTitle} onClose={() => setDeleting(null)} hideHeader className="deed-confirm-modal">
                   <header className="deed-confirm-head">
                     <div>
                       <h3>{delTitle}</h3>
@@ -168,8 +163,7 @@ export function LegalEditor(props: LegalEditorProps) {
                       Delete deed
                     </button>
                   </div>
-                </div>
-              </div>
+              </Modal>
             );
           })()}
         {viewRemarkDeed &&
@@ -243,7 +237,8 @@ export function LegalEditor(props: LegalEditorProps) {
                     >
                       Deed Notes / Remarks:
                     </span>
-                    <div
+                    <SafeHtml
+                      html={safeHtml(deed.remarks) || 'No remarks notes for this deed yet.'}
                       style={{
                         background: '#f8fafc',
                         border: '1px solid #cbd5e1',
@@ -254,14 +249,11 @@ export function LegalEditor(props: LegalEditorProps) {
                         color: '#0f172a',
                         minHeight: '80px',
                       }}
-                      dangerouslySetInnerHTML={{
-                        __html: safeHtml(deed.remarks) || 'No remarks notes for this deed yet.',
-                      }}
                     />
                   </div>
                 </div>
                 <div className="modal-actions">
-                  <button className="button primary" onClick={() => setViewRemarkDeed(null)}>
+                  <button type="button" className="button primary" onClick={() => setViewRemarkDeed(null)}>
                     Close
                   </button>
                 </div>

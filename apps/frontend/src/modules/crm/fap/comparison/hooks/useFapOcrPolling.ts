@@ -45,11 +45,15 @@ export function useFapOcrPolling({
           if (comp?.status === 'processing') {
             setIsFapOcrScanning(true);
             let attempts = 0;
+            let inFlight = false;
             pollTimer = setInterval(async () => {
               if (isCancelled) {
                 clearInterval(pollTimer);
                 return;
               }
+              // a slow answer must not overlap with the next tick
+              if (inFlight) return;
+              inFlight = true;
               attempts++;
               try {
                 const compRes = await api(`/applications/${a.id}/fap-comparison${fileQuery}`);
@@ -69,6 +73,8 @@ export function useFapOcrPolling({
                   clearInterval(pollTimer);
                   if (!isCancelled) setIsFapOcrScanning(false);
                 }
+              } finally {
+                inFlight = false;
               }
             }, 2000);
           } else {

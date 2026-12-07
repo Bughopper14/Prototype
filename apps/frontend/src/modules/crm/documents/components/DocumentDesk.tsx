@@ -133,30 +133,30 @@ function statusDisplay(d: any, bucket: CanonicalStatus, canManageDesk: boolean):
   if (bucket === 'NEEDS_ACTION') {
     if (canManageDesk && !d.needsMyAction) {
       const base = actor ? `Waiting on ${actor}` : 'Pending approval';
-      return {title: 'Needs action', subtitle: age ? `${base} · ${age}` : base};
+      return {title: 'Needs action', subtitle: age ? `${base} - ${age}` : base};
     }
-    const base = actor ? `Needs your approval · ${actor}` : 'Needs your approval';
-    return {title: 'Waiting for you', subtitle: age ? `${base} · ${age}` : base};
+    const base = actor ? `Needs your approval - ${actor}` : 'Needs your approval';
+    return {title: 'Waiting for you', subtitle: age ? `${base} - ${age}` : base};
   }
   if (bucket === 'NEEDS_CHANGES') {
     const base = actor ? `Rejected by ${actor}` : 'Rejected';
-    return {title: 'Needs changes', subtitle: age ? `${base} · ${age}` : base};
+    return {title: 'Needs changes', subtitle: age ? `${base} - ${age}` : base};
   }
   if (bucket === 'VERIFIED') {
     const base = actor ? `Verified by ${actor}` : 'Verified';
-    return {title: 'Verified', subtitle: date ? `${base} · ${date}` : base};
+    return {title: 'Verified', subtitle: date ? `${base} - ${date}` : base};
   }
   if (bucket === 'MISSING_FILE') {
-    return {title: 'Missing file', subtitle: age ? `No file uploaded · ${age}` : 'No file uploaded'};
+    return {title: 'Missing file', subtitle: age ? `No file uploaded - ${age}` : 'No file uploaded'};
   }
   const approval = String(d.approvalStatus || '').toUpperCase();
   const status = String(d.status || '').toUpperCase();
   let base =
     (approval === 'NOT_STARTED' || !approval) && status !== 'SUBMITTED'
-      ? 'Uploaded · not submitted'
+      ? 'Uploaded - not submitted'
       : 'Uploaded, waiting verification';
   if (d.approvedByMeWaitingOthers) {
-    base = waitingOn ? `You approved · waiting on ${waitingOn}` : 'You approved · waiting on others';
+    base = waitingOn ? `You approved - waiting on ${waitingOn}` : 'You approved - waiting on others';
   } else if (waitingOn) {
     base = `Waiting on ${waitingOn}`;
   } else if (approval === 'WAITING_COMPARISON') {
@@ -166,7 +166,7 @@ function statusDisplay(d: any, bucket: CanonicalStatus, canManageDesk: boolean):
   } else if (status === 'SUBMITTED') {
     base = actor ? `Waiting on ${actor}` : 'Submitted for verification';
   }
-  return {title: 'Waiting verification', subtitle: age ? `${base} · ${age}` : base};
+  return {title: 'Waiting verification', subtitle: age ? `${base} - ${age}` : base};
 }
 
 function buildPageRange(current: number, total: number): (number | 'ellipsis')[] {
@@ -498,7 +498,7 @@ export function DocumentDesk({
           <table className="dd-table">
             <thead>
               <tr>
-                <th>DOCUMENT · {activeCard.headerLabel}</th>
+                <th>DOCUMENT - {activeCard.headerLabel}</th>
                 <th>APPLICATION</th>
                 <th>STAGE</th>
                 <th>OWNER</th>

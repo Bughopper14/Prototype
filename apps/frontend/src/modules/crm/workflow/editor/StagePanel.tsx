@@ -82,22 +82,22 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
             <span className="wf-eyebrow">Stage</span>
             <h3>{stage.name || 'Untitled stage'}</h3>
           </div>
-          <button className="wf-icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="wf-icon-btn" onClick={onClose} aria-label="Close">
             <X size={22} />
           </button>
         </header>
 
         <div className="wf-seg" role="tablist">
-          <button role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => setTab('details')}>
+          <button type="button" role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => setTab('details')}>
             Details
           </button>
-          <button role="tab" aria-selected={tab === 'fields'} className={tab === 'fields' ? 'on' : ''} onClick={() => setTab('fields')}>
+          <button type="button" role="tab" aria-selected={tab === 'fields'} className={tab === 'fields' ? 'on' : ''} onClick={() => setTab('fields')}>
             Fields <span>{requiredCount}</span>
           </button>
-          <button role="tab" aria-selected={tab === 'documents'} className={tab === 'documents' ? 'on' : ''} onClick={() => setTab('documents')}>
+          <button type="button" role="tab" aria-selected={tab === 'documents'} className={tab === 'documents' ? 'on' : ''} onClick={() => setTab('documents')}>
             Documents <span>{docs.length}</span>
           </button>
-          <button role="tab" aria-selected={tab === 'approval'} className={tab === 'approval' ? 'on' : ''} onClick={() => setTab('approval')}>
+          <button type="button" role="tab" aria-selected={tab === 'approval'} className={tab === 'approval' ? 'on' : ''} onClick={() => setTab('approval')}>
             Approval <span>{approvalCount}</span>
           </button>
         </div>
@@ -280,7 +280,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <i /> Mandatory
                     </label>
                     {!locked && (
-                      <button className="wf-icon-btn danger" title="Remove document" onClick={() => setDef({...def, documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode))})}>
+                      <button aria-label="Remove document" className="wf-icon-btn danger" title="Remove document" onClick={() => setDef({...def, documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode))})}>
                         <Trash2 size={18} />
                       </button>
                     )}

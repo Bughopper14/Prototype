@@ -3,6 +3,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {experienceFromEstablishmentDate} from '@liugong/shared';
 import {MasterIdLookup} from './master-ids';
 import {type UserId} from '../../../../core/db/user-id';
+import {placeholders} from '../../../../core/db/placeholders';
 
 type Db = Pick<PoolConnection, 'query'>;
 
@@ -155,7 +156,7 @@ export async function upsertRow(
     const all = {...insertExtras, ...values, created_by: by};
     const cols = Object.keys(all);
     await db.execute(
-      `INSERT INTO ${table} (id,${cols.map(c => `\`${c}\``).join(',')}) VALUES (?,${cols.map(() => '?').join(',')})`,
+      `INSERT INTO ${table} (id,${cols.map(c => `\`${c}\``).join(',')}) VALUES (?,${placeholders(cols.length)})`,
       [id, ...Object.values(all)],
     );
     return true;

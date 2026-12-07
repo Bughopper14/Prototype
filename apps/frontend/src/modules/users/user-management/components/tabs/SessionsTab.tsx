@@ -23,7 +23,7 @@ export function SessionsTab({
         s.session_id,
         s.username,
         s.app_name || 'Portal Apps',
-        s.is_invalidated ? 'Force Logged Out' : s.logout_time ? fmt(s.logout_time) : 'Active',
+        s.is_invalidated ? 'Force Logged Out' : s.logout_time ? fmt(s.logout_time) : s.is_expired ? 'Expired' : 'Active',
         fmt(s.login_time),
       ]),
     [data.sessions, search],
@@ -65,7 +65,7 @@ export function SessionsTab({
             {filteredSessions.length === 0 &&
               empty(7, search.trim() ? `No sessions matching "${search.trim()}".` : undefined)}
             {filteredSessions.map(s => {
-              const active = !s.logout_time && !s.is_invalidated;
+              const active = !s.logout_time && !s.is_invalidated && !s.is_expired;
               return (
                 <tr key={s.id}>
                   <td>
@@ -88,6 +88,8 @@ export function SessionsTab({
                       <span className="um-pill solid-danger">Force Logged Out</span>
                     ) : s.logout_time ? (
                       <small>{fmt(s.logout_time)}</small>
+                    ) : s.is_expired ? (
+                      <span className="um-pill secondary">Expired</span>
                     ) : (
                       <span className="um-pill solid-success">Active</span>
                     )}

@@ -1,12 +1,16 @@
 import {Module} from '@nestjs/common';
 import {ApplicationsModule} from '../applications/applications.module';
 import {FapModule} from '../fap/fap.module';
+import {PreAnalysisModule} from '../preanalysis/pre-analysis.module';
+import {DocumentDeskRepository} from './document-desk.repository';
+import {DocumentUploadService} from './document-upload.service';
 import {DocumentsController} from './documents.controller';
 import {StoredDocumentsController} from './stored-documents.controller';
 
 /** Document checklist, uploads and stored files. DocumentsRepository comes from ApplicationsModule. */
 @Module({
-  imports: [ApplicationsModule, FapModule],
+  imports: [ApplicationsModule, FapModule, PreAnalysisModule],
   controllers: [DocumentsController, StoredDocumentsController],
+  providers: [DocumentUploadService, DocumentDeskRepository],
 })
 export class DocumentsModule {}

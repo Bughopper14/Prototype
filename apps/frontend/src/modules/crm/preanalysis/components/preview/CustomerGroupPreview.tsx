@@ -26,7 +26,7 @@ export function CustomerGroupPreview() {
             >
               <div style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
                 {ubos.map((u, i) => (
-                  <div key={u.id || i}>
+                  <div key={u.id || i} id={`preana-preview-cell-uboInfo-${i}-name`}>
                     {u.name || '-'}
                     {u.dateOfBirth ? ` (${formatPreviewDate(u.dateOfBirth)})` : ''}
                   </div>
@@ -104,10 +104,10 @@ export function CustomerGroupPreview() {
                 <tbody>
                   {(data.milestones || []).map((m, idx) => (
                     <tr key={idx}>
-                      <td style={{padding: '3px 6px', border: '1px solid #e2e8f0', fontWeight: 600}}>
+                      <td id={`preana-preview-cell-milestones-${idx}-year`} style={{padding: '3px 6px', border: '1px solid #e2e8f0', fontWeight: 600}}>
                         {m.year}
                       </td>
-                      <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
+                      <td id={`preana-preview-cell-milestones-${idx}-text`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>
                         {m.milestone}
                       </td>
                     </tr>

@@ -4,6 +4,16 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../co
 import {requireAuthority} from '../../users/auth/session';
 import {ApplicationsService} from './applications.service';
 
+/**
+ * The authorities of the routes that more than one kind of user may call (one place, so two routes of the same operation do not drift apart).
+ * Any one of the listed authorities is enough.
+ */
+const AUTH = {
+  saveNpwpPerusahaan: ['CRM_CUSTOMER-PIC_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT'],
+  generateFapNumber: ['CRM_APPLICATION_CREATE', 'CRM_WORKFLOW_SUBMIT', 'CRM_APPLICATION_EDIT'],
+  bulkChangePic: ['CRM_APPLICATION_EDIT', 'CRM_APPLICATION_CREATE'],
+} as const;
+
 @Controller(API_PREFIX)
 export class ApplicationsController {
   constructor(private readonly applications: ApplicationsService) {}
@@ -56,7 +66,7 @@ export class ApplicationsController {
 
   @Put('applications/:id/npwp-perusahaan')
   saveNpwpPerusahaan(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_CUSTOMER-PIC_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT');
+    requireAuthority(req.actor, ...AUTH.saveNpwpPerusahaan);
     return this.applications.saveNpwpPerusahaan(req.params.id, req.body || {}, req.actor);
   }
 
@@ -132,7 +142,7 @@ export class ApplicationsController {
   /** Generates the FAP number on demand (the application is created without one). */
   @Post('applications/:id/fap-number')
   async generateFapNumber(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_CREATE', 'CRM_WORKFLOW_SUBMIT', 'CRM_APPLICATION_EDIT');
+    requireAuthority(req.actor, ...AUTH.generateFapNumber);
     res.status(201);
     return this.applications.generateFapNumber(req.params.id, req.actor);
   }
@@ -181,8 +191,8 @@ export class ApplicationsController {
   }
 
   /**
-   * Approve or Reject one approval step. There is no fixed authority here: the service lets through anyone who holds the authority of
-   * that step (administrators always). A reject needs remarks.
+   * Approve or Reject one approval step. There is no fixed authority here: the service lets through only a person the step asks (who
+   * holds the authority of that step, or the assigned PIC Marketing). A reject needs remarks.
    */
   @Post('applications/:id/approvals/:stepId/decision')
   async decide(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
@@ -216,7 +226,7 @@ export class ApplicationsController {
   /** Bulk-change the Marketing PIC for one or more applications. */
   @Post('applications/bulk/change-pic')
   async bulkChangePic(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_EDIT', 'CRM_APPLICATION_CREATE');
+    requireAuthority(req.actor, ...AUTH.bulkChangePic);
     const body = z
       .object({
         applicationIds: z.array(z.string().uuid()).min(1).max(500),

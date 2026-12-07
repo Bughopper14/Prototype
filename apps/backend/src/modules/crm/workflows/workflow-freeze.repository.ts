@@ -5,6 +5,7 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {userName} from '../../../core/db/user-names';
 import {type UserId} from '../../../core/db/user-id';
+import {placeholders} from '../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const uuid = () => crypto.randomUUID();
@@ -80,7 +81,7 @@ export class WorkflowFreezeRepository {
     const copy = async (table: string, from: string, cols: string[]) => {
       const [rows] = await conn.query<any[]>(`SELECT ${cols.join(',')} FROM ${from} WHERE workflow_code=?`, [workflowCode]);
       for (const r of rows)
-        await conn.execute(`INSERT INTO ${table} (id,workflow_freeze_id,${cols.join(',')}) VALUES (?,?,${cols.map(() => '?').join(',')})`, [uuid(), id, ...cols.map(c => r[c] ?? null)]);
+        await conn.execute(`INSERT INTO ${table} (id,workflow_freeze_id,${cols.join(',')}) VALUES (?,?,${placeholders(cols.length)})`, [uuid(), id, ...cols.map(c => r[c] ?? null)]);
     };
     await copy(CRM.frozenWorkflowStageGroups, CRM.workflowStageGroups, ['code', 'name', 'sort_order', 'description']);
     await copy(CRM.frozenWorkflowStages, CRM.workflowStages, ['group_code', 'code', 'name', 'department_code', 'sort_order', 'form_code', 'description']);
@@ -116,7 +117,7 @@ export class WorkflowFreezeRepository {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT a.workflow_freeze_id,a.id,a.application_number,a.created_at,p.company_name
        FROM ${CRM.applications} a LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
-       WHERE a.deleted_at IS NULL AND a.workflow_freeze_id IN (${freezeIds.map(() => '?').join(',')}) ORDER BY a.created_at DESC`,
+       WHERE a.deleted_at IS NULL AND a.workflow_freeze_id IN (${placeholders(freezeIds.length)}) ORDER BY a.created_at DESC`,
       freezeIds,
     );
     for (const r of rows) {
@@ -131,7 +132,7 @@ export class WorkflowFreezeRepository {
   /** One page of the applications on the given workflow freezes (for the "view all" dialog), with an optional search on the company name. */
   async applicationsPage(freezeIds: string[], search: string, page: number, size = 15) {
     if (!freezeIds.length) return {total: 0, page: 1, size, items: [] as {id: string; applicationNumber: string | null; companyName: string | null; createdAt: string}[]};
-    const marks = freezeIds.map(() => '?').join(',');
+    const marks = placeholders(freezeIds.length);
     const like = `%${search.replace(/[\\%_]/g, m => '\\' + m)}%`;
     const where = `a.deleted_at IS NULL AND a.workflow_freeze_id IN (${marks})${search ? ' AND p.company_name LIKE ?' : ''}`;
     const params = search ? [...freezeIds, like] : freezeIds;

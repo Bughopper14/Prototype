@@ -179,8 +179,8 @@ function StageDetail({stage, def, catalog, color, deptName}: {stage: Stage; def:
       : a.scope === 'STAGE'
         ? 'This stage'
         : a.scope === 'SECTION'
-          ? `Section · ${catalog?.sections.find(x => x.code === a.sectionCode)?.name || a.sectionCode}`
-          : `Document · ${docName(a.documentCode || '')}`;
+          ? `Section - ${catalog?.sections.find(x => x.code === a.sectionCode)?.name || a.sectionCode}`
+          : `Document - ${docName(a.documentCode || '')}`;
   const levelText = (code: string) => {
     const ap = approvalOf(code);
     if (!ap) return code ? 'this approval no longer exists' : 'no approval chosen yet';
@@ -213,7 +213,7 @@ function StageDetail({stage, def, catalog, color, deptName}: {stage: Stage; def:
             [...bySection.entries()].map(([section, labels]) => (
               <p key={section} className="wf-dg-sec">
                 <b>{section}</b>
-                <span>{labels.join(' · ')}</span>
+                <span>{labels.join(' - ')}</span>
               </p>
             ))
           )}

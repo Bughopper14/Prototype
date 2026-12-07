@@ -37,10 +37,10 @@ export function useConfirm(): [(a: ConfirmAsk) => Promise<boolean>, ReactNode] {
         <p>{ask.message}</p>
       </div>
       <div className="wf-confirm-actions">
-        <button className="wf-btn" onClick={() => close(false)}>
+        <button type="button" className="wf-btn" onClick={() => close(false)}>
           Cancel
         </button>
-        <button className={`wf-btn ${ask.tone === 'danger' ? 'danger' : 'primary'}`} autoFocus onClick={() => close(true)}>
+        <button type="button" className={`wf-btn ${ask.tone === 'danger' ? 'danger' : 'primary'}`} autoFocus onClick={() => close(true)}>
           {ask.confirmLabel || 'Confirm'}
         </button>
       </div>

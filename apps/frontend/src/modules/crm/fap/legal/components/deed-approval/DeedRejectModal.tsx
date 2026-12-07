@@ -2,6 +2,8 @@
 import {Check, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {Modal} from '@/shared/ui/Modal';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 const DEED_REJECT_REASONS = [
   "Data doesn't match the file",
@@ -41,7 +43,7 @@ export function DeedRejectModal({
   }, [busy, onClose]);
 
   const typeWords = deed?.type === 'amendment' ? 'amendment deed' : 'establishment deed';
-  const title = `Reject ${typeWords}${deed?.deedNumber ? ` No. ${deed.deedNumber}` : ''}?`;
+  const title = `Reject ${typeWords}${deed?.deedNumber ? ` ${deedNoLabel(deed.deedNumber)}` : ''}?`;
   const companyName = application?.customer?.companyName || application?.companyName || 'Application';
   const submittedBy = deed?.approval?.submittedBy || '';
   const trimmedNote = note.trim();
@@ -57,14 +59,7 @@ export function DeedRejectModal({
   };
 
   return createPortal(
-    <div className="modal-scrim deed-reject-scrim" onClick={() => !busy && onClose()}>
-      <div
-        className="modal deed-confirm-modal deed-reject-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={e => e.stopPropagation()}
-      >
+    <Modal title={title} onClose={onClose} busy={busy} hideHeader backdropClassName="deed-reject-scrim" className="deed-confirm-modal deed-reject-modal">
         <header className="deed-confirm-head">
           <div>
             <h3>{title}</h3>
@@ -158,8 +153,7 @@ export function DeedRejectModal({
             {busy ? 'Rejecting...' : 'Reject deed'}
           </button>
         </div>
-      </div>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

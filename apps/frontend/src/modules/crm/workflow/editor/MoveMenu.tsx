@@ -2,23 +2,16 @@
 import {ChevronDown, Zap} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {placementOptions, type Placement} from '../definition-ops';
+import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 
 type Item = {key: string; order: number; name: string};
 
 export function MoveMenu({items, itemKey, noun, onPlace}: {items: Item[]; itemKey: string; noun: 'group' | 'stage'; onPlace: (to: Placement) => void}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useClickOutside(box, () => setOpen(false), open);
+  useEscapeKey(() => setOpen(false), open);
 
   const options = placementOptions(items, itemKey);
   if (!options.length) return null;
@@ -42,7 +35,7 @@ export function MoveMenu({items, itemKey, noun, onPlace}: {items: Item[]; itemKe
           </>
         ) : (
           <span>
-            Step {stepNo} · on its own
+            Step {stepNo} - on its own
           </span>
         )}
         <ChevronDown size={14} />

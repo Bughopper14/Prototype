@@ -55,7 +55,7 @@ export function useWorkspaceAccess({
   // rejection of the stage opens it again. The approval of a document does not lock it.
   const fapFormLocked = Boolean(a?.fapFormLocked);
   // What the user may edit comes from the authorities of their DB role and approval state
-  // Legal stays open for a new deed until the FAP stage is approved; a submitted or approved deed is locked on its own (deed.frozen)
+  // Legal takes a new deed until the FAP stage is submitted (a rejection of the stage opens it again); a submitted or approved deed is locked on its own (deed.frozen)
   const deedNeedsChanges = (a?.legal?.deeds || []).some((d: any) => !d.frozen);
   const canLegal = hasAuthority(user, 'CRM_LEGAL_EDIT') && (!a?.fapStageApproved || deedNeedsChanges);
   const hasCustPicAuth = hasAuthority(user, 'CRM_CUSTOMER-PIC_EDIT');

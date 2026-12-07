@@ -1,4 +1,5 @@
 import {Editor} from '@tinymce/tinymce-react';
+import {remarksEditorInit} from '@/shared/ui/rich-editor/editor-config';
 import {useState} from 'react';
 
 export function FapRemarksTinyMCE({
@@ -20,26 +21,8 @@ export function FapRemarksTinyMCE({
         initialValue={initialValue}
         disabled={disabled}
         onEditorChange={onChange}
-        init={{
+        init={remarksEditorInit({
           height: 220,
-          menubar: false,
-          plugins: [
-            'advlist',
-            'autolink',
-            'lists',
-            'link',
-            'charmap',
-            'searchreplace',
-            'visualblocks',
-            'code',
-            'fullscreen',
-            'insertdatetime',
-            'table',
-            'help',
-            'wordcount',
-          ],
-          toolbar:
-            'undo redo | blocks | bold italic underline forecolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | removeformat | help',
           content_style: `
             body { 
               font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
@@ -71,9 +54,6 @@ export function FapRemarksTinyMCE({
               line-height: 1.6;
             }
           `,
-          branding: false,
-          promotion: false,
-          statusbar: true,
           setup: (ed: any) => {
             ed.on('init', () => {
               if (!disabled) {
@@ -81,7 +61,7 @@ export function FapRemarksTinyMCE({
               }
             });
           },
-        }}
+        })}
       />
     </div>
   );

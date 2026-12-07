@@ -9,6 +9,7 @@ import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} f
 import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
 import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, safeUUID} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
+import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export type LegalEditorProps = {
   value: any;
@@ -24,7 +25,7 @@ export type LegalEditorProps = {
   onEditRequestHandled?: () => void;
   /** Called with the deed id once an editor opened through editRequest has been closed (saved or cancelled). */
   onEditFinished?: (deedId: string) => void;
-  notify?: (msg: string) => void;
+  notify?: (msg: string, tone?: 'info' | 'error') => void;
   /** The application as stored now, after scanned documents were filed under it (its checklist changed). */
   onDocumentsChanged?: (application: any) => void;
   /** Syncs full saved application state (legal, stakeholders, approval, checklist) back to workspace without resetting FAP form draft. */
@@ -48,6 +49,8 @@ export function useLegalEditor({
   onApplicationUpdated,
 }: LegalEditorProps) {
   const [formError, setFormError] = useState('');
+  // why a deed from the FAP form could not be stored (shown on its row, so the row never offers an action that cannot work)
+  const [autoSaveError, setAutoSaveError] = useState('');
   const [actionMenu, setActionMenu] = useState<any>(null);
   const [editing, setEditing] = useState<any>(null),
     [deleting, setDeleting] = useState<any>(null),
@@ -115,7 +118,8 @@ export function useLegalEditor({
   // appear, so the database always has the deed that is shown (approval works on the stored deed). Each one is tried once per application.
   const storedAuto = useRef(new Set<string>());
   useEffect(() => {
-    if (!application?.id || application.isNew || disabled) return;
+    // a submitted stage takes no new deed (the server refuses it): nothing is stored then
+    if (!application?.id || application.isNew || disabled || application.fapFormLocked || application.fapStageApproved) return;
     const pending = deeds.filter(
       d =>
         String(d.id).startsWith('system-') &&
@@ -129,6 +133,7 @@ export function useLegalEditor({
     const realized = pending.map(d => ({...d, id: safeUUID(), source: 'Sistem', stakeholders: (Array.isArray(d.stakeholders) ? d.stakeholders : []).map(stakeholderForSave)}));
     api(`/applications/${application.id}/page-legal`, 'PUT', {legal: {...value, deeds: [...(Array.isArray(value.deeds) ? value.deeds : []), ...realized]}})
       .then(res => {
+        setAutoSaveError('');
         if (res?.legal) {
           onChange(res.legal);
           onApplicationUpdated?.(res);
@@ -137,7 +142,8 @@ export function useLegalEditor({
       .catch(e => {
         // tried again the next time (the key is taken back), and the user is told
         for (const d of pending) storedAuto.current.delete(`${application.id}:${String(d.deedNumber).trim().toLowerCase()}`);
-        notify?.(e?.message || 'The deed from the FAP form could not be saved. It will be tried again.');
+        setAutoSaveError(e?.message || 'The deed from the FAP form could not be saved.');
+        notify?.(e?.message || 'The deed from the FAP form could not be saved. It will be tried again.', 'error');
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application?.id, application?.customer?.establishmentActNo, application?.customer?.establishmentDate, application?.latestDeedNo, application?.latestDeedDate, deeds.length]);
@@ -408,8 +414,8 @@ export function useLegalEditor({
   const saveDeed = async () => {
     const labelName =
       editing?.type === 'amendment'
-        ? `Amendment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
-        : `Establishment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`;
+        ? `Amendment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`
+        : `Establishment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`;
     const res = await persistEditingDeed(editing, {
       requireFullShares: true,
       closeEditor: true,
@@ -449,8 +455,8 @@ export function useLegalEditor({
       setEditing(null);
       const labelName =
         editing?.type === 'amendment'
-          ? `Amendment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`
-          : `Establishment deed${editing?.deedNumber ? ` No. ${editing.deedNumber}` : ''}`;
+          ? `Amendment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`
+          : `Establishment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`;
       notify?.(masterApproves ? `${labelName} saved and sent for review.` : `${labelName} saved and submitted.`);
       return true;
     } catch (e: any) {
@@ -480,8 +486,8 @@ export function useLegalEditor({
     }
     const deletedLabel =
       deleting.type === 'amendment'
-        ? `Amendment deed${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}`
-        : `Establishment deed${deleting.deedNumber ? ` No. ${deleting.deedNumber}` : ''}`;
+        ? `Amendment deed${deleting.deedNumber ? ` ${deedNoLabel(deleting.deedNumber)}` : ''}`
+        : `Establishment deed${deleting.deedNumber ? ` ${deedNoLabel(deleting.deedNumber)}` : ''}`;
     const appKey = application?.id || 'app';
     const systemAlias = deleting.type === 'establishment' ? `system-establishment-${appKey}` : `system-amendment-${appKey}`;
     const nextHiddenIds = [...new Set([...(value.hiddenDeedIds || []), deleting.id, systemAlias])];
@@ -611,5 +617,6 @@ export function useLegalEditor({
     activeIdSet,
     historicalDeeds,
     replacedByMap,
+    autoSaveError,
   };
 }

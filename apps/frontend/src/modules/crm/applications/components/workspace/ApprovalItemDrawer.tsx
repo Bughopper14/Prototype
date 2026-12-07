@@ -13,23 +13,7 @@ import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {Check, ChevronDown, ChevronRight, X} from 'lucide-react';
 import {useState} from 'react';
 import {documentFileBadgeInfo, label} from '@liugong/shared';
-
-function fmtDate(v?: string | null): string {
-  if (!v) return '';
-  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
-}
-
-function fmtSize(bytes?: number | null): string {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function fmtIdr(val: any): string {
-  const num = Number(val);
-  if (!val || Number.isNaN(num)) return '-';
-  return `Rp ${num.toLocaleString('id-ID')}`;
-}
+import {formatBytes, formatIdr, formatShortDateTime} from '@/shared/lib/format';
 
 function stripHtml(html?: string | null): string {
   if (!html) return '';
@@ -138,7 +122,7 @@ export function ApprovalItemDrawer({
   const view = openView(scope);
   const firstFile = files[0];
   const uploadedText = firstFile?.createdAt || firstFile?.uploadedAt
-    ? `, uploaded ${fmtDate(firstFile.createdAt || firstFile.uploadedAt)}`
+    ? `, uploaded ${formatShortDateTime(firstFile.createdAt || firstFile.uploadedAt)}`
     : '';
 
   const category = a.profile?.customerCategory || a.customerCategory;
@@ -420,7 +404,7 @@ export function ApprovalItemDrawer({
                   </div>
                   <div style={{display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0}}>
                     {f.fileSize ? (
-                      <span style={{fontSize: 12, color: '#64748b'}}>{fmtSize(f.fileSize)}</span>
+                      <span style={{fontSize: 12, color: '#64748b'}}>{formatBytes(f.fileSize, {placeholder: ''})}</span>
                     ) : null}
                     {inspectRow && (
                       <button type="button" className="r1-link-btn" onClick={() => onInspect(inspectRow, f.id)}>
@@ -536,7 +520,7 @@ export function ApprovalItemDrawer({
                     <div key={`${step.id}-${d.decidedAt}`} style={{fontSize: 12.5, color: '#334155'}}>
                       <strong style={{color: d.decision === 'APPROVED' ? '#15803d' : '#dc2626'}}>{whoOf(step)}</strong>{' '}
                       {d.decision === 'APPROVED' ? 'approved' : 'rejected'} by {d.by}
-                      {d.decidedAt ? ` on ${fmtDate(d.decidedAt)}` : ''}
+                      {d.decidedAt ? ` on ${formatShortDateTime(d.decidedAt)}` : ''}
                       {stripHtml(d.remarks) ? `: “${stripHtml(d.remarks)}”` : ''}
                     </div>
                   )),
@@ -593,7 +577,7 @@ export function ApprovalItemDrawer({
               <div>
                 <div style={{fontSize: 11.5, color: '#64748b'}}>Amount requested</div>
                 <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>
-                  {fmtIdr(a.proposal?.financingValue)}
+                  {formatIdr(a.proposal?.financingValue)}
                 </div>
               </div>
               <div>

@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../../core/http/api-request';
 import {CrmDatabase} from '../../../../core/db/crm-database';
-import {CRM} from '../../../../core/db/crm-tables';
 import {ensure, Problem} from '../../../../core/domain';
 import {
   detectDocumentFileType,
@@ -15,7 +14,7 @@ import {StorageService} from '../../../../core/storage';
 import {validateUploadedDocumentFile} from '../../documents/document-file-validation';
 import {ApplicationsService} from '../../applications/applications.service';
 import {DocumentsRepository} from '../../documents/documents.repository';
-import {OcrBusyError, OcrWorkerService} from '../../ocr/ocr-worker.service';
+import {OcrWorkerService, scrubFilePaths, toOcrProblem} from '../../ocr/ocr-worker.service';
 import {requireAuthority, type Actor} from '../../../users/auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
 import {userId, type UserId} from '../../../../core/db/user-id';
@@ -67,13 +66,15 @@ export class IdentityDocumentsController {
   ) {
     try {
       // a replaced file that was never submitted is a plain replace (bin); one that was submitted stays as history
-      const bin = {toBin: (key: string) => this.storage.moveToBin(key), submitted: submittedFiles(((await this.applications.detail(applicationId)) as any)?.documentChecks || [])};
+      const bin = {plainReplace: true, submitted: submittedFiles(((await this.applications.detail(applicationId)) as any)?.documentChecks || [])};
       const replaceRule = stakeholderId && IDENTITY_FILE_PREFIX[docType]
         ? {mode: 'STAKEHOLDER_PREFIX' as const, prefix: IDENTITY_FILE_PREFIX[docType], ...bin}
         : !stakeholderId && (docType === 'nib' || docType === 'npwp')
           ? {mode: 'SINGLE_DOC' as const, ...bin}
           : undefined;
+      let binMoves: {id: string; storagePath: string}[] = [];
       await this.db.transaction(async conn => {
+        binMoves = [];
         const codes = checklistCodes(docType, !!stakeholderId);
         const fileInput = {
           fileName: stored.fileName,
@@ -85,48 +86,33 @@ export class IdentityDocumentsController {
         };
         for (const code of codes) {
           if (!(await this.documents.checklistRow(conn, applicationId, code))) continue;
-          await this.documents.addFile(conn, applicationId, code, fileInput, by, replaceRule);
+          binMoves = (await this.documents.addFile(conn, applicationId, code, fileInput, by, replaceRule)).binMoves;
           return;
         }
         const targetCode = codes[0];
         // the scan would be filed nowhere: the error goes to the catch below, which takes the copy back out
         if (!targetCode) throw Object.assign(new Error(`this scan type (${docType}) has no checklist document`), {status: 422});
-        const [[app]] = await conn.execute<any[]>(
-          `SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
-          [applicationId],
-        );
-        if (!app?.workflow_freeze_id) return;
-        const [[stage]] = await conn.execute<any[]>(
-          // the first stage in the order the workflow shows them (the numbers start at 1 again in every group)
-          `SELECT s.code, s.department_code FROM ${CRM.frozenWorkflowStages} s
-           JOIN ${CRM.frozenWorkflowStageGroups} g ON g.workflow_freeze_id=s.workflow_freeze_id AND g.code=s.group_code
-           WHERE s.workflow_freeze_id=? ORDER BY g.sort_order,g.name,s.sort_order,s.name LIMIT 1`,
-          [app.workflow_freeze_id],
-        );
+        const workflowFreezeId = await this.identities.workflowFreezeIdOf(conn, applicationId);
+        if (!workflowFreezeId) return;
+        const stage = await this.identities.firstStageOf(conn, workflowFreezeId);
         if (!stage?.code) return;
 
         const reason = `Auto-added from ${docType.toUpperCase()} OCR scan`;
         const departmentCode: string | null = stage.department_code || null;
-        const [[sd]] = await conn.execute<any[]>(
-          `SELECT is_default FROM ${CRM.frozenWorkflowStageDocuments} WHERE workflow_freeze_id=? AND stage_code=? AND document_code=? LIMIT 1`,
-          [app.workflow_freeze_id, stage.code, targetCode],
-        );
+        const sd = await this.identities.stageDocumentOf(conn, workflowFreezeId, stage.code, targetCode);
 
         let checklistKey = targetCode;
         if (sd && Number(sd.is_default) === 1) {
-          const [[removed]] = await conn.execute<any[]>(
-            `SELECT id FROM ${CRM.applicationDocumentOverrides} WHERE application_id=? AND stage_code=? AND document_code=? AND action='REMOVE' AND is_active=1 LIMIT 1`,
-            [applicationId, stage.code, targetCode],
-          );
-          if (removed?.id) {
-            await this.documents.cancelOverride(conn, applicationId, app.workflow_freeze_id, removed.id, by);
+          const removedId = await this.identities.activeRemoveOverrideId(conn, applicationId, stage.code, targetCode);
+          if (removedId) {
+            await this.documents.cancelOverride(conn, applicationId, workflowFreezeId, removedId, by);
           } else {
-            await this.documents.seedChecklist(conn, applicationId, app.workflow_freeze_id, by);
+            await this.documents.seedChecklist(conn, applicationId, workflowFreezeId, by);
           }
         } else if (sd) {
           await this.documents.addOverride(conn, {
             applicationId,
-            workflowFreezeId: app.workflow_freeze_id,
+            workflowFreezeId,
             stageCode: stage.code,
             action: 'ADD',
             workflowDocumentCode: targetCode,
@@ -137,13 +123,10 @@ export class IdentityDocumentsController {
             by,
           });
         } else {
-          const [[master]] = await conn.execute<any[]>(
-            `SELECT id FROM ${CRM.masterDocumentTypes} WHERE code=? LIMIT 1`,
-            [targetCode],
-          );
+          const master = await this.identities.masterDocumentTypeExists(conn, targetCode);
           const overrideId = await this.documents.addOverride(conn, {
             applicationId,
-            workflowFreezeId: app.workflow_freeze_id,
+            workflowFreezeId,
             stageCode: stage.code,
             action: 'ADD',
             documentCode: master ? targetCode : null,
@@ -155,20 +138,19 @@ export class IdentityDocumentsController {
             by,
           });
           if (!master) {
-            const [[created]] = await conn.execute<any[]>(
-              `SELECT id FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND override_id=? LIMIT 1`,
-              [applicationId, overrideId],
-            );
-            if (created?.id) checklistKey = created.id;
+            const createdId = await this.identities.checklistIdOfOverride(conn, applicationId, overrideId);
+            if (createdId) checklistKey = createdId;
           }
         }
-        await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by, replaceRule);
+        binMoves = (await this.documents.addFile(conn, applicationId, checklistKey, fileInput, by, replaceRule)).binMoves;
       });
+      // the replaced files that were never submitted go to the bin after the commit, never inside the transaction
+      await this.documents.moveRemovedToBin(binMoves, key => this.storage.moveToBin(key));
     } catch (err: any) {
       console.warn('The scan could not be added to the document checklist:', err);
       // the copy made for the checklist is not kept without its row; the scan stays in temp, so it can be filed again
       await this.storage.moveToBin(stored.key).catch(() => undefined);
-      throw new Problem(Number(err?.status) || 422, `The scan was not added to the document checklist: ${err?.message || 'unknown error'}`);
+      throw new Problem(Number(err?.status) || 422, `The scan was not added to the document checklist: ${scrubFilePaths(err?.message) || 'unknown error'}`);
     }
   }
 
@@ -221,20 +203,20 @@ export class IdentityDocumentsController {
     }
     const name = path.basename(abs!);
     const folder = path.basename(path.dirname(abs!));
-    const [apps] = await this.db.pool.execute<any[]>(`SELECT id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`, [folder]);
-    ensure(apps[0], 'Application not found', 404);
+    const keptApplicationId = await this.identities.applicationIdOfNumber(folder);
+    ensure(keptApplicationId, 'Application not found', 404);
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
     const body = await fs.readFile(abs!);
     const normDocType = docType.toLowerCase();
-    await this.assertNotLocked(apps[0].id, normDocType, stakeholderId);
+    await this.assertNotLocked(keptApplicationId!, normDocType, stakeholderId);
     let jenisDoc = named![1];
     const detectedKeepType = detectDocumentFileType(info.originalName || name);
     const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
     const isStakeholderKeep = !!stakeholderId || jenisDoc === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(normDocType);
     const validatedKeep = await validateUploadedDocumentFile(this.db.pool, {
       file: {buffer: body, originalname: info.originalName || name, mimetype: keepMime},
-      applicationId: apps[0].id,
+      applicationId: keptApplicationId!,
       candidateCodes: checklistCodes(normDocType, isStakeholderKeep),
     });
     let stakeholderSeq: number | null = null;
@@ -257,25 +239,21 @@ export class IdentityDocumentsController {
       stakeholderSeq,
     );
     await this.addToChecklist(
-      apps[0].id,
+      keptApplicationId!,
       normDocType,
       stored,
       {originalname: info.originalName, mimetype: validatedKeep.mimeType, size: body.length},
       by,
       stakeholderId,
     );
-    await this.applications.syncChecklistStatus(apps[0].id);
+    await this.applications.syncChecklistStatus(keptApplicationId!);
     const out = {fileName: stored.fileName, documentPath: `documents/${stored.key}`, fileUrl: `/documents/${stored.key}`};
     await fs.writeFile(sidecar, JSON.stringify({...info, ...out}));
-    const [[row]] = await this.db.pool.query<any[]>(
-      `SELECT c.stage_code,c.document_code FROM ${CRM.applicationDocumentFiles} f JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
-       WHERE f.application_id=? AND f.storage_path=? LIMIT 1`,
-      [apps[0].id, stored.key],
-      // the scan is already filed: without this row the entry only lacks its stage
-    ).catch((): any => [[undefined]]);
+    // the scan is already filed: without this row the entry only lacks its stage
+    const row = await this.identities.filedChecklistOf(keptApplicationId!, stored.key);
     await recordActivity(
       {
-        applicationId: apps[0].id,
+        applicationId: keptApplicationId!,
         stageCode: row?.stage_code,
         ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
@@ -301,6 +279,22 @@ export class IdentityDocumentsController {
       req.actor,
     );
     return {file_name: kept.fileName, document_path: kept.documentPath, fileUrl: kept.fileUrl};
+  }
+
+  /** The answer when the reader fails: busy is 503 with its code, anything else 500. No file path of the server is shown to the user, only file names. */
+  private ocrFailure(err: any, res: ApiResponse) {
+    const problem = toOcrProblem(err);
+    if (problem instanceof Problem && problem.status === 503) {
+      res.status(503);
+      return {error: problem.message, code: 'OCR_BUSY'};
+    }
+    // a document over the limits of the reader (422) and a read that took too long (504) say so, with the status the screen can act on
+    if (problem instanceof Problem && (problem.status === 422 || problem.status === 504)) {
+      res.status(problem.status);
+      return {error: problem.message};
+    }
+    res.status(500);
+    return {error: 'OCR processing error: ' + scrubFilePaths(err?.message || err)};
   }
 
   @Post('ocr/scan')
@@ -337,12 +331,9 @@ export class IdentityDocumentsController {
     let appNumber = 'APP';
     let savedApplication = false;
     if (appId && appId !== 'APP' && appId !== 'unknown') {
-      const [appRows] = await this.db.pool.execute<any[]>(
-        `SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`,
-        [appId],
-      );
-      savedApplication = !!appRows[0];
-      appNumber = appRows[0]?.application_number || appId;
+      const foundNumber = await this.identities.applicationNumberOfId(appId);
+      savedApplication = foundNumber !== null;
+      appNumber = foundNumber || appId;
     }
 
     const isStakeholderScan =
@@ -400,13 +391,7 @@ export class IdentityDocumentsController {
       try {
         result = await this.worker.run(temp.absolutePath, docType);
       } catch (err: any) {
-        if (err instanceof OcrBusyError) {
-          res.status(503);
-          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
-        }
-        res.status(500);
-        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
-        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
+        return this.ocrFailure(err, res);
       }
     } else if (!canRunOcr) {
       return {
@@ -426,13 +411,7 @@ export class IdentityDocumentsController {
       try {
         result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType);
       } catch (err: any) {
-        if (err instanceof OcrBusyError) {
-          res.status(503);
-          return {error: 'The scanner is busy. Try again in a moment.', code: 'OCR_BUSY'};
-        }
-        res.status(500);
-        // the reader names the file it failed on with its full path: the user only gets the file name, never where the server keeps it
-        return {error: 'OCR processing error: ' + String(err.message || err).replace(/'[^']*[\\/]+([^'\\/]+)'/g, "'$1'")};
+        return this.ocrFailure(err, res);
       }
     }
     if (result.type_mismatch) {

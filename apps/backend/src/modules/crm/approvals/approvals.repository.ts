@@ -4,6 +4,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {type UserId} from '../../../core/db/user-id';
+import {placeholders} from '../../../core/db/placeholders';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -190,7 +191,7 @@ export class ApprovalsRepository {
   async stepsOfMany(applicationIds: string[], conn: Conn = this.db.pool): Promise<AppStep[]> {
     if (!applicationIds.length) return [];
     const [rows] = await conn.query<any[]>(
-      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id IN (${applicationIds.map(() => '?').join(',')}) AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
+      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s WHERE s.application_id IN (${placeholders(applicationIds.length)}) AND ${ALIVE_SUBJECT} ORDER BY s.round_no,s.sort_order,s.code`,
       applicationIds,
     );
     return rows.map(step);
@@ -250,7 +251,7 @@ export class ApprovalsRepository {
   async setStatus(conn: Conn, ids: string[], status: StepStatus, by: UserId) {
     if (!ids.length) return;
     const stamps = status === 'PENDING' ? ',started_at=CURRENT_TIMESTAMP(3)' : ['APPROVED', 'REJECTED', 'CANCELLED'].includes(status) ? ',completed_at=CURRENT_TIMESTAMP(3)' : '';
-    await conn.execute(`UPDATE ${CRM.applicationApprovalSteps} SET status=?${stamps},updated_by=? WHERE id IN (${ids.map(() => '?').join(',')})`, [status, by, ...ids]);
+    await conn.execute(`UPDATE ${CRM.applicationApprovalSteps} SET status=?${stamps},updated_by=? WHERE id IN (${placeholders(ids.length)})`, [status, by, ...ids]);
   }
 
   /* ---------- the decision of a step (columns of crm_application_approval_steps) ---------- */
@@ -267,12 +268,12 @@ export class ApprovalsRepository {
   /** Steps that were approved and are opened again because their group was rejected: only the status changes, the decision and its time stay as they were. */
   async reopen(conn: Conn, ids: string[]) {
     if (!ids.length) return;
-    await conn.execute(`UPDATE ${CRM.applicationApprovalSteps} SET status='REJECTED' WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    await conn.execute(`UPDATE ${CRM.applicationApprovalSteps} SET status='REJECTED' WHERE id IN (${placeholders(ids.length)})`, ids);
   }
 
   /** Steps that wait (PENDING) for any of the authorities, across applications: what a person has to act on. */
   async pendingFor(authorityNames: string[], userId: number | null = null, conn: Conn = this.db.pool): Promise<{applicationId: string; stepId: string; name: string; authorityName: string}[]> {
-    const marks = authorityNames.map(() => '?').join(',');
+    const marks = placeholders(authorityNames.length);
     const [rows] = await conn.query<any[]>(
       `SELECT s.application_id,s.id,s.name,s.authority_name FROM ${CRM.applicationApprovalSteps} s
        JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
@@ -280,31 +281,5 @@ export class ApprovalsRepository {
       [...authorityNames, userId],
     );
     return rows.map(r => ({applicationId: r.application_id, stepId: r.id, name: r.name, authorityName: r.authority_name}));
-  }
-
-  /** Full PENDING step rows awaiting the user's authority or PIC Marketing assignment across live applications. */
-  async pendingStepsFor(authorityNames: string[], userId: number | null = null, conn: Conn = this.db.pool): Promise<AppStep[]> {
-    const marks = authorityNames.map(() => '?').join(',');
-    const [rows] = await conn.query<any[]>(
-      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s
-       JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
-       WHERE s.status='PENDING' AND ${ALIVE_SUBJECT}
-         AND ((s.is_pic_marketing=0${authorityNames.length ? ` AND s.authority_name IN (${marks})` : ' AND 1=0'})
-              OR (s.is_pic_marketing=1 AND s.approver_user_id <=> ?))
-       ORDER BY COALESCE(s.started_at, s.updated_at) DESC, s.id`,
-      [...authorityNames, userId],
-    );
-    return rows.map(step);
-  }
-
-  /** All PENDING step rows across live applications (used for Super Admin overview). */
-  async allPendingSteps(conn: Conn = this.db.pool): Promise<AppStep[]> {
-    const [rows] = await conn.query<any[]>(
-      `SELECT s.* FROM ${CRM.applicationApprovalSteps} s
-       JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
-       WHERE s.status='PENDING' AND ${ALIVE_SUBJECT}
-       ORDER BY COALESCE(s.started_at, s.updated_at) DESC, s.id`,
-    );
-    return rows.map(step);
   }
 }

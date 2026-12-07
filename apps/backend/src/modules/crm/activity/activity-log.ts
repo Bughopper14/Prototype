@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
-import {COMPARISON_SECTION, DEED_SECTION, screenOfForm} from '@liugong/shared';
+import {COMPARISON_SECTION, DEED_SECTION, PA_COMPARISON_SECTION, screenOfForm} from '@liugong/shared';
+import type {PoolConnection} from 'mysql2/promise';
 import {CRM} from '../../../core/db/crm-tables';
+import {PA_DOCUMENT} from '../applications/constants';
 import {pool} from '../../../core/db/pool';
+import {placeholders} from '../../../core/db/placeholders';
 
 /** The items of the audit trail: the tab of the application where it happened (the ids are the screen's tab ids). */
 export const ACTIVITY_ITEM = {
@@ -9,17 +12,22 @@ export const ACTIVITY_ITEM = {
   stakeholders: {section: 'Stakeholders', tabIndex: 1},
   legal: {section: 'Legal', tabIndex: 5},
   comparison: {section: 'Document Comparison', tabIndex: 6},
+  paComparison: {section: 'Pre-analysis Document Comparison', tabIndex: 6},
   checklist: {section: 'Document Checklist', tabIndex: 9},
   approvals: {section: 'Approvals', tabIndex: 10},
 } as const;
 
-/** The signed FAP belongs to the Document Comparison, every other document to the Document Checklist. */
-export const itemOfDocument = (documentCode?: string | null) => (String(documentCode || '').toUpperCase() === 'FAP' ? ACTIVITY_ITEM.comparison : ACTIVITY_ITEM.checklist);
+/** The signed FAP and the signed Pre-analysis belong to their Document Comparison, every other document to the Document Checklist. */
+export const itemOfDocument = (documentCode?: string | null) => {
+  const code = String(documentCode || '').toUpperCase();
+  return code === 'FAP' ? ACTIVITY_ITEM.comparison : code === PA_DOCUMENT ? ACTIVITY_ITEM.paComparison : ACTIVITY_ITEM.checklist;
+};
 
 /** The item of an approval round: the deed, comparison or document it is about; a stage or group is on the Approvals tab. */
 export function itemOfScope(scope: string, sectionCode?: string | null) {
   if (scope === 'SECTION' && sectionCode === DEED_SECTION) return ACTIVITY_ITEM.legal;
   if (scope === 'SECTION' && sectionCode === COMPARISON_SECTION) return ACTIVITY_ITEM.comparison;
+  if (scope === 'SECTION' && sectionCode === PA_COMPARISON_SECTION) return ACTIVITY_ITEM.paComparison;
   if (scope === 'DOCUMENT') return ACTIVITY_ITEM.checklist;
   return ACTIVITY_ITEM.approvals;
 }
@@ -63,9 +71,10 @@ function parseJson(value: unknown) {
 }
 
 /** Appends an entry to the activity log (the field changes or the deed review record go to changes_json). */
-export async function logActivity(entry: ActivityEntry, actor: ActivityActor) {
+/** `db` is the connection of the caller's transaction (the entry commits with it); without it the pool is used. */
+export async function logActivity(entry: ActivityEntry, actor: ActivityActor, db: Pick<PoolConnection, 'execute'> = pool) {
   const userId = Number(actor.portalUserId);
-  await pool.execute(
+  await db.execute(
     `INSERT INTO ${CRM.applicationActivityLogs}
        (id,application_id,stage_code,section_name,tab_index,action_type,title,details,previous_status,new_status,
         changes_json,actor_user_id,actor_name,actor_role)
@@ -90,9 +99,9 @@ export async function logActivity(entry: ActivityEntry, actor: ActivityActor) {
 }
 
 /** Logs the entry without ever failing the action that triggered it: that action is already committed. */
-export async function recordActivity(entry: ActivityEntry, actor: ActivityActor) {
+export async function recordActivity(entry: ActivityEntry, actor: ActivityActor, db?: Pick<PoolConnection, 'execute'>) {
   try {
-    await logActivity(entry, actor);
+    await logActivity(entry, actor, db);
   } catch (e) {
     console.error('Activity log failed:', (e as Error).message);
   }
@@ -172,7 +181,7 @@ async function stagesOfEntries(rows: any[]) {
 export async function deedHistory(applicationId: string) {
   const [rows] = await pool.query<any[]>(
     `SELECT action_type,changes_json,actor_name,action_timestamp FROM ${CRM.applicationActivityLogs}
-     WHERE application_id=? AND action_type IN (${DEED_APPROVAL_ACTIONS.map(() => '?').join(',')})
+     WHERE application_id=? AND action_type IN (${placeholders(DEED_APPROVAL_ACTIONS.length)})
      ORDER BY action_timestamp,id`,
     [applicationId, ...DEED_APPROVAL_ACTIONS],
   );

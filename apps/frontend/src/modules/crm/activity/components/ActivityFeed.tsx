@@ -3,7 +3,7 @@
  * page of every application also by application. Read only: there is nothing to mark.
  */
 import {ActivityChanges} from '@/modules/crm/activity/components/feed/card/ActivityChanges';
-import {FilterDropdown} from '@/modules/crm/activity/components/FilterDropdown';
+import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
 import {formatClock, formatDay, getActionBadge} from '@/modules/crm/activity/lib/activity-format';
 import {type SystemActivity} from '@/modules/crm/activity/lib/types';
 import {DateRangeFilter} from '@/modules/crm/applications/components/DateRangeFilter';
@@ -110,26 +110,30 @@ export function ActivityPage({activities, onOpen, stages, showApplication, title
 
       <div className={`app-table-toolbar af-toolbar${title || subtitle ? ' below-head' : ''}`}>
         {showApplication && (
-          <FilterDropdown
+          <MultiSelectFilter
             label="Application"
-            plural="applications"
+            noun={['application', 'applications']}
             wide
+            applyMode="draft"
+            searchable={6}
             options={optionsOf('application', applications.map(([value, label]) => ({value, label})))}
             selected={chosen.application}
-            onApply={set('application')}
+            onChange={set('application')}
           />
         )}
-        <FilterDropdown
+        <MultiSelectFilter
           label="Stage"
-          plural="stages"
-          all={showApplication ? 'All' : 'Whole application'}
+          noun={['stage', 'stages']}
+          allLabel={showApplication ? 'All' : 'Whole application'}
+          applyMode="draft"
+          searchable={6}
           options={optionsOf('stage', stageOptions.map(s => ({value: s.code, label: s.name})))}
           selected={chosen.stage}
-          onApply={set('stage')}
+          onChange={set('stage')}
         />
-        <FilterDropdown label="Item" plural="items" options={optionsOf('item', items.map(v => ({value: v, label: v})))} selected={chosen.item} onApply={set('item')} />
-        <FilterDropdown label="Action" plural="actions" options={optionsOf('action', actions.map(v => ({value: v, label: v})))} selected={chosen.action} onApply={set('action')} />
-        <FilterDropdown label="Person" plural="people" options={optionsOf('person', people.map(v => ({value: v, label: v})))} selected={chosen.person} onApply={set('person')} />
+        <MultiSelectFilter label="Item" noun={['item', 'items']} applyMode="draft" searchable={6} options={optionsOf('item', items.map(v => ({value: v, label: v})))} selected={chosen.item} onChange={set('item')} />
+        <MultiSelectFilter label="Action" noun={['action', 'actions']} applyMode="draft" searchable={6} options={optionsOf('action', actions.map(v => ({value: v, label: v})))} selected={chosen.action} onChange={set('action')} />
+        <MultiSelectFilter label="Person" noun={['person', 'people']} applyMode="draft" searchable={6} options={optionsOf('person', people.map(v => ({value: v, label: v})))} selected={chosen.person} onChange={set('person')} />
         <DateRangeFilter from={dates.from} to={dates.to} onChange={chooseDates} footerLabel="Activity date" />
         {isFiltered && (
           <button

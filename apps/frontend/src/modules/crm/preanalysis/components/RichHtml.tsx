@@ -1,4 +1,4 @@
-import {safeHtml} from '@/shared/lib/sanitize-html';
+import {SafeHtml} from '@/shared/ui/SafeHtml';
 /** Shows saved rich text (TinyMCE HTML) in the live document. */
 
 export function renderRichHtml(val: any) {
@@ -13,11 +13,7 @@ export function renderRichHtml(val: any) {
 
   if (/<(p|ul|ol|li|div|br|strong|b|em|i|span|table|tr|td|th|img)[^>]*>/i.test(str)) {
     return (
-      <div
-        className="preana-rich-rendered-html"
-        style={{lineHeight: 1.45}}
-        dangerouslySetInnerHTML={{__html: safeHtml(str)}}
-      />
+      <SafeHtml className="preana-rich-rendered-html" style={{lineHeight: 1.45}} html={str} />
     );
   }
   return <div style={{whiteSpace: 'pre-line', lineHeight: 1.45}}>{str}</div>;

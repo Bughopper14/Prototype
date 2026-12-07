@@ -4,6 +4,7 @@
  */
 import {X} from 'lucide-react';
 import {createPortal} from 'react-dom';
+import {Modal} from '@/shared/ui/Modal';
 
 export function DeedSubmitDialog({
   deedTitle,
@@ -36,8 +37,7 @@ export function DeedSubmitDialog({
     : 'This draft is not ready for approval';
 
   return createPortal(
-    <div className="modal-scrim" onClick={onClose}>
-      <div className="modal deed-confirm-modal" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+    <Modal title={title} onClose={onClose} hideHeader className="deed-confirm-modal">
         <header className="deed-confirm-head">
           <div>
             <span className={`deed-confirm-eyebrow ${ready ? 'is-ready' : 'is-blocked'}`}>
@@ -84,8 +84,7 @@ export function DeedSubmitDialog({
             {ready ? (reviewers ? 'Send for review' : 'Submit') : 'Manage stakeholders'}
           </button>
         </div>
-      </div>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

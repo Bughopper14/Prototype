@@ -2,9 +2,9 @@ import {deedApprovalStatus, deedInApproval} from '@liugong/shared';
 
 /**
  * What has been submitted can no longer be changed: a file or a deed that is in approval, approved, or submitted where there is no approval.
- * Something new can still be added to the FAP document (Document Comparison) and to Legal until the stage of the FAP form is approved, also
- * while that stage waits for its approval. The documents that come in with the FAP form itself (NIB, NPWP) close when the stage is
- * submitted, and what was there at that moment stays. What was rejected (needs changes) is open again. Pure functions over the detail.
+ * When the stage is submitted everything under it closes: the signed documents, Legal (no new deed, no new deed file) and the documents that come
+ * in with the form (NIB, NPWP) or have no form at all. What was there at that moment stays. What was rejected (needs changes) is open again, and
+ * so is everything when the stage is rejected (its form opens). A change after that is a change request. Pure functions over the detail.
  */
 type Time = Date | string | null | undefined;
 const ms = (t: Time) => (t ? new Date(t).getTime() : NaN);
@@ -34,8 +34,6 @@ export type LockContext = {
   submittedFileId?: string | null;
   /** Set when the document belongs to a form or section (crm_master_mapping_documents). */
   fapStage?: FapStage;
-  /** Something new can be added until the stage is approved (Document Comparison and Legal), not only until it is submitted. */
-  openUntilApproved?: boolean;
   /** The documents of the deeds (Legal section): each deed with the time it was submitted, and the stakeholders it holds. */
   deeds?: {frozen: boolean; submittedAt: Time; stakeholderIds: string[]}[];
 };
@@ -68,7 +66,9 @@ export function lockDocument(doc: any, ctx: LockContext) {
   return {
     ...doc,
     files,
-    addLocked: ctx.openUntilApproved ? !!ctx.fapStage?.closed : !!ctx.fapStage?.locked && !needsChanges,
+    // nothing new goes in once the stage is submitted (and after it is approved); what was rejected is open again, and so is the Legal
+    // section while a deed needs changes (a new deed is refused by the Legal save, a corrected file goes in beside the old one)
+    addLocked: !!ctx.fapStage?.closed || (!!ctx.fapStage?.locked && !needsChanges && !(ctx.deeds || []).some(d => !d.frozen)),
     replaceLocked: files.some((f: any) => f.locked && !f.stakeholderId),
     submitted: !doc.approval && files.length > 0 && files.every((f: any) => f.locked),
   };

@@ -4,7 +4,8 @@ import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 import {renderRichHtml} from '@/modules/crm/preanalysis/components/RichHtml';
 import {currentMasterData} from '@/shared/master-data/catalog/store';
 
-export function renderProjectGroupListPreview(groupsOrItems?: any) {
+/** `idPrefix` (currentProjects ...) gives each head project and project its own cell id: `preana-preview-cell-<idPrefix>-<group>-head` / `-<group>-<project>`. */
+export function renderProjectGroupListPreview(groupsOrItems?: any, idPrefix?: string) {
   const groups = ensureProjectGroups(groupsOrItems);
 
   const validGroups = groups.filter(g => {
@@ -30,7 +31,7 @@ export function renderProjectGroupListPreview(groupsOrItems?: any) {
         return (
           <div key={g.id || gIdx} style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
             {showHeadName && (
-              <div style={{fontWeight: 700, fontSize: '0.72rem', color: '#0f172a', lineHeight: 1.4}}>
+              <div id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-head` : undefined} style={{fontWeight: 700, fontSize: '0.72rem', color: '#0f172a', lineHeight: 1.4}}>
                 {letter}. {headLabel}
               </div>
             )}
@@ -45,7 +46,7 @@ export function renderProjectGroupListPreview(groupsOrItems?: any) {
               {validProjects.map((p, pIdx) => {
                 const parts = [p.projectName, p.location, p.scope].filter(Boolean);
                 return (
-                  <div key={p.id || pIdx} style={{lineHeight: 1.4, fontSize: '0.7rem'}}>
+                  <div key={p.id || pIdx} id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-${pIdx}` : undefined} style={{lineHeight: 1.4, fontSize: '0.7rem'}}>
                     {validProjects.length > 1 ? `${pIdx + 1}. ` : ''}
                     {parts.join(' - ')}
                   </div>
@@ -74,7 +75,7 @@ export function renderInvestmentPlanPreview(d: PreAnalysisData) {
       {selected.map(optCode => {
         const rem = remarksMap[optCode] || '';
         return (
-          <div key={optCode} style={{lineHeight: 1.4}}>
+          <div key={optCode} id={`preana-preview-cell-investmentPlan-${selected.indexOf(optCode)}`} style={{lineHeight: 1.4}}>
             <span style={{fontWeight: 600}}>{options.find(o => o.value === optCode)?.name || optCode}</span>
             {rem ? ' - ' + rem : ''}
           </div>

@@ -41,7 +41,11 @@ export function PortalShell({
   }, [toast]);
 
   async function logout() {
-    await fetch('/api/auth/logout', {method: 'POST'});
+    try {
+      await fetch('/api/auth/logout', {method: 'POST'});
+    } catch {
+      /* the server could not be reached: the sign in page still opens */
+    }
     window.location.assign('/login');
   }
 
@@ -205,7 +209,7 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
     const form = new FormData(event.currentTarget);
     const next = String(form.get('new_password') || '');
     if (next !== form.get('confirm_password')) return setError('The new password and its confirmation do not match.');
-    if (next.length < 6) return setError('The new password must be at least 6 characters.');
+    if (next.length < 8) return setError('The new password must be at least 8 characters.');
     setBusy(true);
     setError(null);
     const response = await fetch('/api/auth/change-password', {
@@ -256,7 +260,7 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
           <button type="button" className="pt-btn-light" onClick={onClose}>
             Cancel
           </button>
-          <button className="pt-btn-primary" disabled={busy}>
+          <button type="submit" className="pt-btn-primary" disabled={busy}>
             {busy ? (
               <>
                 <i className="fas fa-spinner fa-spin" style={{marginRight: 8}} />

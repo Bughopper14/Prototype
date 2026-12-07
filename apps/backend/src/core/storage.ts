@@ -2,6 +2,7 @@ import {existsSync} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {Global, Injectable, Module} from '@nestjs/common';
+import {KNOWN_DOCUMENT_FILE_TYPES} from '@liugong/shared';
 
 /** Storage root: STORAGE_ROOT (relative to the backend folder, or absolute such as a NAS mount), default ./storage/documents. */
 function storageRoot() {
@@ -50,41 +51,11 @@ const SAFE_DOC_EXTS = new Set([
   '.xml',
   '.json',
 ]);
+/** MIME type to file extension, derived from the document file types the shared package defines (first extension of each type). image/heif and image/avif are kept as before. */
 const MIME_TO_EXT: Record<string, string> = {
-  'application/pdf': '.pdf',
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/webp': '.webp',
-  'image/heic': '.heic',
+  ...Object.fromEntries(KNOWN_DOCUMENT_FILE_TYPES.flatMap(o => o.mimes.map(m => [m, o.exts[0]] as const))),
   'image/heif': '.heif',
   'image/avif': '.avif',
-  'image/gif': '.gif',
-  'image/bmp': '.bmp',
-  'image/x-ms-bmp': '.bmp',
-  'image/tiff': '.tiff',
-  'application/msword': '.doc',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'application/vnd.ms-excel': '.xls',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-  'text/csv': '.csv',
-  'application/csv': '.csv',
-  'application/vnd.ms-powerpoint': '.ppt',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
-  'text/plain': '.txt',
-  'application/rtf': '.rtf',
-  'text/rtf': '.rtf',
-  'application/vnd.oasis.opendocument.text': '.odt',
-  'application/vnd.oasis.opendocument.spreadsheet': '.ods',
-  'application/vnd.oasis.opendocument.presentation': '.odp',
-  'application/zip': '.zip',
-  'application/x-zip-compressed': '.zip',
-  'application/vnd.rar': '.rar',
-  'application/x-rar-compressed': '.rar',
-  'application/x-7z-compressed': '.7z',
-  'application/xml': '.xml',
-  'text/xml': '.xml',
-  'application/json': '.json',
 };
 
 /** The safe extension of an upload: preserves valid file extension when present (so .csv is not renamed to .xls on Windows), otherwise resolves from MIME type, else .pdf. */
@@ -241,6 +212,8 @@ export class StorageService {
     const stem = path.basename(fileName, ext);
     let targetName = fileName;
     let dst = path.join(binDir, targetName);
+    // not on disk (moved by an earlier attempt, or lost): nothing to move, so no new name is invented for a file that does not exist
+    if (!(await fs.stat(src).then(() => true, () => false))) return `${folder}/bin/${targetName}`;
     if (await fs.stat(dst).then(() => true, () => false)) {
       targetName = `${stem}_${Date.now()}${ext}`;
       dst = path.join(binDir, targetName);

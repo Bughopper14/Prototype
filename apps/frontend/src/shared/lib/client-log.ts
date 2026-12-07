@@ -14,6 +14,7 @@ const SLOW_MS = 2000;
 const FLUSH_AFTER_MS = 3000;
 const FLUSH_AT = 20;
 const MAX_QUEUE = 500;
+const SECRET_QUERY = /([?&](?:token|password|secret|key|code|signature)=)[^&]*/gi;
 
 type Level = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 type Service = 'API' | 'JS' | 'NAV' | 'CONS';
@@ -83,7 +84,11 @@ function log(entry: Omit<Entry, 'time' | 'repeat'>) {
   else if (!timer) timer = setTimeout(() => flush(), FLUSH_AFTER_MS);
 }
 
-const here = () => location.pathname + location.search;
+/** Text with query parameters that may hold secrets (token, password, code ...) masked. */
+const maskSecrets = (text: string) => text.replace(SECRET_QUERY, '$1***');
+
+/** The page address for the log: the query string is never sent, only its presence. */
+const here = () => location.pathname + (location.search ? '?***' : '');
 
 /** file:line of the first place in our own code in a stack, skipping this file, the API helper and libraries: "useApplicationWorkspace.tsx:152". */
 function callerOf(stack: string | undefined): string | undefined {
@@ -96,7 +101,6 @@ function callerOf(stack: string | undefined): string | undefined {
 }
 const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
-const SECRET_QUERY = /([?&](?:token|password|secret|key|code|signature)=)[^&]*/gi;
 
 /** "/api/v1/applications/1?x=1" becomes "/applications/1?x=1"; null for what is not a request to our backend. */
 function endpointOf(url: string): string | null {
@@ -182,16 +186,23 @@ function patchFetch() {
   };
 }
 
+/** Pure helper: what of a console argument may be logged. Strings stay (secrets masked), errors give name and message, objects only their keys or constructor name. */
+export function describeConsoleArg(a: unknown): string {
+  if (a instanceof Error) return `${a.name}: ${maskSecrets(a.message)}`;
+  if (typeof a === 'string') return maskSecrets(a);
+  if (a === null || a === undefined || typeof a === 'number' || typeof a === 'boolean') return String(a);
+  if (typeof a === 'function') return '[function]';
+  if (Array.isArray(a)) return `[array(${a.length})]`;
+  if (typeof a === 'object') {
+    const name = (a as object).constructor?.name;
+    if (name && name !== 'Object') return `[${name}]`;
+    return `{${Object.keys(a as object).slice(0, 12).join(', ')}}`;
+  }
+  return `[${typeof a}]`;
+}
+
 function patchConsole() {
-  const asText = (a: unknown) => {
-    if (a instanceof Error) return `${a.name}: ${a.message}`;
-    if (typeof a === 'string') return a;
-    try {
-      return JSON.stringify(a) ?? String(a);
-    } catch {
-      return String(a); // circular or otherwise not JSON
-    }
-  };
+  const asText = describeConsoleArg;
   // everything the browser console shows is logged too, so it can be traced afterwards
   for (const [method, level] of [
     ['log', 'INFO'],
@@ -211,7 +222,7 @@ function patchConsole() {
           handler: callerOf(new Error().stack),
           endpoint: here(),
           message: `console.${method}: ${text}`.slice(0, 900),
-          detail: error?.stack?.split('\n').slice(1, 12).join('\n'),
+          detail: error?.stack ? maskSecrets(error.stack.split('\n').slice(1, 12).join('\n')) : undefined,
         });
       } catch {
         /* an argument that cannot be turned into text is skipped */
@@ -240,7 +251,7 @@ function watchErrors() {
         level: 'ERROR',
         endpoint: here(),
         handler: callerOf(`at ${event.filename || ''}:${event.lineno}:${event.colno}`) ?? callerOf((event.error as Error | undefined)?.stack),
-        message: `${event.message || 'script error'} at ${event.filename || '?'}:${event.lineno}:${event.colno}`,
+        message: maskSecrets(`${event.message || 'script error'} at ${event.filename || '?'}:${event.lineno}:${event.colno}`),
         detail: (event.error as Error | undefined)?.stack?.split('\n').slice(0, 12).join('\n'),
       });
     },
@@ -253,7 +264,7 @@ function watchErrors() {
       level: 'ERROR',
       endpoint: here(),
       handler: reason instanceof Error ? callerOf(reason.stack) : undefined,
-      message: `unhandled promise rejection: ${reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason)}`.slice(0, 900),
+      message: maskSecrets(`unhandled promise rejection: ${describeConsoleArg(reason)}`).slice(0, 900),
       detail: reason instanceof Error ? reason.stack?.split('\n').slice(1, 12).join('\n') : undefined,
     });
   });

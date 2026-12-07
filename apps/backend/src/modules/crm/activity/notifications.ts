@@ -1,9 +1,14 @@
 import crypto from 'node:crypto';
-import {COMPARISON_SECTION, DEED_SECTION} from '@liugong/shared';
+import {comparisonProfileOfSection, DEED_SECTION} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {pool} from '../../../core/db/pool';
+import type {PoolConnection} from 'mysql2/promise';
 import type {ActivityActor} from './activity-log';
 import {activeOf, holdersOf, userDisplayNames} from './users/recipients';
+import {placeholders} from '../../../core/db/placeholders';
+
+/** Where a notification is written: the pool, or the connection of the caller's transaction. */
+export type Db = Pick<PoolConnection, 'query' | 'execute'>;
 
 export type NotificationType = 'WORKFLOW' | 'DOCUMENT' | 'DEED' | 'COMPARISON' | 'PIC';
 export type NotificationAction = 'ACTION' | 'APPROVED' | 'REJECTED' | 'ASSIGNED';
@@ -37,7 +42,7 @@ function subjectHintFromTitle(title: string): string {
   return String(title || '')
     .replace(/^Waiting for (?:your )?approval:\s*/i, '')
     .replace(/^Legal approved\s+/i, '')
-    .replace(/\s*·\s*level\s+\d+.*$/i, '')
+    .replace(/\s*(?:,|\u00b7)\s*level\s+\d+.*$/i, '')
     .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
     .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
     .replace(/\s+stage$/i, '')
@@ -68,10 +73,11 @@ async function resolveNotificationStageId(
   applicationId?: string | null,
   stageId?: string | null,
   stageCode?: string | null,
+  db: Db = pool,
 ): Promise<string | null> {
   if (stageId) return stageId;
   if (!applicationId || !stageCode) return null;
-  const [rows] = await pool.query<any[]>(
+  const [rows] = await db.query<any[]>(
     `SELECT st.id
      FROM ${CRM.frozenWorkflowStages} st
      JOIN ${CRM.applications} a ON a.workflow_freeze_id = st.workflow_freeze_id
@@ -88,7 +94,7 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
   const appIds = [...new Set(rows.map(r => r.application_id).filter(Boolean).map(String))];
   if (!appIds.length) return out;
 
-  const ph = appIds.map(() => '?').join(',');
+  const ph = placeholders(appIds.length);
   const [[stepRows], [docRows], [stageRows], [groupRows]] = await Promise.all([
     pool.query<any[]>(
       `SELECT id, application_id, scope_type, stage_code, group_code, section_code, subject_id,
@@ -211,7 +217,7 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
         levelNo,
         s =>
           s.scope_type === 'SECTION' &&
-          s.section_code === COMPARISON_SECTION &&
+          !!comparisonProfileOfSection(s.section_code) &&
           (!rowStageCode || s.stage_code === rowStageCode),
       );
       const st = stageMetaOf(rowStageCode ?? step?.stage_code ?? null);
@@ -220,7 +226,7 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
         inboxTab: isPending ? 'approvals' : 'documents',
         scopeType: 'SECTION',
         ...st,
-        documentCode: 'FAP',
+        documentCode: comparisonProfileOfSection(step?.section_code)?.document ?? 'FAP',
         stepId: step?.id ?? null,
         levelNo,
       });
@@ -303,12 +309,12 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
 }
 
 /** In-app notifications, one row per recipient (the notifications table). Recipients come from ./users/recipients. */
-export async function newNotification(recipientUserIds: number[], n: NewNotification) {
-  const stageId = await resolveNotificationStageId(n.applicationId, n.stageId, n.stageCode);
+export async function newNotification(recipientUserIds: number[], n: NewNotification, db: Db = pool) {
+  const stageId = await resolveNotificationStageId(n.applicationId, n.stageId, n.stageCode, db);
   const type = String(n.type || '').trim().toUpperCase() || null;
   const action = String(n.action || '').trim().toUpperCase() || null;
   for (const userId of new Set(recipientUserIds))
-    await pool.execute(
+    await db.execute(
       `INSERT INTO ${CRM.applicationNotifications}
          (id,recipient_user_id,application_id,stage_id,type,action,title,message) VALUES (?,?,?,?,?,?,?,?)`,
       [
@@ -325,18 +331,18 @@ export async function newNotification(recipientUserIds: number[], n: NewNotifica
 }
 
 /** Notifies every active user holding one of the authorities, except the actor. Never fails the triggering action. */
-export async function notifyHolders(authorities: string[], except: ActivityActor, n: NewNotification) {
+export async function notifyHolders(authorities: string[], except: ActivityActor, n: NewNotification, db: Db = pool) {
   try {
-    await newNotification((await holdersOf(authorities)).filter(id => id !== Number(except.portalUserId)), n);
+    await newNotification((await holdersOf(authorities)).filter(id => id !== Number(except.portalUserId)), n, db);
   } catch (e) {
     console.error('Notification failed:', (e as Error).message);
   }
 }
 
 /** Notifies the given users (by id) who are still active, except the actor. Never fails the triggering action. */
-export async function notifyUsers(userIds: number[], except: ActivityActor, n: NewNotification) {
+export async function notifyUsers(userIds: number[], except: ActivityActor, n: NewNotification, db: Db = pool) {
   try {
-    await newNotification((await activeOf(userIds)).filter(id => id !== Number(except.portalUserId)), n);
+    await newNotification((await activeOf(userIds)).filter(id => id !== Number(except.portalUserId)), n, db);
   } catch (e) {
     console.error('Notification failed:', (e as Error).message);
   }
@@ -364,6 +370,9 @@ function formatNotificationRow(r: any, target?: DerivedTarget, targetRecipient?:
   };
 }
 
+/** The most notifications one list answers with (newest first). */
+const NOTIFICATION_LIMIT = 500;
+
 export async function notificationsOf(userId: number) {
   const [rows] = await pool.query<any[]>(
     `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name
@@ -373,7 +382,8 @@ export async function notificationsOf(userId: number) {
      LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
      WHERE n.recipient_user_id=?
        AND (a.id IS NULL OR a.deleted_at IS NULL)
-     ORDER BY n.created_at DESC`,
+     ORDER BY n.created_at DESC
+     LIMIT ${NOTIFICATION_LIMIT}`,
     [userId],
   );
   const targets = await enrichNotificationTargets(rows);
@@ -389,7 +399,8 @@ export async function notificationsOfAll() {
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
      LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
      WHERE (a.id IS NULL OR a.deleted_at IS NULL)
-     ORDER BY n.created_at DESC`,
+     ORDER BY n.created_at DESC
+     LIMIT ${NOTIFICATION_LIMIT}`,
   );
   const [names, targets] = await Promise.all([
     userDisplayNames(rows.map(r => Number(r.recipient_user_id))),
@@ -437,7 +448,7 @@ export async function markNotificationsRead(ids: string[], userId: number) {
   if (!cleanIds.length) return true;
   await pool.execute<any>(
     `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
-     WHERE recipient_user_id=? AND is_read=0 AND id IN (${cleanIds.map(() => '?').join(',')})`,
+     WHERE recipient_user_id=? AND is_read=0 AND id IN (${placeholders(cleanIds.length)})`,
     [userId, ...cleanIds],
   );
   return true;

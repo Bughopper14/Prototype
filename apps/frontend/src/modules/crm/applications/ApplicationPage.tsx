@@ -1,3 +1,5 @@
+import {ErrorPage} from '@/shared/ui/ErrorPage';
+import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {CrmPageLoading} from '@/modules/crm/shell/components/CrmPageLoading';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
@@ -28,7 +30,7 @@ function ApplicationDetail() {
       : undefined;
   const {user, customers, addCustomer, reload, notify, goBack} = useCrm();
   const [application, setApplication] = useState<any>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   // had something to decide when the application was opened (kept as it was then: deciding does not move the person to another tab)
   const [toDecide, setToDecide] = useState(false);
 
@@ -56,13 +58,24 @@ function ApplicationDetail() {
             state: location.state,
           });
       })
-      .catch(e => live && setError(e.message));
+      .catch(e => live && setError(e));
     return () => {
       live = false;
     };
   }, [id]);
 
-  if (error) return <div className="error">{error}</div>;
+  if (error)
+    return (
+      <ErrorPage
+        kind={errorKindOf(error) ?? 'server-error'}
+        subject="Application"
+        reference={errorReferenceOf(error)}
+        onRetry={() => window.location.reload()}
+        homeHref="/crm-dashboard/applications"
+        homeLabel="Back to applications"
+        embedded
+      />
+    );
   if (!application) return <CrmPageLoading label="Loading application..." />;
 
   // the first tab of the screen of its stage: Pre-analysis form, Document Comparison for a stage without a form screen, else the FAP form.

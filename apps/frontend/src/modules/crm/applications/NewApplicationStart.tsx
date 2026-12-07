@@ -23,6 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 
 type Kind = 'NEW' | 'EXISTING';
 
@@ -64,7 +66,7 @@ function customerSubtitle(c: any): string {
     c.companyType && label(c.companyType),
   ]
     .filter(Boolean)
-    .join(' \u00B7 ');
+    .join(' - ');
 }
 
 /** Custom Branch dropdown matching the mockup popover style. */
@@ -83,13 +85,7 @@ function BranchPicker({
   const boxRef = useRef<HTMLDivElement>(null);
   const selected = branches.find(b => b.value === value);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, []);
+  useClickOutside(boxRef, () => setOpen(false));
 
   const formatBranch = (b: {value: string; name: string}) =>
     b.name && b.name !== b.value ? `${b.name}` : b.value;
@@ -190,13 +186,7 @@ function MarketingPicPicker({
     });
   }, [users, q, currentUserId]);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, []);
+  useClickOutside(boxRef, () => setOpen(false));
 
   useEffect(() => {
     if (open) {
@@ -324,13 +314,7 @@ function ExistingCustomerField({
     );
   }, [customers, q]);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, []);
+  useClickOutside(boxRef, () => setOpen(false));
 
   if (chosen) {
     const sub = customerSubtitle(chosen);
@@ -550,15 +534,11 @@ export function NewApplicationModal({
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
-    };
-    document.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = previous;
-      document.removeEventListener('keydown', onKey);
     };
-  }, [onClose, busy]);
+  }, []);
+  useEscapeKey(onClose, !busy);
 
   // Flow 6: Detect if typed new company name matches an already-registered customer
   const duplicateCustomer = useMemo(() => {
@@ -717,7 +697,7 @@ export function NewApplicationModal({
                           duplicateCustomer.branchCode && masterDisplayValue(master, 'branchCode', duplicateCustomer.branchCode),
                         ]
                           .filter(Boolean)
-                          .join(' \u00B7 ')}
+                          .join(' - ')}
                       </span>
                     </span>
                     <button

@@ -6,6 +6,8 @@ import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {userName} from '../../../core/db/user-names';
 import {type UserId} from '../../../core/db/user-id';
+import {BUSINESS_TIME_ZONE} from '../applications/constants';
+import {insert} from '../fap/freeze-helpers';
 import {readDerived, readMasters, readRows} from './store/form-reader';
 import {fromRows, roleKey, type PaRows, type PaWrite} from './store/form-mapping';
 
@@ -26,14 +28,6 @@ export type StoredPreAnalysis = {
 
 const DUPLICATE_ENTRY = 1062;
 
-async function insert(conn: Conn, table: string, row: Record<string, unknown>) {
-  const cols = Object.keys(row);
-  await conn.execute(
-    `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
-    cols.map(c => (row[c] === undefined ? null : (row[c] as any))),
-  );
-}
-
 /** The Pre-Analysis form of an application, stored in the crm_preanalysis_* tables (one header row, and a table per list). */
 @Injectable()
 export class PreAnalysisRepository {
@@ -53,10 +47,6 @@ export class PreAnalysisRepository {
     };
   }
 
-  async find(applicationId: string): Promise<any | null> {
-    return (await this.load(applicationId))?.data ?? null;
-  }
-
   /** The master id of a code or (for a form made before the masters existed) a name; a value that is neither is refused. */
   private async masterId(conn: Conn, table: string, value: string, what: string): Promise<string | null> {
     if (!value) return null;
@@ -74,14 +64,16 @@ export class PreAnalysisRepository {
     try {
       return await this.db.transaction(async conn => {
         const [rows] = await conn.query<any[]>(
-          `SELECT id,COALESCE(updated_at,created_at) AS version,COALESCE(updated_by,created_by) AS changed_by FROM ${CRM.preanalysisForms} WHERE application_id=? FOR UPDATE`,
+          `SELECT id,is_preanalysis_form_locked AS locked,COALESCE(updated_at,created_at) AS version,COALESCE(updated_by,created_by) AS changed_by FROM ${CRM.preanalysisForms} WHERE application_id=? FOR UPDATE`,
           [applicationId],
         );
         const current = rows[0];
+        // the lock is read under the row lock: a submit that came after the caller's own check still stops this save
+        if (current) ensure(!current.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
         if (current && expectedVersion) {
           const seen = new Date(expectedVersion).getTime();
           ensure(Number.isFinite(seen), 'The Pre-Analysis version is not valid.', 422);
-          const time = new Date(current.version).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'});
+          const time = new Date(current.version).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE});
           if (seen !== new Date(current.version).getTime() && Number(current.changed_by) !== by) {
             const other = (await userName(current.changed_by, conn)) || 'another user';
             throw new Problem(
@@ -180,13 +172,19 @@ export class PreAnalysisRepository {
     return Number(result.affectedRows) > 0;
   }
 
-  /** Sets the Pre-Analysis number of a form (made on request, under the caller's named lock). */
-  async setNumber(applicationId: string, number: string, by: UserId) {
+  /**
+   * Sets the Pre-Analysis number of a form (made on request, under the caller's named lock). A form that got a number meanwhile keeps it:
+   * the number stored is returned (the given one when it was set now).
+   */
+  async setNumber(applicationId: string, number: string, by: UserId): Promise<string> {
     try {
-      await this.db.pool.execute(
-        `UPDATE ${CRM.preanalysisForms} SET pre_analysis_number=?,updated_by=?,updated_at=CURRENT_TIMESTAMP(3) WHERE application_id=?`,
+      const [result] = await this.db.pool.execute<any>(
+        `UPDATE ${CRM.preanalysisForms} SET pre_analysis_number=?,updated_by=?,updated_at=CURRENT_TIMESTAMP(3) WHERE application_id=? AND (pre_analysis_number IS NULL OR pre_analysis_number='')`,
         [number, by, applicationId],
       );
+      if (Number(result.affectedRows) > 0) return number;
+      const [rows] = await this.db.pool.query<any[]>(`SELECT pre_analysis_number FROM ${CRM.preanalysisForms} WHERE application_id=?`, [applicationId]);
+      return rows[0]?.pre_analysis_number ? String(rows[0].pre_analysis_number) : number;
     } catch (e: any) {
       if (e?.errno === DUPLICATE_ENTRY) throw new Problem(409, 'This Pre-Analysis number is already used by another application.');
       throw e;

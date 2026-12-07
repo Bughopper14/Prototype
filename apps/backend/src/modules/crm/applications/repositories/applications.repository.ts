@@ -4,9 +4,10 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {userId, type UserId} from '../../../../core/db/user-id';
+import type {Actor} from '../../../../core/http/session-port';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
-export type Actor = {id?: string; portalUserId?: number; name?: string; username?: string; role?: string};
+export type {Actor};
 
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 

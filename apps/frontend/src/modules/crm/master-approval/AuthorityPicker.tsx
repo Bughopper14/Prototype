@@ -6,6 +6,7 @@
 import {Check, ChevronDown, Search} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {AuthorityChoice} from './api';
+import {useClickOutside} from '@/shared/lib/useClickOutside';
 
 export function AuthorityPicker({value, options, taken, onChange}: {value: string; options: AuthorityChoice[]; /** names that cannot be chosen again here (already in the same step) */ taken: string[]; onChange: (name: string) => void}) {
   const [open, setOpen] = useState(false);
@@ -16,12 +17,8 @@ export function AuthorityPicker({value, options, taken, onChange}: {value: strin
   useEffect(() => {
     if (!open) return;
     search.current?.focus();
-    const close = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
   }, [open]);
+  useClickOutside(box, () => setOpen(false), open);
 
   const list = useMemo(() => {
     const text = q.trim().toLowerCase();

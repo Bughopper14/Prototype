@@ -1,18 +1,21 @@
-import {Controller, Delete, Get, Post, Put, Res, UseGuards, UseInterceptors} from '@nestjs/common';
-import {ClearSessionCacheInterceptor, ManageSystemGuard} from './manage-system';
+import {Controller, Delete, Get, Post, Put, Res, UseGuards} from '@nestjs/common';
+import {ManageSystemGuard} from './manage-system';
 import {z} from 'zod';
 import {exec, many, one, tx} from '../../../core/db/query';
-import {CRM} from '../../../core/db/crm-tables';
+import {masterApprovalsUsingAuthority} from '../../../core/db/authority-usage-port';
 import {USER_TABLES} from '../../../core/db/user-tables';
-import {ensure} from '../../../core/domain';
+import {Problem, ensure} from '../../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {PortalRoute} from '../../../core/http/public.decorator';
-import {hashPassword} from '../auth/password';
-import {logAudit, type Actor} from '../auth/session';
+import {MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, hashPassword} from '../auth/password';
+import {endOtherSessions, logAudit} from '../auth/session';
+import {clientIp} from '../auth/current-actor';
+import {parseId} from '../../../core/http/parse-id';
+import {ABSOLUTE_LIFETIME_MINUTES, MAX_LIFETIME_MINUTES} from '../../../core/http/session-port';
 
 const APP = 'User Management';
 
-const audit = (actor: Actor, action: string) => logAudit(actor.portalUserId, action, APP);
+const audit = (req: ApiRequest, action: string) => logAudit(req.actor.portalUserId, action, clientIp(req), APP);
 
 /* ---------- users ---------- */
 
@@ -27,7 +30,7 @@ const userBody = z.object({
     .max(255)
     .optional()
     .transform(v => v || null),
-  password: z.string().optional(),
+  password: z.string().max(MAX_PASSWORD_LENGTH).optional(),
 });
 
 const deptBody = z.object({
@@ -61,7 +64,6 @@ const setRoleAuthorities = async (
 @PortalRoute()
 @Controller(`${API_PREFIX}/um`)
 @UseGuards(ManageSystemGuard)
-@UseInterceptors(ClearSessionCacheInterceptor)
 export class UsersController {
   @Get('overview')
   async overview(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
@@ -88,8 +90,15 @@ export class UsersController {
       many(
         `SELECT a.*, u.username FROM ${USER_TABLES.audit_logs} a LEFT JOIN ${USER_TABLES.users} u ON a.user_id = u.id ORDER BY a.timestamp DESC LIMIT 500`,
       ),
+      // is_expired is worked out here, there is no status column: idle past its timeout, or older than the hard limit of its token
       many(
-        `SELECT s.*, u.username FROM ${USER_TABLES.session_logs} s LEFT JOIN ${USER_TABLES.users} u ON s.user_id = u.id ORDER BY s.login_time DESC LIMIT 500`,
+        `SELECT s.*, u.username,
+                (s.is_invalidated = 0 AND s.logout_time IS NULL AND (
+                  (s.expires_at IS NOT NULL AND (s.expires_at < NOW() OR s.login_time < NOW() - INTERVAL ? MINUTE))
+                  OR (s.expires_at IS NULL AND s.login_time < NOW() - INTERVAL ? MINUTE)
+                )) AS is_expired
+         FROM ${USER_TABLES.session_logs} s LEFT JOIN ${USER_TABLES.users} u ON s.user_id = u.id ORDER BY s.login_time DESC LIMIT 500`,
+        [Math.max(MAX_LIFETIME_MINUTES(), 60), ABSOLUTE_LIFETIME_MINUTES()],
       ),
     ]);
     return {users, departments, applications, roles, authorities, roleAuthorities, audits, sessions};
@@ -98,7 +107,7 @@ export class UsersController {
   @Post('users')
   async createUser(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const b = userBody.parse(req.body);
-    ensure(b.password && b.password.length >= 6, 'Password must be at least 6 characters.');
+    ensure(b.password && b.password.length >= MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.users} WHERE username = ?`, [b.username])),
       `Username '${b.username}' is already used by another user.`,
@@ -106,9 +115,9 @@ export class UsersController {
     );
     const result = await exec(
       `INSERT INTO ${USER_TABLES.users} (username, password_hash, full_name, position, dept_id, email, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)`,
-      [b.username, hashPassword(b.password!), b.full_name, b.position, b.dept_id ?? null, b.email],
+      [b.username, await hashPassword(b.password!), b.full_name, b.position, b.dept_id ?? null, b.email],
     );
-    await audit(req.actor, `Added User: ${b.username}`);
+    await audit(req, `Added User: ${b.username}`);
     res.status(201);
     return {success: true, id: result.insertId};
   }
@@ -116,17 +125,21 @@ export class UsersController {
   @Put('users/:id')
   async updateUser(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const b = userBody.parse(req.body);
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.users} WHERE username = ? AND id != ?`, [b.username, id])),
       `Username '${b.username}' is already used by another user.`,
       400,
     );
     if (b.password?.trim()) {
+      ensure(b.password.length >= MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       await exec(
         `UPDATE ${USER_TABLES.users} SET username=?, password_hash=?, full_name=?, position=?, dept_id=?, email=?, updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`,
-        [b.username, hashPassword(b.password), b.full_name, b.position, b.dept_id ?? null, b.email, id],
+        [b.username, await hashPassword(b.password), b.full_name, b.position, b.dept_id ?? null, b.email, id],
       );
+      // an administrator's reset ends every session of that account
+      await exec(`UPDATE ${USER_TABLES.users} SET force_logout_at = NOW() WHERE id = ?`, [id]);
+      await endOtherSessions(id);
     } else {
       await exec(
         `UPDATE ${USER_TABLES.users} SET username=?, full_name=?, position=?, dept_id=?, email=?, updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`,
@@ -139,16 +152,16 @@ export class UsersController {
         id,
       ]);
     }
-    await audit(req.actor, `Edited User: ${b.username} (ID: ${id})`);
+    await audit(req, `Edited User: ${b.username} (ID: ${id})`);
     return {success: true};
   }
 
   @Delete('users/:id')
   async deleteUser(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     ensure(id !== req.actor.portalUserId, 'Cannot delete yourself');
     await exec(`DELETE FROM ${USER_TABLES.users} WHERE id = ?`, [id]);
-    await audit(req.actor, `Deleted User ID: ${id}`);
+    await audit(req, `Deleted User ID: ${id}`);
     return {success: true};
   }
 
@@ -167,7 +180,7 @@ export class UsersController {
       `INSERT INTO ${USER_TABLES.departments} (department_code, department_name, description, is_active, created_by) VALUES (?, ?, ?, 1, ?)`,
       [b.department_code.toUpperCase(), b.department_name, b.description, actorName],
     );
-    await audit(req.actor, `Added Department: ${b.department_name} (${b.department_code})`);
+    await audit(req, `Added Department: ${b.department_name} (${b.department_code})`);
     res.status(201);
     return {success: true, id: result.insertId};
   }
@@ -200,7 +213,7 @@ export class UsersController {
     });
 
     await audit(
-      req.actor,
+      req,
       `Assigned ${targetUserIds.length} User(s) [${targetUserIds.join(', ')}] to Department ID ${dept_id ?? 'None'}`,
     );
     return {success: true, count: targetUserIds.length};
@@ -208,7 +221,7 @@ export class UsersController {
 
   @Put('departments/:id')
   async updateDepartment(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const b = deptBody.parse(req.body);
     ensure(
       !(await one(`SELECT 1 AS x FROM ${USER_TABLES.departments} WHERE department_code = ? AND dept_id != ? AND is_active = 1`, [b.department_code, id])),
@@ -220,13 +233,13 @@ export class UsersController {
       `UPDATE ${USER_TABLES.departments} SET department_code=?, department_name=?, description=?, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE dept_id=?`,
       [b.department_code.toUpperCase(), b.department_name, b.description, actorName, id],
     );
-    await audit(req.actor, `Edited Department: ${b.department_name} (ID: ${id})`);
+    await audit(req, `Edited Department: ${b.department_name} (ID: ${id})`);
     return {success: true};
   }
 
   @Delete('departments/:id')
   async deleteDepartment(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const actorName = req.actor?.username || 'System Admin';
     await tx(async conn => {
       // Unlink users from this department (SET NULL)
@@ -238,13 +251,13 @@ export class UsersController {
         conn,
       );
     });
-    await audit(req.actor, `Deleted Department ID: ${id}`);
+    await audit(req, `Deleted Department ID: ${id}`);
     return {success: true};
   }
 
   @Get('users/:id/permissions')
   async permissions(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const [applications, current, roles] = await Promise.all([
       many(`SELECT * FROM ${USER_TABLES.applications} ORDER BY id`),
       many(`SELECT app_id, role_id FROM ${USER_TABLES.user_app_roles} WHERE user_id = ?`, [id]),
@@ -259,27 +272,45 @@ export class UsersController {
 
   @Put('users/:id/permissions')
   async updatePermissions(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const grants = z.record(z.string(), z.union([z.string(), z.number(), z.null()])).parse(req.body);
+    const pairs = Object.entries(grants)
+      .filter(([, roleId]) => roleId)
+      .map(([appId, roleId]) => [parseId(appId, 'application id'), parseId(roleId, 'role id')] as const);
+    if (pairs.length) {
+      const known = await many<{id: number; app_id: number}>(
+        `SELECT id, app_id FROM ${USER_TABLES.roles} WHERE id IN (${pairs.map(() => '?').join(',')})`,
+        pairs.map(([, roleId]) => roleId),
+      );
+      for (const [appId, roleId] of pairs) {
+        const role = known.find(r => Number(r.id) === roleId);
+        ensure(role && Number(role.app_id) === appId, `Role ${roleId} does not belong to application ${appId}.`, 422);
+      }
+    }
+    // An administrator cannot remove their own manage_system role: nobody would be left to undo it.
+    if (id === req.actor.portalUserId) {
+      const keeps = pairs.length
+        ? await one(
+            `SELECT 1 AS ok FROM ${USER_TABLES.role_authorities} ra JOIN ${USER_TABLES.authorities} au ON au.id = ra.authority_id
+             WHERE au.authority_name = 'manage_system' AND ra.role_id IN (${pairs.map(() => '?').join(',')}) LIMIT 1`,
+            pairs.map(([, roleId]) => roleId),
+          )
+        : null;
+      if (!keeps) throw new Problem(409, 'You cannot remove your own User Management access. Ask another administrator to change your roles.');
+    }
     await tx(async conn => {
       await exec(`DELETE FROM ${USER_TABLES.user_app_roles} WHERE user_id = ?`, [id], conn);
-      for (const [appId, roleId] of Object.entries(grants)) {
-        if (roleId)
-          await exec(
-            `INSERT INTO ${USER_TABLES.user_app_roles} (user_id, app_id, role_id) VALUES (?, ?, ?)`,
-            [id, Number(appId), Number(roleId)],
-            conn,
-          );
-      }
+      for (const [appId, roleId] of pairs)
+        await exec(`INSERT INTO ${USER_TABLES.user_app_roles} (user_id, app_id, role_id) VALUES (?, ?, ?)`, [id, appId, roleId], conn);
     });
-    await audit(req.actor, `Updated permissions for User ID: ${id}`);
+    await audit(req, `Updated permissions for User ID: ${id}`);
     return {success: true};
   }
 
   @Put('users/:id/session-timeout')
   async updateSessionTimeout(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const minutes = z.coerce.number().int().min(0).parse(req.body?.timeout_minutes);
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const user = await one<{username: string}>(`SELECT username FROM ${USER_TABLES.users} WHERE id = ?`, [id]);
     ensure(user, 'User not found', 404);
     await exec(`UPDATE ${USER_TABLES.users} SET session_timeout_minutes = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, [
@@ -287,7 +318,7 @@ export class UsersController {
       id,
     ]);
     const label = minutes === 0 ? 'Unlimited' : `${minutes} minutes`;
-    await audit(req.actor, `Set session timeout user '${user.username}' (ID: ${id}) ke ${label}`);
+    await audit(req, `Set session timeout user '${user.username}' (ID: ${id}) to ${label}`);
     return {
       success: true,
       timeout_minutes: minutes,
@@ -297,7 +328,7 @@ export class UsersController {
 
   @Post('users/:id/force-logout')
   async forceLogout(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const user = await one<{username: string}>(`SELECT username FROM ${USER_TABLES.users} WHERE id = ?`, [id]);
     ensure(user, 'User not found', 404);
     await exec(`UPDATE ${USER_TABLES.users} SET force_logout_at = NOW(), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, [id]);
@@ -305,7 +336,7 @@ export class UsersController {
       `UPDATE ${USER_TABLES.session_logs} SET is_invalidated = 1, logout_time = NOW() WHERE user_id = ? AND (logout_time IS NULL OR is_invalidated = 0)`,
       [id],
     );
-    await audit(req.actor, `Force Logged Out User: ${user.username} (ID: ${id})`);
+    await audit(req, `Force Logged Out User: ${user.username} (ID: ${id})`);
     return {success: true, message: `User ${user.username} was signed out.`};
   }
 
@@ -314,7 +345,7 @@ export class UsersController {
     await exec(`UPDATE ${USER_TABLES.session_logs} SET is_invalidated = 1, logout_time = NOW() WHERE session_id = ?`, [
       req.params.sessionId,
     ]);
-    await audit(req.actor, `Terminated Active Session: ${req.params.sessionId}`);
+    await audit(req, `Terminated Active Session: ${req.params.sessionId}`);
     return {success: true, message: 'Session ended.'};
   }
 
@@ -334,14 +365,14 @@ export class UsersController {
       b.description,
       b.icon_class,
     ]);
-    await audit(req.actor, `Added Application: ${b.app_name}`);
+    await audit(req, `Added Application: ${b.app_name}`);
     return {success: true};
   }
 
   @Delete('applications/:id')
   async deleteApplication(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    await exec(`DELETE FROM ${USER_TABLES.applications} WHERE id = ?`, [Number(req.params.id)]);
-    await audit(req.actor, `Deleted Application ID: ${req.params.id}`);
+    await exec(`DELETE FROM ${USER_TABLES.applications} WHERE id = ?`, [parseId(req.params.id)]);
+    await audit(req, `Deleted Application ID: ${req.params.id}`);
     return {success: true};
   }
 
@@ -357,14 +388,14 @@ export class UsersController {
       );
       await setRoleAuthorities(result.insertId, b.authorities, conn);
     });
-    await audit(req.actor, `Added Role: ${b.role_name}`);
+    await audit(req, `Added Role: ${b.role_name}`);
     return {success: true};
   }
 
   @Put('roles/:id')
   async updateRole(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const b = roleBody.parse(req.body);
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     await tx(async conn => {
       await exec(
         `UPDATE ${USER_TABLES.roles} SET role_name = ?, description = ? WHERE id = ?`,
@@ -373,14 +404,14 @@ export class UsersController {
       );
       await setRoleAuthorities(id, b.authorities, conn);
     });
-    await audit(req.actor, `Edited Role ID: ${id}`);
+    await audit(req, `Edited Role ID: ${id}`);
     return {success: true};
   }
 
   @Delete('roles/:id')
   async deleteRole(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    await exec(`DELETE FROM ${USER_TABLES.roles} WHERE id = ?`, [Number(req.params.id)]);
-    await audit(req.actor, `Deleted Role ID: ${req.params.id}`);
+    await exec(`DELETE FROM ${USER_TABLES.roles} WHERE id = ?`, [parseId(req.params.id)]);
+    await audit(req, `Deleted Role ID: ${req.params.id}`);
     return {success: true};
   }
 
@@ -408,13 +439,13 @@ export class UsersController {
       b.authority_name,
       b.description,
     ]);
-    await audit(req.actor, `Added Authority: ${b.authority_name}`);
+    await audit(req, `Added Authority: ${b.authority_name}`);
     return {success: true};
   }
 
   @Put('authorities/:id')
   async updateAuthority(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const {description} = z.object({description: z.string().trim().max(255)}).parse(req.body);
     const existing = await one<{authority_name: string}>(
       `SELECT authority_name FROM ${USER_TABLES.authorities} WHERE id = ?`,
@@ -422,13 +453,13 @@ export class UsersController {
     );
     ensure(existing, 'Authority not found.', 404);
     await exec(`UPDATE ${USER_TABLES.authorities} SET description = ? WHERE id = ?`, [description, id]);
-    await audit(req.actor, `Edited Authority: ${existing.authority_name}`);
+    await audit(req, `Edited Authority: ${existing.authority_name}`);
     return {success: true};
   }
 
   @Delete('authorities/:id')
   async deleteAuthority(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const id = Number(req.params.id);
+    const id = parseId(req.params.id);
     const existing = await one<{id: number; app_id: number; authority_name: string}>(
       `SELECT id, app_id, authority_name FROM ${USER_TABLES.authorities} WHERE id = ?`,
       [id],
@@ -440,24 +471,17 @@ export class UsersController {
     );
     ensure(
       !used.length,
-      `Authority masih dipakai role: ${used.map(r => r.role_name).join(', ')}. Lepas dari role tersebut dulu.`,
+      `Authority is still used by role: ${used.map(r => r.role_name).join(', ')}. Remove it from those roles first.`,
       409,
     );
-    const usedInApprovals = await many<{name: string}>(
-      `SELECT DISTINCT COALESCE(ma.name, mal.approval_code) AS name
-       FROM ${CRM.masterApprovalLevels} mal
-       LEFT JOIN ${CRM.masterApprovals} ma ON ma.code = mal.approval_code
-       WHERE mal.app_id = ? AND mal.authority_name = ?
-       ORDER BY name`,
-      [existing.app_id, existing.authority_name],
-    );
+    const usedInApprovals = await masterApprovalsUsingAuthority(existing.app_id, existing.authority_name);
     ensure(
       !usedInApprovals.length,
-      `Authority "${existing.authority_name}" masih dipakai di Master Approval: ${usedInApprovals.map(a => a.name).join(', ')}. Ganti atau lepas dari Master Approval tersebut dulu.`,
+      `Authority "${existing.authority_name}" is still used in Master Approval: ${usedInApprovals.join(', ')}. Replace or remove it from those Master Approvals first.`,
       409,
     );
     await exec(`DELETE FROM ${USER_TABLES.authorities} WHERE id = ?`, [id]);
-    await audit(req.actor, `Deleted Authority: ${existing.authority_name} (ID: ${id})`);
+    await audit(req, `Deleted Authority: ${existing.authority_name} (ID: ${id})`);
     return {success: true};
   }
 }

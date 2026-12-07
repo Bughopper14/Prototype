@@ -2,11 +2,7 @@
 import {isMyTurn, layersOf, shownStatus, whoOf, type Step} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {ReopenedNotice} from '@/modules/crm/applications/components/workspace/ReopenedNotice';
 import {Check, X} from 'lucide-react';
-
-function fmtDate(v?: string | null): string {
-  if (!v) return '';
-  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
-}
+import {formatShortDateTime} from '@/shared/lib/format';
 
 const stripHtml = (html?: string | null) =>
   String(html || '')
@@ -54,8 +50,8 @@ export function ApprovalChain({
         const peerNames = layer.filter(other => other.id !== step.id).map(nameOf);
         const when = lastDec?.decidedAt
           ? compact
-            ? ` · ${fmtDate(lastDec.decidedAt).replace(',', '')}`
-            : ` · ${fmtDate(lastDec.decidedAt)}`
+            ? ` - ${formatShortDateTime(lastDec.decidedAt).replace(',', '')}`
+            : ` - ${formatShortDateTime(lastDec.decidedAt)}`
           : '';
         const decided = (verb: string) => (lastDec ? `${verb} by ${lastDec.by}${when}` : verb);
         const line = notSubmitted
@@ -66,7 +62,7 @@ export function ApprovalChain({
               ? decided('Rejected')
               : isNow
                 ? step.startedAt
-                  ? `Waiting since ${fmtDate(step.startedAt)}`
+                  ? `Waiting since ${formatShortDateTime(step.startedAt)}`
                   : peerNames.length > 0
                     ? `Parallel with ${peerNames.join(', ')}`
                     : 'Waiting for decision'

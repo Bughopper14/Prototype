@@ -7,6 +7,8 @@ import {
   scanResultToForm,
   type NibFormData,
 } from '@/modules/crm/ocr/lib/nib/scan-to-form';
+import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
+import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
 import {rescanSavedFile, useSavedDocument} from '@/modules/crm/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/modules/crm/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
@@ -44,7 +46,7 @@ export interface NibOcrModalProps {
     rt?: string;
     rw?: string;
   }) => void;
-  notify?: (msg: string) => void;
+  notify?: (msg: string, tone?: 'info' | 'error') => void;
   /** The saved application the scan belongs to: the scanned NIB is also added to its document checklist. */
   applicationId?: string;
   /** The application as the form holds it now (also what is not saved yet); shown in the pop-up before what is saved on the server. */
@@ -72,6 +74,12 @@ export function useNibOcrModal({
   const nibAcceptAttr = documentAcceptAttr(nibAllowedTypes);
   const nibAcceptLabel = formatDocumentFileTypes(nibAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const trackObjectUrl = useOwnedObjectUrl();
+  // only the newest scan may write its result: a slow older answer (or one that arrives after the pop-up is gone) is dropped
+  const scanRun = useRef(0);
+  useEffect(() => () => {
+    scanRun.current++;
+  }, []);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   // The scan in the server's temp folder: it is filed under the application (documents + checklist) when the data is applied to the form.
   const [tempKey, setTempKey] = useState<string | null>(null);
@@ -155,6 +163,8 @@ export function useNibOcrModal({
   const processFile = async (f: File) => {
     if (!f || !validateNibFile(f)) return;
     picked.current = true;
+    const runId = ++scanRun.current;
+    const isStale = () => scanRun.current !== runId;
     setFileName(f.name);
     setOcrLoading(true);
     const isPdf = isPdfFile(f.name, f.type);
@@ -162,8 +172,7 @@ export function useNibOcrModal({
     setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
 
     try {
-      const objectUrl = URL.createObjectURL(f);
-      setFileUrl(objectUrl);
+      setFileUrl(trackObjectUrl(f));
     } catch {}
     setZoom(1);
     setRotation(0);
@@ -174,13 +183,8 @@ export function useNibOcrModal({
 
     try {
       // Send file directly to OCR backend scanner (enforces NIB accepted_file_types on server too)
-      const uploadPayload = new FormData();
-      uploadPayload.append('file', f);
-      uploadPayload.append('doc_type', 'nib');
-      uploadPayload.append('sub_type', 'NIB');
-      if (applicationId) uploadPayload.append('application_id', applicationId);
-
-      const res = await api('/ocr/scan', 'POST', uploadPayload);
+      const res = await scanDocumentFile(f, {docType: 'nib', subType: 'NIB', applicationId});
+      if (isStale()) return;
       setTempKey(res?.temp_key || null);
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
         setOcrLoading(false);
@@ -199,8 +203,9 @@ export function useNibOcrModal({
         return;
       }
     } catch (backendErr: any) {
+      if (isStale()) return;
       console.warn('Backend OCR scan failed:', backendErr);
-      const isValidationRejection = backendErr?.status >= 400 && backendErr?.status < 500;
+      const isValidationRejection = isScanRejection(backendErr);
       if (isValidationRejection || !isImg) {
         setOcrLoading(false);
         const msg = backendErr?.message || 'Server validation error';
@@ -241,7 +246,7 @@ export function useNibOcrModal({
           }
         } catch (err: any) {
           console.warn('Client-side OCR fallback error:', err);
-          if (notify) notify(err?.message || 'The document could not be read. Fill in the fields yourself.');
+          if (notify) notify(err?.message || 'The document could not be read. Fill in the fields yourself.', 'error');
         } finally {
           setOcrLoading(false);
         }
@@ -315,7 +320,7 @@ export function useNibOcrModal({
 
   const handleApply = () => {
     if (emailError) {
-      if (notify) notify(`The company email is not valid: ${emailError}`);
+      if (notify) notify(`The company email is not valid: ${emailError}`, 'error');
       return;
     }
     if (filledCount === 0) {

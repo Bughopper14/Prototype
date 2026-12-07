@@ -47,7 +47,7 @@ export function DetailTabs() {
   return (
     <div className="detail-tabs">
       {tabOrder.map(id => (
-        <button
+        <button type="button"
           key={tabs[id]}
           className={tab === id ? 'active' : ''}
           onClick={() => {

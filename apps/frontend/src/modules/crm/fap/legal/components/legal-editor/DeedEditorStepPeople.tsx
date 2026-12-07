@@ -2,12 +2,7 @@
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {MasterSelect} from '@/shared/master-data';
 import {Plus, Trash2} from 'lucide-react';
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
+import {formatPercent} from '@/shared/lib/format';
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
@@ -177,15 +172,15 @@ export function DeedEditorStepPeople({
 
       <div className={`deed-shares-banner ${isExceeded ? 'is-over' : isComplete ? 'is-ok' : 'is-warn'}`}>
         <div className="deed-shares-banner-text">
-          <strong>Total shares: {fmtPct(totalShares)}%</strong>
+          <strong>Total shares: {formatPercent(totalShares)}%</strong>
           <span>
             {people.length === 0
               ? 'Add at least one shareholder. Shares must add up to 100% before you can save.'
               : isComplete
                 ? 'Adds up to 100%. Ready to save.'
                 : isExceeded
-                  ? `Exceeds by ${fmtPct(extraShares)}%. Shares must add up to 100% before you can save.`
-                  : `${fmtPct(missingShares)}% is missing. Shares must add up to 100% before you can save.`}
+                  ? `Exceeds by ${formatPercent(extraShares)}%. Shares must add up to 100% before you can save.`
+                  : `${formatPercent(missingShares)}% is missing. Shares must add up to 100% before you can save.`}
           </span>
         </div>
         <div className="deed-shares-bar-track">

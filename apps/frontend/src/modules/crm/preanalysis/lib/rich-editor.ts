@@ -1,33 +1,4 @@
-/** Settings of the TinyMCE editor used by the Pre-Analysis form: image picker, upload handler and iframe content style (toolbar CSS lives in shared/ui/rich-editor/editor-css.ts). */
-
-/** File picker of the image dialog: reads the chosen image as a data URL. */
-export const pickImageFile = (callback: (url: string, meta?: any) => void) => {
-  const input = document.createElement('input');
-  input.setAttribute('type', 'file');
-  input.setAttribute('accept', 'image/png, image/jpeg, image/jpg, image/webp, image/svg+xml');
-  input.onchange = function () {
-    const file = (this as HTMLInputElement).files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = function () {
-        callback(reader.result as string, {title: file.name, alt: file.name});
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-  input.click();
-};
-
-/** Pasted / dropped images are kept inside the text as data URLs. */
-export const imageUploadHandler = (blobInfo: any): Promise<string> =>
-  new Promise<string>((resolve, reject) => {
-    try {
-      const base64 = 'data:' + blobInfo.blob().type + ';base64,' + blobInfo.base64();
-      resolve(base64);
-    } catch (e: any) {
-      reject(e?.message || 'Failed to upload image');
-    }
-  });
+/** Settings of the TinyMCE editor used by the Pre-Analysis form: iframe content style (image picker and upload handler: shared/ui/rich-editor/editor-config.ts) (toolbar CSS lives in shared/ui/rich-editor/editor-css.ts). */
 
 /** Look of the text inside the editor frame. */
 export const RICH_EDITOR_CONTENT_STYLE = `

@@ -39,7 +39,9 @@ export function LegalTab() {
     ? approvers
       ? `Who owns and manages the company, based on its deeds. Approved by ${approvers} - read-only.`
       : 'Who owns and manages the company, based on its deeds. Approved - read-only.'
-    : hasApprovedEst
+    : a?.fapFormLocked
+      ? 'The FAP stage is submitted, so no new deed can be added. A deed that was rejected can still be corrected.'
+      : hasApprovedEst
       ? 'Who owns and manages the company, based on its deeds. Add an amendment deed when owners or board change.'
       : "The company's deeds and who owns and manages it.";
 
@@ -50,7 +52,7 @@ export function LegalTab() {
           <h2>Legal</h2>
           <p>{subtitle}</p>
         </div>
-        {canLegal && !isApprovedReadOnly && (
+        {canLegal && !isApprovedReadOnly && !a?.fapFormLocked && (
           <div className="legal-panel-head-actions">
             <button
               type="button"

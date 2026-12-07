@@ -61,7 +61,7 @@ export async function createUser(body: any, bootstrap = false) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       body.username,
-      hashPassword(body.password),
+      await hashPassword(body.password),
       body.full_name || body.username,
       body.position || null,
       body.dept_id ? Number(body.dept_id) : null,
@@ -95,7 +95,10 @@ export async function syncCrmUser(input: {
       .execute(
         `UPDATE ${USER_TABLES.users}
          SET last_login_at = COALESCE(last_login_at, NOW()),
-             is_admin = GREATEST(is_admin, ?),
+             is_admin = IF(? = 1 OR EXISTS (
+               SELECT 1 FROM ${USER_TABLES.user_app_roles} uar
+               JOIN ${USER_TABLES.roles} r ON r.id = uar.role_id
+               WHERE uar.user_id = ${USER_TABLES.users}.id AND r.role_name = 'Super Admin'), 1, 0),
              updated_at = CURRENT_TIMESTAMP(3)
          WHERE id = ?`,
         [input.isAdmin ? 1 : 0, input.id],

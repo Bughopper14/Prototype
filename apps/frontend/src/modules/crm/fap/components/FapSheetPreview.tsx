@@ -1,5 +1,5 @@
 /** The FAP form as the original spreadsheet look: a ribbon plus the document in an iframe, filled live from the data. */
-import {useEffect, useMemo, useRef} from 'react';
+import {useEffect, useId, useMemo, useRef} from 'react';
 import {useSheetHighlight} from '@/modules/crm/fap/hooks/useSheetHighlight';
 import {useSheetZoom} from '@/modules/crm/fap/hooks/useSheetZoom';
 import {SheetRibbon} from '@/modules/crm/fap/components/sheet/SheetRibbon';
@@ -13,6 +13,8 @@ import type {FapSheetPreviewProps} from '@/modules/crm/fap/lib/types';
 export function FapSheetPreview(props: FapSheetPreviewProps) {
   const master = useMasterData();
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  // every preview has its own id (two previews can be on the screen); print and lookups use the class and data-fap-side
+  const iframeId = `excel-fap-iframe-${useId().replace(/:/g, '')}`;
   const containerRef = useRef<HTMLDivElement>(null);
   const {zoomLevel, handleZoomOut, handleZoomIn, handleResetZoom} = useSheetZoom(
     containerRef,
@@ -90,7 +92,8 @@ export function FapSheetPreview(props: FapSheetPreviewProps) {
       >
         <iframe
           ref={iframeRef}
-          id={props.diffSide ? `excel-fap-iframe-${props.diffSide}` : 'excel-fap-iframe'}
+          id={iframeId}
+          data-fap-side={props.diffSide || undefined}
           className={`excel-fap-iframe ${props.diffSide ? `excel-fap-iframe-${props.diffSide}` : ''}`}
           srcDoc={FAP_EXCEL_HTML_TEMPLATE}
           title="Application Form APPROVED"

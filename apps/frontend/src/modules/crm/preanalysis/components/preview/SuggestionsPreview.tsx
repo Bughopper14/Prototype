@@ -12,7 +12,7 @@ export function SuggestionsPreview() {
       <span style={{fontWeight: 700}}>Suggestion:</span>
       <ul style={{margin: '4px 0 0 0', paddingLeft: '20px'}}>
         {(data.suggestions || []).map((s, idx) => (
-          <li key={idx} style={{marginBottom: '2px'}}>
+          <li key={idx} id={`preana-preview-cell-suggestions-${idx}`} style={{marginBottom: '2px'}}>
             {s}
           </li>
         ))}

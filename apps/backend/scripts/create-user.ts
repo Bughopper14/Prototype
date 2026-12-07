@@ -16,7 +16,7 @@ async function main() {
   }
   const [result] = await pool.execute<any>(
     `INSERT INTO ${USER_TABLES.users} (username, password_hash, full_name, is_admin, is_active) VALUES (?, ?, ?, ?, 1)`,
-    [username, hashPassword(password), fullName, admin ? 1 : 0],
+    [username, await hashPassword(password), fullName, admin ? 1 : 0],
   );
   const userId = result.insertId;
   if (admin) {

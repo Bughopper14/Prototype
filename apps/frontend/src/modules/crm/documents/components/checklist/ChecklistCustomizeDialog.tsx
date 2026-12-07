@@ -72,7 +72,7 @@ export function ChecklistCustomizeDialog({
   application: any;
   onChange: (app: any) => void;
   onClose: () => void;
-  notify: (m: string) => void;
+  notify: (m: string, tone?: 'info' | 'error') => void;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +92,7 @@ export function ChecklistCustomizeDialog({
 
   const load = useCallback(() => api(`/applications/${application.id}/document-options`).then(setOptions), [application.id]);
   useEffect(() => {
-    load().catch((e: any) => notify(e.message));
+    load().catch((e: any) => notify(e.message, 'error'));
   }, [load, notify]);
 
   // Default documents that can still be taken off this application (no file, not removed yet, stage not approved)
@@ -108,7 +108,7 @@ export function ChecklistCustomizeDialog({
       await load();
       notify(done);
     } catch (e: any) {
-      notify(e.message || 'Failed');
+      notify(e.message || 'Failed', 'error');
     } finally {
       setBusy(false);
     }
@@ -202,7 +202,7 @@ export function ChecklistCustomizeDialog({
                     type="button"
                     className="button small"
                     disabled={busy || isStageApproved(application, o.stageCode)}
-                    title={isStageApproved(application, o.stageCode) ? 'Stage approved and locked' : 'Back to the workflow\'s checklist'}
+                    title={isStageApproved(application, o.stageCode) ? 'Stage submitted and locked' : 'Back to the workflow\'s checklist'}
                     onClick={() => run(() => api(`/applications/${application.id}/document-overrides/${o.id}`, 'DELETE'), 'Customization cancelled')}
                   >
                     <Undo2 size={13} /> Undo

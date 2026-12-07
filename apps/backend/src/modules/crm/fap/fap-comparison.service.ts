@@ -1,16 +1,20 @@
-import {Injectable} from '@nestjs/common';
+import {Injectable, Logger} from '@nestjs/common';
 import {Problem, ensure} from '../../../core/domain';
+import {htmlToPlain} from '../../../core/domain/normalize';
 import {StorageService} from '../../../core/storage';
 import type {Actor} from '../../users/auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
-import {OcrWorkerService} from '../ocr/ocr-worker.service';
+import {OcrWorkerService, toOcrProblem} from '../ocr/ocr-worker.service';
 import {computeFapFields, systemValues, type RuleLookup} from './fap-diff';
 import {computeSheetFields, termsColumn} from './fap-form-cells';
 import {FapFreezeRepository} from './fap-freeze.repository';
 import {FapOcrRepository, FINAL_COMPARISON} from './fap-ocr.repository';
 import {userId} from '../../../core/db/user-id';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+
+/** How long one scan of a signed FAP may take (validating an upload and the comparison run). */
+const FAP_SCAN_TIMEOUT_MS = 120_000;
 
 /**
  * Compares the signed FAP document (OCR) with the application data.
@@ -23,6 +27,7 @@ import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 export class FapComparisonService {
   /** OCR runs in progress, per FAP file (a second request waits for the same run). */
   private readonly running = new Map<string, Promise<any>>();
+  private readonly logger = new Logger(FapComparisonService.name);
 
   constructor(
     private readonly applications: ApplicationsService,
@@ -112,7 +117,10 @@ export class FapComparisonService {
    */
   async validateFapUpload(filename: string, buffer: Buffer): Promise<Record<string, any> | null> {
     const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
-    const result = await this.worker.runBuffer(filename, buffer, 'fap', 60_000, checkboxes.length ? {checkboxes} : undefined);
+    // a full scanner pool is a 503 for the caller, not a 500
+    const result = await this.worker.runBuffer(filename, buffer, 'fap', FAP_SCAN_TIMEOUT_MS, checkboxes.length ? {checkboxes} : undefined).catch(err => {
+      throw toOcrProblem(err);
+    });
     if (result?.status === 'wrong_document') {
       throw new Problem(
         422,
@@ -139,12 +147,7 @@ export class FapComparisonService {
         let extractedData = preExtracted;
         if (!extractedData) {
           const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
-          const result = await this.worker.run(
-            this.storage.absolutePath(file.storagePath),
-            'fap',
-            120000,
-            checkboxes.length ? {checkboxes} : undefined,
-          );
+          const result = await this.worker.run(this.storage.absolutePath(file.storagePath), 'fap', FAP_SCAN_TIMEOUT_MS, checkboxes.length ? {checkboxes} : undefined);
           if (result?.status === 'wrong_document') {
             throw new Problem(
               422,
@@ -183,8 +186,9 @@ export class FapComparisonService {
         return {...(await this.complete(await this.ocr.read(id, file.id), form)), isCurrent};
       } catch (err) {
         if (err instanceof Problem) throw err;
-        console.warn('FAP OCR comparison error:', err);
-        return null;
+        // a full scanner pool is a 503; any other failure is logged and reported, never turned into "no comparison"
+        this.logger.error(`FAP OCR comparison of ${key} failed: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
+        throw toOcrProblem(err);
       }
     })();
     this.running.set(key, task);
@@ -223,12 +227,7 @@ export class FapComparisonService {
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
     ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the verification remarks cannot be changed.', 409);
-    const plain = (html?: string | null) =>
-      String(html || '')
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const plain = (html?: string | null) => htmlToPlain(html, {lines: false});
     const before = plain((await this.ocr.read(id, file.id))?.remarks);
     await this.ocr.saveRemarks(id, file.id, remarks, userId(actor));
     // remarks of a file whose scan is not ready are not stored: the trail records what is there now

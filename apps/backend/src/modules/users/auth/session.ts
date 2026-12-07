@@ -3,13 +3,14 @@ import jwt from 'jsonwebtoken';
 import {
   SESSION_COOKIE,
   MAX_LIFETIME_MINUTES,
-  isHttps,
+  ABSOLUTE_LIFETIME_MINUTES,
   sessionCookie,
   readCookie,
   withActor,
   setAuthenticator,
   type Actor,
   type SessionCheck,
+  type AuthenticateOptions,
 } from '../../../core/http/session-port';
 import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
@@ -19,14 +20,35 @@ import {findUser, getAuthoritiesForActor, syncCrmUser} from '../users/users.repo
 
 
 const DEV_JWT_SECRET = 'dev-jwt-secret-change-in-production';
-const JWT_SECRET = () => {
-  const secret = process.env.JWT_SECRET;
-  // The fallback is public (it is in the source): in production a missing or default secret would let anyone sign a session.
-  if (process.env.NODE_ENV === 'production' && (!secret || secret === DEV_JWT_SECRET || secret.length < 32))
-    throw new Error('JWT_SECRET must be set to a random value of at least 32 characters in production.');
+
+/**
+ * The signing secret. A missing, default or short (< 32 characters) secret is refused unless NODE_ENV is explicitly
+ * 'development' or 'test': a missing NODE_ENV counts as production, because the default secret is public (it is in the source).
+ */
+export function resolveJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env.JWT_SECRET;
+  const dev = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+  if (!dev && (!secret || secret === DEV_JWT_SECRET || secret.length < 32))
+    throw new Error('JWT_SECRET must be set to a random value of at least 32 characters (or set NODE_ENV=development for local work).');
   return secret || DEV_JWT_SECRET;
-};
-const INACTIVITY_MINUTES = () => Number(process.env.SESSION_INACTIVITY_MINUTES || 60);
+}
+const JWT_SECRET = () => resolveJwtSecret();
+/** Called at start-up so a bad secret stops the server with a clear message instead of failing on the first login. */
+export const assertJwtSecret = () => void resolveJwtSecret();
+/** Default idle timeout in minutes (env SESSION_INACTIVITY_MINUTES; 15 when it is not set). A user can have their own in User Management. */
+const INACTIVITY_MINUTES = () => Number(process.env.SESSION_INACTIVITY_MINUTES || 15);
+/** How long a session row stays in the session log after its last activity (env SESSION_LOG_KEEP_DAYS, default 30). */
+const LOG_KEEP_DAYS = () => Math.max(1, Math.floor(Number(process.env.SESSION_LOG_KEEP_DAYS) || 30));
+let lastPrune = 0;
+
+/** Removes session rows that have been idle for more than LOG_KEEP_DAYS (every token is long expired by then). At most once an hour. */
+function pruneSessionLog() {
+  if (Date.now() - lastPrune < 60 * 60 * 1000) return;
+  lastPrune = Date.now();
+  pool
+    .execute(`DELETE FROM ${USER_TABLES.session_logs} WHERE COALESCE(last_activity, login_time) < NOW() - INTERVAL ? DAY`, [LOG_KEEP_DAYS()])
+    .catch(() => {});
+}
 
 export type CrmRole = {role: string; displayRole: string; isAdmin: boolean; hasAccess: boolean};
 
@@ -42,18 +64,24 @@ const ROLE_NAME_TO_CODE: Record<string, string> = {
   'Legal Approval': 'LEGAL_APPROVAL',
 };
 
+const SESSION_AUDIENCE = 'session';
+const FILE_AUDIENCE = 'file';
+
+/** Every session token expires: users with an inactivity timeout after the max lifetime, "unlimited" users after the (long) absolute lifetime. */
 export const signSession = (uid: number, sid: string, unlimited = false) =>
-  jwt.sign(
-    {uid, sid},
-    JWT_SECRET(),
-    unlimited ? undefined : {expiresIn: `${Math.max(MAX_LIFETIME_MINUTES(), 60)}m`},
-  );
+  jwt.sign({uid, sid}, JWT_SECRET(), {
+    expiresIn: `${unlimited ? ABSOLUTE_LIFETIME_MINUTES() : Math.max(MAX_LIFETIME_MINUTES(), 60)}m`,
+    audience: SESSION_AUDIENCE,
+  });
+
+export const verifySession = (token: string) =>
+  jwt.verify(token, JWT_SECRET(), {audience: SESSION_AUDIENCE}) as {uid: number; sid: string; iat?: number};
 
 export const signFileToken = (fileId: string, userId: string) =>
-  jwt.sign({fileId, userId}, JWT_SECRET(), {expiresIn: '15m'});
+  jwt.sign({fileId, userId}, JWT_SECRET(), {expiresIn: '15m', audience: FILE_AUDIENCE});
 
 export const verifyFileToken = (token: string) =>
-  jwt.verify(token, JWT_SECRET()) as {fileId: string; userId: string};
+  jwt.verify(token, JWT_SECRET(), {audience: FILE_AUDIENCE}) as {fileId: string; userId: string};
 
 /** Portal level administrator (users_users.is_admin or a Super Admin role on any app). It does NOT grant CRM access. */
 export async function isAdminUser(userId: number) {
@@ -108,6 +136,7 @@ export async function createSessionRecord(
   userAgent: string | null,
   appName = 'CRM Dashboard',
 ) {
+  pruneSessionLog();
   const sid = crypto.randomUUID();
   const admin = await isAdminUser(userId);
   const timeout = await userTimeoutMinutes(userId, admin);
@@ -121,6 +150,15 @@ export async function createSessionRecord(
   );
   await pool.execute(`UPDATE ${USER_TABLES.users} SET last_login_at = NOW() WHERE id = ?`, [userId]).catch(() => {});
   return {sid, unlimited: timeout === 0};
+}
+
+/** Ends every session of a user except `exceptSid` (after a password change). */
+export async function endOtherSessions(userId: number, exceptSid?: string) {
+  await pool.execute(
+    `UPDATE ${USER_TABLES.session_logs} SET is_invalidated = 1, logout_time = COALESCE(logout_time, NOW())
+     WHERE user_id = ? AND is_invalidated = 0 AND session_id <> ?`,
+    [userId, exceptSid ?? ''],
+  );
 }
 
 export async function endSession(sid: string) {
@@ -146,26 +184,24 @@ export async function logAudit(
     .catch(() => {});
 }
 
-const sessionCache = new Map<string, {expiresAt: number; value: SessionCheck}>();
-export const clearSessionCache = () => sessionCache.clear();
-
-export async function authenticate(token: string | null): Promise<SessionCheck> {
-  if (!token) return {ok: false, reason: 'Please sign in first.'};
+export async function authenticate(token: string | null, options: AuthenticateOptions = {}): Promise<SessionCheck> {
+  const touch = options.touch !== false;
+  if (!token) return {ok: false, reason: 'Please sign in first.', reasonCode: 'no-session'};
   let payload: {uid: number; sid: string; iat?: number};
   try {
-    payload = jwt.verify(token, JWT_SECRET()) as {uid: number; sid: string; iat?: number};
+    payload = verifySession(token);
   } catch {
-    return {ok: false, reason: 'Your session has ended. Please sign in again.'};
+    return {ok: false, reason: 'Your session has ended. Please sign in again.', reasonCode: 'expired'};
   }
 
   const user = await findUser(String(payload.uid), true);
   if (!user || !user.is_active) {
-    return {ok: false, reason: 'This account is inactive or was not found.'};
+    return {ok: false, reason: 'This account is inactive or was not found.', reasonCode: 'inactive'};
   }
   if (user.force_logout_at && payload.iat) {
     const forced = Math.floor(new Date(user.force_logout_at).getTime() / 1000);
     if (payload.iat <= forced) {
-      return {ok: false, reason: 'Your session was ended by an administrator.'};
+      return {ok: false, reason: 'Your session was ended by an administrator.', reasonCode: 'ended-by-admin'};
     }
   }
 
@@ -187,7 +223,7 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
     [payload.sid, user.id],
   );
   if (!s || s.is_invalidated || s.logout_time) {
-    return {ok: false, reason: 'This session is not valid or was signed out.'};
+    return {ok: false, reason: 'This session is not valid or was signed out.', reasonCode: 'signed-out'};
   }
 
   const timeout = await userTimeoutMinutes(user.id, await isAdminUser(user.id));
@@ -200,13 +236,17 @@ export async function authenticate(token: string | null): Promise<SessionCheck> 
       return {
         ok: false,
         reason: `Your session ended after ${timeout} minutes without activity. Please sign in again.`,
+        reasonCode: 'idle',
       };
     }
   }
 
-  const expiresUpdate = timeout > 0 ? ', expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE)' : '';
-  const updateParams = timeout > 0 ? [timeout, payload.sid] : [payload.sid];
-  await pool.query(`UPDATE ${USER_TABLES.session_logs} SET last_activity = NOW()${expiresUpdate} WHERE session_id = ?`, updateParams);
+  // Background polling (touch: false) is checked like any request but does not count as activity, or an open tab would never time out.
+  if (touch) {
+    const expiresUpdate = timeout > 0 ? ', expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE)' : '';
+    const updateParams = timeout > 0 ? [timeout, payload.sid] : [payload.sid];
+    await pool.query(`UPDATE ${USER_TABLES.session_logs} SET last_activity = NOW()${expiresUpdate} WHERE session_id = ?`, updateParams);
+  }
 
   const name = user.full_name || user.username;
   const id = await syncCrmUser({
@@ -251,5 +291,5 @@ export function requireAuthority(actor: Actor, ...authorities: string[]) {
 
 // The HTTP layer in core/ knows only the port (core/http/session-port.ts); this is the implementation behind it.
 // Everything that used to be defined here is re-exported so the module imports stay as they are.
-export {SESSION_COOKIE, isHttps, sessionCookie, readCookie, withActor, type Actor, type SessionCheck};
+export {SESSION_COOKIE, sessionCookie, readCookie, withActor, type Actor, type SessionCheck};
 setAuthenticator(authenticate);

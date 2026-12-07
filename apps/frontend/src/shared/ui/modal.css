@@ -1,0 +1,31 @@
+/* Extras for shared/ui/Modal: sizes and the right side drawer. The base look (.modal-scrim, .modal) lives in the CRM base styles. */
+.modal.modal-size-sm {
+  width: 440px;
+}
+.modal.modal-size-lg {
+  width: 980px;
+}
+.modal.modal-size-xl {
+  width: 1240px;
+}
+.modal-scrim.modal-scrim-drawer {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+.modal.modal-drawer {
+  width: min(540px, 95vw);
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.18);
+}
+.modal.modal-drawer.modal-size-sm {
+  width: min(400px, 95vw);
+}
+.modal.modal-drawer.modal-size-lg {
+  width: min(760px, 95vw);
+}
+.modal.modal-drawer.modal-size-xl {
+  width: min(960px, 95vw);
+}

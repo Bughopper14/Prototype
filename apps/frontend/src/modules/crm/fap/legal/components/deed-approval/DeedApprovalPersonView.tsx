@@ -5,12 +5,7 @@ import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
 import {documentFileBadgeInfo, label, stakeholderFields, storedDocumentUrl} from '@liugong/shared';
 import {ChevronLeft} from 'lucide-react';
 import {useState} from 'react';
-
-const fmtPct = (v: any) => {
-  const n = Number(v || 0);
-  if (!Number.isFinite(n)) return '0';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
-};
+import {formatPercent} from '@/shared/lib/format';
 
 const initialsOf = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -143,7 +138,7 @@ export function DeedApprovalPersonView({
           <small>{subtitleParts.join(', ')}</small>
         </div>
         <span className="deed-holder-right">
-          <b>{pct > 0 ? `${fmtPct(pct)}%` : resolvedRole || '—'}</b>
+          <b>{pct > 0 ? `${formatPercent(pct)}%` : resolvedRole || '—'}</b>
         </span>
       </div>
 

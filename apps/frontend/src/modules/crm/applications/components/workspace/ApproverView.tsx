@@ -15,17 +15,7 @@ import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {AlertCircle, Check, ChevronRight, Clock, Lock, Paperclip, X} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
-
-function fmtShortDate(v?: string | null): string {
-  if (!v) return '';
-  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
-}
-
-function fmtSize(bytes?: number | null): string {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
+import {formatBytes, formatShortDateTime} from '@/shared/lib/format';
 
 function stripHtml(html?: string | null): string {
   if (!html) return '';
@@ -185,11 +175,11 @@ export function ApproverView() {
       : activeSt?.blockedReason || 'Approval starts automatically once this stage is submitted.'
     : heroAllApproved
       ? isLastStage
-        ? `Approved${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, ready for contract & disbursement`
-        : `All approvals complete${lastApprovedDec?.decidedAt ? ` on ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}, nothing is waiting on you`
+        ? `Approved${lastApprovedDec?.decidedAt ? ` on ${formatShortDateTime(lastApprovedDec.decidedAt)}` : ''}, ready for contract & disbursement`
+        : `All approvals complete${lastApprovedDec?.decidedAt ? ` on ${formatShortDateTime(lastApprovedDec.decidedAt)}` : ''}, nothing is waiting on you`
       : heroEnded
         ? `Submit the stage again to start Round ${roundNo + 1}.${itemsToApprove ? ' Approve the items below that are still rejected first.' : ''}`
-        : `${submittedBy}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${fmtShortDate(lastApprovedDec.decidedAt)}` : ''}`;
+        : `${submittedBy}${lastApprovedDec ? `, ${lastApprovedDec.by} approved ${formatShortDateTime(lastApprovedDec.decidedAt)}` : ''}`;
 
   // "Before you decide" summary metrics
   const stageItemScopes = ap.current
@@ -277,7 +267,7 @@ export function ApproverView() {
               tone: isApp ? 'green' : 'amber',
               title: isApp ? `${actorLabel} approved` : `Rejected by ${actorLabel}`,
               note: stripHtml(dec.remarks) || undefined,
-              timeText: fmtShortDate(dec.decidedAt),
+              timeText: formatShortDateTime(dec.decidedAt),
               sortTime,
             });
           }
@@ -289,7 +279,7 @@ export function ApproverView() {
           tone: 'amber',
           title: `${rejectedPart(c)} was rejected by ${c.by}`,
           note: stripHtml(c.remarks) || undefined,
-          timeText: fmtShortDate(c.decidedAt),
+          timeText: formatShortDateTime(c.decidedAt),
           sortTime: new Date(c.decidedAt).getTime() || 0,
         });
       }
@@ -329,7 +319,7 @@ export function ApproverView() {
           events[0]?.sortTime === Number.MAX_SAFE_INTEGER
             ? 'Now'
             : maxRealTime > 0
-              ? fmtShortDate(new Date(maxRealTime).toISOString())
+              ? formatShortDateTime(new Date(maxRealTime).toISOString())
               : events[0]?.timeText || '',
       });
     }
@@ -692,7 +682,7 @@ export function ApproverView() {
                             </button>
                             <span style={{fontSize: 11.5, color: '#64748b'}}>
                               {isPdf ? 'PDF' : 'FILE'}
-                              {firstFile?.fileSize ? `, ${fmtSize(firstFile.fileSize)}` : ''}
+                              {firstFile?.fileSize ? `, ${formatBytes(firstFile.fileSize, {placeholder: ''})}` : ''}
                             </span>
                           </>
                         ) : (

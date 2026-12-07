@@ -2,6 +2,7 @@
 import {deedExpiry} from '@/modules/crm/fap/legal/lib/deed-expiry';
 import {date} from '@/shared/lib/format';
 import {safeHtml} from '@/shared/lib/sanitize-html';
+import {SafeHtml} from '@/shared/ui/SafeHtml';
 import type {useMasterData} from '@/shared/master-data';
 
 export function DeedApprovalSummary({
@@ -64,7 +65,7 @@ export function DeedApprovalSummary({
       {cleanNotesHtml && (
         <div className="deed-drawer-notes-box">
           <span className="deed-drawer-notes-label">Notes</span>
-          <div className="deed-drawer-notes-body" dangerouslySetInnerHTML={{__html: cleanNotesHtml}} />
+          <SafeHtml className="deed-drawer-notes-body" html={cleanNotesHtml} />
         </div>
       )}
     </div>

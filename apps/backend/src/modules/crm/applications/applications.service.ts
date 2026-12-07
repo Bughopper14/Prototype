@@ -1,17 +1,21 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, formatCompanyName, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, formatCompanyName, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
+import {placeholders} from '../../../core/db/placeholders';
+import {APPLICATION_NUMBER_LOCK, BUSINESS_TIME_ZONE, DEED_DOCUMENT, FAP_DOCUMENT, PA_DOCUMENT, PIC_NOTIFICATION, fapNumberLock} from './constants';
 import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, recordActivity} from '../activity/activity-log';
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {newNotification, notifyUsers} from '../activity/notifications';
-import type {Actor as SessionActor} from '../../users/auth/session';
+import type {Actor} from '../../../core/http/session-port';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
 import {comparisonState} from '../fap/comparison-state';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {FapOcrRepository} from '../fap/fap-ocr.repository';
+import {PaOcrRepository} from '../preanalysis/comparison/pa-ocr.repository';
+import {PaScanTracker} from '../preanalysis/comparison/pa-scan-tracker';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
 import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.repository';
@@ -35,8 +39,9 @@ import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repos
 import {userId} from '../../../core/db/user-id';
 import {userName, userNames} from '../../../core/db/user-names';
 
-type Actor = SessionActor;
 const by = (actor: Actor) => userId(actor);
+const FAP_PROFILE = COMPARISON_PROFILES[0];
+const PA_PROFILE = COMPARISON_PROFILES[1];
 
 /** Labels of the two deed blockers: the dedupe of the submit blockers compares them, so they are written once. */
 const NO_DEED_LABEL = 'Minimum 1 Establishment Deed is required';
@@ -99,12 +104,6 @@ const shortDate = (value: Date | string) => {
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-/**
- * Applications on the crm_liugong design: header (crm_applications), FAP profile and primary contact, the customer
- * golden record, and the approval of its stages. Each application points at a workflow (crm_applications.workflow_freeze_id) that says
- * which stages it has, which fields and documents each stage requires, and which approval steps a stage, a group or a document has
- * (modules/approvals). An application has no stored status: what it is comes from its approval rounds.
- */
 /** Who a submit now waits for, for the audit trail. */
 const waitingOn = (steps: {authorityName: string; isPicMarketing: boolean}[]) => `Waiting on ${approverList(steps)}.`;
 
@@ -118,6 +117,12 @@ const quoted = (label: string, text?: string | null) => {
   return plain ? `${label}: "${plain}"` : '';
 };
 
+/**
+ * Applications on the crm_liugong design: header (crm_applications), FAP profile and primary contact, the customer
+ * golden record, and the approval of its stages. Each application points at a workflow (crm_applications.workflow_freeze_id) that says
+ * which stages it has, which fields and documents each stage requires, and which approval steps a stage, a group or a document has
+ * (modules/approvals). An application has no stored status: what it is comes from its approval rounds.
+ */
 @Injectable()
 export class ApplicationsService {
   constructor(
@@ -133,6 +138,8 @@ export class ApplicationsService {
     private readonly legalData: LegalRepository,
     private readonly documents: DocumentsRepository,
     private readonly fapOcr: FapOcrRepository,
+    private readonly paOcr: PaOcrRepository,
+    private readonly paScans: PaScanTracker,
     private readonly freezes: FapFreezeRepository,
     private readonly appFreeze: ApplicationFreezeRepository,
     private readonly paFreeze: PreAnalysisFreezeRepository,
@@ -217,7 +224,7 @@ export class ApplicationsService {
     const progress = rows.length
       ? (
           await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${rows.map(() => '?').join(',')})`,
+            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${placeholders(rows.length)})`,
             rows.map((r: any) => r.id),
           )
         )[0]
@@ -229,7 +236,7 @@ export class ApplicationsService {
     const picNames = await this.mktPics.names(rows.map((r: any) => r.mkt_pic_id));
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
-    const marks = appIds.map(() => '?').join(',');
+    const marks = placeholders(appIds.length);
     const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows]] = appIds.length
       ? await Promise.all([
           this.approvals.repo.stepsOfMany(appIds),
@@ -481,7 +488,7 @@ export class ApplicationsService {
                 }
                 if (rejectedChildStep.scope === 'SECTION' && rejectedChildStep.sectionCode) {
                   const mappedCodes = sectionDocCodes.get(rejectedChildStep.sectionCode) ?? [];
-                  if (rejectedChildStep.sectionCode === DEED_SECTION && mappedCodes.includes('DEED')) {
+                  if (rejectedChildStep.sectionCode === DEED_SECTION && mappedCodes.includes(DEED_DOCUMENT)) {
                     const deedNo = rejectedChildStep.subjectId
                       ? deedNumberById.get(String(rejectedChildStep.subjectId))
                       : '';
@@ -824,7 +831,8 @@ export class ApplicationsService {
       });
       // With the Document Comparison approval also in the workflow, the FAP document shows as approved only after that one too. Only what is shown
       // changes: the stored status stays APPROVED, it is what lets the comparison be asked for.
-      const comparison = d.documentCode === 'FAP' && d.approvalStatus === 'APPROVED' ? this.comparisonApproval(raw.templates, approval.current, d) : null;
+      const cmpProfile = comparisonProfileOfDocument(d.documentCode);
+      const comparison = cmpProfile && d.approvalStatus === 'APPROVED' ? this.comparisonApproval(raw.templates, approval.current, d, cmpProfile) : null;
       if (comparison && comparison.state !== 'APPROVED') {
         const rejected = comparison.state === 'REJECTED' || comparison.state === 'REOPENED';
         return {
@@ -836,9 +844,9 @@ export class ApplicationsService {
             reopened: false,
             again: false,
             canRequest: false,
-            waitingFor: sectionNames.get(COMPARISON_SECTION) || COMPARISON_SECTION,
+            waitingFor: sectionNames.get(cmpProfile!.section) || cmpProfile!.section,
             // the levels of that approval, so the document view shows who is asked and why it was returned
-            waitingSteps: approval.current.find(c => c.scope === 'SECTION' && c.sectionCode === COMPARISON_SECTION && !c.subjectId)?.steps || [],
+            waitingSteps: approval.current.find(c => c.scope === 'SECTION' && c.sectionCode === cmpProfile!.section && !c.subjectId)?.steps || [],
           },
         };
       }
@@ -847,7 +855,11 @@ export class ApplicationsService {
     const view = this.viewStage(cfg, progress);
     const fapStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'FAP')?.code;
     const fapStageProgress: any = progress.find((p: any) => p.stage_code === fapStageCode);
-    const fapSubmit = await this.fapSubmitState(id, raw.templates, (documentChecks as any[]).find(d => d.documentCode === 'FAP'), fapStageProgress);
+    const paStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'PRE_ANALYSIS')?.code;
+    const paDocument = (documentChecks as any[]).find(d => d.documentCode === PA_DOCUMENT);
+    const paStageProgress: any = progress.find((p: any) => p.stage_code === paStageCode);
+    const paSubmit = await this.paSubmitState(id, raw.templates, paDocument, progress.find((p: any) => p.stage_code === paStageCode));
+    const fapSubmit = await this.fapSubmitState(id, raw.templates, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapStageProgress);
     const customer: Record<string, any> = {...(saved?.customer || {}), id: app.business_partner_id};
     const profile = {
       ...(saved?.profile || {}),
@@ -871,7 +883,7 @@ export class ApplicationsService {
       this.statements.read(id),
       this.npwpPerusahaan.getByApplicationId(id),
       this.apps.pool.query<any[]>(
-        `SELECT updated_by FROM ${CRM.preanalysisForms} WHERE application_id=? LIMIT 1`,
+        `SELECT updated_by,is_preanalysis_form_locked FROM ${CRM.preanalysisForms} WHERE application_id=? LIMIT 1`,
         [id],
       ),
       this.apps.pool.query<any[]>(
@@ -879,6 +891,7 @@ export class ApplicationsService {
         [id],
       ),
     ]);
+    const paStage = {locked: !!Number(paTouchedRows[0]?.is_preanalysis_form_locked), lockedAt: paStageProgress?.submitted_at ?? null, closed: !!paStageProgress?.completed_at};
     const hasAnyWork =
       progress.some((p: any) => p.updated_by != null || p.is_locked || p.submitted_at || p.completed_at) ||
       documentsWithApproval.some((d: any) => (d.files || []).length > 0 || (d.approvalStatus && d.approvalStatus !== 'NOT_STARTED')) ||
@@ -926,8 +939,9 @@ export class ApplicationsService {
       fapFormLocked: !!Number(app.is_fap_form_locked),
       // once approved nothing new goes to the Document Comparison or Legal either
       fapStageApproved: fapStage.closed,
-      comparisonApproval: this.comparisonApproval(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === 'FAP')),
-      comparisonLocked: this.comparisonLocked(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === 'FAP'), fapSubmit, fapStage.closed),
+      comparisonApproval: this.comparisonApproval(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT)),
+      comparisonLocked: this.comparisonLocked(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapSubmit, fapStage.closed),
+      paComparisonApproval: this.comparisonApproval(raw.templates, approval.current, paDocument, PA_PROFILE),
       mktPic: app.mkt_pic_id ? {id: Number(app.mkt_pic_id), ...(picUser ?? {name: '', username: ''})} : null,
       createdBy: await userName(app.created_by),
       legal,
@@ -938,10 +952,13 @@ export class ApplicationsService {
       ...fapData,
       ...stmtData,
       fapSubmit,
+      paSubmit,
+      // the signed Pre-analysis stays as it is once it was handed in: the stage was submitted or approved, its approval runs or is done, or it was submitted without one
+      paComparisonLocked: !!Number(paTouchedRows[0]?.is_preanalysis_form_locked) || this.comparisonLocked(raw.templates, approval.current, paDocument, paSubmit, paStage.closed, PA_PROFILE),
       // what was submitted is locked: each file says whether it can still be removed, the document whether its file can be replaced
       documentChecks: this.withoutFileNotApproved(
         this.fileApprovals(
-          this.lockDocuments(documentsWithApproval, {cfg, progress, raw, rounds: approval.current, docMappings, legal, fapStageProgress, fapSubmit, fapStage}),
+          this.lockDocuments(documentsWithApproval, {cfg, progress, raw, rounds: approval.current, docMappings, legal, fapStageProgress, fapSubmit, fapStage, paSubmit, paStage}),
           {cfg, approval, legal},
         ),
       ).map(d => ({...d, status: checklistStatus(d), ...this.uploadRule(docMappings.get(String(d.documentCode || '').toUpperCase()), sectionNames)})),
@@ -974,6 +991,11 @@ export class ApplicationsService {
     } catch (e) {
       console.error('Checklist status not updated:', (e as Error).message);
     }
+  }
+
+  /** 404 when the application does not exist: the cheap check for routes that poll (the full `detail` runs dozens of queries). */
+  async assertExists(id: string): Promise<void> {
+    ensure(await this.apps.get(id), 'Application not found', 404);
   }
 
   async detailOr404(id: string, actor?: Actor): Promise<any> {
@@ -1012,7 +1034,7 @@ export class ApplicationsService {
         ...ACTIVITY_ITEM.form,
         actionType: 'UPDATE',
         title: `Saved Company NPWP${saved?.npwpNumber ? `: ${saved.npwpNumber}` : ''}`,
-        details: [saved?.companyName, saved?.registeredDate ? `Registered ${saved.registeredDate}` : null].filter(Boolean).join(' • ') || 'Updated crm_npwp_business_partner',
+        details: [saved?.companyName, saved?.registeredDate ? `Registered ${saved.registeredDate}` : null].filter(Boolean).join(', ') || 'Updated company NPWP',
       },
       actor,
     );
@@ -1033,25 +1055,28 @@ export class ApplicationsService {
     const pic = (await this.mktPics.names([mktPicId])).get(mktPicId);
     ensure(pic, 'Selected Marketing PIC was not found');
 
-    const placeholders = ids.map(() => '?').join(',');
-    const [existing] = await this.apps.pool.query<any[]>(
-      `SELECT a.id, a.application_number, a.mkt_pic_id, p.company_name
-       FROM ${CRM.applications} a
-       LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
-       WHERE a.id IN (${placeholders}) AND a.deleted_at IS NULL`,
-      ids,
-    );
-    ensure(existing.length > 0, 'No matching applications found');
+    const idMarks = placeholders(ids.length);
+    // the old PIC is read and the new one written in one transaction; the activity and the notifications follow after the commit
+    const existing = await this.db.transaction(async conn => {
+      const [rows] = await conn.query<any[]>(
+        `SELECT a.id, a.application_number, a.mkt_pic_id, p.company_name
+         FROM ${CRM.applications} a
+         LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id = a.id
+         WHERE a.id IN (${idMarks}) AND a.deleted_at IS NULL FOR UPDATE OF a`,
+        ids,
+      );
+      ensure(rows.length > 0, 'No matching applications found');
+      await conn.execute(
+        `UPDATE ${CRM.applications}
+         SET mkt_pic_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE id IN (${idMarks}) AND deleted_at IS NULL`,
+        [mktPicId, by(actor), ...ids],
+      );
+      return rows;
+    });
 
     const oldIds = existing.map((r: any) => r.mkt_pic_id).filter(Boolean);
     const oldNames = oldIds.length ? await this.mktPics.names(oldIds) : new Map();
-
-    await this.apps.pool.execute(
-      `UPDATE ${CRM.applications}
-       SET mkt_pic_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(3)
-       WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-      [mktPicId, by(actor), ...ids],
-    );
 
     const newPicLabel = pic.name || pic.username;
     for (const app of existing) {
@@ -1074,10 +1099,10 @@ export class ApplicationsService {
         try {
           await newNotification([mktPicId], {
             applicationId: app.id,
-            type: 'PIC',
+            type: PIC_NOTIFICATION,
             action: 'ASSIGNED',
             title: 'You were made PIC Marketing',
-            message: `${app.company_name || app.application_number} · by ${actor.name || actor.username}`,
+            message: `${app.company_name || app.application_number}, by ${actor.name || actor.username}`,
           });
         } catch (e) {
           console.error('Notification failed:', (e as Error).message);
@@ -1200,7 +1225,7 @@ export class ApplicationsService {
     const rejectedDeedsByApp = new Map<string, any[]>();
     for (const d of rejectedDeedRows) {
       const typeLabel = String(d.deed_type || '').toUpperCase() === 'AMENDMENT' ? 'Amendment deed' : 'Establishment deed';
-      const title = d.deed_number ? `${typeLabel} · No. ${d.deed_number}` : typeLabel;
+      const title = d.deed_number ? `${typeLabel} No. ${d.deed_number}` : typeLabel;
       const item = {
         id: d.id,
         applicationId: d.application_id,
@@ -1364,7 +1389,7 @@ export class ApplicationsService {
     const stepIds = pendingApprovals.map((p: any) => p.stepId).filter(Boolean);
     const stepMetaMap = new Map<string, any>();
     if (stepIds.length > 0) {
-      const ph = stepIds.map(() => '?').join(',');
+      const ph = placeholders(stepIds.length);
       const [metaRows] = await this.apps.pool.query<any[]>(
         `SELECT id, scope_type, stage_code, section_code, subject_id, document_checklist_id, document_code, started_at, round_no
          FROM ${CRM.applicationApprovalSteps}
@@ -1483,50 +1508,44 @@ export class ApplicationsService {
     // No FAP number is made here: Pre-analysis can run first, and the number is generated on demand (generateFapNumber).
     let applicationNumber = '';
     // The number is taken under a named lock, held until the application is stored, so two users never get the same one.
-    const lockConn = await this.db.pool.getConnection();
-    try {
-      const [lock] = await lockConn.query<any[]>('SELECT GET_LOCK(?, 10) AS ok', ['crm_application_number']);
-      ensure(Number(lock[0]?.ok) === 1, 'Another application is being created. Try again.', 409);
-      try {
-    await this.db.transaction(async conn => {
-      await this.partners.saveFromApplication(conn, partnerId, customer, profile, by(actor));
-      applicationNumber = await this.apps.nextApplicationNumber(conn, today, await this.partners.customerNo(conn, partnerId));
-      await this.apps.insert(
-        conn,
-        {
-          id,
-          applicationNumber,
-          applicationDate: today,
-          customerId: partnerId,
-          customerCategory: category,
-          branchId: await this.ids.idOf('branch', profile.branchCode, conn),
-          workflowFreezeId,
-          // the PIC Marketing is the account that enters the application, unless another user is chosen
-          mktPicId: Number.isInteger(Number(body.mktPicId)) && Number(body.mktPicId) > 0 ? Number(body.mktPicId) : Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null,
-        },
-        actor,
-      );
-      await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
-      if (body.npwpPerusahaan && typeof body.npwpPerusahaan === 'object') {
-        await this.npwpPerusahaan.upsertForApplication(id, body.npwpPerusahaan, by(actor), conn);
-      }
-      await this.documents.seedChecklist(conn, id, workflowFreezeId, by(actor));
-    });
-      } finally {
-        await lockConn.query('SELECT RELEASE_LOCK(?)', ['crm_application_number']);
-      }
-    } finally {
-      lockConn.release();
-    }
+    await this.db.withNamedLock(
+      APPLICATION_NUMBER_LOCK,
+      () =>
+        this.db.transaction(async conn => {
+          await this.partners.saveFromApplication(conn, partnerId, customer, profile, by(actor));
+          applicationNumber = await this.apps.nextApplicationNumber(conn, today, await this.partners.customerNo(conn, partnerId));
+          await this.apps.insert(
+            conn,
+            {
+              id,
+              applicationNumber,
+              applicationDate: today,
+              customerId: partnerId,
+              customerCategory: category,
+              branchId: await this.ids.idOf('branch', profile.branchCode, conn),
+              workflowFreezeId,
+              // the PIC Marketing is the account that enters the application, unless another user is chosen
+              mktPicId: Number.isInteger(Number(body.mktPicId)) && Number(body.mktPicId) > 0 ? Number(body.mktPicId) : Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null,
+            },
+            actor,
+          );
+          await this.profiles.saveProfile(conn, id, customer, profile, by(actor));
+          if (body.npwpPerusahaan && typeof body.npwpPerusahaan === 'object') {
+            await this.npwpPerusahaan.upsertForApplication(id, body.npwpPerusahaan, by(actor), conn);
+          }
+          await this.documents.seedChecklist(conn, id, workflowFreezeId, by(actor));
+        }),
+      'Another application is being created. Try again.',
+    );
     const company = String(customer.companyName).trim();
     const assignedPicId = Number(body.mktPicId);
     if (Number.isInteger(assignedPicId) && assignedPicId > 0 && assignedPicId !== Number(actor.portalUserId)) {
       await newNotification([assignedPicId], {
         applicationId: id,
-        type: 'PIC',
+        type: PIC_NOTIFICATION,
         action: 'ASSIGNED',
         title: 'You were made PIC Marketing',
-        message: `${company || applicationNumber} · by ${actor.name || actor.username}`,
+        message: `${company || applicationNumber}, by ${actor.name || actor.username}`,
       }).catch(e => console.error('Notification failed:', (e as Error).message));
     }
     const categoryName = category === 'EXISTING' ? 'Existing Customer' : 'New Customer';
@@ -1543,7 +1562,6 @@ export class ApplicationsService {
     return this.detailOr404(id, actor);
   }
 
-  /** Customer, FAP profile and primary contact (page 1). Fields not sent keep their saved value. */
   /**
    * A save made from a view of the application that is older than the stored one is refused (409), so one user does
    * not silently overwrite what another user saved meanwhile. `expected` is the `updatedAt` the screen loaded; without
@@ -1555,7 +1573,7 @@ export class ApplicationsService {
     const seen = (expected instanceof Date ? expected : new Date(String(expected))).getTime();
     ensure(Number.isFinite(seen), 'expectedUpdatedAt is not valid.', 422);
     const same = seen === new Date(app.updated_at).getTime() || Number(app.updated_by) === by(actor);
-    const time = new Date(app.updated_at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'});
+    const time = new Date(app.updated_at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE});
     if (!same) {
       const other = (await userName(app.updated_by)) || 'another user';
       throw new Problem(
@@ -1576,16 +1594,16 @@ export class ApplicationsService {
    * The approval of the Document Comparison section as its panel shows it (null when the workflow has none). It has its own state: when the FAP
    * document also has an approval of its own, that one is finished first and the checklist follows only it.
    */
-  private comparisonApproval(templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], current: any[], fap: any) {
-    if (!templates.some(t => t.scope === 'SECTION' && t.sectionCode === COMPARISON_SECTION)) return null;
-    const round = current.find(c => c.scope === 'SECTION' && c.sectionCode === COMPARISON_SECTION && !c.subjectId);
+  private comparisonApproval(templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], current: any[], fap: any, profile: ComparisonProfile = FAP_PROFILE) {
+    if (!templates.some(t => t.scope === 'SECTION' && t.sectionCode === profile.section)) return null;
+    const round = current.find(c => c.scope === 'SECTION' && c.sectionCode === profile.section && !c.subjectId);
     const steps: any[] = round?.steps || [];
     const state = comparisonState(steps, (fap?.files || []).map((f: any) => f.createdAt));
-    const documentFirst = templates.some(t => t.scope === 'DOCUMENT' && t.documentCode === 'FAP') && fap?.approvalStatus !== 'APPROVED';
+    const documentFirst = templates.some(t => t.scope === 'DOCUMENT' && t.documentCode === profile.document) && fap?.approvalStatus !== 'APPROVED';
     const blockedReason = !(fap?.files || []).length
-      ? 'Upload the signed FAP document first.'
+      ? `Upload the signed ${profile.documentName} document first.`
       : documentFirst
-        ? 'Approve the FAP document in the Document Checklist first.'
+        ? `Approve the ${profile.documentName} document in the Document Checklist first.`
         : null;
     return {state, blockedReason};
   }
@@ -1596,7 +1614,7 @@ export class ApplicationsService {
    * submit of the FAP stage); a new file starts not submitted.
    */
   private async fapSubmitState(applicationId: string, templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], fap: any, fapStage?: any) {
-    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === COMPARISON_SECTION) || (t.scope === 'DOCUMENT' && t.documentCode === 'FAP'));
+    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === COMPARISON_SECTION) || (t.scope === 'DOCUMENT' && t.documentCode === FAP_DOCUMENT));
     if (approved || !fap) return null;
     const files: any[] = fap.files || [];
     const file = files.find(f => f.isCurrent) || files[files.length - 1];
@@ -1612,9 +1630,9 @@ export class ApplicationsService {
    * approval is running or done, or without that approval the FAP document is in approval, approved or submitted; and once the FAP form is
    * the FAP stage is approved. A rejection or a new file opens it again.
    */
-  private comparisonLocked(templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], current: any[], fap: any, fapSubmit: any, stageApproved: boolean) {
+  private comparisonLocked(templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], current: any[], fap: any, fapSubmit: any, stageApproved: boolean, profile: ComparisonProfile = FAP_PROFILE) {
     if (stageApproved || fapSubmit?.submitted) return true;
-    const comparison = this.comparisonApproval(templates, current, fap);
+    const comparison = this.comparisonApproval(templates, current, fap, profile);
     if (comparison) return comparison.state === 'OPEN' || comparison.state === 'APPROVED';
     return fap?.approvalStatus === 'IN_APPROVAL' || fap?.approvalStatus === 'APPROVED';
   }
@@ -1634,7 +1652,7 @@ export class ApplicationsService {
    */
   private uploadRule(mapping: {targetType?: string; targetCode: string; blockManualUpload: boolean} | undefined, sectionNames: Map<string, string>) {
     const blockManualUpload = !!mapping?.blockManualUpload;
-    const uploadVia = blockManualUpload && mapping!.targetCode === COMPARISON_SECTION ? sectionNames.get(mapping!.targetCode) || mapping!.targetCode : null;
+    const uploadVia = blockManualUpload && comparisonProfileOfSection(mapping!.targetCode) ? sectionNames.get(mapping!.targetCode) || mapping!.targetCode : null;
     return {
       blockManualUpload,
       uploadVia,
@@ -1646,7 +1664,7 @@ export class ApplicationsService {
   /** The files of the checklist with what is locked (see workflow/file-locks): worked out from the stage submits, the deeds and the plain FAP submit. */
   private lockDocuments(
     documents: any[],
-    c: {cfg: WorkflowConfig; progress: any[]; raw: any; rounds: any[]; docMappings: Map<string, any>; legal: any; fapStageProgress: any; fapSubmit: any; fapStage: FapStage},
+    c: {cfg: WorkflowConfig; progress: any[]; raw: any; rounds: any[]; docMappings: Map<string, any>; legal: any; fapStageProgress: any; fapSubmit: any; fapStage: FapStage; paSubmit?: any; paStage?: FapStage},
   ) {
     const submittedAt = (stageCode?: string | null) => c.progress.find((p: any) => p.stage_code === stageCode)?.submitted_at ?? null;
     const deeds = ((c.legal.deeds || []) as any[]).map(d => {
@@ -1656,23 +1674,33 @@ export class ApplicationsService {
       const asked = started.length ? new Date(Math.min(...started)) : d.approvedAt ?? null;
       return {frozen: !!d.frozen, submittedAt: d.frozen ? asked : null, stakeholderIds: (d.stakeholders || []).map((s: any) => s.id)};
     });
+    const ownStage = (stageCode?: string | null): FapStage => {
+      if (!stageCode) return c.fapStage;
+      // a stage that has no progress row yet is not started: open
+      const p = c.progress.find((x: any) => x.stage_code === stageCode);
+      return {locked: !!p?.is_locked, lockedAt: p?.submitted_at ?? null, closed: !!p?.completed_at};
+    };
     return documents.map(d => {
       const mapping = d.documentCode ? c.docMappings.get(String(d.documentCode).toUpperCase()) : undefined;
       const parentStage = mapping?.targetType === 'FORM' ? c.cfg.stages.find(s => s.formCode === mapping.targetCode)?.code : null;
       const ofDeeds = mapping?.targetCode === DEED_SECTION;
-      const plainFile = d.documentCode === 'FAP' && c.fapSubmit?.submitted ? d.files?.find((f: any) => f.isCurrent) || d.files?.[d.files.length - 1] : null;
+      const profile = comparisonProfileOfDocument(d.documentCode);
+      const submitOf = profile?.key === 'pa' ? c.paSubmit : c.fapSubmit;
+      const stageOf: FapStage = profile?.key === 'pa' ? c.paStage! : c.fapStage;
+      const plainFile = profile && submitOf?.submitted ? d.files?.find((f: any) => f.isCurrent) || d.files?.[d.files.length - 1] : null;
       const locks = lockDocument(d, {
         ownApproval: c.raw.templates.some((t: any) => t.scope === 'DOCUMENT' && t.stageCode === d.stageCode && t.documentCode === d.documentCode),
         stageSubmittedAt: [submittedAt(d.stageCode), submittedAt(parentStage), ofDeeds ? c.fapStageProgress?.submitted_at : null],
         submittedFileId: plainFile?.id,
-        fapStage: mapping ? c.fapStage : undefined,
-        openUntilApproved: ofDeeds || mapping?.targetCode === COMPARISON_SECTION,
+        // a document with no form or section closes with its own stage (the FAP stage when it has none)
+        fapStage: mapping || profile ? stageOf : ownStage(d.stageCode),
         deeds: ofDeeds ? deeds : undefined,
       });
-      if (d.documentCode !== 'FAP') return locks;
-      // the signed FAP is one file: a new one takes its place until the stage is approved, except while an approval about it runs
-      const running = d.approvalStatus === 'IN_APPROVAL' || this.comparisonApproval(c.raw.templates, c.rounds, d)?.state === 'OPEN';
-      return {...locks, replaceLocked: c.fapStage.closed || running};
+      if (!profile) return locks;
+      // the signed document (FAP, Pre-analysis) is one file: a new one takes its place until the stage is approved, except while an approval about it runs
+      const running = d.approvalStatus === 'IN_APPROVAL' || this.comparisonApproval(c.raw.templates, c.rounds, d, profile)?.state === 'OPEN';
+      // the signed file also closes when its stage is submitted (what was rejected opens again with the stage)
+      return {...locks, replaceLocked: stageOf.closed || stageOf.locked || running};
     });
   }
 
@@ -1692,6 +1720,45 @@ export class ApplicationsService {
         return rounds.filter(r => r.scope === 'SECTION' && r.sectionCode === parent.code && (!deeds.length || deeds.includes(r.subjectId)));
       });
     });
+  }
+
+  /**
+   * With no approval on the Pre-analysis document (nor on its comparison section) the signed file is only submitted: nobody decides on it. Null when the
+   * workflow has an approval for it. Submitted = the review of the current file is closed; a rejection of the Pre-analysis stage afterwards opens it again.
+   */
+  private async paSubmitState(applicationId: string, templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], pa: any, paStage?: any) {
+    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === PA_PROFILE.section) || (t.scope === 'DOCUMENT' && t.documentCode === PA_DOCUMENT));
+    if (approved || !pa) return null;
+    const files: any[] = pa.files || [];
+    const file = files.find(f => f.isCurrent) || files[files.length - 1];
+    const review: any = file ? await this.paOcr.read(applicationId, file.id) : null;
+    const reopened = paStage?.approval_status === 'REJECTED' && new Date(review?.reviewedAt || 0) <= new Date(paStage.decided_at || 0);
+    const submitted = review?.status === 'APPROVED' && !reopened;
+    return {submitted, by: submitted ? review.reviewedBy : null, at: submitted ? review.reviewedAt : null, hasFile: !!file, hasReview: !!review};
+  }
+
+  /** "Submit Pre-analysis Document" for a workflow without that approval: closes the review of the current signed file, so it shows as submitted. */
+  async submitPaDocument(id: string, actor: Actor) {
+    const app = await this.apps.get(id);
+    ensure(app, 'Application not found', 404);
+    const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
+    const docs = await this.documents.read(id);
+    const pa = docs.find(d => d.documentCode === PA_DOCUMENT);
+    const cfg = await this.config.load(app.workflow_freeze_id);
+    const paStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'PRE_ANALYSIS')?.code;
+    const progress = await this.apps.stageProgress(id);
+    const state = await this.paSubmitState(id, templates, pa, progress.find((p: any) => p.stage_code === paStageCode));
+    ensure(state, 'This document is submitted through its approval.', 422);
+    ensure(state.hasFile, 'Upload the signed Pre-analysis document first.', 422);
+    ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
+    ensure(!state.submitted, 'This file is already submitted.', 409);
+    const file = pa!.files.find((f: any) => f.isCurrent) || pa!.files[pa!.files.length - 1];
+    await this.paOcr.close(id, file.id, undefined, by(actor));
+    await recordActivity(
+      {applicationId: id, ...ACTIVITY_ITEM.paComparison, actionType: 'SUBMIT', title: 'Signed Pre-analysis submitted', details: 'No approval step for this document.'},
+      actor,
+    );
+    return this.detailOr404(id, actor);
   }
 
   /** "Submit FAP Document" for a workflow without that approval: closes the review of the current signed file, so it shows as submitted. */
@@ -1718,9 +1785,9 @@ export class ApplicationsService {
   }
 
   /** Has the FAP document an approval of its own in this workflow? Then the checklist follows that one, not the Document Comparison. */
-  private async fapHasOwnApproval(conn: any, workflowFreezeId: string) {
+  private async fapHasOwnApproval(conn: any, workflowFreezeId: string, profile: ComparisonProfile = FAP_PROFILE) {
     const [rows] = await conn.query(
-      `SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND scope_type='DOCUMENT' AND document_code='FAP' LIMIT 1`,
+      `SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND scope_type='DOCUMENT' AND document_code='${profile.document}' LIMIT 1`,
       [workflowFreezeId],
     );
     return (rows as any[]).length > 0;
@@ -1834,24 +1901,17 @@ export class ApplicationsService {
     const cfg = await this.config.load(app.workflow_freeze_id);
     ensure(!app.fap_registration_number, 'This application already has a FAP number.', 409);
     const today = businessToday();
-    const lockName = `crm_fap_number_${today.slice(0, 4)}`;
     let fapNumber = '';
-    const lockConn = await this.db.pool.getConnection();
-    try {
-      const [lock] = await lockConn.query<any[]>('SELECT GET_LOCK(?, 10) AS ok', [lockName]);
-      ensure(Number(lock[0]?.ok) === 1, 'Another FAP number is being generated. Try again.', 409);
-      try {
-        await this.db.transaction(async conn => {
+    await this.db.withNamedLock(
+      fapNumberLock(today.slice(0, 4)),
+      () =>
+        this.db.transaction(async conn => {
           fapNumber = await this.apps.nextFapNumber(conn, today);
           ensure(await this.apps.setFapNumber(conn, id, fapNumber, actor), 'This application already has a FAP number.', 409);
           // the number is not FAP work (Pre-analysis asks for it too): the FAP stage is not marked as started
-        });
-      } finally {
-        await lockConn.query('SELECT RELEASE_LOCK(?)', [lockName]);
-      }
-    } finally {
-      lockConn.release();
-    }
+        }),
+      'Another FAP number is being generated. Try again.',
+    );
     await recordActivity(
       {
         applicationId: id,
@@ -1879,6 +1939,9 @@ export class ApplicationsService {
     const stage = cfg.stageByCode.get(stageCode);
     ensure(stage, `Stage ${stageCode} is not in this application's workflow.`, 404);
     const shows = (st: {formCode: string | null}) => screenOfForm(st.formCode) === 'FAP';
+    // a signed Pre-analysis that is still being read would write its result into the stage after it is locked: wait a moment for it, else ask to try again
+    if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS')
+      ensure(await this.paScans.settle(id, 20_000), 'The signed Pre-analysis is still being read. Try again in a moment.', 409);
     let pending: AppStep[] = [];
     // What this stage still lacks (its required fields, mandatory documents, and the deeds when they belong to it), read before the transaction
     const gaps = await this.approvalGaps(id, app0, stage.code);
@@ -1914,7 +1977,11 @@ export class ApplicationsService {
       if (shows(stage)) await this.closeFapReview(conn, id, remarks, actor);
       await this.apps.saveStageProgress(conn, id, stage.code, {isLocked: true, submitted: true, clearCompleted: true}, actor);
       if (shows(stage)) await this.apps.updateFap(conn, id, {is_fap_form_locked: 1}, by(actor));
-      if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.setLocked(conn, id, true);
+      if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') {
+        // like the FAP: handing in the stage accepts the signed Pre-analysis, the differences stay recorded and the review closes (before the freeze copies them)
+        await this.paOcr.closeCurrent(conn, id, undefined, by(actor));
+        await this.paFreeze.setLocked(conn, id, true);
+      }
       const scope: ScopeRef = {type: 'STAGE', stageCode: stage.code};
       const started = await this.startIfIdle(conn, app, scope, actor);
       pending = pending.concat(started);
@@ -1961,7 +2028,7 @@ export class ApplicationsService {
        WHERE c.application_id=? AND c.comparison_status IN ('HAS_DIFFERENCES','MATCHED','APPROVED') AND c.document_file_id=(
          SELECT f.id FROM ${CRM.applicationDocumentFiles} f
          JOIN ${CRM.applicationDocumentChecklists} k ON k.id=f.checklist_id
-         JOIN ${CRM.masterDocumentTypes} t ON t.id=k.document_type_id AND t.code='FAP'
+         JOIN ${CRM.masterDocumentTypes} t ON t.id=k.document_type_id AND t.code='${FAP_DOCUMENT}'
          WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1 ORDER BY f.uploaded_at DESC,f.created_at DESC,f.id DESC LIMIT 1
        )`,
       [id, id],
@@ -1986,16 +2053,18 @@ export class ApplicationsService {
               (SELECT COUNT(*) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS files,
               (SELECT COUNT(*) FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=sd.workflow_freeze_id
                   AND ((a.stage_code=sd.stage_code AND a.document_code=sd.document_code)
-                    OR (sd.document_code='FAP' AND a.scope_type='SECTION' AND a.section_code='${COMPARISON_SECTION}'))) AS approvals
+                    ${COMPARISON_PROFILES.map(p => `OR (sd.document_code='${p.document}' AND a.scope_type='SECTION' AND a.section_code='${p.section}')`).join(' ')})) AS approvals
        FROM ${CRM.applicationDocumentChecklists} c
        JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id=c.workflow_freeze_id AND sd.stage_code=c.stage_code AND sd.document_code=c.document_code
        JOIN ${CRM.masterDocumentTypes} t ON t.id=c.document_type_id
        WHERE c.application_id=?
          AND ((c.stage_code=? AND sd.is_mandatory=1)
-           OR (c.document_code='FAP' AND EXISTS(
+           ${COMPARISON_PROFILES.map(
+             p => `OR (c.document_code='${p.document}' AND EXISTS(
                  SELECT 1 FROM ${CRM.frozenWorkflowStageFields} sf JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code
-                 WHERE sf.workflow_freeze_id=c.workflow_freeze_id AND sf.stage_code=? AND sf.is_mandatory=1 AND ff.section_code='${COMPARISON_SECTION}')))`,
-      [id, stageCode, stageCode],
+                 WHERE sf.workflow_freeze_id=c.workflow_freeze_id AND sf.stage_code=? AND sf.is_mandatory=1 AND ff.section_code='${p.section}'))`,
+           ).join(' ')})`,
+      [id, stageCode, ...COMPARISON_PROFILES.map(() => stageCode)],
     );
     const pending = (rows as any[]).filter(r => (Number(r.approvals) > 0 ? r.approval_status !== 'APPROVED' : Number(r.files) === 0));
     if (pending.length) {
@@ -2081,7 +2150,7 @@ export class ApplicationsService {
     await this.assertGroupStagesDone(conn, id, step, 'approved');
     if (step.scope !== 'STAGE' || !step.stageCode) return;
     await this.assertMandatoryDocumentsVerified(conn, id, step.stageCode);
-    await this.assertComparisonApproved(conn, id, step);
+    for (const profile of COMPARISON_PROFILES) await this.assertComparisonApproved(conn, id, step, profile);
     await this.assertRowsApproved(conn, id, step);
   }
 
@@ -2105,6 +2174,24 @@ export class ApplicationsService {
         [id],
       );
       const submittedAt = (await this.apps.stageProgress(id, conn)).find((p: any) => p.stage_code === step.stageCode)?.submitted_at;
+      if (every) {
+        // a deed that is only in the FAP form (number and date there, nothing stored) would be locked without any approval
+        const [[profile]] = await conn.query(
+          `SELECT establishment_act_no, latest_deed_no FROM ${CRM.fapApplicationProfiles} WHERE application_id=?`,
+          [id],
+        );
+        const stored = new Set((subjects as any[]).map(x => String(x.deed_number || '').trim().toLowerCase()));
+        for (const [kind, no] of [['Establishment Deed', profile?.establishment_act_no], ['Amendment Deed', profile?.latest_deed_no]] as const) {
+          const n = String(no || '').trim();
+          if (n && !stored.has(n.toLowerCase())) {
+            open.push({
+              target: 'LEGAL',
+              label: `${kind} ${n} is in the FAP form but not saved as a deed`,
+              detail: 'Open the Legal tab and use Fix on that row (correct the number or date), then submit it for approval',
+            });
+          }
+        }
+      }
       const [steps] = await conn.query(
         `SELECT subject_id, round_no, sort_order, status, authority_name, is_pic_marketing FROM ${CRM.applicationApprovalSteps} WHERE application_id=? AND scope_type='SECTION' AND section_code=? ORDER BY round_no, sort_order`,
         [id, sectionCode],
@@ -2218,7 +2305,11 @@ export class ApplicationsService {
   private async submitBlockers(conn: any, id: string, workflowFreezeId: string, stageCode: string) {
     const step = {scope: 'STAGE', stageCode, workflowFreezeId} as AppStep;
     const waiting: {target: string; label: string; detail?: string}[] = [];
-    for (const check of [() => this.assertMandatoryDocumentsVerified(conn, id, stageCode), () => this.assertComparisonApproved(conn, id, step), () => this.assertRowsApproved(conn, id, step, true)]) {
+    for (const check of [
+      () => this.assertMandatoryDocumentsVerified(conn, id, stageCode),
+      ...COMPARISON_PROFILES.map(profile => () => this.assertComparisonApproved(conn, id, step, profile)),
+      () => this.assertRowsApproved(conn, id, step, true),
+    ]) {
       try {
         await check();
       } catch (e) {
@@ -2239,11 +2330,14 @@ export class ApplicationsService {
       if (!waiting.some(w => w.label === d.name))
         waiting.push({target: 'DOCUMENTS', label: d.name, detail: d.approval_status === 'REJECTED' ? 'Rejected' : "Haven't approved yet"});
     // the FAP document is approved through the Document Comparison: one line for it is enough, unless it has an approval of its own
-    if (waiting.some(w => w.label === 'Document Comparison') && !(await this.fapHasOwnApproval(conn, workflowFreezeId))) {
-      const [[fap]] = await conn.query(`SELECT name FROM ${CRM.masterDocumentTypes} WHERE code='FAP' LIMIT 1`);
-      return waiting.filter(w => w.label !== fap?.name);
+    let shown = waiting;
+    for (const profile of COMPARISON_PROFILES) {
+      if (shown.some(w => w.label === profile.label) && !(await this.fapHasOwnApproval(conn, workflowFreezeId, profile))) {
+        const [[doc]] = await conn.query(`SELECT name FROM ${CRM.masterDocumentTypes} WHERE code=? LIMIT 1`, [profile.document]);
+        shown = shown.filter(w => w.label !== doc?.name);
+      }
     }
-    return waiting;
+    return shown;
   }
 
   /**
@@ -2287,24 +2381,24 @@ export class ApplicationsService {
    * Like the deeds: a stage whose workflow has the approval of the Document Comparison section is approved only after it, mandatory or not. Both
    * the newest round and the FAP document must be APPROVED (a new file after the approval asks for it again).
    */
-  private async assertComparisonApproved(conn: any, id: string, step: AppStep) {
+  private async assertComparisonApproved(conn: any, id: string, step: AppStep, profile: ComparisonProfile = FAP_PROFILE) {
     const [places] = await conn.query(
-      `SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND stage_code=? AND scope_type='SECTION' AND section_code='${COMPARISON_SECTION}' LIMIT 1`,
+      `SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND stage_code=? AND scope_type='SECTION' AND section_code='${profile.section}' LIMIT 1`,
       [step.workflowFreezeId, step.stageCode],
     );
     if (!(places as any[]).length) return;
     const [steps] = await conn.query(
-      `SELECT round_no,status,authority_name,is_pic_marketing FROM ${CRM.applicationApprovalSteps} WHERE application_id=? AND scope_type='SECTION' AND section_code='${COMPARISON_SECTION}'`,
+      `SELECT round_no,status,authority_name,is_pic_marketing FROM ${CRM.applicationApprovalSteps} WHERE application_id=? AND scope_type='SECTION' AND section_code='${profile.section}'`,
       [id],
     );
     const last = Math.max(0, ...(steps as any[]).map(x => Number(x.round_no)));
     const round = (steps as any[]).filter(x => Number(x.round_no) === last);
-    const [docs] = await conn.query(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND document_code='FAP'`, [id]);
+    const [docs] = await conn.query(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND document_code='${profile.document}'`, [id]);
     const unapproved = round.filter(x => x.status !== 'APPROVED');
-    if (round.length && !unapproved.length && (docs as any[]).every(d => d.approval_status === 'APPROVED') && !(await this.documents.comparisonStale(conn, id))) return;
+    if (round.length && !unapproved.length && (docs as any[]).every(d => d.approval_status === 'APPROVED') && !(await this.documents.comparisonStale(conn, id, profile.document))) return;
     const who = approverList(unapproved.map(stepApprover));
     const detail = unapproved.some(x => x.status === 'REJECTED') ? 'Rejected' : who ? `Haven't approved yet by ${who}` : "Haven't approved yet";
-    throw new Problem(422, `Document Comparison is not approved yet (${detail})`, [], [{target: 'DOCUMENTS', label: 'Document Comparison', detail}]);
+    throw new Problem(422, `${profile.label} is not approved yet (${detail})`, [], [{target: 'DOCUMENTS', label: profile.label, detail}]);
   }
 
   /**
@@ -2411,18 +2505,19 @@ export class ApplicationsService {
       [app.workflow_freeze_id, sectionCode],
     );
     ensure(places[0], 'This section has no approval in the workflow.', 422);
-    if (sectionCode === COMPARISON_SECTION) {
-      const fapRow = await this.documents.checklistRow(this.db.pool, id, 'FAP');
-      const fapInfo = fapRow ? await this.documents.approvalRow(id, fapRow.id) : null;
-      ensure(fapInfo && fapInfo.fileCount > 0, 'Upload the signed FAP document before submitting for approval.', 422);
+    const profile = comparisonProfileOfSection(sectionCode);
+    if (profile) {
+      const docRow = await this.documents.checklistRow(this.db.pool, id, profile.document);
+      const docInfo = docRow ? await this.documents.approvalRow(id, docRow.id) : null;
+      ensure(docInfo && docInfo.fileCount > 0, `Upload the signed ${profile.documentName} document before submitting for approval.`, 422);
     }
     let pending: AppStep[] = [];
     await this.db.transaction(async conn => {
-      const isComparison = sectionCode === COMPARISON_SECTION;
-      const fapRow = isComparison ? await this.documents.checklistRow(conn, id, 'FAP') : null;
-      const ownApproval = isComparison && (await this.fapHasOwnApproval(conn, app.workflow_freeze_id));
-      // the FAP document's own approval comes first, the Document Comparison after it
-      ensure(!ownApproval || fapRow?.approval_status === 'APPROVED', 'Approve the FAP document in the Document Checklist first.', 422);
+      const isComparison = !!profile;
+      const fapRow = profile ? await this.documents.checklistRow(conn, id, profile.document) : null;
+      const ownApproval = !!profile && (await this.fapHasOwnApproval(conn, app.workflow_freeze_id, profile));
+      // the document's own approval comes first, the comparison approval after it
+      ensure(!ownApproval || fapRow?.approval_status === 'APPROVED', `Approve the ${profile?.documentName} document in the Document Checklist first.`, 422);
       pending = (
         await this.approvals.startScope(
           conn,
@@ -2430,7 +2525,7 @@ export class ApplicationsService {
           {type: 'SECTION', stageCode: places[0].stage_code, sectionCode, subjectId: null},
           actor,
           // a new FAP file after the last round needs a new one
-          {changedAfterApproval: isComparison && (await this.documents.comparisonStale(conn, id))},
+          {changedAfterApproval: isComparison && (await this.documents.comparisonStale(conn, id, profile!.document))},
         )
       ).pending;
       // without an approval of its own the FAP document follows this one
@@ -2508,9 +2603,11 @@ export class ApplicationsService {
     // and what still waits for its approval (a document or missing deed already listed is not listed twice)
     const waiting = await this.submitBlockers(this.db.pool, id, app.workflow_freeze_id, stageCode);
     const merged = this.mergeSubmitBlockers(checkData.gaps, waiting);
-    const [comparisonStale, fapHasOwnApproval] = await Promise.all([
+    const [comparisonStale, fapHasOwnApproval, paComparisonStale, paHasOwnApproval] = await Promise.all([
       this.documents.comparisonStale(this.db.pool, id),
       this.fapHasOwnApproval(this.db.pool, app.workflow_freeze_id),
+      this.documents.comparisonStale(this.db.pool, id, PA_PROFILE.document),
+      this.fapHasOwnApproval(this.db.pool, app.workflow_freeze_id, PA_PROFILE),
     ]);
     const progress = calculateWeightedStageProgress({
       stageCode,
@@ -2520,6 +2617,7 @@ export class ApplicationsService {
       comparisonRequiredOnStage: checkData.comparisonRequired,
       fapHasOwnApproval,
       comparisonStale,
+      pa: {comparisonRequiredOnStage: checkData.paComparisonRequired, hasOwnApproval: paHasOwnApproval, comparisonStale: paComparisonStale},
       mergedGapsCount: merged.length,
     });
     return {missing: merged, progress};
@@ -2562,8 +2660,9 @@ export class ApplicationsService {
         if (step.scope === 'SECTION' && step.sectionCode === DEED_SECTION && step.subjectId)
           await this.syncDeedApproval(conn, id, step.subjectId, 'REJECTED', actor, String(input.remarks ?? '').trim() || null);
         const why = String(input.remarks ?? '').trim() || null;
-        if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION && !(await this.fapHasOwnApproval(conn, app.workflow_freeze_id))) {
-          const fapRow = await this.documents.checklistRow(conn, id, 'FAP');
+        const stepProfile = step.scope === 'SECTION' ? comparisonProfileOfSection(step.sectionCode) : undefined;
+        if (stepProfile && !(await this.fapHasOwnApproval(conn, app.workflow_freeze_id, stepProfile))) {
+          const fapRow = await this.documents.checklistRow(conn, id, stepProfile.document);
           if (fapRow) await this.documents.setApproval(conn, fapRow.id, 'REJECTED', by(actor), why);
         }
         if (step.scope === 'DOCUMENT' && step.checklistId) await this.documents.setApproval(conn, step.checklistId, 'REJECTED', by(actor), why);
@@ -2586,8 +2685,9 @@ export class ApplicationsService {
           const under = await this.approvals.reopenUnder(conn, id, stageCodes, actor, step.scope === 'GROUP' ? input.keepApproved : undefined, stageOnly ? chosen : undefined);
           for (const checklistId of under.documents) await this.documents.setApproval(conn, checklistId, 'REJECTED', by(actor), why, true);
           // a FAP document without an approval of its own follows the Document Comparison section: opened again, the document follows
-          if (under.sections.includes(COMPARISON_SECTION) && !(await this.fapHasOwnApproval(conn, app.workflow_freeze_id))) {
-            const fapRow = await this.documents.checklistRow(conn, id, 'FAP');
+          for (const profile of COMPARISON_PROFILES) {
+            if (!under.sections.includes(profile.section) || (await this.fapHasOwnApproval(conn, app.workflow_freeze_id, profile))) continue;
+            const fapRow = await this.documents.checklistRow(conn, id, profile.document);
             if (fapRow) await this.documents.setApproval(conn, fapRow.id, 'REJECTED', by(actor), why, true);
           }
           for (const row of under.rows)
@@ -2601,8 +2701,9 @@ export class ApplicationsService {
           await this.documents.approveDeedFiles(conn, id, app.workflow_freeze_id, scope.subjectId, by(actor));
         }
         const note = String(input.remarks ?? '').trim() || null;
-        if (scope.type === 'SECTION' && scope.sectionCode === COMPARISON_SECTION && !(await this.fapHasOwnApproval(conn, app.workflow_freeze_id))) {
-          const fapRow = await this.documents.checklistRow(conn, id, 'FAP');
+        const scopeProfile = scope.type === 'SECTION' ? comparisonProfileOfSection(scope.sectionCode) : undefined;
+        if (scopeProfile && !(await this.fapHasOwnApproval(conn, app.workflow_freeze_id, scopeProfile))) {
+          const fapRow = await this.documents.checklistRow(conn, id, scopeProfile.document);
           if (fapRow) await this.documents.setApproval(conn, fapRow.id, 'APPROVED', by(actor), note);
         }
         if (scope.type === 'DOCUMENT' && scope.checklistId) await this.documents.setApproval(conn, scope.checklistId, 'APPROVED', by(actor), note);
@@ -2644,7 +2745,7 @@ export class ApplicationsService {
     if (result.nextPending.length) {
       await this.approvals.notifyPending(result.nextPending, actor, {applicationId: id, company: label.company, subjectName: decided.displayName});
     }
-    await this.notifyDecision(id, app, cfg, result, decided, label.company, actor, input.remarks);
+    await this.notifyDecision(id, app, result, decided, label.company, actor, input.remarks);
     await recordActivity(
       {
         applicationId: id,
@@ -2676,7 +2777,6 @@ export class ApplicationsService {
   private async notifyDecision(
     applicationId: string,
     app: any,
-    _cfg: WorkflowConfig,
     result: {step: AppStep; scopeApproved: boolean; rejected: boolean},
     decided: {name: string; displayName: string; level: number},
     company: string,
@@ -2693,7 +2793,7 @@ export class ApplicationsService {
     const note = String(remarks ?? '').trim();
     const step = result.step;
     const isDeed = step.scope === 'SECTION' && step.sectionCode === DEED_SECTION;
-    const isComparison = step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION;
+    const isComparison = step.scope === 'SECTION' && !!comparisonProfileOfSection(step.sectionCode);
     const type = isDeed ? 'DEED' : isComparison ? 'COMPARISON' : step.scope === 'DOCUMENT' ? 'DOCUMENT' : 'WORKFLOW';
     const stageCode = step.stageCode ?? null;
 
@@ -2704,8 +2804,8 @@ export class ApplicationsService {
         stageCode,
         type,
         action: 'REJECTED',
-        title: `${decided.displayName} · level ${decided.level} was rejected`,
-        message: `${company ? `${company} · ` : ''}${detail}`,
+        title: `${decided.displayName}, level ${decided.level} was rejected`,
+        message: `${company ? `${company} - ` : ''}${detail}`,
       });
       return;
     }
@@ -2720,15 +2820,15 @@ export class ApplicationsService {
         action: 'APPROVED',
         title: result.scopeApproved
           ? `Legal approved ${decided.displayName}`
-          : `${decided.displayName} · level ${decided.level} approved`,
-        message: `${company ? `${company} · ` : ''}${approveDetail}`,
+          : `${decided.displayName}, level ${decided.level} approved`,
+        message: `${company ? `${company} - ` : ''}${approveDetail}`,
       });
       return;
     }
 
     const appApproved = result.scopeApproved && (await this.approvals.stateFor(applicationId, app.workflow_freeze_id)) === 'APPROVED';
     const title = !result.scopeApproved
-      ? `${decided.displayName} · level ${decided.level} approved`
+      ? `${decided.displayName}, level ${decided.level} approved`
       : step.scope === 'GROUP' || appApproved
         ? `${decided.displayName} approved — application approved`
         : `${decided.displayName} approved`;
@@ -2738,7 +2838,7 @@ export class ApplicationsService {
       type,
       action: 'APPROVED',
       title,
-      message: `${company ? `${company} · ` : ''}${approveDetail}`,
+      message: `${company ? `${company} - ` : ''}${approveDetail}`,
     });
   }
 
@@ -2766,8 +2866,8 @@ export class ApplicationsService {
       name = `Group ${groupName}`;
       displayName = groupName || name;
     }
-    if (step.scope === 'SECTION' && step.sectionCode === COMPARISON_SECTION) {
-      name = 'Document Comparison';
+    if (step.scope === 'SECTION' && comparisonProfileOfSection(step.sectionCode)) {
+      name = comparisonProfileOfSection(step.sectionCode)!.label;
       displayName = name;
     }
     if (step.scope === 'SECTION' && step.sectionCode === DEED_SECTION) {
@@ -2906,7 +3006,7 @@ export class ApplicationsService {
     const deedStage: string | undefined = deedPlace[0]?.stage_code ?? cfg.stages[0]?.code;
     for (const d of missingDocs)
       gaps.push({target: 'DOCUMENTS', label: `Document ${d.documentName}`, detail: stageName(d.stageCode)});
-    if (!onlyStage && checks.some(d => d.documentCode === 'FAP') && !app.is_fap_doc_uploaded && !missingDocs.some((d: any) => d.documentCode === 'FAP'))
+    if (!onlyStage && checks.some(d => d.documentCode === FAP_DOCUMENT) && !app.is_fap_doc_uploaded && !missingDocs.some((d: any) => d.documentCode === FAP_DOCUMENT))
       gaps.push({target: 'DOCUMENTS', label: 'Signed FAP document', detail: cfg.stages[0]?.name});
     // Always on, whatever the workflow's rules say: an application needs at least 1 establishment deed, and its establishment deed at least 1 stakeholder.
     const deedsHere = onlyStage && onlyStage !== deedStage ? [] : detail.legal?.deeds || [];
@@ -2951,6 +3051,7 @@ export class ApplicationsService {
         });
     }
     const comparisonRequired = rules.some(r => r.section_code === COMPARISON_SECTION && Boolean(r.is_enforceable));
-    return {gaps, detail, mandatoryCounts: evaluated.counts, deedStage, comparisonRequired};
+    const paComparisonRequired = rules.some(r => r.section_code === PA_PROFILE.section && Boolean(r.is_enforceable));
+    return {gaps, detail, mandatoryCounts: evaluated.counts, deedStage, comparisonRequired, paComparisonRequired};
   }
 }

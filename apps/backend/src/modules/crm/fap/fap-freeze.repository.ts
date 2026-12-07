@@ -1,29 +1,20 @@
 import crypto from 'node:crypto';
+import {businessToday} from '@liugong/shared';
 import {SHEET_MARKER, sheetFields} from './fap-form-cells';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
+import {num, pct} from '../../../core/domain/normalize';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
 import {userNames} from '../../../core/db/user-names';
+import {frozenBy, insert} from './freeze-helpers';
 import {ApplicationFreezeRepository, type FreezeActor, type FreezeResult} from '../freeze/application-freeze.repository';
 
 export type {FreezeActor, FreezeResult};
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
-type Row = Record<string, unknown>;
-
-const num = (v: unknown) => Number(v) || 0;
-const pct = (part: number, total: number) => (total ? Math.round((part * 10000) / total) / 100 : 0);
-
-async function insert(conn: Conn, table: string, row: Row) {
-  const cols = Object.keys(row);
-  await conn.execute(
-    `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
-    cols.map(c => (row[c] === undefined ? null : (row[c] as any))),
-  );
-}
 
 /** Joins that turn the location ids of a row (alias `x`) into literal names. */
 const LOCATION_JOINS = (x: string) => `
@@ -68,19 +59,37 @@ export class FapFreezeRepository {
     applicationFreezeId?: string,
   ) {
     const [[app]] = await conn.query<any[]>(
-      `SELECT a.*,fp.latest_freeze_version,br.code AS branch_code,br.name AS branch_name
+      `SELECT a.*,br.code AS branch_code,br.name AS branch_name
        FROM ${CRM.applications} a
-       LEFT JOIN ${CRM.fapApplicationProfiles} fp ON fp.application_id=a.id
        LEFT JOIN ${CRM.masterBranches} br ON br.id=a.branch_id
        WHERE a.id=? AND a.deleted_at IS NULL FOR UPDATE`,
       [applicationId],
     );
     ensure(app, 'Application not found', 404);
-    const version = num(app.latest_freeze_version) + 1;
+    // the next version of the application: counted from the stored freezes, so it also increases for an application without a profile row
+    const [[last]] = await conn.query<any[]>(`SELECT COALESCE(MAX(freeze_version),0) AS version FROM ${CRM.frozenFapApplications} WHERE source_application_id=?`, [applicationId]);
+    const version = Number(last.version) + 1;
     const freezeId = crypto.randomUUID();
-    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const appFreezeId = applicationFreezeId ?? (await this.applicationFreeze.freeze(conn, applicationId, stageCode, actor, result)).freezeId;
 
+    const comparison = await this.freezeHeader(conn, app, applicationId, freezeId, version, stageCode, actor, remarks, result, appFreezeId);
+    await this.freezeContacts(conn, applicationId, freezeId);
+    await this.freezePurposes(conn, applicationId, freezeId);
+    await this.freezeProjects(conn, applicationId, freezeId);
+    await this.freezeBanks(conn, applicationId, freezeId);
+    await this.freezeProposals(conn, applicationId, freezeId);
+    await this.freezeUnits(conn, applicationId, freezeId);
+    await this.freezeRequirements(conn, applicationId, freezeId);
+    await this.freezeStatements(conn, applicationId, freezeId);
+    await this.freezeLegal(conn, applicationId, freezeId);
+    await this.freezeOcr(conn, freezeId, comparison, applicationId);
+
+    await conn.execute(`UPDATE ${CRM.fapApplicationProfiles} SET latest_freeze_version=? WHERE application_id=?`, [version, applicationId]);
+    return {freezeId, version};
+  }
+
+  /** The frozen header (crm_frozen_fap_applications): the profile, the signed FAP file and its comparison. Returns the comparison (or undefined). */
+  private async freezeHeader(conn: Conn, app: any, applicationId: string, freezeId: string, version: number, stageCode: string, actor: FreezeActor, remarks: string | null | undefined, result: FreezeResult, appFreezeId: string) {
     const [[p = {}]] = await conn.query<any[]>(
       `SELECT p.*,bc.code AS bc_code,bc.name AS bc_name,ps.code AS ps_code,ps.name AS ps_name,
               ind.code AS ind_code,ind.name AS ind_name,ro.code AS ro_code,ro.name AS ro_name,${LOCATION_COLUMNS('p')}
@@ -196,12 +205,14 @@ export class FapFreezeRepository {
       // Same total as the FAP form: every listed facility.
       total_monthly_bank_installment: num(bank?.total),
       is_financial_audited: p.is_financial_audited ? 1 : 0,
-      frozen_by_user_id: Number.isInteger(Number(actor.portalUserId)) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null,
-      frozen_by_name: String(actor.name || actor.username || 'User').slice(0, 150),
-      frozen_by_role: (actor.displayRole || actor.role || null)?.slice(0, 30) ?? null,
+      ...frozenBy(actor),
     });
+    return comparison;
+  }
 
-    /* Section 04: primary contact */
+  /** Section 04: primary contact */
+  private async freezeContacts(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [pics] = await conn.query<any[]>(
       `SELECT c.*,pp.code AS pos_code,pp.name AS pos_name,${LOCATION_COLUMNS('c')}
        FROM ${CRM.fapPrimaryContacts} c
@@ -229,8 +240,11 @@ export class FapFreezeRepository {
         rw: c.rw,
         current_address: c.current_address,
       });
+  }
 
-    /* Section 05: financing purposes (the selected options) */
+  /** Section 05: financing purposes (the selected options) */
+  private async freezePurposes(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [purposes] = await conn.query<any[]>(
       `SELECT o.code,o.param_key,o.label,o.group_label,fp.is_selected FROM ${CRM.fapFinancingPurposes} fp
        JOIN ${CRM.masterFinancingPurposeOptions} o ON o.id=fp.purpose_option_id
@@ -247,8 +261,11 @@ export class FapFreezeRepository {
         group_label: o.group_label ?? '',
         is_selected: 1,
       });
+  }
 
-    /* Section 06: project contracts */
+  /** Section 06: project contracts */
+  private async freezeProjects(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [projects] = await conn.query<any[]>(
       `SELECT pc.*,r.code AS role_code,r.name AS role_name FROM ${CRM.fapProjectContracts} pc
        LEFT JOIN ${CRM.masterProjectRoles} r ON r.id=pc.project_role_id
@@ -266,8 +283,11 @@ export class FapFreezeRepository {
         project_role_name: pc.role_name,
         contract_status: pc.contract_status,
       });
+  }
 
-    /* Section 07: bank / leasing facilities */
+  /** Section 07: bank / leasing facilities */
+  private async freezeBanks(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [banks] = await conn.query<any[]>(
       `SELECT b.*,fi.code AS fi_code,fi.name AS fi_name,cu.code AS cur_code FROM ${CRM.fapBankFacilities} b
        LEFT JOIN ${CRM.masterFinancialInstitutions} fi ON fi.id=b.financial_institution_id
@@ -291,8 +311,11 @@ export class FapFreezeRepository {
         facility_status: b.facility_status,
         comments: b.comments,
       });
+  }
 
-    /* Section 08: financing proposal, its terms, units and document requirements */
+  /** Section 08: financing proposal */
+  private async freezeProposals(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [proposals] = await conn.query<any[]>(
       `SELECT fp.*,pu.code AS pu_code,pu.name AS pu_name,fm.code AS fm_code,fm.name AS fm_name,cu.code AS cur_code,
               pt.code AS pt_code,pt.name AS pt_name,src.code AS src_code,src.name AS src_name
@@ -335,6 +358,11 @@ export class FapFreezeRepository {
         proposal_notes: fp.proposal_notes,
       });
     }
+  }
+
+  /** Section 08: equipment units */
+  private async freezeUnits(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [units] = await conn.query<any[]>(
       `SELECT u.*,ca.code AS ca_code,ca.name AS ca_name,b.code AS b_code,b.name AS b_name,ty.code AS ty_code,ty.name AS ty_name,
               m.code AS m_code,m.name AS m_name,s.code AS s_code,s.name AS s_name
@@ -367,6 +395,11 @@ export class FapFreezeRepository {
         unit_year: u.unit_year,
         specifications: u.specifications,
       });
+  }
+
+  /** Section 08: document requirements */
+  private async freezeRequirements(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [requirements] = await conn.query<any[]>(
       `SELECT r.code,r.param_key,r.label,d.is_checked FROM ${CRM.fapDocRequirements} d
        JOIN ${CRM.masterFapDocumentRequirements} r ON r.id=d.doc_requirement_id
@@ -382,8 +415,11 @@ export class FapFreezeRepository {
         requirement_label: r.label,
         is_checked: r.is_checked ? 1 : 0,
       });
+  }
 
-    /* Section 09: financial statements */
+  /** Section 09: financial statements */
+  private async freezeStatements(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [statements] = await conn.query<any[]>(
       `SELECT * FROM ${CRM.fapFinancialStatements} WHERE application_id=? AND deleted_at IS NULL AND is_active=1
        ORDER BY fiscal_year`,
@@ -406,8 +442,11 @@ export class FapFreezeRepository {
         debt_to_equity_ratio: s.debt_to_equity_ratio,
         net_profit_margin_pct: s.net_profit_margin_pct,
       });
+  }
 
-    /* Legal: deeds with their approval state, remark categories and stakeholders */
+  /** Legal: deeds with their approval state, remark categories and stakeholders */
+  private async freezeLegal(conn: Conn, applicationId: string, freezeId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     const [deeds] = await conn.query<any[]>(
       `SELECT * FROM ${CRM.fapLegalDeeds} WHERE application_id=? AND deleted_at IS NULL ORDER BY deed_date,created_at`,
       [applicationId],
@@ -509,8 +548,11 @@ export class FapFreezeRepository {
           source_deed_number: s.source_deed_number,
         });
     }
+  }
 
-    /* OCR: every difference of the latest comparison (open or noted) */
+  /** OCR: every difference of the latest comparison (open or noted). */
+  private async freezeOcr(conn: Conn, freezeId: string, comparison: any, applicationId: string) {
+    const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     if (comparison) {
       const [diffs] = await conn.query<any[]>(
         `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key<>'${SHEET_MARKER}' ORDER BY created_at,id`,
@@ -528,10 +570,8 @@ export class FapFreezeRepository {
           resolution_status: x.resolution_status,
         });
     }
-
-    await conn.execute(`UPDATE ${CRM.fapApplicationProfiles} SET latest_freeze_version=? WHERE application_id=?`, [version, applicationId]);
-    return {freezeId, version};
   }
+
 
   /**
    * The FAP form as frozen for one signed FAP file, in the shape the comparison reads (see fap-diff): the freeze made when the file was
@@ -544,14 +584,14 @@ export class FapFreezeRepository {
       [fileId],
     );
     if (!h) return null;
-    const day = (v: any) => (v ? new Date(v).toLocaleDateString('en-CA', {timeZone: 'Asia/Jakarta'}) : '');
+    const day = (v: any) => (v ? businessToday(new Date(v)) : '');
     const amount = (v: any) => (v === null || v === undefined ? '' : String(v).replace(/\.0+$/, ''));
-    const [pic = {}] = await q(`SELECT * FROM ${CRM.frozenFapPrimaryContacts} WHERE fap_freeze_id=? LIMIT 1`, [h.id]);
-    const [p = {}] = await q(`SELECT * FROM ${CRM.frozenFapFinancingProposals} WHERE fap_freeze_id=? LIMIT 1`, [h.id]);
+    const [pic = {}] = await q(`SELECT * FROM ${CRM.frozenFapPrimaryContacts} WHERE fap_freeze_id=? ORDER BY id LIMIT 1`, [h.id]);
+    const [p = {}] = await q(`SELECT * FROM ${CRM.frozenFapFinancingProposals} WHERE fap_freeze_id=? ORDER BY id LIMIT 1`, [h.id]);
     const [deed] = await q(`SELECT id FROM ${CRM.frozenFapLegalDeeds} WHERE fap_freeze_id=? ORDER BY is_selected DESC, deed_date DESC LIMIT 1`, [h.id]);
     const people = deed
       ? await q(
-          `SELECT first_name firstName,middle_name middleName,last_name lastName,share_percentage sharePercentage FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=?`,
+          `SELECT first_name firstName,middle_name middleName,last_name lastName,share_percentage sharePercentage FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=? ORDER BY id`,
           [deed.id],
         )
       : [];
@@ -559,7 +599,7 @@ export class FapFreezeRepository {
     const sheet = sheetFields({
       header: h,
       proposal: p,
-      stakeholders: deed ? await q(`SELECT * FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=?`, [deed.id]) : [],
+      stakeholders: deed ? await q(`SELECT * FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=? ORDER BY id`, [deed.id]) : [],
       purposes: await rows(CRM.frozenFapFinancingPurposes, 'id'),
       projects: await rows(CRM.frozenFapProjectContracts, 'row_position,id'),
       banks: await rows(CRM.frozenFapBankFacilities, 'row_position,id'),

@@ -1,5 +1,6 @@
 import {AlertCircle, History, Loader2, Lock, LogIn, ShieldCheck, User} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
+import {safeSameSitePath} from '@/shared/lib/safe-path';
 
 export function LoginForm({next, notice}: {next?: string; notice?: string | null}) {
   const [error, setError] = useState<string | null>(null);
@@ -14,11 +15,11 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({username: form.get('username'), password: form.get('password'), next}),
+        body: JSON.stringify({username: form.get('username'), password: form.get('password'), next: next ? safeSameSitePath(next) : undefined}),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Sign in failed');
-      window.location.assign(data.redirect || '/gallery');
+      window.location.assign(safeSameSitePath(data.redirect));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sign in failed');
       setBusy(false);
@@ -68,7 +69,7 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
             ) : null}
 
             <form method="post" action="/api/auth/login" onSubmit={submit}>
-              {next && <input type="hidden" name="next" value={next} />}
+              {next && <input type="hidden" name="next" value={safeSameSitePath(next)} />}
               <label className="lp-label" htmlFor="username">
                 Username
               </label>
@@ -79,7 +80,7 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
                 <input
                   id="username"
                   name="username"
-                  placeholder="Masukkan username"
+                  placeholder="Enter username"
                   autoComplete="username"
                   autoFocus
                   required
@@ -97,13 +98,13 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
                   id="password"
                   name="password"
                   type="password"
-                  placeholder="Masukkan password"
+                  placeholder="Enter password"
                   autoComplete="current-password"
                   required
                 />
               </div>
 
-              <button className="lp-submit" disabled={busy}>
+              <button className="lp-submit" type="submit" disabled={busy}>
                 {busy ? (
                   <>
                     <Loader2 size={18} className="lp-spin" />

@@ -4,7 +4,7 @@ import {normalizeWilayahInput} from '@/shared/master-data';
 import {
   extractWilayahFromAddressAndText,
   parseAllAddressFields,
-} from './address-wilayah';
+} from '@/shared/lib/address-wilayah';
 
 export interface ParsedNibData {
   nib?: string;

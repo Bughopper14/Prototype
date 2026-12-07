@@ -11,8 +11,8 @@ export function computePreAnalysisDiffs(oldData: any, newData: any) {
         subSection,
         field,
         label,
-        oldValue: sOld || '(kosong)',
-        newValue: sNew || '(kosong)',
+        oldValue: sOld || '(empty)',
+        newValue: sNew || '(empty)',
       });
     }
   };

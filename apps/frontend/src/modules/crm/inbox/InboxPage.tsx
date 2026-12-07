@@ -4,6 +4,8 @@ import {api} from '@/shared/lib/api';
 import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {
   acceptedFileTypesForDocument,
+  comparisonProfileOfDocument,
+  comparisonProfileOfSection,
   detectDocumentFileType,
   documentAcceptAttr,
   formatDocumentFileTypes,
@@ -30,6 +32,10 @@ import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {branchNameOf} from '@/shared/master-data';
 import './InboxPage.css';
+import {formatBytes} from '@/shared/lib/format';
+import {ApprovalsPanel} from './components/ApprovalsPanel';
+import {SubmitPanel} from './components/SubmitPanel';
+import {formatRelativeTime, stripHtml} from './lib/inbox-format';
 
 type InboxTab = InboxTabKind;
 type DocQuickFilter = 'ALL' | 'TO_FIX' | 'MISSING' | 'READY';
@@ -39,45 +45,6 @@ const FORM_REDIRECT_META = {
   COMPARISON: {tab: 6, label: 'Open Document Comparison'},
   FAP_FORM: {tab: 0, label: 'Open FAP Form'},
 } as const;
-
-function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays <= 0 && d.getDate() === now.getDate() && d.getMonth() === now.getMonth()) {
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `Today, ${hh}:${mm}`;
-  }
-  if (diffDays === 1) return '1 day';
-  return `${Math.max(1, diffDays)} days`;
-}
-
-function formatBytes(bytes?: number | null): string {
-  if (!bytes) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function stripHtml(raw?: string | null): string {
-  if (!raw) return '';
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
 
 export default function InboxPage() {
   const {reload, openApplication, refreshInboxCount, rows: allAppRows} = useCrm();
@@ -113,6 +80,8 @@ export default function InboxPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingChecklistRef = useRef<{appId: string; checklistId: string; documentCode: string} | null>(null);
   const appliedLinkRef = useRef<string | null>(null);
+  /** The application a notification link points to, until the list of its tab shows it (the "first application" rule below must not override it). */
+  const linkTargetRef = useRef<string | null>(null);
   const scrolledHighlightRef = useRef<string | null>(null);
   const master = useMasterData();
 
@@ -134,14 +103,23 @@ export default function InboxPage() {
     };
   }, [searchParams]);
 
+  // False once the page is closed, so a slow answer does not set state on an unmounted page
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
   const loadInbox = useCallback(async () => {
     try {
       const res = await api('/inbox');
-      if (res) setData(res);
+      if (res && aliveRef.current) setData(res);
     } catch (e: any) {
-      setBanner({type: 'error', message: e?.message || 'Failed to load inbox'});
+      if (aliveRef.current) setBanner({type: 'error', message: e?.message || 'Failed to load inbox'});
     } finally {
-      setLoading(false);
+      if (aliveRef.current) setLoading(false);
     }
   }, []);
 
@@ -154,6 +132,7 @@ export default function InboxPage() {
     if (loading || !deepLink.appId) return;
     if (appliedLinkRef.current === deepLink.key) return;
     appliedLinkRef.current = deepLink.key;
+    linkTargetRef.current = deepLink.appId;
     scrolledHighlightRef.current = null;
 
     setSearch('');
@@ -218,10 +197,21 @@ export default function InboxPage() {
       setSelectedAppId(null);
       return;
     }
+    const target = linkTargetRef.current;
+    if (target) {
+      if (currentList.some(a => a.id === target)) {
+        linkTargetRef.current = null;
+        if (selectedAppId !== target) setSelectedAppId(target);
+        return;
+      }
+      // the link's tab is not shown yet: wait for it (only when the target is in some list at all)
+      if ([data.documentChecklist, data.submitApps, data.approvalApps].some(l => l.some(a => a.id === target))) return;
+      linkTargetRef.current = null;
+    }
     if (!selectedAppId || !currentList.some(a => a.id === selectedAppId)) {
       setSelectedAppId(currentList[0].id);
     }
-  }, [currentList, selectedAppId]);
+  }, [currentList, selectedAppId, data.documentChecklist, data.submitApps, data.approvalApps]);
 
   const selectedApp = useMemo(
     () => currentList.find(a => a.id === selectedAppId) || currentList[0] || null,
@@ -300,7 +290,7 @@ export default function InboxPage() {
         const code = deepLink.doc.toUpperCase();
         if (String(step.documentCode || '').toUpperCase() === code) return true;
         if (code === 'DEED' && step.sectionCode === 'LEGAL-DEEDS-AMENDMENTS') return true;
-        if (code === 'FAP' && step.sectionCode === 'DOCUMENT-COMPARISON') return true;
+        if (comparisonProfileOfSection(step.sectionCode)?.document === code) return true;
       }
       if (deepLink.stage && step.stageCode === deepLink.stage) return true;
       if (deepLink.hint) return String(step.name || '').toLowerCase().includes(deepLink.hint.toLowerCase());
@@ -326,7 +316,7 @@ export default function InboxPage() {
   const formRedirectMeta = (doc: any) => {
     const code = String(doc.documentCode || '').toUpperCase();
     if (doc.mappedSection === 'LEGAL-DEEDS-AMENDMENTS' || code === 'DEED') return FORM_REDIRECT_META.LEGAL;
-    if (doc.mappedSection === 'DOCUMENT-COMPARISON' || code === 'FAP') return FORM_REDIRECT_META.COMPARISON;
+    if (comparisonProfileOfSection(doc.mappedSection) || comparisonProfileOfDocument(code)) return FORM_REDIRECT_META.COMPARISON;
     return FORM_REDIRECT_META.FAP_FORM;
   };
 
@@ -348,7 +338,7 @@ export default function InboxPage() {
     const target =
       step.sectionCode === 'LEGAL-DEEDS-AMENDMENTS'
         ? FORM_REDIRECT_META.LEGAL
-        : step.sectionCode === 'DOCUMENT-COMPARISON'
+        : comparisonProfileOfSection(step.sectionCode)
           ? FORM_REDIRECT_META.COMPARISON
           : step.scopeType === 'DOCUMENT'
             ? {tab: 9, label: 'Open Checklist'}
@@ -945,7 +935,7 @@ export default function InboxPage() {
                                       <div className="inbox-doc-prev-file">
                                         <Paperclip size={12} />
                                         <span>
-                                          Previous: {doc.currentFile.fileName}, {formatBytes(doc.currentFile.fileSize)}
+                                          Previous: {doc.currentFile.fileName}, {formatBytes(doc.currentFile.fileSize, {style: 'b', placeholder: '0 B'})}
                                         </span>
                                       </div>
                                     )}
@@ -1100,7 +1090,7 @@ export default function InboxPage() {
                                           <div className="inbox-doc-title">{doc.documentName}</div>
                                           <div className="inbox-doc-sub">
                                             {doc.currentFile
-                                              ? `${doc.currentFile.fileName}, ${formatBytes(doc.currentFile.fileSize)}`
+                                              ? `${doc.currentFile.fileName}, ${formatBytes(doc.currentFile.fileSize, {style: 'b', placeholder: '0 B'})}`
                                               : 'Uploaded'}
                                             {isWaitingComparison
                                               ? ', Waiting for Document Comparison'
@@ -1192,146 +1182,29 @@ export default function InboxPage() {
                   })()}
 
                   {tab === 'submit' && (
-                    <div className="inbox-doc-cards">
-                      {(selectedApp.stages || []).map((st: any) => {
-                        const key = `${selectedApp.id}:${st.code}`;
-                        const check = stageChecks[key];
-                        const highlighted = matchesStage(st);
-                        return (
-                          <div
-                            key={st.code}
-                            data-inbox-highlight={highlighted ? 'true' : undefined}
-                            className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
-                          >
-                            <div className="inbox-action-card-head">
-                              <div>
-                                <div className="inbox-doc-title">Submit {st.name} Stage</div>
-                                <div className="inbox-doc-sub">
-                                  Status: {st.status === 'NEEDS_CHANGES' ? 'Rejected (resubmit)' : 'In progress'}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className="inbox-btn inbox-btn--primary"
-                                disabled={busyKey === key || check?.loading || (check && !check.canSubmit)}
-                                onClick={() => handleSubmitStage(selectedApp.id, st.code)}
-                              >
-                                <Send size={14} />
-                                <span>{busyKey === key ? 'Submitting...' : `Submit ${st.name}`}</span>
-                              </button>
-                            </div>
-
-                            {check && !check.loading && !check.canSubmit && check.missing.length > 0 && (
-                              <div className="inbox-missing-box">
-                                <strong>Complete these items before submitting:</strong>
-                                <ul>
-                                  {check.missing.map((m, idx) => {
-                                    const text =
-                                      typeof m === 'string'
-                                        ? m
-                                        : m?.detail
-                                          ? `${m.label || m.target || 'Item'} — ${m.detail}`
-                                          : m?.label || m?.target || '';
-                                    return <li key={idx}>{text}</li>;
-                                  })}
-                                </ul>
-                              </div>
-                            )}
-
-                            <textarea
-                              rows={2}
-                              className="inbox-remarks-input"
-                              placeholder="Optional notes for approver..."
-                              value={remarksByKey[key] || ''}
-                              onChange={e => setRemarksByKey(prev => ({...prev, [key]: e.target.value}))}
-                            />
-                          </div>
-                        );
-                      })}
-
-                      {(selectedApp.docsReadyForApproval || []).map((doc: any) => {
-                        const highlighted = matchesDoc(doc);
-                        return (
-                        <div
-                          key={doc.id}
-                          data-inbox-highlight={highlighted ? 'true' : undefined}
-                          className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
-                        >
-                          <div className="inbox-action-card-head">
-                            <div>
-                              <div className="inbox-doc-title">{doc.documentName}</div>
-                              <div className="inbox-doc-sub">
-                                Document ready to submit for approval, {doc.stageName}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              className="inbox-btn inbox-btn--primary"
-                              disabled={busyKey === `doc:${doc.id}`}
-                              onClick={() => handleSubmitDocumentApproval(selectedApp.id, doc.id, doc.documentName)}
-                            >
-                              <Send size={14} />
-                              <span>{busyKey === `doc:${doc.id}` ? 'Submitting...' : 'Submit document'}</span>
-                            </button>
-                          </div>
-                        </div>
-                        );
-                      })}
-                    </div>
+                    <SubmitPanel
+                      selectedApp={selectedApp}
+                      stageChecks={stageChecks}
+                      matchesStage={matchesStage}
+                      matchesDoc={matchesDoc}
+                      busyKey={busyKey}
+                      remarksByKey={remarksByKey}
+                      setRemarksByKey={setRemarksByKey}
+                      onSubmitStage={handleSubmitStage}
+                      onSubmitDocument={handleSubmitDocumentApproval}
+                    />
                   )}
 
                   {tab === 'approvals' && (
-                    <div className="inbox-doc-cards">
-                      {(selectedApp.steps || []).map((step: any) => {
-                        const key = `step:${step.stepId}`;
-                        const highlighted = matchesStep(step);
-                        return (
-                          <div
-                            key={step.stepId}
-                            data-inbox-highlight={highlighted ? 'true' : undefined}
-                            className={`inbox-action-card ${highlighted ? 'inbox-card--highlighted' : ''}`}
-                          >
-                            <div className="inbox-action-card-head">
-                              <div>
-                                <div className="inbox-doc-title">{step.name}</div>
-                                <div className="inbox-doc-sub">
-                                  Scope: {step.scopeType}
-                                  {step.stageCode ? `, ${step.stageCode}` : ''}
-                                  {step.startedAt ? `, Waiting ${formatRelativeTime(step.startedAt)}` : ''}
-                                </div>
-                              </div>
-                              <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
-                                {renderStepRedirectButton(selectedApp.id, step)}
-                                <button
-                                  type="button"
-                                  className="inbox-btn inbox-btn--reject"
-                                  disabled={busyKey === key}
-                                  onClick={() => handleApprovalDecision(selectedApp.id, step.stepId, 'REJECTED')}
-                                >
-                                  Reject
-                                </button>
-                                <button
-                                  type="button"
-                                  className="inbox-btn inbox-btn--approve"
-                                  disabled={busyKey === key}
-                                  onClick={() => handleApprovalDecision(selectedApp.id, step.stepId, 'APPROVED')}
-                                >
-                                  Approve
-                                </button>
-                              </div>
-                            </div>
-
-                            <textarea
-                              rows={2}
-                              className="inbox-remarks-input"
-                              placeholder="Remarks (required if rejecting, optional if approving)..."
-                              value={remarksByKey[key] || ''}
-                              onChange={e => setRemarksByKey(prev => ({...prev, [key]: e.target.value}))}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <ApprovalsPanel
+                      selectedApp={selectedApp}
+                      matchesStep={matchesStep}
+                      busyKey={busyKey}
+                      remarksByKey={remarksByKey}
+                      setRemarksByKey={setRemarksByKey}
+                      renderStepRedirectButton={renderStepRedirectButton}
+                      onDecision={handleApprovalDecision}
+                    />
                   )}
                 </>
               )}

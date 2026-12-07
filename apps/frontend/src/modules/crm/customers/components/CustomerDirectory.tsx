@@ -3,14 +3,13 @@ import '@/modules/crm/applications/components/ApplicationTable.css';
 import {DateRangeFilter} from '@/modules/crm/applications/components/DateRangeFilter';
 import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
 import {CustomerDetailView} from '@/modules/crm/customers/components/CustomerDetailView';
-import {MultiSelectFilter} from '@/modules/crm/customers/components/MultiSelectFilter';
+import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
+import {Pagination} from '@/shared/ui/Pagination';
 import {useMasterData} from '@/shared/master-data';
 import {label} from '@liugong/shared';
 import {
   ArrowUpDown,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Minus,
   Search,
@@ -19,51 +18,15 @@ import {
 import {useEffect, useMemo, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import * as XLSX from 'xlsx';
+import {branchName, cleanStageName, formatNpwpDisplay, formatShortDate, segmentBadgeClass} from '@/modules/crm/customers/lib/customer-format';
 import './CustomerDirectory.css';
+
+// Kept for older importers (DocumentDesk); the helpers live in customers/lib/customer-format.
+export {branchName, cleanStageName, formatNpwpDisplay, formatShortDate, segmentBadgeClass};
 
 const customerNumber = (n?: number | null) => (n ? String(n).padStart(3, '0') : '');
 
 type SortField = 'code' | 'company' | 'apps' | 'since';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-export function formatShortDate(raw: any): string {
-  if (!raw) return '—';
-  const d = new Date(raw);
-  if (isNaN(d.getTime())) return '—';
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-export function formatNpwpDisplay(raw?: string | null): string {
-  const s = String(raw || '').trim();
-  if (!s) return '—';
-  if (/[.-]/.test(s)) return s;
-  const digits = s.replace(/\D/g, '');
-  if (digits.length === 15) {
-    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}.${digits.slice(8, 9)}-${digits.slice(9, 12)}.${digits.slice(12, 15)}`;
-  }
-  return s;
-}
-
-export function cleanStageName(raw?: string | null): string {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  return s
-    .replace(/[-_ ]?STAGE$/i, '')
-    .replace(/^PRE[-_ ]?ANALYSIS$/i, 'Pre-analysis');
-}
-
-export function segmentBadgeClass(typeLabel?: string | null): string {
-  const lower = String(typeLabel || '').toLowerCase();
-  if (lower.includes('commercial')) return 'commercial';
-  if (lower.includes('micro')) return 'micro';
-  if (lower.includes('makro') || lower.includes('macro')) return 'makro';
-  return 'corporate';
-}
-
-export function branchName(master: ReturnType<typeof useMasterData>, code: string): string {
-  return master.branchCode?.find(b => b.value === code)?.name || code;
-}
 
 export function CustomerDirectory({
   customers,
@@ -477,6 +440,13 @@ export function CustomerDirectory({
                     key={c.groupKey}
                     className="app-table-row"
                     onClick={() => navigate(`/crm-dashboard/customers/${encodeURIComponent(c.primaryId || c.groupKey)}`)}
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        navigate(`/crm-dashboard/customers/${encodeURIComponent(c.primaryId || c.groupKey)}`);
+                      }
+                    }}
                     style={isSelected ? {backgroundColor: '#f1f5f9'} : undefined}
                   >
                     <td className="td-checkbox" onClick={e => e.stopPropagation()}>
@@ -560,65 +530,16 @@ export function CustomerDirectory({
             )}
           </div>
 
-          <div className="app-table-pagination">
-            <div className="app-table-rows-per-page">
-              <span>Rows per page</span>
-              <select
-                className="app-table-rows-select"
-                value={pageSize}
-                onChange={e => {
-                  setPageSize(Number(e.target.value));
-                  setPage(0);
-                }}
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-
-            <div className="app-table-page-nav">
-              <button
-                type="button"
-                className="app-table-page-btn"
-                disabled={currentPage === 0}
-                onClick={() => setPage(currentPage - 1)}
-                aria-label="Previous page"
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              {Array.from({length: totalPages}, (_, i) => i)
-                .filter(p => totalPages <= 5 || p === 0 || p === totalPages - 1 || Math.abs(p - currentPage) <= 1)
-                .map((p, idx, arr) => {
-                  const prev = arr[idx - 1];
-                  const showEllipsis = prev !== undefined && p - prev > 1;
-                  return (
-                    <span key={p} style={{display: 'inline-flex', alignItems: 'center'}}>
-                      {showEllipsis && <span style={{padding: '0 4px', color: '#94a3b8'}}>…</span>}
-                      <button
-                        type="button"
-                        className={`app-table-page-btn ${p === currentPage ? 'active' : ''}`}
-                        onClick={() => setPage(p)}
-                      >
-                        {p + 1}
-                      </button>
-                    </span>
-                  );
-                })}
-
-              <button
-                type="button"
-                className="app-table-page-btn"
-                disabled={currentPage >= totalPages - 1}
-                onClick={() => setPage(currentPage + 1)}
-                aria-label="Next page"
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            total={filteredAndSorted.length}
+            page={currentPage}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={size => {
+              setPageSize(Number(size));
+              setPage(0);
+            }}
+          />
         </div>
       </section>
     </div>

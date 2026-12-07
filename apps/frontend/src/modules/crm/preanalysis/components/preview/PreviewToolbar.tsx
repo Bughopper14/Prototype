@@ -76,14 +76,14 @@ export function PreviewToolbar() {
 
         <div className="excel-ribbon-right">
           <div className="excel-zoom-controls">
-            <button type="button" onClick={() => setZoomLevel(prev => Math.max(0.35, Number((prev - 0.05).toFixed(2))))} title="Zoom Out">
+            <button aria-label="Zoom Out" type="button" onClick={() => setZoomLevel(prev => Math.max(0.35, Number((prev - 0.05).toFixed(2))))} title="Zoom Out">
               <ZoomOut size={13} />
             </button>
             <span className="excel-zoom-btn-label">{Math.round(zoomLevel * 100)}%</span>
-            <button type="button" onClick={() => setZoomLevel(prev => Math.min(1.6, Number((prev + 0.05).toFixed(2))))} title="Zoom In">
+            <button aria-label="Zoom In" type="button" onClick={() => setZoomLevel(prev => Math.min(1.6, Number((prev + 0.05).toFixed(2))))} title="Zoom In">
               <ZoomIn size={13} />
             </button>
-            <button type="button" onClick={() => setZoomLevel(0.75)} title="Reset Zoom">
+            <button aria-label="Reset Zoom" type="button" onClick={() => setZoomLevel(0.75)} title="Reset Zoom">
               <RotateCcw size={13} />
             </button>
           </div>
@@ -95,7 +95,7 @@ export function PreviewToolbar() {
       </div>
 
       <div className="excel-ribbon-sub-tier">
-        <button type="button" className="excel-chips-scroll-btn left" onClick={() => scrollChips('left')} title="Slide Left (View Earlier Sections)">
+        <button aria-label="Slide Left (View Earlier Sections)" type="button" className="excel-chips-scroll-btn left" onClick={() => scrollChips('left')} title="Slide Left (View Earlier Sections)">
           <ChevronLeft size={14} />
         </button>
         <div
@@ -117,7 +117,7 @@ export function PreviewToolbar() {
             </button>
           ))}
         </div>
-        <button type="button" className="excel-chips-scroll-btn right" onClick={() => scrollChips('right')} title="Slide Right (View Further Sections)">
+        <button aria-label="Slide Right (View Further Sections)" type="button" className="excel-chips-scroll-btn right" onClick={() => scrollChips('right')} title="Slide Right (View Further Sections)">
           <ChevronRight size={14} />
         </button>
       </div>

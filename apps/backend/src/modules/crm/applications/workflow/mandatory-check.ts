@@ -1,4 +1,5 @@
-import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION} from '@liugong/shared';
+import {PA_DOCUMENT} from '../constants';
+import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -115,6 +116,12 @@ const SECTIONS: Record<string, Section> = {
     target: 'DOCUMENTS',
     has: key => key === 'signedFapDocument',
     read: d => [{item: null, value: (d.documentChecks || []).find((x: any) => x.documentCode === 'FAP')?.files ?? []}],
+  },
+  // The signed Pre-analysis file uploaded in Pre-analysis Document Comparison (it is the PREANALYSIS document of the checklist).
+  [PA_COMPARISON_SECTION]: {
+    target: 'DOCUMENTS',
+    has: key => key === 'signedPreAnalysisDocument',
+    read: d => [{item: null, value: (d.documentChecks || []).find((x: any) => x.documentCode === PA_DOCUMENT)?.files ?? []}],
   },
   'DEBTOR-IDENTITY-CLASSIFICATION': own(),
   'REGISTRATION-OFFICE-COMPANY-DOMICILE': own(),

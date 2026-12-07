@@ -1,5 +1,5 @@
 /** What the submitter view and the approver view share: the types of an approval, the layers of a step list and which files a round was about. */
-import {approverLabel, COMPARISON_SECTION} from '@liugong/shared';
+import {approverLabel, comparisonProfileOfSection} from '@liugong/shared';
 /** What a step shows: a step the group's rejection opened again is REJECTED in the database, but nobody rejected it. */
 export const shownStatus = (s: Step) => (s.reopened ? 'REOPENED' : s.status);
 export const stageTitle = (name: string) => (/\bstage\b/i.test(name) ? name : `${name} stage`);
@@ -51,13 +51,13 @@ export const decideTitle = (s: Step) => (isMyTurn(s) ? `Waiting on you (${whoOf(
 /** Who approves a step, from the approval layer of the workflow (the same rule the server uses in its messages). */
 export const whoOf = (s: Step) => approverLabel(s.authorityName);
 
-/** The Document Comparison section is the approval of the signed FAP document: on screen it is a document, not a deed. */
-const isComparisonScope = (c: {scope: string; sectionCode?: string | null}) => c.scope === 'SECTION' && c.sectionCode === COMPARISON_SECTION;
+/** A Document Comparison section (FAP or Pre-analysis) is the approval of a signed document: on screen it is a document, not a deed. */
+const isComparisonScope = (c: {scope: string; sectionCode?: string | null}) => c.scope === 'SECTION' && !!comparisonProfileOfSection(c.sectionCode);
 export const isDocumentScope = (c: {scope: string; sectionCode?: string | null}) => c.scope === 'DOCUMENT' || isComparisonScope(c);
 /** The checklist document a document scope is about. */
 export const documentOfScope = (docs: any[], c: Scope) =>
   isComparisonScope(c)
-    ? docs.find(x => x.documentCode === 'FAP')
+    ? docs.find(x => x.documentCode === comparisonProfileOfSection(c.sectionCode)?.document)
     : docs.find(x => x.id === c.checklistId || (x.documentCode && c.documentCode && x.documentCode === c.documentCode));
 
 /*

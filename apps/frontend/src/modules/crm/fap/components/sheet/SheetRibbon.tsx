@@ -67,18 +67,18 @@ export function SheetRibbon({
 
         <div className="excel-ribbon-right">
           <div className="excel-zoom-controls">
-            <button onClick={onZoomOut} title="Zoom Out">
+            <button type="button" onClick={onZoomOut} title="Zoom Out" aria-label="Zoom out">
               <ZoomOut size={13} />
             </button>
             <span className="excel-zoom-btn-label">{Math.round(zoomLevel * 100)}%</span>
-            <button onClick={onZoomIn} title="Zoom In">
+            <button type="button" onClick={onZoomIn} title="Zoom In" aria-label="Zoom in">
               <ZoomIn size={13} />
             </button>
-            <button onClick={onResetZoom} title="Reset Zoom">
+            <button type="button" onClick={onResetZoom} title="Reset Zoom" aria-label="Reset zoom">
               <RotateCcw size={13} />
             </button>
           </div>
-          <button className="excel-print-btn" onClick={onPrint} title="Print Document">
+          <button type="button" className="excel-print-btn" onClick={onPrint} title="Print Document">
             <Printer size={13} />
             <span>Print</span>
           </button>
@@ -87,7 +87,7 @@ export function SheetRibbon({
 
       {/* Sub Tier: Harmonious Section Quick-Jump Tabs with Slider */}
       <div className="excel-ribbon-sub-tier">
-        <button
+        <button aria-label="Slide Left (View Earlier Sections)"
           type="button"
           className="excel-chips-scroll-btn left"
           onClick={() => scrollChips('left')}
@@ -116,7 +116,7 @@ export function SheetRibbon({
             </button>
           ))}
         </div>
-        <button
+        <button aria-label="Slide Right (View Further Sections)"
           type="button"
           className="excel-chips-scroll-btn right"
           onClick={() => scrollChips('right')}

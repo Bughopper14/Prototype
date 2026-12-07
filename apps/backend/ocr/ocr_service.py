@@ -7,6 +7,9 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import limits  # first: it sets the image pixel limits that OpenCV reads when it is imported
+from limits import DocumentTooLarge, check_pdf_document, check_pixels, scrub_paths
+
 import cv2
 import numpy as np
 
@@ -70,6 +73,7 @@ def _recover_nib_name(image: np.ndarray, boxes: Boxes) -> Boxes:
         return boxes
     row_h = label["y_max"] - label["y_min"]
     # the detector is sensitive to how much of the neighbouring rows it sees: try a few windows until the row of the label gives text
+    found: list = []
     for factor in (0.6, 1.0, 1.5, 0.3, 2.0):
         pad = int(max(6, row_h * factor))
         x1, y1, y2 = int(label["x_max"]) + 4, max(0, int(label["y_min"]) - pad), min(h, int(label["y_max"]) + pad)
@@ -244,6 +248,7 @@ def _read_pdf(path: Optional[Path], doc_type: str, data: Optional[bytes] = None,
     name = name or (path.name if path else "")
     pdf = pymupdf.open(stream=data, filetype="pdf") if data is not None else pymupdf.open(str(path))
     try:
+        check_pdf_document(pdf)  # before any text is walked or page rendered
         page_count = len(pdf)
         digital = _digital_text_boxes(pdf)
         if len(digital) >= DIGITAL_TEXT_MIN_LINES and doc_type != "ktp":
@@ -251,9 +256,12 @@ def _read_pdf(path: Optional[Path], doc_type: str, data: Optional[bytes] = None,
 
         kind = "nib" if doc_type == "nib" or "nib" in name.lower() else (
             "fap" if doc_type == "fap" or "fap" in name.lower() else doc_type)
-        matrix = pymupdf.Matrix(PDF_DPI.get(kind, DEFAULT_PDF_DPI) / 72.0, PDF_DPI.get(kind, DEFAULT_PDF_DPI) / 72.0)
+        zoom = PDF_DPI.get(kind, DEFAULT_PDF_DPI) / 72.0
+        matrix = pymupdf.Matrix(zoom, zoom)
         boxes: Boxes = []
         for index in range(min(page_count, MAX_PDF_PAGES.get(kind, DEFAULT_MAX_PDF_PAGES))):
+            page_rect = pdf[index].rect
+            check_pixels(page_rect.width, page_rect.height, zoom)  # refuse before the pixmap is allocated
             rendered = time.perf_counter()
             pixmap = pdf[index].get_pixmap(matrix=matrix, alpha=False)
             rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.h, pixmap.w, pixmap.n)
@@ -267,6 +275,19 @@ def _read_pdf(path: Optional[Path], doc_type: str, data: Optional[bytes] = None,
             if kind == "nib" and re.search(r"\b\d{13}\b", " ".join(b.get("text") or "" for b in page_boxes)):
                 break
         return boxes, page_count
+    finally:
+        pdf.close()
+
+
+def _precheck_pdf(path: Optional[Path], data: Optional[bytes]) -> None:
+    import pymupdf
+
+    try:
+        pdf = pymupdf.open(stream=data, filetype="pdf") if data is not None else pymupdf.open(str(path))
+    except Exception:
+        return  # not readable as a PDF: the normal readers report it
+    try:
+        check_pdf_document(pdf)
     finally:
         pdf.close()
 
@@ -368,7 +389,7 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
         result = _process_document(file_path, doc_type, data, name, options=options)
         return result
     except Exception as error:
-        failure = str(error)
+        failure = scrub_paths(error)
         raise
     finally:
         total = (time.perf_counter() - started) * 1000
@@ -388,6 +409,26 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
         sys.stderr.flush()
 
 
+def _process_preanalysis(path: Optional[Path], data: Optional[bytes], filename: str, quick: bool = False) -> Dict[str, Any]:
+    """Pre-analysis document: one clean token stream (see extractors/preanalysis.py). Result {status:'ok', data:{pages,tokens,sections,images,labels,quality}}."""
+    from extractors import preanalysis as pa
+
+    size = len(data) if data is not None else path.stat().st_size
+    if size > pa.MAX_BYTES:
+        raise DocumentTooLarge(f"The file is {size / 1048576:.0f} MB. The most allowed is {pa.MAX_BYTES // 1048576} MB.")
+    if Path(filename).suffix.lower() not in (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"):
+        raise ValueError("The file must be a PDF or an image (PNG, JPG, TIFF).")
+    result = pa.read_document(str(path) if path else None, data=data, name=filename, max_pages=pa.MAX_PAGES, first_only=quick)
+    # quick: a scanned file was only read on page 1 (a digital PDF is always read whole, its text costs nothing)
+    # (a scanned file of one page was read whole: it gets the full check, so the upload refuses what the background read would refuse too)
+    partial = quick and result["source"] == "ocr" and result.get("pages", 0) > 1
+    if not (pa.is_preanalysis_first_page(result) if partial else pa.is_preanalysis(result)):
+        return {"status": "wrong_document", "doc_type": "preanalysis", "type_mismatch": "not_preanalysis", "filename": filename,
+                "page_count": result.get("pages", 0), "data": {},
+                "error": "The uploaded document is not a Pre-analysis document. Upload the signed Pre-analysis document."}
+    return {"status": "ok", "doc_type": "preanalysis", "filename": filename, "page_count": result["pages"], "data": {} if partial else result}
+
+
 def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Optional[bytes] = None, name: Optional[str] = None, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Reads one document, from a file (`file_path`) or from its bytes (`data` with its `name`: nothing is written to disk), and returns
     {status, doc_type, filename, page_count, data}. Raises on failure."""
@@ -397,10 +438,20 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     else:
         path = Path(file_path)
         if not path.exists():
-            raise FileNotFoundError(f"File not found: {file_path}")
+            raise FileNotFoundError("File not found")
         filename = path.name
 
     doc_type = (doc_type or "auto").strip().lower()
+
+    if Path(filename).suffix.lower() == ".pdf":
+        _precheck_pdf(path, data)  # the FAP path and the PDF path both read the pages: refuse a huge PDF once, up front
+    else:
+        import io as _io
+
+        limits.check_image_bytes(_io.BytesIO(data) if data is not None else str(path))
+
+    if doc_type == "preanalysis":
+        return _process_preanalysis(path, data, filename, bool((options or {}).get("quick")))
 
     # For FAP forms, align to the master template and read each ROI cell.
     # If alignment fails, reject cleanly as wrong_document (not a standard FAP form).
@@ -416,8 +467,10 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
                     "page_count": aligned_pages,
                     "data": fap_data,
                 }
+        except DocumentTooLarge:
+            raise
         except Exception as error:
-            _log(f"FAP template alignment error: {error}")
+            _log(f"FAP template alignment error: {scrub_paths(error)}")
         return {
             "status": "wrong_document",
             "doc_type": "fap",
@@ -433,8 +486,10 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     if Path(filename).suffix.lower() == ".pdf":
         try:
             boxes, page_count = _read_pdf(path, doc_type, data, filename)
+        except DocumentTooLarge:
+            raise
         except Exception as error:  # fall back to the image path below
-            _log(f"PDF extraction note: {error}")
+            _log(f"PDF extraction note: {scrub_paths(error)}")
     if not boxes:
         boxes, page_count = _read_image(path, doc_type, data, filename)
 

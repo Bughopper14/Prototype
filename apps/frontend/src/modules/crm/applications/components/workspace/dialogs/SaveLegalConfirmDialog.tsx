@@ -13,10 +13,10 @@ export function SaveLegalConfirmDialog() {
             <p>Save deed changes and Stakeholders on this application?</p>
           </div>
           <div className="modal-actions">
-            <button className="button" onClick={() => setSaveConfirm(false)}>
+            <button type="button" className="button" onClick={() => setSaveConfirm(false)}>
               Cancel
             </button>
-            <button
+            <button type="button"
               className="button primary"
               onClick={() => {
                 setSaveConfirm(false);

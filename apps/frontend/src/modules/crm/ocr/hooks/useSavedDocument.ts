@@ -5,6 +5,7 @@
 import {useEffect, useState} from 'react';
 import {isImageDocumentFile, isPdfFile} from '@liugong/shared';
 import {api} from '@/shared/lib/api';
+import {scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
 
 export interface SavedDocument {
   /** true once the lookup for this opening is done (also when there is nothing saved) */
@@ -49,8 +50,9 @@ export function useSavedDocument(open: boolean, applicationId: string | undefine
         }
         const link = await api(`/files/${file.id}/url`);
         const probe = link?.url ? await fetch(link.url, {credentials: 'same-origin'}) : null;
-        if (probe?.ok) objectUrl = URL.createObjectURL(await probe.blob());
+        const blob = probe?.ok ? await probe.blob() : null;
         if (cancelled) return;
+        if (blob) objectUrl = URL.createObjectURL(blob);
         const pdf = isPdfFile(file.fileName, file.mimeType);
         const image = !pdf && isImageDocumentFile(file.fileName, file.mimeType);
         setSaved({
@@ -86,12 +88,7 @@ export async function rescanSavedFile(
 ): Promise<any | null> {
   try {
     const blob = await (await fetch(fileUrl)).blob();
-    const body = new FormData();
-    body.append('file', new File([blob], fileName || 'document', {type: blob.type}));
-    body.append('doc_type', docType);
-    body.append('sub_type', subType);
-    if (applicationId) body.append('application_id', applicationId);
-    const res = await api('/ocr/scan', 'POST', body);
+    const res = await scanDocumentFile(new File([blob], fileName || 'document', {type: blob.type}), {docType, subType, applicationId});
     return res?.data ?? null;
   } catch {
     return null;

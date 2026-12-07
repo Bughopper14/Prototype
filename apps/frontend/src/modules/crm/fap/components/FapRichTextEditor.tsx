@@ -1,11 +1,8 @@
 /** TinyMCE editor of the FAP form (reference comments, proposal notes, and the deed remarks of Legal): it can limit the text to the lines the FAP preview cell has room for. */
 import {getStaticAssetUrl} from '@/shared/lib/static-asset';
 import {safeHtml} from '@/shared/lib/sanitize-html';
-import {
-  CRM_EDITOR_TOOLBAR,
-  CRM_EDITOR_TOOLBAR_GROUPS,
-  richEditorCss,
-} from '@/shared/ui/rich-editor/editor-css';
+import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
+import {FULL_MENUBAR, fullEditorInit} from '@/shared/ui/rich-editor/editor-config';
 import {Editor} from '@tinymce/tinymce-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
@@ -155,8 +152,12 @@ export function FapRichTextEditor({
       return 0;
     }
 
+    // side by side shows two previews: take the one that holds this cell and is visible
     const iframe = spec.previewCellId
-      ? (document.querySelector('iframe.excel-fap-iframe') as HTMLIFrameElement | null)
+      ? (Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.excel-fap-iframe')).find(f => {
+          const cell = f.contentDocument?.getElementById(spec.previewCellId!);
+          return !!cell && cell.clientWidth > 0;
+        }) ?? null)
       : null;
     const iframeDoc = iframe?.contentDocument || null;
     const liveCell =
@@ -402,76 +403,11 @@ export function FapRichTextEditor({
             onChange(newHtml);
           }
         }}
-        init={{
+        init={fullEditorInit({
           height: Math.max(height, minHeight),
           min_height: minHeight,
-          menubar: showMenubar ? 'file edit insert view format table tools' : false,
-          menu: {
-            file: {title: 'File', items: 'newdocument | preview | print'},
-            edit: {title: 'Edit', items: 'undo redo | cut copy paste pastetext | selectall | searchreplace'},
-            insert: {title: 'Insert', items: 'image link table | hr charmap emoticons | insertdatetime'},
-            view: {title: 'View', items: 'visualaid visualblocks | fullscreen'},
-            format: {
-              title: 'Format',
-              items:
-                'bold italic underline strikethrough superscript subscript | styles blocks fontfamily fontsize | forecolor backcolor | align lineheight | removeformat',
-            },
-            table: {title: 'Table', items: 'inserttable | cell row column | tableprops deletetable'},
-            tools: {title: 'Tools', items: 'wordcount'},
-          },
-          block_formats:
-            'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Heading 4=h4; Heading 5=h5; Preformatted=pre; Blockquote=blockquote',
+          menubar: showMenubar ? FULL_MENUBAR : false,
           placeholder: placeholder || '',
-          branding: false,
-          elementpath: false,
-          toolbar_mode: 'floating',
-          plugins: [
-            'advlist',
-            'autolink',
-            'lists',
-            'link',
-            'image',
-            'charmap',
-            'emoticons',
-            'searchreplace',
-            'visualblocks',
-            'fullscreen',
-            'preview',
-            'insertdatetime',
-            'table',
-            'wordcount',
-          ],
-          toolbar: CRM_EDITOR_TOOLBAR,
-          toolbar_groups: CRM_EDITOR_TOOLBAR_GROUPS,
-          image_title: true,
-          automatic_uploads: true,
-          file_picker_types: 'image',
-          file_picker_callback: (callback: (url: string, meta?: any) => void) => {
-            const input = document.createElement('input');
-            input.setAttribute('type', 'file');
-            input.setAttribute('accept', 'image/png, image/jpeg, image/jpg, image/webp, image/svg+xml');
-            input.onchange = function () {
-              const file = (this as HTMLInputElement).files?.[0];
-              if (file) {
-                const reader = new FileReader();
-                reader.onload = function () {
-                  callback(reader.result as string, {title: file.name, alt: file.name});
-                };
-                reader.readAsDataURL(file);
-              }
-            };
-            input.click();
-          },
-          paste_data_images: true,
-          images_upload_handler: (blobInfo: any) =>
-            new Promise((resolve, reject) => {
-              try {
-                const base64 = 'data:' + blobInfo.blob().type + ';base64,' + blobInfo.base64();
-                resolve(base64);
-              } catch (e: any) {
-                reject(e?.message || 'Failed to upload image');
-              }
-            }),
           setup: (editor: any) => {
             let userReady = false;
             editor.on('init', () => {
@@ -634,7 +570,7 @@ export function FapRichTextEditor({
             th, td { padding: 6px 10px; }
             th { background: #f8fafc; font-weight: 600; }
           `,
-        }}
+        })}
       />
       {hasLimitBar && (
         <div

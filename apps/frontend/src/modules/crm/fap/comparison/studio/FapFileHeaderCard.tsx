@@ -5,15 +5,7 @@ import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
 import {useMasterData} from '@/shared/master-data';
 import {acceptedFileTypesForDocument, documentAcceptAttr} from '@liugong/shared';
-
-function formatUploadedAt(raw?: string) {
-  if (!raw) return '';
-  const d = new Date(raw);
-  if (isNaN(d.getTime())) return '';
-  const day = d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'});
-  const time = d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', hour12: false});
-  return `${day}, ${time}`;
-}
+import {formatDateTime} from '@/shared/lib/format';
 
 export function FapFileHeaderCard() {
   const {
@@ -82,7 +74,7 @@ export function FapFileHeaderCard() {
 
   // handed in (or an earlier file): the result stays as it is
   const scanLocked = fapComparison?.isCurrent === false || !!a.comparisonLocked;
-  const uploadedDate = formatUploadedAt(activeFile?.uploadedAt || activeFile?.createdAt);
+  const uploadedDate = formatDateTime(activeFile?.uploadedAt || activeFile?.createdAt);
   const uploadedBy = activeFile?.uploadedByName || activeFile?.uploadedBy || activeFile?.createdBy || '';
   const metaParts = [
     activeFile?.fileName || 'Signed FAP',
@@ -98,6 +90,8 @@ export function FapFileHeaderCard() {
       handleFileUpload(activeItem, f);
     }
   };
+
+  const uploadLocked = !!activeItem.chk?.replaceLocked || !!activeItem.chk?.addLocked;
 
   return (
     <section className="fap-r2-file-card">
@@ -131,12 +125,13 @@ export function FapFileHeaderCard() {
           <span>Re-scan OCR</span>
         </button>
 
-        {canUpload && !activeItem.chk?.replaceLocked && !activeItem.chk?.addLocked && (
+        {canUpload && (
           <>
             <button
               type="button"
               className="fap-r2-btn-outline"
-              disabled={busy}
+              disabled={busy || uploadLocked}
+              title={uploadLocked ? 'Locked: this file is in approval or its stage is submitted, so it cannot be replaced. It opens again if it is rejected.' : undefined}
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload size={14} />
@@ -148,7 +143,7 @@ export function FapFileHeaderCard() {
               type="file"
               accept={fapAcceptAttr}
               style={{display: 'none'}}
-              disabled={busy}
+              disabled={busy || uploadLocked}
               onChange={e => {
                 const f = e.target.files?.[0];
                 if (f) onSelectFile(f);

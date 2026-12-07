@@ -1,14 +1,9 @@
 import {Controller, Delete, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
-import {CrmDatabase} from '../../../core/db/crm-database';
-import {CRM} from '../../../core/db/crm-tables';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
-import {ensure} from '../../../core/domain';
-import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
-import {ApplicationsRepository} from '../applications/repositories/applications.repository';
-import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
-import {requireAuthority, type Actor} from '../../users/auth/session';
-import {DocumentsRepository} from '../documents/documents.repository';
+import {requireAuthority} from '../../users/auth/session';
+import type {Actor} from '../../../core/http/session-port';
+import {DocumentOverridesService} from '../documents/document-overrides.service';
 import {WorkflowsService} from './workflows.service';
 import {userId} from '../../../core/db/user-id';
 
@@ -25,10 +20,7 @@ const uuidParam = (v: string) => z.string().uuid().parse(v);
 export class WorkflowsController {
   constructor(
     private readonly workflows: WorkflowsService,
-    private readonly db: CrmDatabase,
-    private readonly apps: ApplicationsRepository,
-    private readonly documents: DocumentsRepository,
-    private readonly workflowRepo: WorkflowConfigRepository,
+    private readonly overrides: DocumentOverridesService,
   ) {}
 
   /* ---------- Workflow setup (administrators) ---------- */
@@ -39,7 +31,6 @@ export class WorkflowsController {
     return this.workflows.list();
   }
 
-  /** The groups and stages of the active workflow (for the start of a new application). */
   /** The log of all workflows (also the deleted ones). */
   @Get('workflows/activity')
   activityAll(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
@@ -135,19 +126,12 @@ export class WorkflowsController {
     return this.workflows.versionApplications(uuidParam(req.params.id), uuidParam(req.params.freezeId), String(req.query?.q ?? '').slice(0, 100), Number(req.query?.page) || 1);
   }
 
-  /* ---------- Documents of one application: add or remove against the workflow's checklist ---------- */
+  /* ---------- Documents of one application: add or remove against the workflow's checklist (see DocumentOverridesService) ---------- */
 
   @Get('applications/:id/document-options')
   async documentOptions(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    const app = await this.apps.get(uuidParam(req.params.id));
-    ensure(app, 'Application not found', 404);
-    const wf = await this.workflowRepo.load(app.workflow_freeze_id);
-    return {
-      ...(await this.documents.overrideOptions(app.id, app.workflow_freeze_id)),
-      stages: wf.stages.map(s => ({code: s.code, name: s.name, departmentCode: s.departmentCode})),
-      departments: await this.workflows.departments(),
-    };
+    return this.overrides.options(uuidParam(req.params.id));
   }
 
   @Post('applications/:id/document-overrides')
@@ -167,90 +151,14 @@ export class WorkflowsController {
         reason: z.string().trim().max(500).nullish(),
       })
       .parse(req.body || {});
-    ensure(body.action !== 'REMOVE' || body.reason, 'Give the reason for removing the document', 422);
-    ensure(body.action !== 'ADD' || body.departmentCode, 'Choose the department responsible for the document', 422);
-    ensure(body.action !== 'ADD' || (await this.workflows.departments()).some(d => d.code === body.departmentCode), 'Department not found', 422);
-    const app = await this.apps.get(uuidParam(req.params.id));
-    ensure(app, 'Application not found', 404);
-    const wf = await this.workflowRepo.load(app.workflow_freeze_id);
-    const stage = wf.stageByCode.get(body.stageCode);
-    ensure(stage, 'Stage not found in the workflow of this application', 422);
-    const [[sp]] = await this.db.pool.query<any[]>(
-      `SELECT completed_at, approval_status FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1`,
-      [app.id, stage.code],
-    );
-    ensure(
-      !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-      `The checklist of stage ${stage.name} cannot be changed because it is already approved.`,
-      409,
-    );
-    await this.db.transaction(async conn => {
-      await this.documents.addOverride(conn, {
-        applicationId: app.id,
-        workflowFreezeId: wf.id,
-        stageCode: stage.code,
-        action: body.action,
-        workflowDocumentCode: body.workflowDocumentCode,
-        documentCode: body.documentCode,
-        customName: body.customName,
-        description: body.description,
-        departmentCode: body.departmentCode,
-        isMandatory: body.isMandatory,
-        reason: body.reason,
-        by: userId(req.actor),
-      });
-    });
-    await recordActivity(
-      {
-        applicationId: app.id,
-        stageCode: stage.code,
-        ...ACTIVITY_ITEM.checklist,
-        actionType: 'UPDATE',
-        title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
-        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
-      },
-      req.actor,
-    );
+    const options = await this.overrides.add(uuidParam(req.params.id), body, req.actor);
     res.status(201);
-    return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+    return options;
   }
 
   @Delete('applications/:id/document-overrides/:overrideId')
   async cancelOverride(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT_UPLOAD');
-    const app = await this.apps.get(uuidParam(req.params.id));
-    ensure(app, 'Application not found', 404);
-    const overrideId = uuidParam(req.params.overrideId);
-    const [[ov]] = await this.db.pool.query<any[]>(
-      `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
-      [overrideId, app.id],
-    );
-    if (ov?.stage_code) {
-      const [[sp]] = await this.db.pool.query<any[]>(
-        `SELECT completed_at, approval_status FROM ${CRM.applicationStageProgress} WHERE application_id=? AND stage_code=? LIMIT 1`,
-        [app.id, ov.stage_code],
-      );
-      ensure(
-        !sp?.completed_at && String(sp?.approval_status || '').toUpperCase() !== 'APPROVED',
-        'The checklist of an approved stage cannot be changed any more.',
-        409,
-      );
-    }
-    await this.db.transaction(conn =>
-      this.documents.cancelOverride(conn, app.id, app.workflow_freeze_id, overrideId, userId(req.actor)),
-    );
-    await recordActivity(
-      {
-        applicationId: app.id,
-        stageCode: ov?.stage_code,
-        ...ACTIVITY_ITEM.checklist,
-        actionType: 'UPDATE',
-        title: 'Checklist customization cancelled',
-        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.custom_name || ov?.document_code || ''}`,
-      },
-      req.actor,
-    );
-    return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+    return this.overrides.cancel(uuidParam(req.params.id), uuidParam(req.params.overrideId), req.actor);
   }
 }
-

@@ -3,7 +3,7 @@
  * rejected), the approval levels that run after submission below it, and beside it what happens to the group of the stage: its stages, the
  * group approval when the workflow has one, and what opens next.
  */
-import {COMPARISON_SECTION} from '@liugong/shared';
+import {comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
 import {useMemo, useState} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
@@ -23,6 +23,7 @@ import {
   type Step,
 } from '@/modules/crm/applications/components/workspace/approval-shared';
 import './ApprovalPanel.css';
+import {formatShortDateTime} from '@/shared/lib/format';
 
 type StageProgressItem = {
   stage: string;
@@ -109,11 +110,6 @@ function levelsOf(place?: ApprovalPlace): [number, string[]][] {
   return [...map.entries()].sort((x, y) => x[0] - y[0]);
 }
 
-function fmtShortDate(v?: string | null): string {
-  if (!v) return '';
-  return new Date(v).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
-}
-
 const stageStepState = (s: Step) => (s.reopened ? 'APPROVED' : shownStatus(s));
 
 function stepMetaText(step: Step, layer: Step[], layerIdx: number, roundLocked: boolean, isClosed: boolean): string {
@@ -121,19 +117,19 @@ function stepMetaText(step: Step, layer: Step[], layerIdx: number, roundLocked: 
   const lastDec = step.decisions[step.decisions.length - 1];
   if (st === 'APPROVED') {
     return lastDec
-      ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      ? `Approved by ${lastDec.by}${lastDec.decidedAt ? ` on ${formatShortDateTime(lastDec.decidedAt)}` : ''}`
       : 'Approved';
   }
   if (st === 'REJECTED') {
     return lastDec
-      ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${fmtShortDate(lastDec.decidedAt)}` : ''}`
+      ? `Rejected by ${lastDec.by}${lastDec.decidedAt ? ` on ${formatShortDateTime(lastDec.decidedAt)}` : ''}`
       : 'Rejected';
   }
   if (st === 'PENDING') {
     if (roundLocked) return 'Waiting for documents or deeds';
     if (isMyTurn(step)) return 'Waiting for your decision';
     if (layer.some(isMyTurn)) return 'Waiting (parallel with you)';
-    return step.startedAt ? `Waiting since ${fmtShortDate(step.startedAt)}` : 'Waiting for decision';
+    return step.startedAt ? `Waiting since ${formatShortDateTime(step.startedAt)}` : 'Waiting for decision';
   }
   return isClosed || layerIdx === 0 ? 'Not decided' : `Starts after level ${layerIdx}`;
 }
@@ -291,8 +287,9 @@ export function ApprovalPanel() {
         .filter(p => p.scope === 'DOCUMENT' && p.stageCode === stageCode)
         .map((p: any) => p.documentCode),
     );
-    const hasComparisonApproval = approvalPlaces.some(
-      p => p.scope === 'SECTION' && p.sectionCode === COMPARISON_SECTION,
+    // the signed documents (FAP, Pre-analysis) whose Document Comparison section has an approval in this workflow
+    const comparisonDocs = new Set(
+      approvalPlaces.filter(p => p.scope === 'SECTION' && comparisonProfileOfSection(p.sectionCode)).map(p => comparisonProfileOfSection(p.sectionCode)!.document),
     );
     const matchedDocGaps = new Set<Gap>();
     const rows: ChecklistRowItem[] = ((a.documentChecks || []) as any[])
@@ -305,13 +302,14 @@ export function ApprovalPanel() {
         const needsApproval =
           (Boolean(d.approval) && !approvedWithThisStage) ||
           docApprovalPlaces.has(d.documentCode) ||
-          (d.documentCode === 'FAP' && hasComparisonApproval);
+          comparisonDocs.has(d.documentCode);
         const matchedGap = gaps.find(
           g =>
             g.target === 'DOCUMENTS' &&
             (g.label === d.documentName ||
               g.label === `Document ${d.documentName}` ||
-              (d.documentCode === 'FAP' && (g.label === 'Document Comparison' || g.label === 'Signed FAP document'))),
+              (d.documentCode === 'FAP' && (g.label === 'Document Comparison' || g.label === 'Signed FAP document')) ||
+              (d.documentCode === 'PREANALYSIS' && g.label === comparisonProfileOfDocument('PREANALYSIS')?.label)),
         );
         if (matchedGap) matchedDocGaps.add(matchedGap);
         const isComplete = needsApproval
@@ -463,10 +461,10 @@ export function ApprovalPanel() {
     if (!stageRound?.steps?.length) return null;
     const roundPrefix = `Round ${stageRound.roundNo || 1}`;
     const hasRej = stageRound.steps.some(s => stageStepState(s) === 'REJECTED');
-    if (hasRej) return {label: `${roundPrefix} · Rejected`, tone: 'red'};
-    if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} · Opened again`, tone: 'red'};
-    if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} · Approved`, tone: 'green'};
-    if (stageRound.locked) return {label: `${roundPrefix} · Locked`, tone: 'amber'};
+    if (hasRej) return {label: `${roundPrefix} - Rejected`, tone: 'red'};
+    if (openedAgain(stageRound.steps)) return {label: `${roundPrefix} - Opened again`, tone: 'red'};
+    if (stageRound.steps.every(s => stageStepState(s) === 'APPROVED')) return {label: `${roundPrefix} - Approved`, tone: 'green'};
+    if (stageRound.locked) return {label: `${roundPrefix} - Locked`, tone: 'amber'};
     return {label: roundPrefix, tone: 'blue'};
   }, [stageRound]);
 
