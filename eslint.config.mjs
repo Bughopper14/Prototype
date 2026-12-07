@@ -1,15 +1,10 @@
 // Lint for the CRM code. Kept small on purpose: it catches the mistakes that already cost us bugs (a promise nobody waits for, a hook with
-// wrong dependencies) and nothing about style (prettier does that). The users / auth code of the other developer is not linted here.
+// wrong dependencies) and nothing about style (prettier does that).
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
-const usersCode = [
-  'apps/backend/src/modules/users/**',
-  'apps/frontend/src/modules/users/**',
-];
-
 export default tseslint.config(
-  {ignores: ['**/dist/**', '**/node_modules/**', 'apps/frontend/public/**', 'apps/backend/ocr/**', ...usersCode]},
+  {ignores: ['**/dist/**', '**/node_modules/**', 'apps/frontend/public/**', 'apps/backend/ocr/**']},
   {
     files: ['apps/backend/src/**/*.ts'],
     languageOptions: {parser: tseslint.parser, parserOptions: {project: './apps/backend/tsconfig.json', tsconfigRootDir: import.meta.dirname, allowDefaultProject: true}},

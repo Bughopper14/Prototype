@@ -40,14 +40,8 @@ CRM_Database_Design_Master_FAP_PreAnalysis.xlsx
 FAP_Legal_Fields_Mapping.xlsx
 Master_Table_Design_FAP_Legal.xlsx
 
-migration.md
-deleted.md
-compare-notes.md
 
-# All markdown notes stay local (files already tracked by git, such as README.md and TECHNICAL.md, are not affected by this rule)
-*.md
-
-# Working notes live in md/ (README.md and TECHNICAL.md stay in the root)
+# Working notes live in md/ (README.md and TECHNICAL.md stay in the root and are tracked)
 md/
 
 # Temporary Analysis, Scratch Diagnostic Scripts & Intermediate Design Documents
@@ -66,17 +60,12 @@ storage/CRM_User_Management_Prefix_Specification_v3.xlsx
 # test build output of the isolated UAT stack
 apps/backend/.dist-fulltest/
 
-# Tests, build output and local scripts
+# Local test material (the real tests in apps/backend/test and the scripts in apps/backend/scripts are tracked)
 FULL TEST/
 FULL TEST backup/
-test/
-tests/
-__tests__/
-*.test.*
-*.spec.*
-dist/
-dist-*/
-scripts/
+
+# Python tooling config (personal machine paths)
+pyproject.toml
 
 # Editor settings and runtime storage
 .vscode/
@@ -101,10 +90,6 @@ __pycache__/
 eng.traineddata
 *.txt
 !requirements.txt
-notes.md
-PLAN.md
-log.md
-uat-result.md
 file-test/
 storage/documents/
 storage/files/
@@ -120,3 +105,7 @@ ocr-lab/samples/
 
 # Local UAT testing files, Playwright scripts & generated outputs
 UAT/
+
+# Local agent rules
+CLAUDE.md
+AGENTS.md
