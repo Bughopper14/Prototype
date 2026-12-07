@@ -23,9 +23,9 @@ import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import {storedFileUrl} from '@/modules/crm/documents/lib/checklist/file-url';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
-import {acceptedFileTypesForDocument, documentAcceptAttr, documentFileBadgeInfo, formatDocumentFileTypes} from '@liugong/shared';
+import {documentAcceptAttr, documentFileBadgeInfo, formatDocumentFileTypes} from '@liugong/shared';
 
 function formatUploadedAt(raw?: string) {
   if (!raw) return '';
@@ -97,8 +97,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
 
   const stageTitle = activeItem.title || activeItem.name || activeItem.stage || 'Stage document';
   const stageName = activeItem.stage || curWf?.name || 'Stage';
-  const master = useMasterData();
-  const allowedTypes = acceptedFileTypesForDocument(master.documents, activeItem?.code);
+  const allowedTypes = useAllowedDocumentFileTypes();
   const acceptAttr = documentAcceptAttr(allowedTypes);
   const acceptLabel = formatDocumentFileTypes(allowedTypes);
 

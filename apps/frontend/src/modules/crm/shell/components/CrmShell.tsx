@@ -1,6 +1,6 @@
 import {NewApplicationModal} from '@/modules/crm/applications/NewApplicationStart';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
-import {CRM_PAGES, type CrmPageName} from '@/shared/lib/routes';
+import {CRM_PAGES, canAccessCrmPage, type CrmPageName} from '@/shared/lib/routes';
 import {label} from '@liugong/shared';
 import {
   Activity,
@@ -99,7 +99,7 @@ export function CrmShell({children}: {children: ReactNode}) {
           {hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') && (
             <NotificationBellPopover />
           )}
-          {hasAuthority(user, 'CRM_APPLICATION_VIEW') && (
+          {hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW') && (
             <Link
               to="/crm-dashboard/inbox"
               className={`btn-nav-inbox ${pathname.startsWith('/crm-dashboard/inbox') ? 'is-active' : ''}`}
@@ -147,11 +147,7 @@ export function CrmShell({children}: {children: ReactNode}) {
           </a>
 
           <nav>
-            {CRM_PAGES.filter(page =>
-              page.name === 'Notifications'
-                ? hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')
-                : hasAuthority(user, page.authority),
-            ).map(page => {
+            {CRM_PAGES.filter(page => canAccessCrmPage(user, page)).map(page => {
               const {icon: Icon, color} = PAGE_ICONS[page.name];
               const active = isActive(page.href);
               const count = counts[page.name];

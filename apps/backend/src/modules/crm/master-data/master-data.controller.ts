@@ -22,7 +22,7 @@ export class MasterDataController {
   async catalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
     const data = await this.masterData.load();
-    const etag = `W/"master-${data.revision}-${this.masterData.gzip(data).length}"`;
+    const etag = `W/"master-${data.revision}-${data.allowedDocumentFileTypes.join(',')}-${this.masterData.gzip(data).length}"`;
     res.setHeader('ETag', etag).setHeader('Cache-Control', 'private, no-cache');
     if (req.headers.get('if-none-match') === etag) return res.status(304).end();
     if (String(req.headers.get('accept-encoding') || '').includes('gzip')) {

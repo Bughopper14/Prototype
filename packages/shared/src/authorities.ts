@@ -7,6 +7,10 @@ export const AUTHORITY_CATALOG = [
   {name: 'CRM_DASHBOARD_ACCESS', description: 'Operational access to the CRM dashboard'},
   {name: 'CRM_OVERVIEW_VIEW', description: 'View the CRM Overview tab and its metric summary'},
   {name: 'CRM_APPLICATION_VIEW', description: 'View the Applications menu and the application list'},
+  {
+    name: 'CRM_APPLICATION_ADMIN_VIEW',
+    description: 'View all financing applications across users (Admin View)',
+  },
   {name: 'CRM_APPLICATION_CREATE', description: 'Create a new financing application draft (+ New application)'},
   {name: 'CRM_DOCUMENT-DESK_VIEW', description: 'View the Document Desk menu and its file queue'},
   {name: 'CRM_DOCUMENT-DESK_MANAGE', description: 'Manage and check files in the Document Desk'},

@@ -2,11 +2,11 @@
  * State and actions of the Pre-analysis signed-document comparison (the counterpart of useDocumentsStudio + useFapOcrPolling + useDocumentFileActions
  * for the FAP): the file on screen, its comparison (polled while the server is still reading), remarks, upload, re-scan and submit.
  */
-import {PA_COMPARISON_SECTION, acceptedFileTypesForDocument, detectDocumentFileType, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
+import {PA_COMPARISON_SECTION, detectDocumentFileType, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {buildPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 
 /** The checklist item of the Pre-analysis document of an application. */
@@ -27,7 +27,6 @@ const MAX_POLLS = 150;
 export type PaRemarksStatus = 'idle' | 'unsaved' | 'saving' | 'saved';
 
 export function usePaComparison({a, user, onChange, notify}: {a: any; user: any; onChange: (a: any) => void; notify: (s: string, tone?: 'info' | 'error') => void}) {
-  const master = useMasterData();
   const preDoc = findPreAnalysisDocument(a);
   const documentCode: string = preDoc?.documentCode || 'PREANALYSIS';
   const files: any[] = preDoc?.files || [];
@@ -41,7 +40,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   // a new current file (an upload) is the one on screen
   useEffect(() => setChosenId(null), [currentFile?.id]);
 
-  const allowedTypes = acceptedFileTypesForDocument(master.documents, documentCode, preDoc?.acceptedFileTypes);
+  const allowedTypes = useAllowedDocumentFileTypes();
   const acceptAttr = documentAcceptAttr(allowedTypes);
   const acceptLabel = formatDocumentFileTypes(allowedTypes);
 

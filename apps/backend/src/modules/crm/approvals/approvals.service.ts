@@ -4,7 +4,7 @@ import {comparisonProfileOfSection, DEED_SECTION, PA_COMPARISON_SECTION} from '@
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
-import {notifyHolders, notifyUsers} from '../activity/notifications';
+import {notifyAuthority, notifyUsers} from '../activity/notifications';
 import type {Actor} from '../../../core/http/session-port';
 import {ApprovalsRepository, type AppStep, type Decision, type ScopeRef, type StepStatus, type TemplateStep} from './approvals.repository';
 import {UsersNamesLookup} from './users-names.lookup';
@@ -235,7 +235,9 @@ export class ApprovalsService {
         const waiting = after.filter(s => s.status === 'WAITING');
         if (waiting.length) {
           const nextOrder = Math.min(...waiting.map(s => s.sortOrder));
-          nextPending = waiting.filter(s => s.sortOrder === nextOrder);
+          nextPending = waiting
+            .filter(s => s.sortOrder === nextOrder)
+            .map(s => ({...s, status: 'PENDING' as StepStatus}));
           await this.repo.setStatus(conn, nextPending.map(s => s.id), 'PENDING', by(actor));
         } else if (after.every(s => s.status === 'APPROVED')) {
           scopeApproved = true;
@@ -309,7 +311,7 @@ export class ApprovalsService {
       if (s.isPicMarketing) {
         if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
       } else {
-        await notifyHolders([s.authorityName], actorRef, payload);
+        await notifyAuthority(s.authorityName, payload);
       }
     }
   }

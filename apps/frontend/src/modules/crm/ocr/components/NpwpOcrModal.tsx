@@ -25,9 +25,8 @@ import {
 import {api} from '@/shared/lib/api';
 import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
-import {useMasterData} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {
-  acceptedFileTypesForIdentityDocument,
   detectDocumentFileType,
   documentAcceptAttr,
   formatDocumentFileTypes,
@@ -84,8 +83,7 @@ export function NpwpOcrModal({
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
-  const master = useMasterData();
-  const {allowedTypes: npwpAllowedTypes} = acceptedFileTypesForIdentityDocument(master.documents, 'npwp', false);
+  const npwpAllowedTypes = useAllowedDocumentFileTypes();
   const npwpAcceptAttr = documentAcceptAttr(npwpAllowedTypes);
   const npwpAcceptLabel = formatDocumentFileTypes(npwpAllowedTypes);
   const fileInputRef = useRef<HTMLInputElement>(null);

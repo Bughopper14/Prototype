@@ -4,7 +4,7 @@ import {CRM} from '../../../core/db/crm-tables';
 import {pool} from '../../../core/db/pool';
 import type {PoolConnection} from 'mysql2/promise';
 import type {ActivityActor} from './activity-log';
-import {activeOf, holdersOf, userDisplayNames} from './users/recipients';
+import {activeOf, authoritiesOfUser, authorityHoldersMap, userDisplayNames} from './users/recipients';
 import {placeholders} from '../../../core/db/placeholders';
 
 /** Where a notification is written: the pool, or the connection of the caller's transaction. */
@@ -308,15 +308,17 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
   return out;
 }
 
-/** In-app notifications, one row per recipient (the notifications table). Recipients come from ./users/recipients. */
+/** In-app notifications, one row per recipient (personal notifications). */
 export async function newNotification(recipientUserIds: number[], n: NewNotification, db: Db = pool) {
+  const ids = [...new Set(recipientUserIds.filter(id => Number.isInteger(id) && id > 0))];
+  if (!ids.length) return;
   const stageId = await resolveNotificationStageId(n.applicationId, n.stageId, n.stageCode, db);
   const type = String(n.type || '').trim().toUpperCase() || null;
   const action = String(n.action || '').trim().toUpperCase() || null;
-  for (const userId of new Set(recipientUserIds))
+  for (const userId of ids)
     await db.execute(
       `INSERT INTO ${CRM.applicationNotifications}
-         (id,recipient_user_id,application_id,stage_id,type,action,title,message) VALUES (?,?,?,?,?,?,?,?)`,
+         (id,recipient_user_id,authority_name,application_id,stage_id,type,action,title,message) VALUES (?,?,NULL,?,?,?,?,?,?)`,
       [
         crypto.randomUUID(),
         userId,
@@ -330,12 +332,37 @@ export async function newNotification(recipientUserIds: number[], n: NewNotifica
     );
 }
 
-/** Notifies every active user holding one of the authorities, except the actor. Never fails the triggering action. */
-export async function notifyHolders(authorities: string[], except: ActivityActor, n: NewNotification, db: Db = pool) {
+/** Creates one authority-targeted notification shared by every active user holding `authorityName`. */
+export async function notifyAuthority(authorityName: string, n: NewNotification, db: Db = pool) {
+  const auth = String(authorityName || '').trim();
+  if (!auth) return;
   try {
-    await newNotification((await holdersOf(authorities)).filter(id => id !== Number(except.portalUserId)), n, db);
+    const stageId = await resolveNotificationStageId(n.applicationId, n.stageId, n.stageCode, db);
+    const type = String(n.type || '').trim().toUpperCase() || null;
+    const action = String(n.action || '').trim().toUpperCase() || null;
+    await db.execute(
+      `INSERT INTO ${CRM.applicationNotifications}
+         (id,recipient_user_id,authority_name,application_id,stage_id,type,action,title,message) VALUES (?,NULL,?,?,?,?,?,?,?)`,
+      [
+        crypto.randomUUID(),
+        auth,
+        n.applicationId,
+        stageId,
+        type,
+        action,
+        n.title.slice(0, 255),
+        n.message,
+      ],
+    );
   } catch (e) {
-    console.error('Notification failed:', (e as Error).message);
+    console.error('Authority notification failed:', (e as Error).message);
+  }
+}
+
+/** Notifies every active user holding one of the authorities (one shared row per authority). Never fails the triggering action. */
+export async function notifyHolders(authorities: string[], _except: ActivityActor, n: NewNotification, db: Db = pool) {
+  for (const auth of new Set(authorities.map(a => String(a || '').trim()).filter(Boolean))) {
+    await notifyAuthority(auth, n, db);
   }
 }
 
@@ -348,7 +375,18 @@ export async function notifyUsers(userIds: number[], except: ActivityActor, n: N
   }
 }
 
-function formatNotificationRow(r: any, target?: DerivedTarget, targetRecipient?: string) {
+function formatNotificationRow(
+  r: any,
+  target?: DerivedTarget,
+  meta?: {
+    targetRecipient?: string;
+    targetRecipients?: {userId: number; name: string}[];
+  },
+) {
+  const recipientUserId =
+    r.recipient_user_id === null || r.recipient_user_id === undefined ? null : Number(r.recipient_user_id);
+  const authorityName = r.authority_name ? String(r.authority_name) : null;
+  const readAt = r.user_read_at ?? null;
   return {
     id: r.id,
     applicationId: r.application_id,
@@ -359,69 +397,122 @@ function formatNotificationRow(r: any, target?: DerivedTarget, targetRecipient?:
     type: r.type ? String(r.type).toUpperCase() : null,
     action: r.action ? String(r.action).toUpperCase() : null,
     companyName: r.company_name || '',
-    recipientUserId: Number(r.recipient_user_id),
-    ...(targetRecipient !== undefined ? {targetRecipient} : {}),
+    recipientUserId,
+    authorityName,
+    ...(meta?.targetRecipient !== undefined ? {targetRecipient: meta.targetRecipient} : {}),
+    ...(meta?.targetRecipients !== undefined ? {targetRecipients: meta.targetRecipients} : {}),
     title: r.title,
     message: r.message,
     ...(target ?? {}),
-    isRead: !!r.is_read,
-    readAt: r.read_at,
+    isRead: !!readAt,
+    readAt,
     createdAt: r.created_at,
   };
+}
+
+function userScopeClause(auths: string[]) {
+  return auths.length
+    ? `(n.recipient_user_id=? OR n.authority_name IN (${placeholders(auths.length)}))`
+    : 'n.recipient_user_id=?';
 }
 
 /** The most notifications one list answers with (newest first). */
 const NOTIFICATION_LIMIT = 500;
 
 export async function notificationsOf(userId: number) {
+  const auths = await authoritiesOfUser(userId);
   const [rows] = await pool.query<any[]>(
-    `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name
+    `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name,
+            r.read_at AS user_read_at
      FROM ${CRM.applicationNotifications} n
      LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
      LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
-     WHERE n.recipient_user_id=?
+     LEFT JOIN ${CRM.applicationNotificationReadsPerUser} r ON r.notification_id=n.id AND r.user_id=?
+     WHERE ${userScopeClause(auths)}
        AND (a.id IS NULL OR a.deleted_at IS NULL)
      ORDER BY n.created_at DESC
      LIMIT ${NOTIFICATION_LIMIT}`,
-    [userId],
+    [userId, userId, ...auths],
   );
   const targets = await enrichNotificationTargets(rows);
   return rows.map(r => formatNotificationRow(r, targets.get(r.id)));
 }
 
-/** Admin overview: returns all notifications across recipients along with who each notification targets. */
-export async function notificationsOfAll() {
+/** Admin overview: returns all notifications across personal & authority targets along with resolved recipient names. */
+export async function notificationsOfAll(viewerUserId?: number) {
+  const viewerId = Number.isInteger(viewerUserId) && Number(viewerUserId) > 0 ? Number(viewerUserId) : 0;
   const [rows] = await pool.query<any[]>(
-    `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name
+    `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name,
+            r.read_at AS user_read_at
      FROM ${CRM.applicationNotifications} n
      LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
      LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
      LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
+     LEFT JOIN ${CRM.applicationNotificationReadsPerUser} r
+       ON r.notification_id=n.id AND r.user_id=COALESCE(n.recipient_user_id, ?)
      WHERE (a.id IS NULL OR a.deleted_at IS NULL)
      ORDER BY n.created_at DESC
      LIMIT ${NOTIFICATION_LIMIT}`,
+    [viewerId],
   );
-  const [names, targets] = await Promise.all([
-    userDisplayNames(rows.map(r => Number(r.recipient_user_id))),
+  const personalUserIds = rows
+    .map(r => r.recipient_user_id)
+    .filter((id): id is number | string => id !== null && id !== undefined)
+    .map(Number);
+  const authNames = rows
+    .map(r => r.authority_name)
+    .filter((a): a is string => Boolean(a));
+  const [names, holdersByAuth, targets] = await Promise.all([
+    userDisplayNames(personalUserIds),
+    authorityHoldersMap(authNames),
     enrichNotificationTargets(rows),
   ]);
   return rows.map(r => {
-    const recipientUserId = Number(r.recipient_user_id);
-    const targetRecipient = names.get(recipientUserId) ?? `User #${recipientUserId}`;
-    return formatNotificationRow(r, targets.get(r.id), targetRecipient);
+    const auth = r.authority_name ? String(r.authority_name) : null;
+    const recipientUserId =
+      r.recipient_user_id === null || r.recipient_user_id === undefined ? null : Number(r.recipient_user_id);
+    if (auth) {
+      const holders = holdersByAuth.get(auth) ?? [];
+      const targetRecipient = holders.length
+        ? holders.length > 3
+          ? `${holders.slice(0, 3).map(h => h.name).join(', ')} +${holders.length - 3} more`
+          : holders.map(h => h.name).join(', ')
+        : `No active user (${auth})`;
+      return formatNotificationRow(r, targets.get(r.id), {
+        targetRecipient,
+        targetRecipients: holders,
+      });
+    }
+    if (recipientUserId !== null) {
+      const name = names.get(recipientUserId) ?? `User #${recipientUserId}`;
+      return formatNotificationRow(r, targets.get(r.id), {
+        targetRecipient: name,
+        targetRecipients: [{userId: recipientUserId, name}],
+      });
+    }
+    return formatNotificationRow(r, targets.get(r.id));
   });
 }
 
-/** Marks one notification as read for its owner; admin inspecting another user's notification succeeds without mutating that user's DB read state. */
+/** Marks one notification as read for its owner (or holder of its authority) via per-user read receipts; admin viewing another user's notification succeeds without mutating that user's DB read state. */
 export async function markNotificationRead(id: string, userId: number, allowAdminView = false) {
   if (String(id).startsWith('approval:')) return true;
-  const [result] = await pool.execute<any>(
-    `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
-     WHERE id=? AND recipient_user_id=?`,
-    [id, userId],
+  const auths = await authoritiesOfUser(userId);
+  const [owned] = await pool.query<any[]>(
+    `SELECT n.id FROM ${CRM.applicationNotifications} n
+     WHERE n.id=? AND ${userScopeClause(auths)}
+     LIMIT 1`,
+    [id, userId, ...auths],
   );
-  if (result.affectedRows > 0) return true;
+  if (owned.length > 0) {
+    await pool.execute(
+      `INSERT IGNORE INTO ${CRM.applicationNotificationReadsPerUser} (notification_id,user_id,read_at)
+       VALUES (?,?,CURRENT_TIMESTAMP(3))`,
+      [id, userId],
+    );
+    return true;
+  }
   if (allowAdminView) {
     const [exists] = await pool.query<any[]>(
       `SELECT id FROM ${CRM.applicationNotifications} WHERE id=? LIMIT 1`,
@@ -432,24 +523,34 @@ export async function markNotificationRead(id: string, userId: number, allowAdmi
   return false;
 }
 
-/** Marks all unread notifications of the signed-in user as read in one query. */
+/** Marks all unread notifications belonging to the signed-in user (personal or by authority) as read for that user only. */
 export async function markAllNotificationsRead(userId: number) {
-  await pool.execute<any>(
-    `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
-     WHERE recipient_user_id=? AND is_read=0`,
-    [userId],
+  const auths = await authoritiesOfUser(userId);
+  await pool.execute(
+    `INSERT IGNORE INTO ${CRM.applicationNotificationReadsPerUser} (notification_id,user_id,read_at)
+     SELECT n.id, ?, CURRENT_TIMESTAMP(3)
+     FROM ${CRM.applicationNotifications} n
+     LEFT JOIN ${CRM.applicationNotificationReadsPerUser} r
+       ON r.notification_id=n.id AND r.user_id=?
+     WHERE r.notification_id IS NULL
+       AND ${userScopeClause(auths)}`,
+    [userId, userId, userId, ...auths],
   );
   return true;
 }
 
-/** Marks a specific batch of notifications as read for their owner in one query. */
+/** Marks a specific batch of notifications as read for the signed-in user (personal or by authority) in one query. */
 export async function markNotificationsRead(ids: string[], userId: number) {
   const cleanIds = [...new Set(ids.map(id => String(id || '').trim()).filter(id => id && !id.startsWith('approval:')))];
   if (!cleanIds.length) return true;
-  await pool.execute<any>(
-    `UPDATE ${CRM.applicationNotifications} SET is_read=1,read_at=COALESCE(read_at,CURRENT_TIMESTAMP(3))
-     WHERE recipient_user_id=? AND is_read=0 AND id IN (${placeholders(cleanIds.length)})`,
-    [userId, ...cleanIds],
+  const auths = await authoritiesOfUser(userId);
+  await pool.execute(
+    `INSERT IGNORE INTO ${CRM.applicationNotificationReadsPerUser} (notification_id,user_id,read_at)
+     SELECT n.id, ?, CURRENT_TIMESTAMP(3)
+     FROM ${CRM.applicationNotifications} n
+     WHERE n.id IN (${placeholders(cleanIds.length)})
+       AND ${userScopeClause(auths)}`,
+    [userId, ...cleanIds, userId, ...auths],
   );
   return true;
 }

@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {requireAuthority} from '../../users/auth/session';
 import type {Actor} from '../../../core/http/session-port';
+import {APPLICATION_VIEW_AUTHORITIES} from '../applications/application-visibility';
 import {DocumentOverridesService} from '../documents/document-overrides.service';
 import {WorkflowsService} from './workflows.service';
 import {userId} from '../../../core/db/user-id';
@@ -130,8 +131,8 @@ export class WorkflowsController {
 
   @Get('applications/:id/document-options')
   async documentOptions(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.overrides.options(uuidParam(req.params.id));
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
+    return this.overrides.options(uuidParam(req.params.id), req.actor);
   }
 
   @Post('applications/:id/document-overrides')

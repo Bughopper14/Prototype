@@ -1,5 +1,4 @@
 /** Notifications page body: filters, day-grouped cards (TODAY / YESTERDAY / date) and jump-to-application. */
-import {NotificationBubbleTester} from '@/modules/crm/activity/components/notifications/NotificationBubbleTester';
 import {NotificationCard} from '@/modules/crm/activity/components/notifications/NotificationCard';
 import {NotificationsEmptyState} from '@/modules/crm/activity/components/notifications/NotificationsEmptyState';
 import {
@@ -13,12 +12,14 @@ import {
   groupNotificationsByDay,
   isNotificationUnread,
   isOwnNotification,
+  type NotificationOwnerRef,
 } from '@/modules/crm/activity/lib/notification-meta';
 import {type SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {useMemo, useState} from 'react';
 
 interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
+  currentUser?: NotificationOwnerRef;
   currentUserId?: number | string | null;
   isAdmin?: boolean;
   onOpen: (item: SystemNotificationItem) => void;
@@ -26,15 +27,30 @@ interface EnhancedNotificationsPageProps {
   onMarkAllRead: () => void;
 }
 
-const recipientKeyOf = (n: SystemNotificationItem) =>
-  n.recipientUserId != null
-    ? `u:${n.recipientUserId}`
-    : n.targetRecipient
-      ? `n:${n.targetRecipient.toLowerCase()}`
-      : '';
+type RecipientEntry = {key: string; label: string};
+
+function recipientEntriesOf(n: SystemNotificationItem): RecipientEntry[] {
+  if (Array.isArray(n.targetRecipients) && n.targetRecipients.length) {
+    return n.targetRecipients.map(t => ({
+      key: `u:${t.userId}`,
+      label: String(t.name || `User #${t.userId}`),
+    }));
+  }
+  if (n.recipientUserId != null) {
+    return [{key: `u:${n.recipientUserId}`, label: String(n.targetRecipient || `User #${n.recipientUserId}`)}];
+  }
+  if (n.authorityName) {
+    return [{key: `a:${n.authorityName}`, label: String(n.targetRecipient || n.authorityName)}];
+  }
+  if (n.targetRecipient) {
+    return [{key: `n:${n.targetRecipient.toLowerCase()}`, label: String(n.targetRecipient)}];
+  }
+  return [];
+}
 
 export function EnhancedNotificationsPage({
   notifications,
+  currentUser,
   currentUserId,
   isAdmin = false,
   onOpen,
@@ -44,20 +60,20 @@ export function EnhancedNotificationsPage({
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [search, setSearch] = useState('');
   const [recipient, setRecipient] = useState('ALL');
-  const [showTester, setShowTester] = useState(false);
+
+  const ownerRef = currentUser ?? currentUserId;
 
   const recipientOptions = useMemo<NotificationRecipientOption[]>(() => {
     if (!isAdmin) return [];
     const byKey = new Map<string, NotificationRecipientOption>();
     for (const n of notifications) {
-      const label = String(n.targetRecipient || '').trim();
-      const key = recipientKeyOf(n);
-      if (!label || !key) continue;
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        byKey.set(key, {key, label, count: 1});
+      for (const entry of recipientEntriesOf(n)) {
+        const existing = byKey.get(entry.key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          byKey.set(entry.key, {key: entry.key, label: entry.label, count: 1});
+        }
       }
     }
     return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -68,10 +84,10 @@ export function EnhancedNotificationsPage({
   const scopedList =
     activeRecipient === 'ALL'
       ? notifications
-      : notifications.filter(n => recipientKeyOf(n) === activeRecipient);
+      : notifications.filter(n => recipientEntriesOf(n).some(e => e.key === activeRecipient));
 
   const ownUnreadList = notifications.filter(
-    n => isOwnNotification(n, currentUserId) && isNotificationUnread(n),
+    n => isOwnNotification(n, ownerRef) && isNotificationUnread(n),
   );
   const canMarkAllHere =
     activeRecipient === 'ALL' || activeRecipient === `u:${currentUserId ?? ''}`;
@@ -85,10 +101,7 @@ export function EnhancedNotificationsPage({
       <NotificationsHeader
         unreadList={headerUnreadList}
         onMarkAllRead={onMarkAllRead}
-        showTester={showTester}
-        onToggleTester={() => setShowTester(v => !v)}
       />
-      {showTester && <NotificationBubbleTester />}
       <NotificationsFilters
         filter={filter}
         setFilter={setFilter}

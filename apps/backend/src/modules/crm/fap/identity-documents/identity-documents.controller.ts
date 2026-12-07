@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../../core/http/api-request';
 import {CrmDatabase} from '../../../../core/db/crm-database';
+import {CRM} from '../../../../core/db/crm-tables';
 import {ensure, Problem} from '../../../../core/domain';
 import {
   detectDocumentFileType,
@@ -13,6 +14,7 @@ import {
 import {StorageService} from '../../../../core/storage';
 import {validateUploadedDocumentFile} from '../../documents/document-file-validation';
 import {ApplicationsService} from '../../applications/applications.service';
+import {assertCanViewApplication} from '../../applications/application-visibility';
 import {DocumentsRepository} from '../../documents/documents.repository';
 import {OcrWorkerService, scrubFilePaths, toOcrProblem} from '../../ocr/ocr-worker.service';
 import {requireAuthority, type Actor} from '../../../users/auth/session';
@@ -203,8 +205,13 @@ export class IdentityDocumentsController {
     }
     const name = path.basename(abs!);
     const folder = path.basename(path.dirname(abs!));
-    const keptApplicationId = await this.identities.applicationIdOfNumber(folder);
-    ensure(keptApplicationId, 'Application not found', 404);
+    const [apps] = await this.db.pool.execute<any[]>(
+      `SELECT id, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`,
+      [folder],
+    );
+    ensure(apps[0], 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, apps[0]);
+    const keptApplicationId = String(apps[0].id);
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
     const body = await fs.readFile(abs!);
@@ -213,11 +220,10 @@ export class IdentityDocumentsController {
     let jenisDoc = named![1];
     const detectedKeepType = detectDocumentFileType(info.originalName || name);
     const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
-    const isStakeholderKeep = !!stakeholderId || jenisDoc === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(normDocType);
-    const validatedKeep = await validateUploadedDocumentFile(this.db.pool, {
-      file: {buffer: body, originalname: info.originalName || name, mimetype: keepMime},
-      applicationId: keptApplicationId!,
-      candidateCodes: checklistCodes(normDocType, isStakeholderKeep),
+    const validatedKeep = validateUploadedDocumentFile({
+      buffer: body,
+      originalname: info.originalName || name,
+      mimetype: keepMime,
     });
     let stakeholderSeq: number | null = null;
     if (stakeholderId) {
@@ -331,32 +337,23 @@ export class IdentityDocumentsController {
     let appNumber = 'APP';
     let savedApplication = false;
     if (appId && appId !== 'APP' && appId !== 'unknown') {
-      const foundNumber = await this.identities.applicationNumberOfId(appId);
-      savedApplication = foundNumber !== null;
-      appNumber = foundNumber || appId;
+      const [appRows] = await this.db.pool.execute<any[]>(
+        `SELECT id, application_number, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+        [appId],
+      );
+      savedApplication = !!appRows[0];
+      if (appRows[0]) await assertCanViewApplication(this.db.pool, req.actor, appRows[0]);
+      appNumber = appRows[0]?.application_number || appId;
     }
 
-    const isStakeholderScan =
-      !!stakeholderId || subType === 'NPWPSTAKEHOLDER' || ['ktp', 'passport', 'kitas'].includes(docType);
-    const scanCodes = checklistCodes(docType, isStakeholderScan);
-    let validated = null;
-    if (scanCodes.length) {
-      validated = await validateUploadedDocumentFile(this.db.pool, {
-        file,
-        applicationId: savedApplication ? appId : null,
-        candidateCodes: scanCodes,
-      });
-    } else {
-      // Unmapped / auto OCR scan falls back to general safe document inspection.
-      assertDocumentFile(file);
-    }
+    const validated = validateUploadedDocumentFile(file);
 
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.
-    const ext = validated?.extension || path.extname(file.originalname || '').toLowerCase() || '.pdf';
+    const ext = validated.extension || path.extname(file.originalname || '').toLowerCase() || '.pdf';
     let result: any;
     let tempKey: string | null = null;
-    const canRunOcr = !validated || isOcrReadableDocumentType(validated.detectedType);
+    const canRunOcr = isOcrReadableDocumentType(validated.detectedType);
 
     if (savedApplication) {
       const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);

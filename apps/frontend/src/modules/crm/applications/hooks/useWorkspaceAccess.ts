@@ -7,7 +7,7 @@ import {
   TAB_VIEW_AUTHORITY,
   TABS,
 } from '@/modules/crm/applications/lib/workspace/tabs';
-import {hasAuthority} from '@/shared/lib/auth';
+import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {SCREEN, screenOfStage, useMasterData, workflowStages} from '@/shared/master-data';
 
 export function useWorkspaceAccess({
@@ -46,7 +46,12 @@ export function useWorkspaceAccess({
   // The Approvals tab (10) is for the people who approve: administrators, and whoever holds the authority of a step of this application's approval
   // rounds (open or finished). The backend decides it (`approval.involved`); someone who may only view the application does not get the tab.
   const takesPartInApproval = Boolean(a.approval?.involved);
-  const tabOrder = stageOrder.filter(id => hasAuthority(user, TAB_VIEW_AUTHORITY[id]) && (id !== 10 || takesPartInApproval));
+  const canViewTab = (id: number) => {
+    const req = TAB_VIEW_AUTHORITY[id];
+    if (!req) return false;
+    return Array.isArray(req) ? hasAnyAuthority(user, ...req) : hasAuthority(user, req as string);
+  };
+  const tabOrder = stageOrder.filter(id => canViewTab(id) && (id !== 10 || takesPartInApproval));
   useEffect(() => {
     if (tabOrder.length && !tabOrder.includes(tab)) setTab(tabOrder[0]);
   }, [tabOrder.join(','), tab]);

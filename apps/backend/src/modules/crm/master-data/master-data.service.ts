@@ -21,9 +21,10 @@ import {WorkflowMastersRepository} from './repositories/workflow-masters.reposit
 import {PreanalysisMastersRepository} from './repositories/preanalysis-masters.repository';
 import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {type UserId} from '../../../core/db/user-id';
+import {configuredAllowedDocumentFileTypes} from '../documents/document-file-validation';
 
 type Queryable = Pick<PoolConnection, 'query'>;
-type CatalogData = {catalog: MasterCatalog; revision: number};
+type CatalogData = {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes: string[]};
 
 /** Every crm_ master table the catalog is built from; a change in any of them changes the revision. */
 const REVISION_TABLES = [
@@ -145,7 +146,11 @@ export class MasterDataService {
     catalog = await this.documents.catalog(catalog);
     catalog = await this.workflowMasters.catalog(catalog);
     catalog = await this.preanalysis.catalog(catalog);
-    const result = {catalog, revision: await this.revision(conn)};
+    const result = {
+      catalog,
+      revision: await this.revision(conn),
+      allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
+    };
     if (!conn) {
       this.cached = result;
       this.validatedAt = Date.now();

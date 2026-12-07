@@ -1,9 +1,8 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {masterDisplayValue, useMasterData} from '@/shared/master-data';
+import {masterDisplayValue, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
 import {
-  acceptedFileTypesForDocument,
   comparisonProfileOfDocument,
   comparisonProfileOfSection,
   detectDocumentFileType,
@@ -84,6 +83,7 @@ export default function InboxPage() {
   const linkTargetRef = useRef<string | null>(null);
   const scrolledHighlightRef = useRef<string | null>(null);
   const master = useMasterData();
+  const allowedDocumentFileTypes = useAllowedDocumentFileTypes();
 
   const deepLink = useMemo(() => {
     const rawTab = searchParams.get('tab');
@@ -412,14 +412,13 @@ export default function InboxPage() {
     checklistId: string,
     documentCode: string,
     file: File,
-    fallbackTypes?: string[],
   ) {
-    const allowedTypes = acceptedFileTypesForDocument(master.documents, documentCode, fallbackTypes);
+    const allowedTypes = allowedDocumentFileTypes;
     const detected = detectDocumentFileType(file.name, file.type);
     if (!detected || !allowedTypes.includes(detected)) {
       setBanner({
         type: 'error',
-        message: `Only ${formatDocumentFileTypes(allowedTypes)} files are supported for this document.`,
+        message: `Only ${formatDocumentFileTypes(allowedTypes)} files are supported.`,
       });
       return;
     }
@@ -445,12 +444,10 @@ export default function InboxPage() {
     }
   }
 
-  function triggerFilePicker(appId: string, checklistId: string, documentCode: string, fallbackTypes?: string[]) {
+  function triggerFilePicker(appId: string, checklistId: string, documentCode: string) {
     pendingChecklistRef.current = {appId, checklistId, documentCode};
     if (fileInputRef.current) {
-      fileInputRef.current.accept = documentAcceptAttr(
-        acceptedFileTypesForDocument(master.documents, documentCode, fallbackTypes),
-      );
+      fileInputRef.current.accept = documentAcceptAttr(allowedDocumentFileTypes);
       fileInputRef.current.value = '';
       fileInputRef.current.click();
     }
@@ -529,12 +526,12 @@ export default function InboxPage() {
   }
 
   return (
-    <AccessGate authority="CRM_APPLICATION_VIEW">
+    <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW']}>
       <div className="inbox-page">
         <input
           ref={fileInputRef}
           type="file"
-          accept={documentAcceptAttr()}
+          accept={documentAcceptAttr(allowedDocumentFileTypes)}
           style={{display: 'none'}}
           onChange={e => {
             const file = e.target.files?.[0];
@@ -1015,9 +1012,7 @@ export default function InboxPage() {
                                             )}
                                           </div>
                                           <div className="inbox-dropzone-hint">
-                                            {formatDocumentFileTypes(
-                                              acceptedFileTypesForDocument(master.documents, doc.documentCode),
-                                            )}
+                                            {formatDocumentFileTypes(allowedDocumentFileTypes)}
                                             , max 20 MB
                                           </div>
                                         </div>

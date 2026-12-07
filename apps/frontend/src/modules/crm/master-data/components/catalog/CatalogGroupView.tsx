@@ -4,7 +4,6 @@ import {api} from '@/shared/lib/api';
 import {MasterItemDialog, currentMasterData, locationGroups, saveCatalog, setMasterData} from '@/shared/master-data';
 import {
   masterGroups,
-  normalizeDocumentFileTypes,
   sortableMasterGroups,
   type MasterCatalog,
   type MasterItem,
@@ -45,7 +44,6 @@ export function CatalogGroupView({
   const parentGroup = group.parent ? masterGroups.find(g => g.key === group.parent) : undefined;
   const singular = singularLabelForGroup(groupKey);
   const isLocation = locationGroups.has(groupKey);
-  const isDocuments = groupKey === 'documents';
   const sortable = sortableMasterGroups.has(groupKey);
   const hasActiveToggle = usage ? usage.hasActiveToggle : groupKey !== 'documents';
 
@@ -181,7 +179,6 @@ export function CatalogGroupView({
     if (!targetRows.length) return;
     const headers = ['Name'];
     if (!isLocation) headers.push('Code');
-    if (isDocuments) headers.push('Accepted Files');
     if (parentGroup) headers.push(parentGroup.name);
     headers.push('Used In');
     if (hasActiveToggle) headers.push('Active');
@@ -191,7 +188,6 @@ export function CatalogGroupView({
       const u = usage?.items?.[x.value];
       const cells: Array<string | number | boolean> = [x.name];
       if (!isLocation) cells.push(x.value);
-      if (isDocuments) cells.push(normalizeDocumentFileTypes(x.acceptedFileTypes).join(', '));
       if (parentGroup) {
         cells.push(data[parentGroup.key]?.find(p => p.value === x.parentValue)?.name || '');
       }
@@ -209,7 +205,6 @@ export function CatalogGroupView({
     1 + // NAME
     (canDrag ? 1 : 0) +
     (!isLocation ? 1 : 0) +
-    (isDocuments ? 1 : 0) +
     (parentGroup ? 1 : 0) +
     1 + // USED IN
     (hasActiveToggle ? 1 : 0) +
@@ -310,7 +305,6 @@ export function CatalogGroupView({
                 {canDrag && <th className="master-col-drag" aria-label="Reorder" />}
                 <th>NAME</th>
                 {!isLocation && <th>CODE</th>}
-                {isDocuments && <th>ACCEPTED FILES</th>}
                 {parentGroup && <th>{parentGroup.name.toUpperCase()}</th>}
                 <th>USED IN</th>
                 {hasActiveToggle && <th>ACTIVE</th>}
@@ -395,17 +389,6 @@ export function CatalogGroupView({
                     {!isLocation && (
                       <td>
                         <code className="master-code-pill">{x.value}</code>
-                      </td>
-                    )}
-                    {isDocuments && (
-                      <td>
-                        <div className="master-file-badges">
-                          {normalizeDocumentFileTypes(x.acceptedFileTypes).map(fmt => (
-                            <span key={fmt} className="master-file-badge">
-                              {fmt}
-                            </span>
-                          ))}
-                        </div>
                       </td>
                     )}
                     {parentGroup && <td className="master-cell-muted">{parentLabel}</td>}

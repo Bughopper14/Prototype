@@ -7,6 +7,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../co
 import {StorageService} from '../../../core/storage';
 import {itemOfDocument, recordActivity} from '../activity/activity-log';
 import {ApplicationsService} from '../applications/applications.service';
+import {APPLICATION_VIEW_AUTHORITIES, assertCanViewApplication} from '../applications/application-visibility';
 import {PA_DOCUMENT} from '../applications/constants';
 import {requireAuthority, signFileToken, verifyFileToken} from '../../users/auth/session';
 import {FapComparisonService} from '../fap/fap-comparison.service';
@@ -190,11 +191,19 @@ export class DocumentsController {
       req.actor,
       'CRM_DOCUMENT_VIEW',
       'CRM_DOCUMENT-DESK_VIEW',
-      'CRM_APPLICATION_VIEW',
+      ...APPLICATION_VIEW_AUTHORITIES,
       'CRM_LEGAL_EDIT',
     );
     const file = await this.documents.readFile(req.params.id);
     ensure(file, 'File not found', 404);
+    if (file.applicationId) {
+      const [[app]] = await this.db.pool.execute<any[]>(
+        `SELECT id, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`,
+        [file.applicationId],
+      );
+      ensure(app, 'Application not found', 404);
+      await assertCanViewApplication(this.db.pool, req.actor, app);
+    }
     const download = req.query.download === '1';
     const url = `/api/v1/files/${file.id}/content?token=${signFileToken(file.id, req.actor.id)}${download ? '&download=1' : ''}`;
     return {url, expiresIn: 900};

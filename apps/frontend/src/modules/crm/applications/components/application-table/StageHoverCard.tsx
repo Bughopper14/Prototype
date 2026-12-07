@@ -331,7 +331,7 @@ export function StageHoverCard({
             <span className="app-stage-hover-meta-label">Approval</span>
             <span className="app-stage-hover-meta-value">{stage.approvalSummary || '-'}</span>
           </div>
-          <div className="app-stage-hover-meta-row">
+          <div className="app-stage-hover-meta-row is-approved-box">
             <span className="app-stage-hover-meta-label">Approved by</span>
             <span className="app-stage-hover-meta-value">{stage.approvedBy || '-'}</span>
           </div>
@@ -342,7 +342,7 @@ export function StageHoverCard({
         </div>
       ) : isNeedsChanges ? (
         <div className="app-stage-hover-meta">
-          <div className="app-stage-hover-meta-row">
+          <div className="app-stage-hover-meta-row is-rejected-box">
             <span className="app-stage-hover-meta-label">Rejected by</span>
             <span className="app-stage-hover-meta-value">{stage.returnedBy || '-'}</span>
           </div>

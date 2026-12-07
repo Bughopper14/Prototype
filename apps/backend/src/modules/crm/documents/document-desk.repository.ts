@@ -3,7 +3,8 @@ import {approverLabel, COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SEC
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {userNames} from '../../../core/db/user-names';
-import {type Actor} from '../../users/auth/session';
+import {type Actor} from '../../../core/http/session-port';
+import {visibleApplicationIdsForActor} from '../applications/application-visibility';
 import {DEPARTMENT_MARKETING, departmentOfAuthority} from './document-desk.constants';
 import {DocumentsRepository, MANDATORY} from './documents.repository';
 
@@ -22,7 +23,7 @@ export class DocumentDeskRepository {
    */
   async desk(actor?: Actor) {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT c.id AS checklist_id,c.application_id,a.application_number,a.workflow_freeze_id,a.mkt_pic_id,
+      `SELECT c.id AS checklist_id,c.application_id,a.application_number,a.workflow_freeze_id,a.mkt_pic_id,a.created_by,
               COALESCE(t.code,c.document_code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS document_code,
               COALESCE(t.name,o.custom_name,c.document_code) AS document_name,c.stage_code,COALESCE(s.name,c.stage_code) AS stage_name,
               s.form_code AS stage_form_code,
@@ -210,10 +211,28 @@ export class DocumentDeskRepository {
       return {targets, stepsForStatus, isStageInherited, inheritedStageCode};
     };
 
+    const uniqueApps = Array.from(
+      new Map(
+        rows.map(r => [
+          r.application_id,
+          {
+            id: r.application_id,
+            workflow_freeze_id: r.workflow_freeze_id,
+            created_by: r.created_by,
+            mkt_pic_id: r.mkt_pic_id,
+          },
+        ]),
+      ).values(),
+    );
+    const visibleAppIds = actor
+      ? await visibleApplicationIdsForActor(this.db.pool, actor, uniqueApps)
+      : new Set(uniqueApps.map(a => a.id));
+
+    const visibleRows = rows.filter(r => visibleAppIds.has(r.application_id));
     const scopedRows =
       !actor || canManageDesk
-        ? rows
-        : rows.filter(r => {
+        ? visibleRows
+        : visibleRows.filter(r => {
             const {targets} = resolveApprovalContext(r);
             return targets.some(t => matchesTarget(t, r.mkt_pic_id));
           });

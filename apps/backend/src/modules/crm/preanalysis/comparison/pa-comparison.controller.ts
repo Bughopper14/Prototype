@@ -16,8 +16,7 @@ export class PaComparisonController {
   @Get('applications/:id/pre-analysis-comparison')
   async comparison(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
-    // polled every 2 seconds by the screen: only the existence is checked (the comparison read below does the rest)
-    await this.applications.assertExists(req.params.id);
+    await this.applications.detailOr404(req.params.id, req.actor);
     return {status: 'success', comparison: await this.comparisons.get(req.params.id, req.actor, req.query?.fileId ? String(req.query.fileId) : undefined)};
   }
 

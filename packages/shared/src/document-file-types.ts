@@ -1,5 +1,5 @@
 /**
- * Allowed file formats configurable per Document Type in Master Data (crm_master_document_types.accepted_file_types).
+ * Global allowed upload formats configured in backend .env (`ALLOWED_DOCUMENT_FILE_TYPES`).
  */
 export const DOCUMENT_FILE_TYPE_OPTIONS = [
   {key: 'PDF', label: 'PDF', exts: ['.pdf'], mimes: ['application/pdf']},
@@ -59,23 +59,9 @@ export const KNOWN_DOCUMENT_FILE_TYPES: readonly FileTypeOption[] = [
   ...EXTRA_DOCUMENT_FILE_TYPE_OPTIONS,
 ];
 
-export const QUICK_ADD_DOCUMENT_FILE_TYPES: readonly string[] = [
-  'DOCX',
-  'DOC',
-  'XLSX',
-  'XLS',
-  'CSV',
-  'TXT',
-  'PPTX',
-  'TIFF',
-  'ZIP',
-];
-
 export type DocumentFileTypeKey = string;
 
 export const DEFAULT_DOCUMENT_FILE_TYPES: string[] = ['PDF', 'PNG', 'JPEG'];
-
-export const MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH = 500;
 
 const CORE_ORDER = new Map<string, number>(DOCUMENT_FILE_TYPE_OPTIONS.map((o, i) => [o.key, i]));
 
@@ -189,26 +175,7 @@ export function canonicalizeDocumentFileTypeKey(raw: string): string | null {
   return token;
 }
 
-/** Validates user input in "+ Add file type" and resolves aliases (e.g. .jpg -> JPEG, .tiff -> TIFF, .docx -> DOCX). */
-export function parseCustomDocumentFileType(raw: string): {ok: true; key: string} | {ok: false; error: string} {
-  const token = cleanRawTypeToken(raw);
-  if (!token) return {ok: false, error: 'Enter a file extension (for example DOCX, CSV, or .tiff).'};
-  const aliased = ALIAS_TO_KEY[token];
-  if (aliased) return {ok: true, key: aliased};
-  if (BLOCKED_CUSTOM_FILE_TYPES.has(token)) {
-    return {ok: false, error: `File type .${token.toLowerCase()} is not allowed for security reasons.`};
-  }
-  if (!CUSTOM_KEY_PATTERN.test(token)) {
-    return {ok: false, error: 'Use 1-12 letters or numbers only (for example DOCX, CSV, or 7Z).'};
-  }
-  return {ok: true, key: token};
-}
-
-export function isCoreDocumentFileType(key: string): boolean {
-  return CORE_ORDER.has(String(key || '').toUpperCase());
-}
-
-/** Parses comma-separated DB string or array into canonical unique keys, keeping core chips ordered first and extras sorted alphabetically. */
+/** Parses comma-separated config string or array into canonical unique keys, keeping core types ordered first and extras sorted alphabetically. */
 export function normalizeDocumentFileTypes(input?: string | readonly string[] | null): string[] {
   const rawList = Array.isArray(input)
     ? input
@@ -229,10 +196,6 @@ export function normalizeDocumentFileTypes(input?: string | readonly string[] | 
     if (coreB !== undefined) return 1;
     return a.localeCompare(b);
   });
-}
-
-export function serializeDocumentFileTypes(input?: string | readonly string[] | null): string {
-  return normalizeDocumentFileTypes(input).join(',');
 }
 
 /** Human-readable list, e.g. "PDF, PNG, JPEG or DOCX". */
@@ -297,38 +260,6 @@ export function detectDocumentFileType(fileName?: string | null, mimeType?: stri
     }
   }
   return null;
-}
-
-/** Looks up allowed file types for a documentCode in MasterCatalog documents, falling back to checklist-level acceptedFileTypes if provided. */
-export function acceptedFileTypesForDocument(
-  documents: ReadonlyArray<{value?: string; acceptedFileTypes?: readonly string[]}> | undefined,
-  documentCode?: string | null,
-  fallbackAcceptedTypes?: string | readonly string[] | null,
-): string[] {
-  const code = String(documentCode || '').trim().toUpperCase();
-  const match = code ? documents?.find(d => String(d.value || '').trim().toUpperCase() === code) : undefined;
-  if (match) return normalizeDocumentFileTypes(match.acceptedFileTypes);
-  if (fallbackAcceptedTypes && (typeof fallbackAcceptedTypes === 'string' ? fallbackAcceptedTypes.trim() : fallbackAcceptedTypes.length > 0)) {
-    return normalizeDocumentFileTypes(fallbackAcceptedTypes);
-  }
-  return [...DEFAULT_DOCUMENT_FILE_TYPES];
-}
-
-/** Resolves allowed file types for an identity/OCR document (NIB, NPWP, KTP, Passport, KITAS) from MasterCatalog documents. */
-export function acceptedFileTypesForIdentityDocument(
-  documents: ReadonlyArray<{value?: string; acceptedFileTypes?: readonly string[]}> | undefined,
-  docType?: string | null,
-  isStakeholder = false,
-  checklistDocs?: ReadonlyArray<{documentCode?: string; code?: string; acceptedFileTypes?: string | readonly string[]}>,
-): {code: string | null; allowedTypes: string[]} {
-  const code = resolveIdentityDocumentCode(docType, isStakeholder, checklistDocs);
-  const checklistMatch = code
-    ? checklistDocs?.find(d => String(d.documentCode || d.code || '').trim().toUpperCase() === code)
-    : undefined;
-  return {
-    code,
-    allowedTypes: acceptedFileTypesForDocument(documents, code, checklistMatch?.acceptedFileTypes),
-  };
 }
 
 export function isPdfFile(fileName?: string | null, mimeType?: string | null): boolean {

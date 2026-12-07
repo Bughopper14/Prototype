@@ -3,8 +3,8 @@ import {useRef, useState} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
-import {useMasterData} from '@/shared/master-data';
-import {acceptedFileTypesForDocument, documentAcceptAttr} from '@liugong/shared';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {documentAcceptAttr} from '@liugong/shared';
 import {formatDateTime} from '@/shared/lib/format';
 
 export function FapFileHeaderCard() {
@@ -25,8 +25,8 @@ export function FapFileHeaderCard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const master = useMasterData();
-  const fapAcceptAttr = documentAcceptAttr(acceptedFileTypesForDocument(master.documents, 'FAP'));
+  const allowedTypes = useAllowedDocumentFileTypes();
+  const fapAcceptAttr = documentAcceptAttr(allowedTypes);
 
   const isEarlier =
     fapComparison?.isCurrent === false || activeFile?.isCurrent === false || activeFile?.isActive === false;

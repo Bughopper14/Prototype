@@ -16,17 +16,17 @@ const hasNotificationAdmin = (actor: ApiRequest['actor']) =>
 
 @Controller(API_PREFIX)
 export class ActivityController {
-  /** Activity page: newest entries of every application. */
+  /** Activity page: newest entries of applications visible to the signed-in user. */
   @Get('activity')
   activityFeed(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_ACTIVITY_VIEW');
-    return activityFeed({limit: 200});
+    return activityFeed({limit: 200, actor: req.actor});
   }
 
   @Get('notifications')
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
-    return hasNotificationAdmin(req.actor) ? notificationsOfAll() : notificationsOf(req.actor.portalUserId);
+    return hasNotificationAdmin(req.actor) ? notificationsOfAll(req.actor.portalUserId) : notificationsOf(req.actor.portalUserId);
   }
 
   @Patch('notifications/read-all')

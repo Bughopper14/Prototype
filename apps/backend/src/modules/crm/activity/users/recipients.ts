@@ -22,6 +22,32 @@ export async function holdersOf(authorityNames: string[]): Promise<number[]> {
   return rows.map(r => Number(r.id));
 }
 
+/** authority_name -> active holders [{ userId, name }] in the CRM app. */
+export async function authorityHoldersMap(
+  authorityNames: string[],
+): Promise<Map<string, {userId: number; name: string}[]>> {
+  const names = [...new Set(authorityNames.map(a => String(a || '').trim()).filter(Boolean))];
+  const out = new Map<string, {userId: number; name: string}[]>();
+  if (!names.length) return out;
+  const [rows] = await pool.query<any[]>(
+    `SELECT DISTINCT au.authority_name, u.id,
+            COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name
+     FROM ${USER_TABLES.users} u
+     JOIN ${USER_TABLES.user_app_roles} uar ON uar.user_id = u.id
+     JOIN ${USER_TABLES.role_authorities} ra ON ra.role_id = uar.role_id
+     JOIN ${USER_TABLES.authorities} au ON au.id = ra.authority_id AND au.app_id = uar.app_id
+     WHERE u.is_active = 1 AND uar.app_id = 2 AND au.authority_name IN (${names.map(() => '?').join(',')})
+     ORDER BY u.id ASC`,
+    names,
+  );
+  for (const r of rows) {
+    const auth = String(r.authority_name);
+    const item = {userId: Number(r.id), name: String(r.display_name || `User #${r.id}`)};
+    out.set(auth, [...(out.get(auth) ?? []), item]);
+  }
+  return out;
+}
+
 /** Active authority names granted to an active user via their CRM app roles. */
 export async function authoritiesOfUser(userId: number): Promise<string[]> {
   if (!Number.isInteger(userId) || userId <= 0) return [];

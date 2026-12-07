@@ -7,6 +7,7 @@ import {ensure} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
+import {assertCanViewApplication} from '../applications/application-visibility';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {WorkflowsService} from '../workflows/workflows.service';
 import {DocumentsRepository} from './documents.repository';
@@ -34,9 +35,10 @@ export class DocumentOverridesService {
     private readonly workflows: WorkflowsService,
   ) {}
 
-  async options(applicationId: string) {
+  async options(applicationId: string, actor?: Actor) {
     const app = await this.apps.get(applicationId);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     return {
       ...(await this.documents.overrideOptions(app.id, app.workflow_freeze_id)),
@@ -51,6 +53,7 @@ export class DocumentOverridesService {
     ensure(body.action !== 'ADD' || (await this.workflows.departments()).some(d => d.code === body.departmentCode), 'Department not found', 422);
     const app = await this.apps.get(applicationId);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     const stage = wf.stageByCode.get(body.stageCode);
     ensure(stage, 'Stage not found in the workflow of this application', 422);
@@ -88,6 +91,7 @@ export class DocumentOverridesService {
   async cancel(applicationId: string, overrideId: string, actor: Actor) {
     const app = await this.apps.get(applicationId);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const [[ov]] = await this.db.pool.query<any[]>(
       `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
       [overrideId, app.id],

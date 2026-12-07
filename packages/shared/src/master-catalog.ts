@@ -1,10 +1,3 @@
-import {
-  MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH,
-  normalizeDocumentFileTypes,
-  serializeDocumentFileTypes,
-  type DocumentFileTypeKey,
-} from './document-file-types';
-
 export type MasterItem = {
   value: string;
   name: string;
@@ -26,12 +19,11 @@ export type MasterItem = {
   institutionType?: string;
   /** ALL / ESTABLISHMENT / AMENDMENT (crm_master_legal_remark_categories.deed_scope). */
   deedScope?: string;
-  /** Document types: display title, default section, description, workflow stage code, and allowed upload formats. */
+  /** Document types: display title, default section, description and workflow stage code. */
   title?: string;
   section?: string;
   description?: string;
   stage?: string;
-  acceptedFileTypes?: DocumentFileTypeKey[];
   /** FAP checklist options: the FAP sheet cell id, the group heading and whether the box is shown. */
   paramKey?: string;
   groupLabel?: string;
@@ -179,15 +171,6 @@ export function validateMasterGroupItems(
       throw Error(`Parent data not available for ${groupName}.`);
     }
 
-    const acceptedFileTypes =
-      groupKey === 'documents' ? normalizeDocumentFileTypes(row.acceptedFileTypes) : undefined;
-    if (
-      groupKey === 'documents' &&
-      serializeDocumentFileTypes(acceptedFileTypes).length > MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH
-    ) {
-      throw Error(`Accepted file types list for ${name} exceeds ${MAX_ACCEPTED_FILE_TYPES_COLUMN_LENGTH} characters.`);
-    }
-
     return {
       value,
       name,
@@ -218,7 +201,6 @@ export function validateMasterGroupItems(
             ...(typeof row.description === 'string' && row.description.trim()
               ? {description: row.description.trim().slice(0, 500)}
               : {}),
-            acceptedFileTypes,
           }
         : {}),
       ...(groupKey === 'industrySegment' || groupKey === 'businessRole'

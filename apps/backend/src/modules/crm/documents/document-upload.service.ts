@@ -84,12 +84,7 @@ export class DocumentUploadService {
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     let row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
-    const validated = await validateUploadedDocumentFile(this.db.pool, {
-      file,
-      applicationId: id,
-      documentTypeId: row?.document_type_id || null,
-      candidateCodes: code ? [code] : [],
-    });
+    const validated = validateUploadedDocumentFile(file);
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
     await this.assertAllowed(id, current, row, code, checklistCode);
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)

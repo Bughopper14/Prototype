@@ -5,14 +5,6 @@ import {
   normalizeNotificationItem,
   resolveNotificationDestination,
 } from '@/modules/crm/activity/lib/notification-meta';
-import {
-  loadBubblePosition,
-  loadBubbleVariant,
-  saveBubblePosition,
-  saveBubbleVariant,
-  type BubblePosition,
-  type BubbleVariant,
-} from '@/modules/crm/activity/components/notifications/bubble-config';
 import {type SystemActivity, type SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {type CreatedApplicationInfo} from '@/modules/crm/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
@@ -71,11 +63,6 @@ type CrmContextValue = {
   unreadNotifications: number;
   liveBubbles: SystemNotificationItem[];
   dismissBubble: (id: string) => void;
-  pushTestBubble: (item: SystemNotificationItem) => void;
-  bubbleVariant: BubbleVariant;
-  setBubbleVariant: (variant: BubbleVariant) => void;
-  bubblePosition: BubblePosition;
-  setBubblePosition: (position: BubblePosition) => void;
   openNotification: (item: SystemNotificationItem) => void;
   markNotificationRead: (id: string) => Promise<void>;
   markNotificationsRead: (ids: string[]) => Promise<void>;
@@ -122,8 +109,6 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [customers, setCustomers] = useState<any[]>([]);
   const [serverNotifications, setServerNotifications] = useState<SystemNotificationItem[]>([]);
   const [liveBubbles, setLiveBubbles] = useState<SystemNotificationItem[]>([]);
-  const [bubbleVariant, setBubbleVariantState] = useState<BubbleVariant>(() => loadBubbleVariant());
-  const [bubblePosition, setBubblePositionState] = useState<BubblePosition>(() => loadBubblePosition());
   const seenNotifUserRef = useRef<number | string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const [activities, setActivities] = useState<SystemActivity[]>([]);
@@ -135,22 +120,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [recentlyCreatedAppId, setRecentlyCreatedAppId] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState<number>(0);
 
-  const setBubbleVariant = useCallback((variant: BubbleVariant) => {
-    setBubbleVariantState(variant);
-    saveBubbleVariant(variant);
-  }, []);
-
-  const setBubblePosition = useCallback((position: BubblePosition) => {
-    setBubblePositionState(position);
-    saveBubblePosition(position);
-  }, []);
-
   const dismissBubble = useCallback((id: string) => {
     setLiveBubbles(prev => prev.filter(item => item.id !== id));
-  }, []);
-
-  const pushTestBubble = useCallback((item: SystemNotificationItem) => {
-    setLiveBubbles(prev => [item, ...prev.filter(x => x.id !== item.id)].slice(0, 6));
   }, []);
 
   const applyFetchedNotifications = useCallback(
@@ -174,7 +145,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       const newlyArrived = normalized.filter(
         n =>
           !seenNotifIdsRef.current.has(n.id) &&
-          isOwnNotification(n, currentUserId) &&
+          isOwnNotification(n, user) &&
           isNotificationUnread(n),
       );
       for (const n of normalized) seenNotifIdsRef.current.add(n.id);
@@ -187,7 +158,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         });
       }
     },
-    [user?.portalUserId],
+    [user],
   );
 
   const refreshNotifications = useCallback(() => {
@@ -198,7 +169,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   }, [user, applyFetchedNotifications]);
 
   const refreshInboxCount = useCallback(async () => {
-    if (hasAuthority(user, 'CRM_APPLICATION_VIEW')) {
+    if (hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW')) {
       try {
         const res = await api('/inbox');
         setInboxCount(Number(res?.counts?.total || 0));
@@ -232,8 +203,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     try {
       // Only ask for what the user's role may read; the API refuses the rest.
       const can = (authority: string) => hasAuthority(user, authority);
+      const canViewApps = hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW');
       const [applications, customerList, masterData, notifications] = await Promise.all([
-        can('CRM_APPLICATION_VIEW') ? api('/applications') : [],
+        canViewApps ? api('/applications') : [],
         can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
         api('/master-data'),
         hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') ? api('/notifications') : [],
@@ -248,7 +220,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
           .catch(() => {})
           .finally(() => setActivitiesLoaded(true));
       } else setActivitiesLoaded(true);
-      if (can('CRM_APPLICATION_VIEW')) {
+      if (canViewApps) {
         api('/inbox')
           .then(res => setInboxCount(Number(res?.counts?.total || 0)))
           .catch(() => {});
@@ -333,7 +305,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const markNotificationRead = async (id: string) => {
     setLiveBubbles(prev => prev.filter(n => n.id !== id));
     const target = serverNotifications.find(n => n.id === id);
-    if (!target || !isOwnNotification(target, user?.portalUserId)) return;
+    if (!target || !isOwnNotification(target, user)) return;
     if (!isNotificationUnread(target)) return;
     const now = new Date().toISOString();
     setServerNotifications(prev =>
@@ -346,7 +318,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     const idSet = new Set(ids.filter(Boolean));
     setLiveBubbles(prev => prev.filter(n => !idSet.has(n.id)));
     const ownIds = serverNotifications
-      .filter(n => idSet.has(n.id) && isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n))
+      .filter(n => idSet.has(n.id) && isOwnNotification(n, user) && isNotificationUnread(n))
       .map(n => n.id);
     if (!ownIds.length) return;
     const ownSet = new Set(ownIds);
@@ -358,15 +330,15 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   };
 
   const markAllNotificationsRead = async () => {
-    setLiveBubbles(prev => prev.filter(n => !isOwnNotification(n, user?.portalUserId)));
+    setLiveBubbles(prev => prev.filter(n => !isOwnNotification(n, user)));
     const hasOwnUnread = serverNotifications.some(
-      n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+      n => isOwnNotification(n, user) && isNotificationUnread(n),
     );
     if (!hasOwnUnread) return;
     const now = new Date().toISOString();
     setServerNotifications(prev =>
       prev.map(n =>
-        isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n)
+        isOwnNotification(n, user) && isNotificationUnread(n)
           ? {...n, isRead: true, readAt: now}
           : n,
       ),
@@ -382,7 +354,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         dismissBubble(item.id);
       }
       if (!item.applicationId && (item.type === 'SYSTEM' || item.type === 'ALERT')) return;
-      const dest = resolveNotificationDestination(item, user?.portalUserId);
+      const dest = resolveNotificationDestination(item, user);
       if (dest.kind === 'inbox') {
         navigate(inboxHref(dest.target), {state: {from: currentUrl}});
       } else if (dest.kind === 'application') {
@@ -397,7 +369,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         navigate(`${CRM_BASE}/notifications`);
       }
     },
-    [user?.portalUserId, navigate, currentUrl, dismissBubble],
+    [user, navigate, currentUrl, dismissBubble],
   );
 
   const startNewApplication = useCallback(
@@ -508,15 +480,10 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     refreshInboxCount,
     notifications,
     unreadNotifications: notifications.filter(
-      n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+      n => isOwnNotification(n, user) && isNotificationUnread(n),
     ).length,
     liveBubbles,
     dismissBubble,
-    pushTestBubble,
-    bubbleVariant,
-    setBubbleVariant,
-    bubblePosition,
-    setBubblePosition,
     openNotification,
     markNotificationRead,
     markNotificationsRead,

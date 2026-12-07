@@ -2,13 +2,12 @@
 import {useRef, useState} from 'react';
 import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
-import {useMasterData} from '@/shared/master-data';
-import {acceptedFileTypesForDocument, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
 
 export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
   const {a, busy, canUpload: mayUpload, activeItem, handleFileUpload} = useDocumentsStudioContext();
-  const master = useMasterData();
-  const allowedTypes = acceptedFileTypesForDocument(master.documents, 'FAP');
+  const allowedTypes = useAllowedDocumentFileTypes();
   const acceptAttr = documentAcceptAttr(allowedTypes);
   const acceptLabel = formatDocumentFileTypes(allowedTypes);
   // nothing is added to the signed FAP once the FAP form is locked

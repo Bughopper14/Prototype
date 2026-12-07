@@ -2,6 +2,7 @@ import {Controller, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {requireAuthority} from '../../users/auth/session';
+import {APPLICATION_VIEW_AUTHORITIES} from './application-visibility';
 import {ApplicationsService} from './applications.service';
 
 /**
@@ -20,7 +21,7 @@ export class ApplicationsController {
 
   @Get('applications')
   list(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     return this.applications.list(req.actor);
   }
 
@@ -54,14 +55,14 @@ export class ApplicationsController {
 
   @Get('applications/:id')
   detail(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     return this.applications.detailOr404(req.params.id, req.actor);
   }
 
   @Get('applications/:id/npwp-perusahaan')
   getNpwpPerusahaan(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.applications.getNpwpPerusahaan(req.params.id);
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
+    return this.applications.getNpwpPerusahaan(req.params.id, req.actor);
   }
 
   @Put('applications/:id/npwp-perusahaan')
@@ -84,7 +85,7 @@ export class ApplicationsController {
       needs.push(['CRM_FINANCING-UNIT_EDIT', 'CRM_FINANCIAL_EDIT']);
     // Section 05 (financing purposes) lives with the company profile
     if (!b.profile && !b.pic && b.financingPurposeDetail !== undefined) needs.push(['CRM_CUSTOMER-PIC_EDIT']);
-    for (const any of needs.length ? needs : [['CRM_APPLICATION_VIEW']]) requireAuthority(req.actor, ...any);
+    for (const any of needs.length ? needs : [[...APPLICATION_VIEW_AUTHORITIES]]) requireAuthority(req.actor, ...any);
     const before = await this.applications.detailOr404(id, req.actor);
     if (!needs.length) return before; // nothing to write
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
@@ -105,13 +106,13 @@ export class ApplicationsController {
   @Get('applications/:id/activity')
   activity(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_APPLICATION-ACTIVITY_VIEW', 'CRM_ACTIVITY_VIEW');
-    return this.applications.activityOf(req.params.id);
+    return this.applications.activityOf(req.params.id, req.actor);
   }
 
   /** The workspace records what a save changed, field by field (the feed shows old → new values). */
   @Post('applications/:id/activity')
   recordActivity(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     const text = (max: number) =>
       z.preprocess(v => (v === null || v === undefined ? undefined : String(v)), z.string().max(max).optional());
     const body = z
@@ -186,8 +187,8 @@ export class ApplicationsController {
   /** What a stage still lacks before it can be submitted (shown before the Submit button is pressed). */
   @Get('applications/:id/stages/:stageCode/check')
   stageCheck(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
-    return this.applications.stageCheck(req.params.id, req.params.stageCode);
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
+    return this.applications.stageCheck(req.params.id, req.params.stageCode, req.actor);
   }
 
   /**
@@ -196,7 +197,7 @@ export class ApplicationsController {
    */
   @Post('applications/:id/approvals/:stepId/decision')
   async decide(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     const body = z
       .object({
         decision: z.enum(['APPROVED', 'REJECTED']),
@@ -219,7 +220,7 @@ export class ApplicationsController {
   /** Aggregated Inbox across all applications (Document checklist, Submit, Approvals) using existing tables. */
   @Get('inbox')
   inboxOverview(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_VIEW');
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
     return this.applications.inboxOverview(req.actor);
   }
 
