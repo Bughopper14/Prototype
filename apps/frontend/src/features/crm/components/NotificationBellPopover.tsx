@@ -31,9 +31,9 @@ export function NotificationBellPopover() {
   const unreadList = useMemo(
     () =>
       notifications.filter(
-        n => isOwnNotification(n, user?.portalUserId) && isNotificationUnread(n),
+        n => isOwnNotification(n, user) && isNotificationUnread(n),
       ),
-    [notifications, user?.portalUserId],
+    [notifications, user],
   );
   const topUnreadList = useMemo(() => unreadList.slice(0, 5), [unreadList]);
   const dayGroups = useMemo(() => groupNotificationsByDay(topUnreadList), [topUnreadList]);

@@ -26,7 +26,7 @@ export class ActivityController {
   @Get('notifications')
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
-    return hasNotificationAdmin(req.actor) ? notificationsOfAll() : notificationsOf(req.actor.portalUserId);
+    return hasNotificationAdmin(req.actor) ? notificationsOfAll(req.actor.portalUserId) : notificationsOf(req.actor.portalUserId);
   }
 
   @Patch('notifications/read-all')

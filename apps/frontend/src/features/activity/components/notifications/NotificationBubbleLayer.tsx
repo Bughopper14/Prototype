@@ -15,12 +15,10 @@ const AUTO_DISMISS_MS = 10_000;
 
 function BubbleCard({
   item,
-  variant,
   onOpen,
   onDismiss,
 }: {
   item: SystemNotificationItem;
-  variant: string;
   onOpen: (item: SystemNotificationItem) => void;
   onDismiss: (id: string) => void;
 }) {
@@ -29,7 +27,6 @@ function BubbleCard({
   const resumedAtRef = useRef<number>(Date.now());
   const visual = getNotificationVisual(item);
   const subtitle = formatNotificationSubtitle(item);
-  const isCompact = variant === 'compact-chip';
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -72,7 +69,7 @@ function BubbleCard({
     <div
       role="status"
       aria-live="polite"
-      className={`notif-bubble notif-bubble--${variant} ${clickable ? 'is-clickable' : ''}`}
+      className={`notif-bubble notif-bubble--compact-chip ${clickable ? 'is-clickable' : ''}`}
       style={styleVars}
       onClick={() => {
         onDismiss(item.id);
@@ -82,20 +79,10 @@ function BubbleCard({
       onMouseLeave={startTimer}
     >
       <div className="notif-bubble-icon-wrap">
-        <NotificationGlyph visual={visual} size={isCompact ? 30 : 36} />
+        <NotificationGlyph visual={visual} size={30} />
       </div>
 
       <div className="notif-bubble-body">
-        {!isCompact && (
-          <div className="notif-bubble-meta-row">
-            <span className="notif-bubble-tag">
-              {[item.type, item.action].filter(Boolean).join(' · ') || 'Notification'}
-            </span>
-            {(item.stageName || item.stageCode) && (
-              <span className="notif-bubble-stage">{item.stageName || item.stageCode}</span>
-            )}
-          </div>
-        )}
         <div className="notif-bubble-title">{item.title}</div>
         {subtitle && <div className="notif-bubble-sub">{subtitle}</div>}
       </div>
@@ -143,8 +130,6 @@ export function NotificationBubbleLayer() {
     liveBubbles,
     dismissBubble,
     openNotification,
-    bubbleVariant,
-    bubblePosition,
   } = useCrm();
 
   if (!liveBubbles.length || typeof document === 'undefined') return null;
@@ -153,14 +138,13 @@ export function NotificationBubbleLayer() {
 
   return createPortal(
     <div
-      className={`notif-bubble-stack is-${bubblePosition}`}
+      className="notif-bubble-stack is-top-right"
       aria-label="Live notification alerts"
     >
       {visible.map(item => (
         <BubbleCard
           key={item.id}
           item={item}
-          variant={bubbleVariant}
           onOpen={openNotification}
           onDismiss={dismissBubble}
         />

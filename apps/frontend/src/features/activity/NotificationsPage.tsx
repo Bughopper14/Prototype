@@ -16,6 +16,7 @@ export default function NotificationsPage() {
     <AccessGate authority={['CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN']} page="Notifications">
       <EnhancedNotificationsPage
         notifications={notifications}
+        currentUser={user}
         currentUserId={user?.portalUserId}
         isAdmin={hasAuthority(user, 'CRM_NOTIFICATION_ADMIN')}
         onOpen={openNotification}

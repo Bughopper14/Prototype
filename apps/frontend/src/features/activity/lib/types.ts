@@ -51,6 +51,7 @@ export interface SystemNotificationItem {
   authorityName?: string | null;
   recipientUserId?: number | null;
   targetRecipient?: string | null;
+  targetRecipients?: {userId: number; name: string}[] | null;
   scopeType?: string | null;
   documentCode?: string | null;
   checklistId?: string | null;

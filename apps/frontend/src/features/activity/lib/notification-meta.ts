@@ -35,6 +35,7 @@ export function normalizeNotificationItem(n: any): SystemNotificationItem {
     authorityName: n.authorityName ?? null,
     recipientUserId: n.recipientUserId ?? null,
     targetRecipient: n.targetRecipient ?? null,
+    targetRecipients: Array.isArray(n.targetRecipients) ? n.targetRecipients : null,
     scopeType: n.scopeType ?? null,
     documentCode: n.documentCode ?? null,
     checklistId: n.checklistId ?? null,
@@ -56,15 +57,40 @@ export function isNotificationUnread(item: Pick<SystemNotificationItem, 'isRead'
   return !item.isRead && !item.readAt;
 }
 
-/** By-user ownership check: a user can only mutate read state on notifications addressed to their own user ID. */
+export type NotificationOwnerRef =
+  | number
+  | string
+  | {portalUserId?: number | string | null; authorities?: string[]}
+  | null
+  | undefined;
+
+/** By-user ownership check: true when addressed directly to the user OR to an authority held by the user. */
 export function isOwnNotification(
-  item: Pick<SystemNotificationItem, 'recipientUserId'> | null | undefined,
-  currentUserId?: number | string | null,
+  item: Pick<SystemNotificationItem, 'recipientUserId' | 'authorityName'> | null | undefined,
+  currentUser?: NotificationOwnerRef,
 ): boolean {
-  if (!item) return false;
-  if (item.recipientUserId === undefined || item.recipientUserId === null) return false;
-  if (currentUserId === undefined || currentUserId === null || currentUserId === '') return false;
-  return Number(item.recipientUserId) === Number(currentUserId);
+  if (!item || currentUser === undefined || currentUser === null || currentUser === '') return false;
+  const userId = typeof currentUser === 'object' ? currentUser.portalUserId : currentUser;
+  const authorities =
+    typeof currentUser === 'object' && Array.isArray(currentUser.authorities) ? currentUser.authorities : [];
+
+  if (
+    item.recipientUserId !== undefined &&
+    item.recipientUserId !== null &&
+    userId !== undefined &&
+    userId !== null &&
+    userId !== '' &&
+    Number(item.recipientUserId) === Number(userId)
+  ) {
+    return true;
+  }
+
+  if (item.authorityName && authorities.length) {
+    const target = String(item.authorityName).toLowerCase().trim();
+    return authorities.some(a => String(a).toLowerCase().trim() === target);
+  }
+
+  return false;
 }
 
 export interface NotificationVisual {
@@ -230,7 +256,7 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
  */
 export function resolveNotificationDestination(
   item: SystemNotificationItem,
-  currentUserId?: number | string | null,
+  currentUser?: NotificationOwnerRef,
 ): NotificationDestination {
   const appId = item.applicationId || undefined;
   if (!appId) return {kind: 'notifications'};
@@ -249,7 +275,7 @@ export function resolveNotificationDestination(
     lowerTitle.includes('waiting for your approval') ||
     lowerTitle.includes('needs your approval');
 
-  const isOwn = isOwnNotification(item, currentUserId);
+  const isOwn = isOwnNotification(item, currentUser);
   if (isActionable && (isOwn || Boolean(item.isLiveAction))) {
     return {kind: 'inbox', target: resolveNotificationInboxTarget(item)};
   }
@@ -281,7 +307,7 @@ export function getNotificationVisual(
     const actionLabel =
       type === 'DOCUMENT' || type === 'DOCUMENT_REJECTED' || tab === 9
         ? 'Re-upload'
-        : 'Open';
+        : 'Open Application';
     return {kind: 'rejected', bg: '#fee2e2', color: '#dc2626', actionLabel};
   }
 
@@ -296,7 +322,7 @@ export function getNotificationVisual(
       kind: 'waiting',
       bg: '#fef3c7',
       color: '#b45309',
-      actionLabel: 'Review',
+      actionLabel: 'Open Inbox',
     };
   }
 
@@ -310,7 +336,7 @@ export function getNotificationVisual(
       kind: 'deed-approved',
       bg: '#dbeafe',
       color: '#2563eb',
-      actionLabel: 'Open',
+      actionLabel: 'Open Application',
     };
   }
 
@@ -329,7 +355,7 @@ export function getNotificationVisual(
       kind: 'approved',
       bg: '#dcfce7',
       color: '#16a34a',
-      actionLabel: 'Open',
+      actionLabel: 'Open Application',
     };
   }
 
@@ -338,7 +364,7 @@ export function getNotificationVisual(
       kind: 'overdue',
       bg: '#ffedd5',
       color: '#ea580c',
-      actionLabel: 'Open',
+      actionLabel: 'Open Application',
     };
   }
 
@@ -347,7 +373,7 @@ export function getNotificationVisual(
       kind: 'assigned',
       bg: '#e0e7ff',
       color: '#2563eb',
-      actionLabel: 'Open',
+      actionLabel: 'Open Application',
     };
   }
 
@@ -355,7 +381,7 @@ export function getNotificationVisual(
     kind: 'waiting',
     bg: '#f1f5f9',
     color: '#475569',
-    actionLabel: tab === 5 ? 'Open Legal' : 'Open',
+    actionLabel: tab === 5 ? 'Open Legal' : 'Open Application',
   };
 }
 
