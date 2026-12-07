@@ -9,7 +9,7 @@ import {MasterIdLookup, type CodeMaster} from '../../applications/repositories/m
 import {numOrNull, parseAmount} from '../../../../core/domain/normalize';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../../../core/db/user-names';
-import {DEED_SECTION} from '@liugong/shared';
+import {DEED_SECTION, FORM_SECTION} from '@liugong/shared';
 import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
 
@@ -77,17 +77,40 @@ export class LegalRepository {
     private readonly ids: MasterIdLookup,
   ) {}
 
-  /** The deed fields the workflow of this application marks mandatory (in any stage), by field key. */
-  async mandatoryDeedKeys(applicationId: string): Promise<string[]> {
+  /** The enforceable deed and stakeholder fields marked mandatory by the application's workflow. */
+  async mandatoryLegalKeys(applicationId: string): Promise<{
+    deedKeys: string[];
+    stakeholderKeys: string[];
+    deedLabels: Record<string, string>;
+    stakeholderLabels: Record<string, string>;
+  }> {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT DISTINCT ff.field_key
+      `SELECT DISTINCT ff.section_code, ff.field_key, ff.label
        FROM ${CRM.applications} a
        JOIN ${CRM.frozenWorkflowStageFields} sf ON sf.workflow_freeze_id=a.workflow_freeze_id AND sf.is_mandatory=1
-       JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code AND ff.section_code=?
+       JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code AND ff.is_enforceable=1 AND ff.section_code IN (?,?)
        WHERE a.id=?`,
-      [DEED_SECTION, applicationId],
+      [DEED_SECTION, FORM_SECTION.STAKEHOLDERS, applicationId],
     );
-    return rows.map(r => r.field_key);
+    const deedKeys: string[] = [];
+    const stakeholderKeys: string[] = [];
+    const deedLabels: Record<string, string> = {};
+    const stakeholderLabels: Record<string, string> = {};
+    for (const r of rows) {
+      if (r.section_code === DEED_SECTION) {
+        deedKeys.push(r.field_key);
+        if (r.label) deedLabels[r.field_key] = r.label;
+      } else if (r.section_code === FORM_SECTION.STAKEHOLDERS) {
+        stakeholderKeys.push(r.field_key);
+        if (r.label) stakeholderLabels[r.field_key] = r.label;
+      }
+    }
+    return {deedKeys, stakeholderKeys, deedLabels, stakeholderLabels};
+  }
+
+  /** The deed fields the workflow of this application marks mandatory (in any stage), by field key. */
+  async mandatoryDeedKeys(applicationId: string): Promise<string[]> {
+    return (await this.mandatoryLegalKeys(applicationId)).deedKeys;
   }
 
   /* ---------- read ---------- */
@@ -172,6 +195,7 @@ export class LegalRepository {
         shareholders: deedStakeholders.filter(s => Number(s.sharePercentage) > 0).length,
         stakeholders: deedStakeholders,
         infoAdded: deedStakeholders.length > 0,
+        createdByUserId: row.created_by ? Number(row.created_by) : null,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         ...this.approvalOf(row, who),
@@ -364,7 +388,7 @@ export class LegalRepository {
       if (no) numbers.add(no);
     }
     const [stored] = await conn.execute<any[]>(
-      `SELECT id,document_file_id FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
+      `SELECT id,document_file_id,deed_type FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
       [applicationId],
     );
     const known = new Set(stored.map(r => r.id));
@@ -462,6 +486,7 @@ export class LegalRepository {
       }
     }
     const removed = [...known].filter(id => !kept.includes(id));
+    const removedDeeds = removed.length ? stored.filter(r => removed.includes(r.id)) : [];
     if (removed.length) {
       const marks = removed.map(() => '?').join(',');
       // only drafts can be removed (a submitted or approved deed is kept, see LegalService): they are deleted for good.
@@ -492,11 +517,11 @@ export class LegalRepository {
     // the frozen deeds are not written above: which deed is selected is not part of what is locked
     if (frozen.size && selected)
       await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [selected, applicationId]);
-    await this.syncLatestDeed(conn, applicationId, by);
+    await this.syncLatestDeed(conn, applicationId, by, removedDeeds);
   }
 
-  /** Flags the newest deed (is_latest_deed) and copies establishment / latest deed numbers to the FAP profile. */
-  private async syncLatestDeed(conn: Conn, applicationId: string, by: UserId) {
+  /** Flags the newest deed (is_latest_deed) and copies establishment / latest deed numbers to the FAP profile (clearing deleted ones). */
+  private async syncLatestDeed(conn: Conn, applicationId: string, by: UserId, removedDeeds: Array<{deed_type?: string}> = []) {
     const [rows] = await conn.execute<any[]>(
       `SELECT id,deed_type,deed_number,deed_date FROM ${CRM.fapLegalDeeds}
        WHERE application_id=? AND deleted_at IS NULL ORDER BY deed_date DESC,created_at DESC`,
@@ -509,14 +534,23 @@ export class LegalRepository {
       await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_latest_deed=1 WHERE id=?`, [rows[0].id]);
     const establishment = rows.find(r => r.deed_type === 'ESTABLISHMENT');
     const latestAmendment = rows.find(r => r.deed_type === 'AMENDMENT');
+    const removedEst = removedDeeds.some(r => r.deed_type === 'ESTABLISHMENT');
+    const removedAmd = removedDeeds.some(r => r.deed_type === 'AMENDMENT');
     const values: Record<string, any> = {};
     if (establishment?.deed_number) {
       values.establishment_act_no = establishment.deed_number;
       values.establishment_date = establishment.deed_date;
+    } else if (removedEst) {
+      // Prevent deleted establishment deeds from being recreated by FAP profile auto-sync on refresh.
+      values.establishment_act_no = null;
+      values.establishment_date = null;
     }
     if (latestAmendment?.deed_number) {
       values.latest_deed_no = latestAmendment.deed_number;
       values.latest_deed_date = latestAmendment.deed_date;
+    } else if (removedAmd) {
+      values.latest_deed_no = null;
+      values.latest_deed_date = null;
     }
     const cols = Object.keys(values);
     if (cols.length)

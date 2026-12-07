@@ -1,19 +1,14 @@
 /** Checks a stakeholder before it is saved: total shares of the deed and the mandatory fields. */
 import {isFieldMandatory} from '@/shared/master-data';
-import {FORM_SECTION, stakeholderFields, type Field} from '@liugong/shared';
+import {FORM_SECTION, isStakeholderFieldEmpty, stakeholderFields, type Field} from '@liugong/shared';
 
 export type MissingStakeholderField = {
   key: string;
   label: string;
 };
 
-/** Treats blank strings and UI placeholders ('-' or '00000' for postalCode) as empty. */
-export function isStakeholderValueEmpty(key: string, rawVal: unknown): boolean {
-  const s = rawVal === undefined || rawVal === null ? '' : String(rawVal).trim();
-  if (!s || s === '-') return true;
-  if (key === 'postalCode' && s === '00000') return true;
-  return false;
-}
+/** Re-export shared empty check so stakeholder modal & deed submit checks share identical rules. */
+export {isStakeholderFieldEmpty as isStakeholderValueEmpty};
 
 /** Returns workflow-mandatory stakeholder fields that are currently empty, preserving the provided field order. */
 export function stakeholderMissingFields({
@@ -27,7 +22,7 @@ export function stakeholderMissingFields({
 }): MissingStakeholderField[] {
   return fields
     .filter(f => f.required !== false && !f.locked && isFieldMandatory(mandatoryRules, FORM_SECTION.STAKEHOLDERS, f.key))
-    .filter(f => isStakeholderValueEmpty(f.key, valToSave?.[f.key]))
+    .filter(f => isStakeholderFieldEmpty(f.key, valToSave?.[f.key]))
     .map(f => ({key: f.key, label: f.label}));
 }
 

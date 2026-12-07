@@ -41,7 +41,6 @@ export function PreAnalysisTab() {
           pic={draft.pic}
           profile={draft}
           onSaved={(preDiffs?: any[]) => {
-            notify('Pre-Analysis saved successfully');
             try {
               const changesToRecord =
                 preDiffs && preDiffs.length > 0

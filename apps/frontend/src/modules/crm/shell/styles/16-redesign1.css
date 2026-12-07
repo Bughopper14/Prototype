@@ -4638,6 +4638,9 @@ main:has(.master-split-layout) {
   background: #0f172a !important;
   border-radius: 10px !important;
 }
+.toast.toast-error {
+  background: #b91c1c !important;
+}
 
 .deed-more-link,
 .deed-add-person-btn {

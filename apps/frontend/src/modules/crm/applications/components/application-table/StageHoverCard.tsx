@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowRight, Check, Circle, CircleAlert, CircleCheck, Clock, HelpCircle} from 'lucide-react';
+import {ArrowRight, Check, Circle, CircleAlert, CircleCheck, Clock, HelpCircle, X} from 'lucide-react';
 import {STATUS_OPTIONS, type StageItem} from './stage-model';
 import {formatDisplayDate} from './table-helpers';
 
@@ -123,8 +123,15 @@ export function StageHoverCard({
   if (isApproved) {
     docs = docs.map(d => ({
       ...d,
-      status: d.isMandatory === false || d.status === 'Optional' ? 'Optional' : 'Uploaded',
-      isUploaded: d.isMandatory !== false && d.status !== 'Optional',
+      status:
+        d.isMandatory === false || d.status === 'Optional'
+          ? d.isUploaded || d.status === 'Approved'
+            ? d.status
+            : 'Optional'
+          : d.status === 'Uploaded' || d.status === 'Submitted' || d.status === 'Not uploaded'
+            ? 'Approved'
+            : d.status,
+      isUploaded: d.isUploaded ?? (d.isMandatory !== false && d.status !== 'Optional'),
     }));
   }
 
@@ -417,18 +424,46 @@ export function StageHoverCard({
         <div className={`app-stage-hover-docs-list ${docsColsClass}`}>
           {docs.length > 0 ? (
             docs.map(doc => {
-              const isUp = doc.status === 'Uploaded' || doc.isUploaded;
-              const isRejected = doc.status === 'Rejected';
-              const isOpt = doc.status === 'Optional' || doc.isMandatory === false;
+              const statusText =
+                doc.status ||
+                (doc.isUploaded ? 'Uploaded' : doc.isMandatory === false ? 'Optional' : 'Not uploaded');
+              const isApprovedDoc = statusText === 'Approved';
+              const isReviewDoc = statusText === 'In approval';
+              const isReadyDoc = statusText === 'Ready to submit';
+              const isRejected = statusText === 'Rejected';
+              const isUploadedDoc = statusText === 'Uploaded' || statusText === 'Submitted';
+              const isOpt = statusText === 'Optional' || (!doc.isUploaded && doc.isMandatory === false && !isRejected);
+              const toneClass =
+                isApprovedDoc || isUploadedDoc
+                  ? 'is-uploaded'
+                  : isReviewDoc
+                    ? 'is-review'
+                    : isReadyDoc
+                      ? 'is-ready'
+                      : isRejected
+                        ? 'is-rejected'
+                        : isOpt
+                          ? 'is-optional'
+                          : 'is-missing';
               return (
                 <div key={doc.code || doc.name} className="app-stage-hover-doc-item">
                   <div className="app-stage-hover-doc-name-wrap">
-                    {isUp ? (
+                    {isApprovedDoc || isUploadedDoc ? (
                       <span className="app-stage-hover-doc-circle is-uploaded">
                         <Check size={8} strokeWidth={3.5} color="#ffffff" />
                       </span>
+                    ) : isReviewDoc ? (
+                      <span className="app-stage-hover-doc-circle is-review">
+                        <Clock size={8} strokeWidth={2.75} color="#ffffff" />
+                      </span>
+                    ) : isReadyDoc ? (
+                      <span className="app-stage-hover-doc-circle is-ready">
+                        <Check size={8} strokeWidth={3.5} color="#ffffff" />
+                      </span>
                     ) : isRejected ? (
-                      <span className="app-stage-hover-doc-circle is-rejected" />
+                      <span className="app-stage-hover-doc-circle is-rejected">
+                        <X size={8} strokeWidth={3.5} color="#ffffff" />
+                      </span>
                     ) : (
                       <span className="app-stage-hover-doc-circle is-missing" />
                     )}
@@ -436,15 +471,15 @@ export function StageHoverCard({
                       {doc.name}
                     </span>
                   </div>
-                  <span className={`app-stage-hover-doc-status ${isUp ? 'is-uploaded' : isRejected ? 'is-rejected' : isOpt ? 'is-optional' : 'is-missing'}`}>
-                    {isUp ? 'Uploaded' : isRejected ? 'Rejected' : isOpt ? 'Optional' : 'Not uploaded'}
+                  <span className={`app-stage-hover-doc-status ${toneClass}`}>
+                    {statusText}
                   </span>
                 </div>
               );
             })
           ) : (
             <div className="app-stage-hover-doc-empty">
-              No mandatory documents required
+              No documents in checklist
             </div>
           )}
         </div>

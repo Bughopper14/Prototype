@@ -1,6 +1,6 @@
 /** Back / save / submit buttons under the form tabs. */
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
-import {ArrowLeft, Loader2, Save} from 'lucide-react';
+import {ArrowLeft, CheckCircle2, Loader2, Save} from 'lucide-react';
 
 export function FormBottomActions() {
   const {
@@ -9,6 +9,7 @@ export function FormBottomActions() {
     tab,
     draft,
     busy,
+    saveStatus,
     save,
     canEdit,
     canEditCustomerPic,
@@ -36,13 +37,32 @@ export function FormBottomActions() {
         ) : (
           tab === 0 &&
           canSaveTab && (
-            <button type="button"
-              className="button primary"
-              disabled={busy}
-              onClick={save}
-            >
-              {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}Save changes
-            </button>
+            <>
+              {saveStatus === 'saved' && (
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    color: '#16a34a',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    marginRight: 10,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <CheckCircle2 size={14} /> Saved
+                </span>
+              )}
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy}
+                onClick={save}
+              >
+                {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}Save changes
+              </button>
+            </>
           )
         )}
       </div>

@@ -68,7 +68,7 @@ export function FapDiffActions() {
     setSubmitting(true);
     try {
       if (remarksSaveStatus === 'unsaved' && !(await handleSaveFapRemarks())) {
-        notify('The remarks could not be saved, so the FAP document was not submitted.');
+        notify('The remarks could not be saved, so the FAP document was not submitted.', 'error');
         return;
       }
       const path = plain ? 'fap-document/submit' : `sections/${SECTION}/submit-approval`;

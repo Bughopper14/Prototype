@@ -38,51 +38,11 @@ export function QuickViewPanel({
   const category = app.company_type ? label(app.company_type) : '–';
   const picName = app.mkt_pic_name || (app.mkt_pic_id ? `User #${app.mkt_pic_id}` : '–');
 
-  // Overall Status
-  const rawStatus = (app.status || '').toUpperCase();
-  let statusBadge = {
-    label: 'Not started',
-    colorClass: 'is-not-started',
-    dotColor: '#94a3b8',
-  };
-  if (rawStatus === 'APPROVED') {
-    statusBadge = {
-      label: 'Approved',
-      colorClass: 'is-approved',
-      dotColor: '#16a34a',
-    };
-  } else if (rawStatus === 'IN_APPROVAL' || rawStatus === 'WAITING' || rawStatus === 'WAITING_APPROVAL') {
-    statusBadge = {
-      label: 'In approval',
-      colorClass: 'is-waiting',
-      dotColor: '#f59e0b',
-    };
-  } else if (rawStatus === 'NEEDS_CHANGES' || rawStatus === 'REJECTED') {
-    statusBadge = {
-      label: 'Rejected',
-      colorClass: 'is-needs-changes',
-      dotColor: '#ef4444',
-    };
-  } else if (rawStatus === 'IN_PROGRESS') {
-    statusBadge = {
-      label: 'In progress',
-      colorClass: 'is-in-progress',
-      dotColor: '#3b82f6',
-    };
-  }
-
   // Stages
   const stages: StageItem[] = Array.isArray(app.stages) ? app.stages : [];
 
   const allStagesNotStarted =
     stages.length > 0 && stages.every((st: StageItem) => (st.status || 'NOT_STARTED') === 'NOT_STARTED');
-  if (rawStatus === 'IN_PROGRESS' && allStagesNotStarted) {
-    statusBadge = {
-      label: 'Not started',
-      colorClass: 'is-not-started',
-      dotColor: '#94a3b8',
-    };
-  }
   const preferredStage =
     stages.find((st: StageItem) => st.status === 'NEEDS_CHANGES') ||
     stages.find((st: StageItem) => st.status === 'IN_PROGRESS') ||
@@ -107,10 +67,6 @@ export function QuickViewPanel({
         </div>
         <h2 className="app-quick-company-name">{companyName}</h2>
         <div className="app-quick-subtitle-row">
-          <span className={`app-quick-status-pill ${statusBadge.colorClass}`}>
-            <span className="app-quick-status-dot" style={{ backgroundColor: statusBadge.dotColor }} />
-            {statusBadge.label}
-          </span>
           <span className="app-quick-meta-text">
             {category}, {branch}
           </span>

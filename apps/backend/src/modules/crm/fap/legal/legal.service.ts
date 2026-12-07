@@ -4,12 +4,15 @@ import {
   assertDeedSubmittable,
   canEditLegal,
   DEED_SECTION,
+  deedMandatoryGaps,
+  formatDeedMandatoryError,
   mergeLegal,
   saveSingleDeed,
 } from '@liugong/shared';
 import {CrmDatabase} from '../../../../core/db/crm-database';
-import {ensure} from '../../../../core/domain';
+import {ensure, Problem} from '../../../../core/domain';
 import {recordActivity} from '../../activity/activity-log';
+import {notifyApplicationOwners} from '../../activity/notifications';
 import type {Actor} from '../../../users/auth/session';
 import {ApplicationsService} from '../../applications/applications.service';
 import {LegalRepository} from './legal.repository';
@@ -79,9 +82,35 @@ export class LegalService {
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
       if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
+    const incomingIds = new Set(Array.isArray(legal.deeds) ? legal.deeds.map((d: any) => d.id).filter(Boolean) : []);
+    const deletedDeeds = Array.isArray(legal.deeds)
+      ? ((existing.legal?.deeds || []) as any[]).filter((d: any) => d.id && !incomingIds.has(d.id))
+      : [];
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved, !!existing.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    return this.applications.recordFormChanges(id, existing, 'legal', actor);
+    const saved = await this.applications.recordFormChanges(id, existing, 'legal', actor);
+    const actorLabel = actor.name || actor.username || 'Team member';
+    for (const d of deletedDeeds) {
+      const deedLabel = d.deedNumber
+        ? `Deed ${d.deedNumber}`
+        : `${d.type === 'establishment' ? 'Establishment' : 'Amendment'} deed`;
+      await notifyApplicationOwners(
+        id,
+        actor,
+        {
+          applicationId: id,
+          stageCode: existing.workflowStage?.code || null,
+          type: 'DEED',
+          action: 'DELETED',
+          title: `${deedLabel} deleted`,
+          message: `${existing.companyName ? `${existing.companyName} - ` : ''}${deedLabel} deleted by ${actorLabel}`,
+        },
+        [d.createdByUserId],
+        undefined,
+        {includeActor: true},
+      );
+    }
+    return saved;
   }
 
   /** One deed from the approval dialog. */
@@ -108,7 +137,17 @@ export class LegalService {
       409,
     );
     ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
-    assertDeedSubmittable(deed, actor, body.revision, await this.legal.mandatoryDeedKeys(id));
+    const legalRules = await this.legal.mandatoryLegalKeys(id);
+    assertDeedSubmittable(deed, actor, body.revision, legalRules.deedKeys);
+    const gaps = deedMandatoryGaps(deed, {
+      deedMandatoryKeys: legalRules.deedKeys,
+      stakeholderMandatoryKeys: legalRules.stakeholderKeys,
+      deedLabels: legalRules.deedLabels,
+      stakeholderLabels: legalRules.stakeholderLabels,
+    });
+    if (gaps.deedMissing.length || gaps.stakeholderMissing.length) {
+      throw new Problem(422, formatDeedMandatoryError(deed, gaps));
+    }
     await this.db.transaction(conn =>
       this.legal.setApproval(conn, id, deedId, 'APPROVED', {decidedAt: new Date(), by: by(actor)}),
     );

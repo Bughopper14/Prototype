@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, formatCompanyName, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {placeholders} from '../../../core/db/placeholders';
-import {APPLICATION_NUMBER_LOCK, BUSINESS_TIME_ZONE, DEED_DOCUMENT, FAP_DOCUMENT, PA_DOCUMENT, PIC_NOTIFICATION, fapNumberLock} from './constants';
+import {APPLICATION_NUMBER_LOCK, BUSINESS_TIME_ZONE, DEED_DOCUMENT, FAP_DOCUMENT, PA_DOCUMENT, fapNumberLock} from './constants';
 import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, recordActivity} from '../activity/activity-log';
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
-import {newNotification, notifyUsers} from '../activity/notifications';
+import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../../../core/http/session-port';
 import {assertCanViewApplication, filterVisibleApplications} from './application-visibility';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
@@ -239,7 +239,7 @@ export class ApplicationsService {
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
     const appIds = rows.map((r: any) => r.id);
     const marks = placeholders(appIds.length);
-    const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows]] = appIds.length
+    const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows], compHolds] = appIds.length
       ? await Promise.all([
           this.approvals.repo.stepsOfMany(appIds),
           this.apps.pool.query<any[]>(
@@ -267,8 +267,8 @@ export class ApplicationsService {
                c.id as checklist_id,
                c.application_id,
                c.stage_code,
-               COALESCE(t.code, c.document_code) as code,
-               COALESCE(t.name, c.document_code) as name,
+               COALESCE(t.code, c.document_code, CONCAT('CUSTOM_', LEFT(c.id, 8))) as code,
+               COALESCE(t.name, o.custom_name, c.document_code, 'Document') as name,
                COALESCE(o.is_mandatory, sd.is_mandatory, 0) as is_mandatory,
                c.status as checklist_status,
                c.approval_status as checklist_approval_status,
@@ -277,9 +277,9 @@ export class ApplicationsService {
              FROM ${CRM.applicationDocumentChecklists} c
              LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
              LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
-             LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_type_id = c.document_type_id
+             LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND (sd.document_type_id = c.document_type_id OR (c.document_type_id IS NULL AND sd.document_code = c.document_code))
              WHERE c.application_id IN (${marks})
-             ORDER BY COALESCE(o.is_mandatory, sd.is_mandatory, 0) DESC, COALESCE(t.sort_order, 1000) ASC`,
+             ORDER BY COALESCE(o.is_mandatory, sd.is_mandatory, 0) DESC, COALESCE(t.sort_order, 1000) ASC, c.created_at ASC`,
             appIds,
           ),
           this.apps.pool.query<any[]>(
@@ -293,8 +293,9 @@ export class ApplicationsService {
             `SELECT id, deed_number FROM ${CRM.fapLegalDeeds} WHERE application_id IN (${marks}) AND deleted_at IS NULL`,
             appIds,
           ),
+          this.documents.comparisonHolds(),
         ])
-      : [[], [[]], [[]], [[]], [[]], [[]]];
+      : [[], [[]], [[]], [[]], [[]], [[]], new Map<string, 'WAITING_COMPARISON' | 'REJECTED'>()];
     const deedNumberById = new Map<string, string>(
       (deedRows as any[])
         .filter(row => row.deed_number != null && String(row.deed_number).trim() !== '')
@@ -419,17 +420,72 @@ export class ApplicationsService {
           status = 'IN_PROGRESS';
         }
 
+        const freezeTemplates = templatesOfFreeze.get(r.workflow_freeze_id) ?? [];
+        const hasStageApproval = freezeTemplates.some(t => t.scope === 'STAGE' && t.stageCode === st.code);
+        const stageApproved = Boolean(p?.completed_at || p?.approval_status === 'APPROVED');
+        const stepRejected = (steps: any[]) => steps.some((s: any) => s.status === 'REJECTED' && s.decision !== 'APPROVED');
+        const stepApproved = (steps: any[]) => steps.length > 0 && steps.every((s: any) => s.status === 'APPROVED');
+        const stepWaiting = (steps: any[]) => steps.length > 0 && !stepRejected(steps) && !stepApproved(steps);
+
         const mandatoryDocs = matchedDocs.map((d: any) => {
           const filesCount = Number(d.files_count || 0);
           const isMandatory = Number(d.is_mandatory) === 1;
-          const isRejected = d.checklist_status === 'REJECTED' || d.checklist_approval_status === 'REJECTED';
-          let docStatus: 'Uploaded' | 'Not uploaded' | 'Rejected' | 'Optional' = 'Not uploaded';
-          if (isRejected) {
+          const held = compHolds.get(d.checklist_id);
+          const hasOwnApproval = freezeTemplates.some(
+            t => t.scope === 'DOCUMENT' && t.stageCode === d.stage_code && t.documentCode === d.code,
+          );
+          const compProfile = comparisonProfileOfDocument(d.code);
+          const hasCompApproval = compProfile
+            ? freezeTemplates.some(t => t.scope === 'SECTION' && t.sectionCode === compProfile.section)
+            : false;
+          const docRound = newestRound(
+            appSteps.filter((s: AppStep) => s.scope === 'DOCUMENT' && s.checklistId === d.checklist_id),
+          );
+          const compRound = compProfile
+            ? newestRound(appSteps.filter((s: AppStep) => s.scope === 'SECTION' && s.sectionCode === compProfile.section))
+            : [];
+
+          let docStatus:
+            | 'Uploaded'
+            | 'Not uploaded'
+            | 'Rejected'
+            | 'Optional'
+            | 'Approved'
+            | 'In approval'
+            | 'Ready to submit'
+            | 'Submitted' = 'Not uploaded';
+
+          if (filesCount === 0) {
+            docStatus = isMandatory ? 'Not uploaded' : 'Optional';
+          } else if (
+            held === 'REJECTED' ||
+            d.checklist_status === 'REJECTED' ||
+            d.checklist_approval_status === 'REJECTED' ||
+            stepRejected(docRound) ||
+            stepRejected(compRound)
+          ) {
             docStatus = 'Rejected';
-          } else if (filesCount > 0) {
+          } else if (
+            held === 'WAITING_COMPARISON' ||
+            stepWaiting(docRound) ||
+            d.checklist_approval_status === 'IN_APPROVAL' ||
+            stepWaiting(compRound) ||
+            (!hasOwnApproval && !hasCompApproval && p?.submitted_at && !stageApproved && hasStageApproval)
+          ) {
+            docStatus = 'In approval';
+          } else if (
+            d.checklist_approval_status === 'APPROVED' ||
+            stepApproved(docRound) ||
+            stepApproved(compRound) ||
+            (!hasOwnApproval && !hasCompApproval && stageApproved)
+          ) {
+            docStatus = 'Approved';
+          } else if (hasOwnApproval || hasCompApproval) {
+            docStatus = 'Ready to submit';
+          } else if (d.checklist_status === 'SUBMITTED' || (!hasOwnApproval && !hasCompApproval && p?.submitted_at)) {
+            docStatus = 'Submitted';
+          } else {
             docStatus = 'Uploaded';
-          } else if (!isMandatory) {
-            docStatus = 'Optional';
           }
 
           return {
@@ -437,7 +493,7 @@ export class ApplicationsService {
             name: d.name,
             isMandatory,
             status: docStatus,
-            isUploaded: filesCount > 0 && !isRejected,
+            isUploaded: filesCount > 0 && docStatus !== 'Rejected',
           };
         });
 
@@ -1109,19 +1165,6 @@ export class ApplicationsService {
         },
         actor,
       );
-      if (mktPicId !== Number(actor.portalUserId)) {
-        try {
-          await newNotification([mktPicId], {
-            applicationId: app.id,
-            type: PIC_NOTIFICATION,
-            action: 'ASSIGNED',
-            title: 'You were made PIC Marketing',
-            message: `${app.company_name || app.application_number}, by ${actor.name || actor.username}`,
-          });
-        } catch (e) {
-          console.error('Notification failed:', (e as Error).message);
-        }
-      }
     }
 
     return {
@@ -1552,16 +1595,6 @@ export class ApplicationsService {
       'Another application is being created. Try again.',
     );
     const company = String(customer.companyName).trim();
-    const assignedPicId = Number(body.mktPicId);
-    if (Number.isInteger(assignedPicId) && assignedPicId > 0 && assignedPicId !== Number(actor.portalUserId)) {
-      await newNotification([assignedPicId], {
-        applicationId: id,
-        type: PIC_NOTIFICATION,
-        action: 'ASSIGNED',
-        title: 'You were made PIC Marketing',
-        message: `${company || applicationNumber}, by ${actor.name || actor.username}`,
-      }).catch(e => console.error('Notification failed:', (e as Error).message));
-    }
     const categoryName = category === 'EXISTING' ? 'Existing Customer' : 'New Customer';
     await recordActivity(
       {
@@ -2164,6 +2197,22 @@ export class ApplicationsService {
       return;
     }
     ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
+    const [storedLegal, legalRules] = await Promise.all([
+      this.legalData.read(id),
+      this.legalData.mandatoryLegalKeys(id),
+    ]);
+    const storedDeed = (storedLegal.deeds || []).find((x: any) => x.id === deedId);
+    if (storedDeed) {
+      const gaps = deedMandatoryGaps(storedDeed, {
+        deedMandatoryKeys: legalRules.deedKeys,
+        stakeholderMandatoryKeys: legalRules.stakeholderKeys,
+        deedLabels: legalRules.deedLabels,
+        stakeholderLabels: legalRules.stakeholderLabels,
+      });
+      if (gaps.deedMissing.length || gaps.stakeholderMissing.length) {
+        throw new Problem(422, formatDeedMandatoryError(storedDeed, gaps));
+      }
+    }
   }
 
   private async assertMandatoryDocumentsDone(conn: any, id: string, step: AppStep) {

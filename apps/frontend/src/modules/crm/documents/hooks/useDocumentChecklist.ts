@@ -1,4 +1,5 @@
 /** State and actions of the Document Checklist: quick filter, upload, delete and download. */
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {
   detectDocumentFileType,
@@ -45,6 +46,7 @@ export function useDocumentChecklist({
     setApprovalBusy(row.chkId);
     try {
       onChange(await api(`/applications/${a.id}/documents/${row.chkId}/submit-approval`, 'POST', {}));
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(`${row.name} sent for approval`);
       return true;
     } catch (e: any) {
@@ -126,8 +128,7 @@ export function useDocumentChecklist({
         }
       }
       if (done) onChange(await api(`/applications/${a.id}`));
-      if (failed.length) notify(`${done} files uploaded, ${failed.length} failed (${failed[0]})`);
-      else notify(done > 1 ? `${done} files for ${docCode} successfully uploaded.` : `Document ${docCode} successfully uploaded.`);
+      if (failed.length) notify(`${done} files uploaded, ${failed.length} failed (${failed[0]})`, 'error');
     } catch (err: any) {
       notify(`Failed to upload document: ${err.message || 'An error occurred'}`);
     } finally {
@@ -151,6 +152,7 @@ export function useDocumentChecklist({
       await api(`/applications/${a.id}/documents/files/${fileId}`, 'DELETE');
       const updatedApp = await api(`/applications/${a.id}`);
       onChange(updatedApp);
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(`Document file ${docCode} successfully deleted.`);
     } catch (err: any) {
       notify(`Failed to delete file: ${err.message || 'An error occurred'}`);

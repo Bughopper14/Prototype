@@ -144,6 +144,39 @@
   color: #334155;
 }
 
+.notif-bubble--rejected {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  box-shadow: 0 10px 26px rgba(220, 38, 38, 0.16);
+}
+
+.notif-bubble--rejected .notif-bubble-title {
+  color: #991b1b;
+}
+
+.notif-bubble--rejected .notif-bubble-sub {
+  color: #b91c1c;
+}
+
+.notif-bubble--rejected .notif-bubble-cta {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.notif-bubble--rejected .notif-bubble-cta:hover {
+  background: #fecaca;
+}
+
+.notif-bubble--rejected .notif-bubble-close {
+  color: #dc2626;
+}
+
+.notif-bubble--rejected .notif-bubble-close:hover {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
 /* Shrinking 10s countdown progress line along the bottom of every bubble */
 @keyframes notifBubbleCountdown {
   from {

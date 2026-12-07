@@ -1,4 +1,5 @@
 /** One deed row tailored to its workflow section (Drafts, Waiting, Active deeds, or History). */
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {ApprovalSlot} from '@/modules/crm/applications/components/workspace/ApprovalSlot';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 import {deedExpiry} from '@/modules/crm/fap/legal/lib/deed-expiry';
@@ -11,10 +12,11 @@ import {
   getDeedWaitingText,
   isDeedReopened,
 } from '@/modules/crm/fap/legal/lib/deed-approver-labels';
+import {useMandatoryRules} from '@/shared/master-data';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {DEED_EDIT_AUTHORITY, DEED_SECTION, deedApprovalStatus} from '@liugong/shared';
+import {DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, deedApprovalStatus, deedMandatoryGaps} from '@liugong/shared';
 import {MoreHorizontal, Trash2} from 'lucide-react';
 import {useState} from 'react';
 
@@ -60,6 +62,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
   const [submitBusy, setSubmitBusy] = useState(false);
   // the question before a draft is sent: holds what to run when the answer is yes
   const [submitAsk, setSubmitAsk] = useState<{send: () => void} | null>(null);
+  const mandatoryRules = useMandatoryRules();
 
   const rowLocked = locked(x);
   // a deed that only exists in the FAP form and was never stored, while the stage is submitted: nothing can be done with it
@@ -144,9 +147,9 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
         revision: x.approval?.revision || 1,
       });
       onApplicationUpdated?.(updated);
-      notify?.('Deed submitted');
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
     } catch (err: any) {
-      notify?.(err?.message || 'Could not submit deed');
+      notify?.(err?.message || 'Could not submit deed', 'error');
     } finally {
       setSubmitBusy(false);
     }
@@ -394,25 +397,43 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
               View
             </button>
           )}
-          {submitAsk && (
-            <DeedSubmitDialog
-              deedTitle={`${titleLabel} ${numberText}`}
-              holders={stakeholdersList.filter((r: any) => Number(r.sharePercentage || 0) > 0).length}
-              totalShare={totalShare}
-              reviewers={masterApproves ? getDeedApproversText(application) : null}
-              busy={submitBusy}
-              onSend={() => {
-                const {send} = submitAsk;
-                setSubmitAsk(null);
-                send();
-              }}
-              onManage={() => {
-                setSubmitAsk(null);
-                setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: 2});
-              }}
-              onClose={() => setSubmitAsk(null)}
-            />
-          )}
+          {submitAsk && (() => {
+            const rulesFor = (code: string) =>
+              mandatoryRules.filter(r => r.sectionCode === code && r.mandatory && r.enforceable);
+            const labelMap = (items: typeof mandatoryRules) =>
+              Object.fromEntries(items.filter(r => r.label).map(r => [r.fieldKey, r.label]));
+            const deedRules = rulesFor(DEED_SECTION);
+            const stakeholderRules = rulesFor(FORM_SECTION.STAKEHOLDERS);
+            const mandatoryGaps = deedMandatoryGaps(
+              {...x, stakeholders: stakeholdersList},
+              {
+                deedMandatoryKeys: deedRules.map(r => r.fieldKey),
+                stakeholderMandatoryKeys: stakeholderRules.map(r => r.fieldKey),
+                deedLabels: labelMap(deedRules),
+                stakeholderLabels: labelMap(stakeholderRules),
+              },
+            );
+            return (
+              <DeedSubmitDialog
+                deedTitle={`${titleLabel} ${numberText}`}
+                holders={stakeholdersList.filter((r: any) => Number(r.sharePercentage || 0) > 0).length}
+                totalShare={totalShare}
+                reviewers={masterApproves ? getDeedApproversText(application) : null}
+                mandatoryGaps={mandatoryGaps}
+                busy={submitBusy}
+                onSend={() => {
+                  const {send} = submitAsk;
+                  setSubmitAsk(null);
+                  send();
+                }}
+                onManage={step => {
+                  setSubmitAsk(null);
+                  setEditing({...structuredClone(x), stakeholders: stakeholdersList, initialStep: step});
+                }}
+                onClose={() => setSubmitAsk(null)}
+              />
+            );
+          })()}
         </div>
       </td>
     </tr>

@@ -280,7 +280,20 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <i /> Mandatory
                     </label>
                     {!locked && (
-                      <button aria-label="Remove document" className="wf-icon-btn danger" title="Remove document" onClick={() => setDef({...def, documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode))})}>
+                      <button
+                        aria-label="Remove document"
+                        className="wf-icon-btn danger"
+                        title="Remove document"
+                        onClick={() =>
+                          setDef({
+                            ...def,
+                            documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode)),
+                            approvals: def.approvals.filter(
+                              a => !(a.scope === 'DOCUMENT' && a.stageKey === stage.key && a.documentCode === d.documentCode),
+                            ),
+                          })
+                        }
+                      >
                         <Trash2 size={18} />
                       </button>
                     )}

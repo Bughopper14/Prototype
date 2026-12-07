@@ -152,7 +152,6 @@ export function useNibOcrModal({
     if (!detected || !nibAllowedTypes.includes(detected)) {
       const msg = `Only ${nibAcceptLabel} files are supported for NIB.`;
       setFileError(msg);
-      notify?.(msg);
       return false;
     }
     setFileError('');
@@ -187,7 +186,6 @@ export function useNibOcrModal({
       setTempKey(res?.temp_key || null);
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
         setOcrLoading(false);
-        notify?.(res.message || `Document ${f.name} uploaded. Fill the NIB fields manually.`);
         return;
       }
       if (res && res.data) {
@@ -195,9 +193,6 @@ export function useNibOcrModal({
         const {formData: scanned, rawText: scannedText} = scanResultToForm(d, master);
         setFormData(scanned);
         setRawText(scannedText);
-        if (notify) {
-          notify(`✓ Document ${f.name} successfully scanned and parsed via OCR`);
-        }
         setOcrLoading(false);
         return;
       }
@@ -209,7 +204,6 @@ export function useNibOcrModal({
         setOcrLoading(false);
         const msg = backendErr?.message || 'Server validation error';
         setFileError(msg);
-        if (notify) notify(msg);
         return;
       }
     }
@@ -240,9 +234,6 @@ export function useNibOcrModal({
             rt: extracted.rt || '',
             rw: extracted.rw || '',
           });
-          if (notify) {
-            notify(`✓ Document ${f.name} parsed via client-side OCR engine`);
-          }
         } catch (err: any) {
           console.warn('Client-side OCR fallback error:', err);
           if (notify) notify(err?.message || 'The document could not be read. Fill in the fields yourself.', 'error');
@@ -323,14 +314,10 @@ export function useNibOcrModal({
       return;
     }
     if (filledCount === 0) {
-      if (notify) notify('No NIB data extracted to apply.');
       return;
     }
     keepForm.current = true;
     onApply(formData);
-    if (notify) {
-      notify(`✓ ${filledCount} NIB fields successfully synced to form`);
-    }
     // The scan is used now: the server files it under the application and adds it to the checklist.
     if (tempKey) {
       api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'nib'})
@@ -338,7 +325,7 @@ export function useNibOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => notify?.(e.message || 'The NIB scan was not added to the document checklist.'));
+        .catch(e => notify?.(e.message || 'The NIB scan was not added to the document checklist.', 'error'));
     }
     onClose();
   };
@@ -353,20 +340,17 @@ export function useNibOcrModal({
     const data = await rescanSavedFile(saved.fileUrl, saved.fileName, 'nib', 'NIB', applicationId);
     setOcrLoading(false);
     if (!data) {
-      notify?.('The saved NIB file could not be scanned.');
+      notify?.('The saved NIB file could not be scanned.', 'error');
       return;
     }
     const scanned = scanResultToForm(data, master).formData;
     const next: NibFormData = {...formData};
-    let filled = 0;
     (Object.keys(scanned) as (keyof NibFormData)[]).forEach(k => {
       if (!formData[k] && scanned[k]) {
         next[k] = scanned[k];
-        filled++;
       }
     });
     setFormData(next);
-    notify?.(filled ? `✓ ${filled} empty fields filled from the saved file` : 'No new data found in the saved file.');
   };
 
   return {

@@ -6,14 +6,14 @@ export function usePrintFap({
   a,
   draft,
   tab,
-  notify,
+  setError,
   setBusy,
   save,
 }: {
   a: any;
   draft: any;
   tab: number;
-  notify: (s: string) => void;
+  setError: (s: string) => void;
   setBusy: (v: boolean) => void;
   save: () => Promise<unknown>;
 }) {
@@ -31,17 +31,16 @@ export function usePrintFap({
 
   const handlePrintFap = async () => {
     if (draft.isNew) {
-      notify('Please save the new application before printing the FAP document.');
+      setError('Please save the new application before printing the FAP document.');
       return;
     }
     setBusy(true);
     try {
       await save();
-      notify('All FAP data saved to database. Opening print form...');
       printFapDocument(a.fapNumber || draft.fapNumber);
     } catch (err: any) {
       console.error('Auto-save before print error:', err);
-      notify('Failed to save data to database before printing: ' + (err.message || ''));
+      setError('Failed to save data to database before printing: ' + (err.message || ''));
     } finally {
       setBusy(false);
     }

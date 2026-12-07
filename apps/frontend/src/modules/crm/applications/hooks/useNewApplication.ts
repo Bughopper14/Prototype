@@ -27,7 +27,6 @@ export function useNewApplication({
   setTab,
   onChange,
   onCustomerCreated,
-  notify,
 }: {
   customers: any[];
   customerId: string;
@@ -46,7 +45,6 @@ export function useNewApplication({
   setTab: (v: number) => void;
   onChange: (a: any) => void;
   onCustomerCreated?: (c: any) => void;
-  notify: (s: string) => void;
 }) {
   // Pre-Analysis typed on a new application before its first save, and the number it got on that save
   const [preAnalysisDraft, setPreAnalysisDraft] = useState<any>(null);
@@ -185,9 +183,6 @@ export function useNewApplication({
         console.warn('Initial Pre-Analysis sync:', err);
       }
 
-      notify(
-        `Application ${application.id}${assignedPreNo ? `, Pre-Analysis ${assignedPreNo}` : ''} was created. You can continue with Stakeholders, Proposal and Pre-Analysis.`,
-      );
       // The server logs the creation in the activity feed.
       let fullApp: any;
       try {
@@ -204,7 +199,6 @@ export function useNewApplication({
     } catch (e: any) {
       const msg = e.message || 'Failed to create new application. Please try again.';
       setError(msg);
-      notify(msg);
       if (typeof window !== 'undefined') window.scrollTo({top: 0, behavior: 'smooth'});
     } finally {
       setBusy(false);
