@@ -163,15 +163,22 @@ export function useNibOcrModal({
     picked.current = true;
     const runId = ++scanRun.current;
     const isStale = () => scanRun.current !== runId;
-    setFileName(f.name);
-    setOcrLoading(true);
     const isPdf = isPdfFile(f.name, f.type);
     const isImg = !isPdf && isImageDocumentFile(f.name, f.type);
-    setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
 
-    try {
-      setFileUrl(trackObjectUrl(f));
-    } catch {}
+    const showPreview = () => {
+      setFileName(f.name);
+      setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
+      try {
+        setFileUrl(trackObjectUrl(f));
+      } catch {}
+    };
+
+    // Hide file preview until OCR finishes & accepts the document
+    setFileUrl(null);
+    setFileName('');
+    setFileType(null);
+    setOcrLoading(true);
     setZoom(1);
     setRotation(0);
     // what an earlier file gave does not belong to this one
@@ -185,6 +192,7 @@ export function useNibOcrModal({
       if (isStale()) return;
       setTempKey(res?.temp_key || null);
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
+        showPreview();
         setOcrLoading(false);
         return;
       }
@@ -193,6 +201,7 @@ export function useNibOcrModal({
         const {formData: scanned, rawText: scannedText} = scanResultToForm(d, master);
         setFormData(scanned);
         setRawText(scannedText);
+        showPreview();
         setOcrLoading(false);
         return;
       }
@@ -213,9 +222,12 @@ export function useNibOcrModal({
       const r = new FileReader();
       r.onload = async () => {
         const dataUrl = r.result as string;
-        setFileUrl(dataUrl);
         try {
           const extracted = await extractNibTextFromDocument(dataUrl, master);
+          if (isStale()) return;
+          setFileName(f.name);
+          setFileType('image');
+          setFileUrl(dataUrl);
           setRawText(extracted.rawText);
           setFormData({
             nib: extracted.nib || '',
@@ -243,6 +255,7 @@ export function useNibOcrModal({
       };
       r.readAsDataURL(f);
     } else {
+      showPreview();
       setOcrLoading(false);
     }
   };

@@ -191,18 +191,28 @@ export function NpwpOcrModal({
     picked.current = true;
     const runId = ++scanRun.current;
     const isStale = () => scanRun.current !== runId;
-    setFileName(f.name);
-    setOcrLoading(true);
-    setErrorMessage(null);
     const isPdf = isPdfFile(f.name, f.type);
     const isImg = !isPdf && isImageDocumentFile(f.name, f.type);
-    setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
 
-    try {
-      setFileUrl(trackObjectUrl(f));
-    } catch {}
+    const showPreview = () => {
+      setFileName(f.name);
+      setFileType(isPdf ? 'pdf' : isImg ? 'image' : 'doc');
+      try {
+        setFileUrl(trackObjectUrl(f));
+      } catch {}
+    };
+
+    // Hide file preview until OCR finishes & accepts the document
+    setFileUrl(null);
+    setFileName('');
+    setFileType(null);
+    setOcrLoading(true);
+    setErrorMessage(null);
     setZoom(1);
     setRotation(0);
+    setTempKey(null);
+    setFormData(EMPTY_FORM);
+    setCustomFields({});
 
     let extractedNpwp = '';
     let extractedNama = '';
@@ -213,6 +223,7 @@ export function NpwpOcrModal({
     let extractedKpp = '';
     let extractedTanggal = '';
     let extractedCustom: Record<string, unknown> = {};
+    let scanAcceptedByServer = false;
 
     try {
       // 1. Primary: send file to OCR backend scanner (enforces NPWP accepted_file_types on server too)
@@ -220,11 +231,13 @@ export function NpwpOcrModal({
       if (isStale()) return;
       setTempKey(res?.temp_key || null);
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
+        showPreview();
         setOcrLoading(false);
         setErrorMessage(null);
         return;
       }
       if (res && res.data) {
+        scanAcceptedByServer = true;
         const d = res.data;
         extractedNpwp = d.npwp_number || '';
         extractedNama = d.nama || '';
@@ -248,18 +261,22 @@ export function NpwpOcrModal({
       }
     }
 
-    // 2. Client-side fallback for images if backend returned no NPWP
-    if (!extractedNpwp && isImg) {
+    // 2. Client-side fallback for images if backend was unavailable or returned no NPWP
+    if (!extractedNpwp && isImg && !scanAcceptedByServer) {
       try {
         const r = new FileReader();
         r.onload = async () => {
           try {
             const dataUrl = r.result as string;
             const res = await extractIdDocumentFromImage(dataUrl, 'npwp', f.name, {applicationId});
+            if (isStale()) return;
             const d = res.data || {};
             const parsed = typeof d === 'object' && d.npwpNumber ? d : parseNpwpText(res.rawText || String(d));
-            
+
             const npwpFinal = parsed.npwpNumber || parsed.rawNpwp || '';
+            setFileName(f.name);
+            setFileType('image');
+            setFileUrl(dataUrl);
             setFormData({
               npwp: npwpFinal,
               nama: parsed.nama || '',
@@ -287,6 +304,7 @@ export function NpwpOcrModal({
       }
     }
 
+    showPreview();
     setFormData({
       npwp: extractedNpwp,
       nama: extractedNama,
@@ -300,7 +318,7 @@ export function NpwpOcrModal({
     setCustomFields(extractedCustom);
     setOcrLoading(false);
 
-    if (!extractedNpwp && !errorMessage) {
+    if (!extractedNpwp) {
       setErrorMessage('The NPWP number could not be read. Check the file or enter it manually on the form.');
     }
   };
@@ -610,6 +628,11 @@ export function NpwpOcrModal({
         >
           {/* LEFT: UPLOAD & VIEWER ZONE */}
           <div style={{display: 'flex', flexDirection: 'column', gap: 12, height: '100%', minHeight: 0, minWidth: 0}}>
+            {errorMessage && (
+              <div className="error" role="alert" style={{margin: 0}}>
+                {errorMessage}
+              </div>
+            )}
             {fileUrl ? (
               <div
                 style={{
@@ -830,12 +853,12 @@ export function NpwpOcrModal({
                 onDragOver={e => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setIsDragging(true);
+                  if (!ocrLoading) setIsDragging(true);
                 }}
                 onDragEnter={e => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setIsDragging(true);
+                  if (!ocrLoading) setIsDragging(true);
                 }}
                 onDragLeave={e => {
                   e.preventDefault();
@@ -845,17 +868,20 @@ export function NpwpOcrModal({
                 onDrop={e => {
                   e.preventDefault();
                   e.stopPropagation();
+                  if (ocrLoading) return;
                   setIsDragging(false);
                   if (e.dataTransfer.files?.[0]) triggerProcessFile(e.dataTransfer.files[0]);
                 }}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (!ocrLoading) fileInputRef.current?.click();
+                }}
                 style={{
                   border: isDragging ? '2px dashed #2563eb' : '2px dashed #94a3b8',
                   borderRadius: 12,
                   padding: '40px 24px',
                   textAlign: 'center',
                   background: isDragging ? '#eff6ff' : '#f8fafc',
-                  cursor: 'pointer',
+                  cursor: ocrLoading ? 'wait' : 'pointer',
                   position: 'relative',
                   transition: 'all 0.2s ease',
                   flex: '1 1 0',
@@ -880,25 +906,29 @@ export function NpwpOcrModal({
                     boxShadow: '0 4px 12px rgba(37, 99, 235, 0.12)',
                   }}
                 >
-                  <Upload size={32} />
+                  {ocrLoading ? <Loader2 size={32} className="spin" /> : <Upload size={32} />}
                 </div>
                 <div>
                   <b style={{fontSize: '1.05rem', color: '#0f172a', display: 'block', marginBottom: 4}}>
-                    {isDragging ? 'Drop NPWP Document Here' : 'Click or Drag NPWP File Here'}
+                    {ocrLoading ? 'Scanning NPWP Document...' : isDragging ? 'Drop NPWP Document Here' : 'Click or Drag NPWP File Here'}
                   </b>
-                  <span style={{fontSize: '0.84rem', color: '#64748b'}}>Supported formats: {npwpAcceptLabel}</span>
+                  <span style={{fontSize: '0.84rem', color: '#64748b'}}>
+                    {ocrLoading ? 'Validating and reading document via OCR Engine' : `Supported formats: ${npwpAcceptLabel}`}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className="button primary small"
-                  onClick={e => {
-                    e.stopPropagation();
-                    fileInputRef.current?.click();
-                  }}
-                  style={{marginTop: 8}}
-                >
-                  <Upload size={14} style={{marginRight: 6}} /> Browse File
-                </button>
+                {!ocrLoading && (
+                  <button
+                    type="button"
+                    className="button primary small"
+                    onClick={e => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                    style={{marginTop: 8}}
+                  >
+                    <Upload size={14} style={{marginRight: 6}} /> Browse File
+                  </button>
+                )}
               </div>
             )}
 

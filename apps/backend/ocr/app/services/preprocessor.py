@@ -73,7 +73,7 @@ class DocumentPreprocessor:
         scale = 640.0 / max(h, w)
         small = cv2.resize(img, (0, 0), fx=scale, fy=scale) if scale < 1.0 else img.copy()
 
-        boxes0 = OCREngine.process_image(small)
+        boxes0 = OCREngine.process_image(small, use_cls=False)
         horiz0 = sum(1 for b in boxes0 if (b['x_max'] - b['x_min']) > (b['y_max'] - b['y_min']) * 1.3)
 
         # If already upright with clear horizontal text, return immediately (0ms extra work)
@@ -95,7 +95,7 @@ class DocumentPreprocessor:
                 cur_test = small
             else:
                 cur_test = cv2.rotate(small, code)
-                test_boxes = OCREngine.process_image(cur_test)
+                test_boxes = OCREngine.process_image(cur_test, use_cls=False)
 
             cur_h, cur_w = cur_test.shape[:2]
             h_count = 0
@@ -122,60 +122,73 @@ class DocumentPreprocessor:
         return img, 0
 
     @staticmethod
-    def orient_ktp_image(
-        img: np.ndarray,
-        ocr_fn: Callable[[np.ndarray], List[Dict[str, Any]]],
-    ) -> Tuple[np.ndarray, int]:
-        """Detects 90/180/270-degree rotated or upside-down e-KTP cards using box geometry and top/bottom label layout."""
+    def _ktp_upright_score(img: np.ndarray, boxes: List[Dict[str, Any]]) -> float:
+        if not boxes:
+            return -1e9
         top_keys_re = re.compile(r'(?:PROVINSI|KABUPATEN|KOTA\b|NIK\b|NAMA\b|TEMPAT)', re.I)
         bot_keys_re = re.compile(r'(?:AGAMA|PERKAWINAN|PEKERJAAN|KEWARGANEGARAAN|BERLAKU)', re.I)
         label_keys_re = re.compile(
             r'^(?:NIK|Nama|Tempat|Jenis|Alamat|RT|Kel|Kec|Agama|Status|Peker|Kewarg|Berlaku)',
             re.I,
         )
+        ih, iw = img.shape[:2]
+        horiz = sum(1 for b in boxes if (b['x_max'] - b['x_min']) >= (b['y_max'] - b['y_min']))
+        vert = len(boxes) - horiz
+        top_ys = [((b['y_min'] + b['y_max']) / 2) / ih for b in boxes if top_keys_re.search(b.get('text', ''))]
+        bot_ys = [((b['y_min'] + b['y_max']) / 2) / ih for b in boxes if bot_keys_re.search(b.get('text', ''))]
+        label_xs = [
+            ((b['x_min'] + b['x_max']) / 2) / iw
+            for b in boxes
+            if label_keys_re.search((b.get('text') or '').strip())
+        ]
+        order_bonus = 0.0
+        if top_ys and bot_ys:
+            order_bonus = 10.0 if (sum(top_ys) / len(top_ys)) < (sum(bot_ys) / len(bot_ys)) else -10.0
+        elif top_ys:
+            order_bonus = 5.0 if (sum(top_ys) / len(top_ys)) < 0.55 else -5.0
+        left_bonus = 0.0
+        if label_xs:
+            left_bonus = 8.0 if (sum(label_xs) / len(label_xs)) < 0.45 else -8.0
+        avg_c = sum(float(b.get('confidence', 0.0)) for b in boxes) / len(boxes)
+        return (horiz - vert) * 2.0 + order_bonus + left_bonus + avg_c
 
-        def score_upright(im: np.ndarray, boxes: List[Dict[str, Any]]) -> float:
-            if not boxes:
-                return -1e9
-            ih, iw = im.shape[:2]
-            horiz = sum(1 for b in boxes if (b['x_max'] - b['x_min']) >= (b['y_max'] - b['y_min']))
-            vert = len(boxes) - horiz
-            top_ys = [((b['y_min'] + b['y_max']) / 2) / ih for b in boxes if top_keys_re.search(b.get('text', ''))]
-            bot_ys = [((b['y_min'] + b['y_max']) / 2) / ih for b in boxes if bot_keys_re.search(b.get('text', ''))]
-            label_xs = [
-                ((b['x_min'] + b['x_max']) / 2) / iw
-                for b in boxes
-                if label_keys_re.search((b.get('text') or '').strip())
-            ]
-            order_bonus = 0.0
-            if top_ys and bot_ys:
-                order_bonus = 10.0 if (sum(top_ys) / len(top_ys)) < (sum(bot_ys) / len(bot_ys)) else -10.0
-            elif top_ys:
-                order_bonus = 5.0 if (sum(top_ys) / len(top_ys)) < 0.55 else -5.0
-            left_bonus = 0.0
-            if label_xs:
-                left_bonus = 8.0 if (sum(label_xs) / len(label_xs)) < 0.45 else -8.0
-            avg_c = sum(float(b.get('confidence', 0.0)) for b in boxes) / len(boxes)
-            return (horiz - vert) * 2.0 + order_bonus + left_bonus + avg_c
+    @classmethod
+    def is_ktp_upright(cls, img: np.ndarray, boxes: List[Dict[str, Any]]) -> bool:
+        if not boxes:
+            return False
+        vert = sum(1 for b in boxes if (b['y_max'] - b['y_min']) > (b['x_max'] - b['x_min']) * 1.15)
+        horiz = len(boxes) - vert
+        return vert <= horiz and cls._ktp_upright_score(img, boxes) >= 5.0
 
-        boxes0 = ocr_fn(img)
-        s0 = score_upright(img, boxes0)
+    @classmethod
+    def orient_ktp_image(
+        cls,
+        img: np.ndarray,
+        ocr_fn: Callable[[np.ndarray], List[Dict[str, Any]]],
+    ) -> Tuple[np.ndarray, int]:
+        """Detects 90/180/270-degree rotated or upside-down e-KTP cards using box geometry and top/bottom label layout."""
+        ih, iw = img.shape[:2]
+        scale = 720.0 / max(ih, iw)
+        probe = cv2.resize(img, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else img
+
+        boxes0 = ocr_fn(probe)
+        s0 = cls._ktp_upright_score(probe, boxes0)
         vert0 = sum(1 for b in boxes0 if (b['y_max'] - b['y_min']) > (b['x_max'] - b['x_min']) * 1.15)
         horiz0 = len(boxes0) - vert0
         if boxes0 and vert0 <= horiz0 and s0 >= 5.0:
             return img, 0
 
-        best_img, best_s, best_deg = img, s0, 0
+        best_code, best_s, best_deg = None, s0, 0
         for deg, code in [
             (90, cv2.ROTATE_90_CLOCKWISE),
             (270, cv2.ROTATE_90_COUNTERCLOCKWISE),
             (180, cv2.ROTATE_180),
         ]:
-            rot = cv2.rotate(img, code)
-            rs = score_upright(rot, ocr_fn(rot))
+            rot = cv2.rotate(probe, code)
+            rs = cls._ktp_upright_score(rot, ocr_fn(rot))
             if rs > best_s:
-                best_s, best_img, best_deg = rs, rot, deg
-        return best_img, best_deg
+                best_s, best_code, best_deg = rs, code, deg
+        return (cv2.rotate(img, best_code), best_deg) if best_code is not None else (img, 0)
 
     @staticmethod
     def enhance_ktp_for_ocr(img: np.ndarray) -> Tuple[np.ndarray, np.ndarray, int]:
@@ -220,6 +233,10 @@ class DocumentPreprocessor:
             if ' ' in orig_text and not re.search(r'[A-Za-z0-9]{9,}', orig_text):
                 continue
 
+            import re as _re
+            orig_t = str(box.get('text') or '').strip()
+            if not _re.search(r'[a-z][A-Z]|:[A-Za-z]|[A-Za-z]{11,}', orig_t):
+                continue
             x1, y1 = max(0, int(box['x_min']) - 2), max(0, int(box['y_min']) - 2)
             x2, y2 = min(w, int(box['x_max']) + 2), min(h, int(box['y_max']) + 2)
             roi = clean_gray[y1:y2, x1:x2]
@@ -264,17 +281,25 @@ class DocumentPreprocessor:
             if len(spans) <= 1:
                 continue
 
-            words_out: List[str] = []
-            confs: List[float] = []
+            word_crops = []
             for ws, we in spans:
                 wcrop = work_roi[:, max(0, ws - 4):min(work_roi.shape[1], we + 4)]
                 pad = cv2.copyMakeBorder(wcrop, 12, 12, 16, 16, cv2.BORDER_CONSTANT, value=255)
-                # rapidocr-onnxruntime names the recognizer `text_rec` (1.4.x); older builds called it `text_recognizer`
-                recognizer = getattr(ocr_engine, 'text_rec', None) or ocr_engine.text_recognizer
-                rec_res, _ = recognizer([cv2.cvtColor(pad, cv2.COLOR_GRAY2BGR)])
-                if rec_res and rec_res[0][0]:
-                    words_out.append(str(rec_res[0][0]).strip())
-                    confs.append(float(rec_res[0][1]))
+                word_crops.append(cv2.cvtColor(pad, cv2.COLOR_GRAY2BGR))
+            # rapidocr-onnxruntime names the recognizer `text_rec` (1.4.x); older builds called it `text_recognizer`
+            recognizer = getattr(ocr_engine, 'text_rec', None) or ocr_engine.text_recognizer
+            prev_b = getattr(recognizer, 'rec_batch_num', 6)
+            recognizer.rec_batch_num = 1
+            try:
+                rec_res, _ = recognizer(word_crops)
+            finally:
+                recognizer.rec_batch_num = prev_b
+            words_out: List[str] = []
+            confs: List[float] = []
+            for item in rec_res or []:
+                if item and item[0]:
+                    words_out.append(str(item[0]).strip())
+                    confs.append(float(item[1]))
 
             if len(words_out) >= 2 and confs:
                 avg_c = sum(confs) / len(confs)
