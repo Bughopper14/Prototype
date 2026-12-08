@@ -15,7 +15,7 @@ export class PaComparisonController {
 
   @Get('applications/:id/pre-analysis-comparison')
   async comparison(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_COMPARISON_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
     await this.applications.detailOr404(req.params.id, req.actor);
     return {status: 'success', comparison: await this.comparisons.get(req.params.id, req.actor, req.query?.fileId ? String(req.query.fileId) : undefined)};
   }

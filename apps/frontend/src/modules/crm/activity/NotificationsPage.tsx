@@ -13,12 +13,12 @@ export default function NotificationsPage() {
   } = useCrm();
 
   return (
-    <AccessGate authority={['CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN']}>
+    <AccessGate authority={['CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW']}>
       <EnhancedNotificationsPage
         notifications={notifications}
         currentUser={user}
         currentUserId={user?.portalUserId}
-        isAdmin={hasAuthority(user, 'CRM_NOTIFICATION_ADMIN')}
+        isAdmin={hasAuthority(user, 'CRM_NOTIFICATION_ADMIN_VIEW')}
         onOpen={openNotification}
         onMarkRead={markNotificationRead}
         onMarkAllRead={markAllNotificationsRead}

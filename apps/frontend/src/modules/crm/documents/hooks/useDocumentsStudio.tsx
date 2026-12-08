@@ -169,7 +169,7 @@ export function useDocumentsStudio({
     return `${base}#toolbar=1&navpanes=0&${zoomParam}`;
   }, [activeFileUrl, activeFile?.mimeType, pdfZoom]);
 
-  const canUpload = hasAuthority(user, 'CRM_DOCUMENT_UPLOAD');
+  const canUpload = hasAuthority(user, 'CRM_DOCUMENT_MANAGE');
 
   // Automatically preview latest file if available and none selected
   useEffect(() => {

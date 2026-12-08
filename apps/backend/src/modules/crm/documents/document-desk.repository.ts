@@ -4,7 +4,7 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {userNames} from '../../../core/db/user-names';
 import {type Actor} from '../../../core/http/session-port';
-import {visibleApplicationIdsForActor} from '../applications/application-visibility';
+import {actorHasApplicationAdminView, visibleApplicationIdsForActor} from '../applications/application-visibility';
 import {DEPARTMENT_MARKETING, departmentOfAuthority} from './document-desk.constants';
 import {DocumentsRepository, MANDATORY} from './documents.repository';
 
@@ -94,7 +94,7 @@ export class DocumentDeskRepository {
     }
 
     const actorAuths = new Set(actor?.authorities || []);
-    const canManageDesk = actorAuths.has('CRM_DOCUMENT-DESK_MANAGE');
+    const isDeskAdmin = actorHasApplicationAdminView(actor);
     const actorUserId = actor && Number.isInteger(actor.portalUserId) ? Number(actor.portalUserId) : null;
 
     const matchesTarget = (t: ApprovalTarget, mktPicId: unknown) => {
@@ -230,7 +230,7 @@ export class DocumentDeskRepository {
 
     const visibleRows = rows.filter(r => visibleAppIds.has(r.application_id));
     const scopedRows =
-      !actor || canManageDesk
+      !actor || isDeskAdmin
         ? visibleRows
         : visibleRows.filter(r => {
             const {targets} = resolveApprovalContext(r);

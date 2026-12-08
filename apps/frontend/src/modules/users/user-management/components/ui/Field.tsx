@@ -7,6 +7,7 @@ export const Field = ({
   defaultValue,
   placeholder,
   required,
+  fullWidth,
 }: {
   label: string;
   name: string;
@@ -14,8 +15,9 @@ export const Field = ({
   defaultValue?: string;
   placeholder?: string;
   required?: boolean;
+  fullWidth?: boolean;
 }) => (
-  <label className="pt-field">
+  <label className={`pt-field ${fullWidth ? 'pt-field--full' : ''}`}>
     <span className="pt-form-label">{label}</span>
     <input
       className="pt-input"

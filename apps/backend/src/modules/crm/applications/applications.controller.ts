@@ -1,7 +1,7 @@
 import {Controller, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
-import {requireAuthority} from '../../users/auth/session';
+import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
 import {APPLICATION_VIEW_AUTHORITIES} from './application-visibility';
 import {ApplicationsService} from './applications.service';
 
@@ -27,13 +27,13 @@ export class ApplicationsController {
 
   @Get('marketing-pics')
   async marketingPics(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
+    requireCrmAccess(req.actor);
     return this.applications.marketingPics();
   }
 
   @Get('users-and-departments')
   async usersAndDepartments(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
+    requireCrmAccess(req.actor);
     return this.applications.usersAndDepartments();
   }
 

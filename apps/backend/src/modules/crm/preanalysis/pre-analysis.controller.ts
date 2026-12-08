@@ -43,14 +43,14 @@ export class PreAnalysisController {
   /** Every Pre-analysis freeze of the application (crm_frozen_preanalysis_*), newest first, each with its signed file, differences and frozen form. */
   @Get('applications/:id/pre-analysis-archive')
   async archives(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_COMPARISON_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
     await this.applications.detailOr404(req.params.id, req.actor);
     return {success: true, archives: await this.freezes.list(req.params.id)};
   }
 
   @Get('applications/:id/pre-analysis-archive/:archiveId')
   async archive(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_COMPARISON_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
     await this.applications.detailOr404(req.params.id, req.actor);
     const archive = await this.freezes.one(req.params.id, req.params.archiveId);
     ensure(archive, 'This Pre-analysis version was not found.', 404);

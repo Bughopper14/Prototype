@@ -98,7 +98,7 @@ export function CrmShell({children}: {children: ReactNode}) {
         </div>
 
         <div className="crm-nav-actions">
-          {hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') && (
+          {hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW') && (
             <NotificationBellPopover />
           )}
           {hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW') && (

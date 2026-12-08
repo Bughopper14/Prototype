@@ -63,7 +63,7 @@ export function DocumentChecklistTab({
   const canCustomize =
     !draft?.isNew &&
     !!application?.id &&
-    hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') &&
+    hasAuthority(user, 'CRM_DOCUMENT_MANAGE') &&
     !isStageApproved(application, activeStageCode);
 
   const stageProgressList: any[] = application?.stageProgress || [];

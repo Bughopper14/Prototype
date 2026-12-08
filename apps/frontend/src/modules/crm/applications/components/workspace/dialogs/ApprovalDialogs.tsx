@@ -151,7 +151,7 @@ export function ApprovalDecisionDialog() {
 
   const reject = kind === 'REJECTED';
   const pickStages = reject && groupStages.length > 0;
-  const canRequestDocuments = hasAuthority(user, 'CRM_DOCUMENT_UPLOAD');
+  const canRequestDocuments = hasAuthority(user, 'CRM_DOCUMENT_MANAGE');
   const requested = (a.documentChecks || []).filter((d: any) => d.source === 'ADDED');
 
   const close = () => {

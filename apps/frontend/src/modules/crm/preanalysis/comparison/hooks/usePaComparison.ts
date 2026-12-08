@@ -161,7 +161,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   const approvalStatus: string = preDoc?.approvalStatus || preDoc?.approval?.state || 'NOT_STARTED';
   const inApproval = approvalStatus === 'IN_APPROVAL';
   const canUpload =
-    (hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') || hasAuthority(user, 'CRM_APPLICATION_CREATE') || hasAuthority(user, 'CRM_APPLICATION_EDIT')) &&
+    (hasAuthority(user, 'CRM_DOCUMENT_MANAGE') || hasAuthority(user, 'CRM_APPLICATION_CREATE') || hasAuthority(user, 'CRM_APPLICATION_EDIT')) &&
     !inApproval &&
     !a.paComparisonLocked;
   // handed in (or an earlier file): the result stays as it is

@@ -68,12 +68,12 @@ export class DocumentsController {
 
   /**
    * The authority that gates the upload control of each screen in the frontend: the Document Checklist (also the Inbox and Pre-analysis, which
-   * use the same route) keeps the wider list, the signed FAP on Document Comparison is gated by CRM_DOCUMENT_UPLOAD, a deed file in Legal by CRM_LEGAL_EDIT.
+   * use the same route) keeps the wider list, the signed FAP on Document Comparison is gated by CRM_DOCUMENT_MANAGE, a deed file in Legal by CRM_LEGAL_EDIT.
    */
   private static readonly UPLOAD_AUTHORITIES: Record<UploadScreen, string[]> = {
-    CHECKLIST: ['CRM_DOCUMENT_UPLOAD', 'CRM_CUSTOMER-PIC_EDIT', 'CRM_LEGAL_EDIT', 'CRM_STAKEHOLDER_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT'],
-    COMPARISON: ['CRM_DOCUMENT_UPLOAD'],
-    PA_COMPARISON: ['CRM_DOCUMENT_UPLOAD'],
+    CHECKLIST: ['CRM_DOCUMENT_MANAGE', 'CRM_CUSTOMER-PIC_EDIT', 'CRM_LEGAL_EDIT', 'CRM_STAKEHOLDER_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT'],
+    COMPARISON: ['CRM_DOCUMENT_MANAGE'],
+    PA_COMPARISON: ['CRM_DOCUMENT_MANAGE'],
     LEGAL: ['CRM_LEGAL_EDIT'],
   };
 
@@ -84,7 +84,7 @@ export class DocumentsController {
 
   @Delete('applications/:id/documents/files/:fileId')
   async deleteFile(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_DELETE');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_MANAGE');
     const {id, fileId} = req.params;
     const current = await this.applications.detailOr404(id, req.actor);
     const removed = await this.documents.readFile(fileId);
@@ -160,7 +160,7 @@ export class DocumentsController {
    */
   @Get('applications/:id/documents/zip')
   async zip(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_CHECKLIST_VIEW');
     const id = req.params.id;
     const application = await this.applications.detailOr404(id, req.actor);
     const entries = await this.documents.filesForZip(id);
@@ -206,7 +206,8 @@ export class DocumentsController {
   async fileUrl(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(
       req.actor,
-      'CRM_DOCUMENT_VIEW',
+      'CRM_DOCUMENT_CHECKLIST_VIEW',
+      'CRM_DOCUMENT_COMPARISON_VIEW',
       'CRM_DOCUMENT-DESK_VIEW',
       ...APPLICATION_VIEW_AUTHORITIES,
       'CRM_LEGAL_EDIT',

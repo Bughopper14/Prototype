@@ -25,7 +25,7 @@ export class FapController {
 
   @Get('applications/:id/fap-comparison')
   async comparison(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_COMPARISON_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
     await this.applications.detailOr404(req.params.id, req.actor);
     return {status: 'success', comparison: await this.comparisons.get(req.params.id, req.actor, req.query?.fileId ? String(req.query.fileId) : undefined)};
   }
@@ -50,7 +50,7 @@ export class FapController {
   /** Every FAP freeze of the application (crm_frozen_fap_*), newest first. */
   @Get('applications/:id/fap-archive')
   async archives(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_COMPARISON_VIEW', 'CRM_DOCUMENT-DESK_VIEW');
     await this.applications.detailOr404(req.params.id, req.actor);
     return {success: true, archives: await this.freezes.list(req.params.id)};
   }
