@@ -7,7 +7,7 @@
 import type {DocSection, DocPiece} from './pa-doc-fields';
 import type {DocumentAlignment} from './align-document';
 import {letters, onlyHeaderWords, type PieceResult} from './letter-diff';
-import {ocrCompare, withoutThinWords} from './ocr-equal';
+import {ocrCompare, slipEqual, withoutThinWords} from './ocr-equal';
 
 /** Free text counts as the same from this share of equal letters (numbers and dates inside it must still be equal). */
 export const RICH_SIMILARITY = 0.9;
@@ -84,7 +84,8 @@ function addToProjectList(piece: PieceResult, lines: string[], tokens: number[])
   const heads: string[] = [];
   for (const line of lines) {
     if (HEAD_LINE.test(line)) heads.push(line);
-    else if (heads.length) heads[heads.length - 1] += ` ${line}`;
+    // the head keeps its own line, the projects under it follow on the next ones (the screen prints the head apart, as the document does)
+    else if (heads.length) heads[heads.length - 1] += `\n${line}`;
     else {
       const size = letters(line).length;
       if (size < 3) continue;
@@ -100,10 +101,10 @@ function addToProjectList(piece: PieceResult, lines: string[], tokens: number[])
 /** A line that starts an entity of the SLIK part: "B. PT ANUGERAH MINERAL:" (its letter, then its name up to a colon). */
 // (a digital PDF prints "B. PIT UTARA BENGALON" as a line of its own in capitals, a scan may glue it and add a colon: "B.PITUTARABENGALON:";
 // an entity without records ends in "- No Records", which a scan may read as "No RecOrds")
-const ENTITY_LINE = /^([A-Za-z])\s?\.\s*(?:[\p{Lu}\d][\p{Lu}\d\s.&,()'/-]*:?\s*$|\p{L}[^:]*:|[\p{Lu}\d][\p{Lu}\d\s.&,()'/-]*?[-–]?\s*[Nn][Oo]\s*[Rr][Ee][Cc][\p{L}]*\s*$)/u;
+export const ENTITY_LINE = /^([A-Za-z])\s?\.\s*(?:[\p{Lu}\d][\p{Lu}\d\s.&,()'/-]*:?\s*$|\p{L}[^:]*:|[\p{Lu}\d][\p{Lu}\d\s.&,()'/-]*?[-–]?\s*[Nn][Oo]\s*[Rr][Ee][Cc][\p{L}]*\s*$)/u;
 
 /** The first line of the sign-off block of the document ("Propose by", "Reviewed by :", "Approved by:", "Checked by"). */
-const SIGN_OFF_LINE = /^(propose|proposed|reviewed|approved|checked)\s*by\b/i;
+export const SIGN_OFF_LINE = /^(propose|proposed|reviewed|approved|checked)\s*by\b/i;
 
 const SLIK_TABLE_HEAD = /^(row\s*labels|sum\s*of\s*plafo?n|interest\s*rate)\b/i;
 const SLIK_AMOUNT = /^(?:\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{4,})$/;
@@ -186,16 +187,63 @@ const sameDigits = (a: string, b: string) => digitGroups(a) === digitGroups(b) |
  * ocr-equal); `label`: the printed label in front of it, which a scan can glue to the value ("RECOMMENDATION:RECOMMENDED ...").
  * 'unsure': only characters the scan could not read stand between them (the row is "Not read").
  */
+/**
+ * A scan reads a gap inside a word ("Mandiri Tu nas Fina nce"): two or three pieces that make a word of the system text are shown joined again.
+ * Only for what the screen shows; the comparison itself counts letters, not spaces.
+ */
+export function rejoinWords(found: string, expected: string): string {
+  const known = new Set((expected.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length >= 3));
+  // the other way round: a scan loses the gap between two names ("PutriSimanjuntak"); a word the system writes that way ("LiuGong") stays
+  found = found.replace(/\p{L}*\p{Ll}{2}\p{Lu}\p{Ll}{2}\p{L}*/gu, word =>
+    known.has(word.toLowerCase()) ? word : word.replace(/(\p{Ll}{2})(?=\p{Lu}\p{Ll}{2})/gu, '$1 '),
+  );
+  if (!known.size) return found;
+  const bare = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const words = found.split(' ');
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    let joined = false;
+    for (const n of [3, 2]) {
+      if (i + n > words.length) continue;
+      const parts = words.slice(i, i + n);
+      // the last piece may carry punctuation ("Fi nance,"), the others are letters only
+      if (parts.slice(0, -1).some(p => bare(p) !== p.toLowerCase())) continue;
+      if (!known.has(parts.map(bare).join('')) || parts.every(p => known.has(bare(p)))) continue;
+      out.push(parts.join(''));
+      i += n - 1;
+      joined = true;
+      break;
+    }
+    if (!joined) out.push(words[i]);
+  }
+  return out.join(' ');
+}
+
+const sameMonthWord = (s: string) =>
+  s
+    .replace(/sept(?=[-/ .]*\d)/gi, 'sep')
+    .replace(/[\s\-/.]+/g, '')
+    .toLowerCase();
+
 function same(piece: DocPiece, r: PieceResult, ocr: boolean, label: string): boolean | 'unsure' {
   const found = ocr && label ? withoutLabel(r.found, label) : r.found;
-  if (!PROJECT_PIECE.test(piece.key) && !LENDER_PIECE.test(piece.key) && (piece.kind === 'rich' || (piece.kind === 'text' && r.total > SHORT_FIELD_LETTERS)))
-    return r.similarity >= RICH_SIMILARITY && (sameDigits(piece.text, r.found) || (ocr && sameDigits(withoutThinWords(piece.text), withoutThinWords(r.found))));
+  if (!PROJECT_PIECE.test(piece.key) && !LENDER_PIECE.test(piece.key) && (piece.kind === 'rich' || (piece.kind === 'text' && r.total > SHORT_FIELD_LETTERS))) {
+    if (r.similarity >= RICH_SIMILARITY && (sameDigits(piece.text, r.found) || (ocr && sameDigits(withoutThinWords(piece.text), withoutThinWords(r.found)))))
+      return true;
+    // the usual slips of a scan in free text (ocr-equal slipEqual), never in a figure
+    return ocr && slipEqual(piece.text, found);
+  }
   // a project list and a lender line are compared letter for letter: in a long value one other name would stay above the free text limit
   // dates, numbers, ticks and short texts: exact
   if (r.similarity >= 0.999) return true;
+  // a sheet printed before 2026-12-08 writes September as "Sept" (the browser's en-GB month), the system "Sep"
+  if (piece.kind === 'date' && sameMonthWord(piece.text) === sameMonthWord(found)) return true;
   if (!ocr) return false;
   const how = ocrCompare(piece.text, found);
-  return how === 'same' ? true : how === 'unsure' ? 'unsure' : false;
+  if (how === 'same') return true;
+  if (how === 'unsure') return 'unsure';
+  // a project line and a short sentence (marked in pa-doc-fields) are free text too: a slip of the scan in them is no difference
+  return !!piece.sentence && slipEqual(piece.text, found);
 }
 
 /** The reading without the printed label glued to its start (the letters of the label, however the scan spaced them). */
@@ -255,7 +303,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
       }
       continue;
     }
-    const blocks = splitBlocks(e.lines || [e.text], HEAD_LINE);
+    const blocks = splitBlocks(e.lines || [e.text], HEAD_LINE, '\n');
     if (!blocks.length) continue;
     listExtras.add(e);
     for (const text of blocks) if (letters(text).length >= 3) newHeads.push({after: e.after!, list, text});
@@ -265,13 +313,17 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
     // behind a lender line, or behind the table header when the system lists no lender at all
     const slik = /^slik-(\d+)-(?:head|lender-\d+)$/.exec(e.after || '')?.[1];
     if (slik === undefined || onlyHeaderWords(e.text)) continue;
-    // the cells of a table are separate printed lines: a lender line is a name, its plafond and (mostly) a rate
-    const lines = e.text.match(/\p{L}.*?(?:\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{7,})(?:\s+\d{1,2}(?:[.,]\d+)?(?!\S))?/gu) || [];
+    // the cells of a table are separate printed lines: a lender line is a name, its plafond and (mostly) a rate; a scan can read the decimal
+    // comma of the plafond as a point ("23.538.710.000.00")
+    const lines = e.text.match(/\p{L}.*?(?:\d{1,3}(?:\.\d{3})+(?:[,.]\d{2}(?!\d))?|\d{7,})(?:\s+\d{1,2}(?:[.,]\d+)?(?!\S))?/gu) || [];
     if (!lines.length) continue;
     listExtras.add(e);
     for (const text of lines) newLenders.push({after: e.after!, slik: Number(slik), text});
   }
   const sectionOf = new Map<string, string>();
+  // text only the document has: its words cut by a scan are joined by the words of the whole system form
+  const vocabulary = sections.flatMap(s => s.pieces.map(p => p.text)).join(' ');
+  const shownExtra = (text: string) => (ocr ? rejoinWords(text, vocabulary) : text);
   for (const section of sections) {
     for (const piece of section.pieces) {
       sectionOf.set(piece.key, section.id);
@@ -279,14 +331,15 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
       const r = result.get(piece.key);
       if (!r) continue;
       const row = {field: piece.key, label: piece.label, section: section.id, subSection: subSectionOf(piece), oldValue: piece.text, kind: piece.kind};
+      const shown = (found: string) => (ocr ? rejoinWords(found, piece.text) : found);
       // empty on the system side: only text on the document that belongs to it is a difference
       if (!r.total) {
-        if (r.assigned > 0) rows.push({...row, newValue: r.found, matched: false, similarity: 0, statusDetail: 'EXTRA'});
+        if (r.assigned > 0) rows.push({...row, newValue: shownExtra(r.found), matched: false, similarity: 0, statusDetail: 'EXTRA'});
         continue;
       }
       // the search was given up for this piece (too much work for a bad scan): it is not read, never a made-up difference
       if (r.skipped || (r.confidence !== null && r.confidence < NOT_READ_CONFIDENCE)) {
-        rows.push({...row, newValue: r.found, matched: false, similarity: r.similarity, statusDetail: 'NOT_READ'});
+        rows.push({...row, newValue: shown(r.found), matched: false, similarity: r.similarity, statusDetail: 'NOT_READ'});
         continue;
       }
       if (!r.matched && !r.tokens.length) {
@@ -295,23 +348,23 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
       }
       const ok = same(piece, r, ocr, labelBefore.get(piece.key) || '');
       if (ok === 'unsure') {
-        rows.push({...row, newValue: r.found, matched: false, similarity: r.similarity, statusDetail: 'NOT_READ'});
+        rows.push({...row, newValue: shown(r.found), matched: false, similarity: r.similarity, statusDetail: 'NOT_READ'});
         continue;
       }
       // a match that is not letter for letter shows what the document says; an exact one shows the system value on both sides
-      rows.push({...row, newValue: ok && r.similarity >= 0.999 ? piece.text : r.found, matched: ok, similarity: r.similarity, statusDetail: null});
+      rows.push({...row, newValue: ok && r.similarity >= 0.999 ? piece.text : shown(r.found), matched: ok, similarity: r.similarity, statusDetail: null});
     }
   }
   let n = 0;
   for (const h of newHeads) {
     n++;
     const label = LIST_NAMES[h.list];
-    rows.push({field: `extra-${n}@${h.after}`.slice(0, 150), label, section: sectionOf.get(h.after) || '2', subSection: label, oldValue: '', newValue: h.text, matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'text'});
+    rows.push({field: `extra-${n}@${h.after}`.slice(0, 150), label, section: sectionOf.get(h.after) || '2', subSection: label, oldValue: '', newValue: shownExtra(h.text), matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'text'});
   }
   for (const l of newLenders) {
     n++;
     const sub = `SLIK ${String.fromCharCode(65 + l.slik)}`;
-    rows.push({field: `extra-${n}@${l.after}`.slice(0, 150), label: `${sub}, lender`, section: sectionOf.get(l.after) || '6', subSection: sub, oldValue: '', newValue: l.text, matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'text'});
+    rows.push({field: `extra-${n}@${l.after}`.slice(0, 150), label: `${sub}, lender`, section: sectionOf.get(l.after) || '6', subSection: sub, oldValue: '', newValue: shownExtra(l.text), matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'text'});
   }
   for (const s of newEntities) {
     const sub = s.letter ? `SLIK ${s.letter}` : 'SLIK/Bureau Highlight';
@@ -320,13 +373,13 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
     const parts: [string, string][] = s.letter ? slikEntityParts(s.lines, s.left) : [];
     if (!parts.length) {
       n++;
-      rows.push({field: `extra-${n}@${s.after}`.slice(0, 150), label: sub, section, subSection: sub, oldValue: '', newValue: s.text, matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'rich'});
+      rows.push({field: `extra-${n}@${s.after}`.slice(0, 150), label: sub, section, subSection: sub, oldValue: '', newValue: shownExtra(s.text), matched: false, similarity: 0, statusDetail: 'EXTRA', kind: 'rich'});
       continue;
     }
     for (const [part, value] of parts) {
       n++;
       const kind: DocPiece['kind'] = part === 'grand total' ? 'number' : part === 'entity' || part.startsWith('lender') ? 'text' : 'rich';
-      rows.push({field: `extra-${n}@${s.after}`.slice(0, 150), label: `${sub}, ${part}`, section, subSection: sub, oldValue: '', newValue: value, matched: false, similarity: 0, statusDetail: 'EXTRA', kind});
+      rows.push({field: `extra-${n}@${s.after}`.slice(0, 150), label: `${sub}, ${part}`, section, subSection: sub, oldValue: '', newValue: shownExtra(value), matched: false, similarity: 0, statusDetail: 'EXTRA', kind});
     }
   }
   // the printed label a text follows names its row when the system has nothing there ("Suggestion", "Investment Plan")
@@ -350,7 +403,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
         label,
         section,
         oldValue: '',
-        newValue,
+        newValue: shownExtra(newValue),
         matched: false,
         similarity: 0,
         statusDetail: 'EXTRA',
@@ -358,6 +411,11 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
       });
     };
     // behind a table header ("milestones:head"): the label of that table
+    // a signatory box only the signed document has: head, name, position and date one per line, so the screen draws it as one more box
+    if (e.signatory !== undefined && e.lines?.length === 4) {
+      extra(`Signatory ${e.signatory + 1}`, e.lines.join('\n'));
+      continue;
+    }
     const label = (e.after && printedName.get(e.after.replace(/:head$/, ':label'))) || 'Text on the document that is not in the system';
     // rows behind a table header keep their printed lines (one cell or one row each), so the screen can put them in the table
     if (!e.after?.endsWith(':head') || !e.lines?.length) {

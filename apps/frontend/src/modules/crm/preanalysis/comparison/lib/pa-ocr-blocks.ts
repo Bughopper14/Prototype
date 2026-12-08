@@ -8,6 +8,13 @@ const squeeze = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Cuts the head ("A. Name") from the projects; the projects are cut at "1.", "2." ... in that order, so other figures with a dot stay in their line. */
 function projectLines(value: string, systemHead: string): {head: string; items: string[]} {
   let rest = value.trim();
+  // the reading keeps the head on a line of its own ("A. Gardu induk", then the project under it)
+  const [first, ...more] = rest.split('\n').map(l => l.trim());
+  if (more.length && /^[A-Za-z]\s?\.\s*\p{L}/u.test(first)) {
+    const inner = projectLines(more.join(' '), '');
+    return {head: first, items: [inner.head, ...inner.items].filter(Boolean)};
+  }
+  rest = rest.replace(/\s*\n\s*/g, ' ');
   const marks: number[] = [];
   for (let n = 1, from = 0; ; n++) {
     const hit = new RegExp(`(^|\\s)${n}\\s?\\.\\s*(?=\\p{L})`, 'u').exec(rest.slice(from));
@@ -37,17 +44,18 @@ export function writeProjectBlock(block: HTMLElement, value: string, systemHead 
   const {head, items} = projectLines(value, systemHead);
   const line = (text: string, style: string) => {
     const div = document.createElement('div');
-    div.setAttribute('style', `line-height:1.4;${style}`);
+    div.setAttribute('style', `line-height:1.2;${style}`);
     div.textContent = text;
     return div;
   };
-  block.setAttribute('style', 'display:flex;flex-direction:column;gap:2px;');
-  block.replaceChildren(...(head ? [line(head, 'font-weight:700;color:#0f172a;')] : []), ...items.map(item => line(item, head ? 'padding-left:12px;' : '')));
+  block.setAttribute('style', 'display:flex;flex-direction:column;gap:0;');
+  block.replaceChildren(...(head ? [line(head, 'font-weight:700;color:#000000;')] : []), ...items.map(item => line(item, head ? 'padding-left:12px;' : '')));
 }
 
 /** Lender, plafond and rate of one read line. */
 export function lenderCells(value: string): [string, string, string] {
-  const hit = /^(.*?)\s*((?:\d{1,3}(?:\.\d{3})+(?:,\d{2})?)|\d{4,}|0,00)(?:\s+(\d{1,2}(?:[.,]\d+)?))?$/.exec(value.trim());
+  // a scan can read the decimal comma of a plafond as a point ("2.000.000.000.00")
+  const hit = /^(.*?)\s*((?:\d{1,3}(?:\.\d{3})+(?:[,.]\d{2})?)|\d{4,}|0,00)(?:\s+(\d{1,2}(?:[.,]\d+)?))?$/.exec(value.trim());
   return hit ? [hit[1], hit[2], hit[3] || ''] : [value, '', ''];
 }
 
@@ -76,15 +84,15 @@ export function writeSlikBlock(block: HTMLElement, value: string) {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  block.setAttribute('style', 'margin-top:14px;padding:4px;border-radius:4px;');
+  block.setAttribute('style', 'margin-top:5px;padding:0;');
   const title = (lines.shift() || '').replace(/\s*:?\s*$/, '');
-  block.replaceChildren(el('div', 'font-weight:700;color:#1b365d;margin-bottom:4px;', `${title} :`));
+  block.replaceChildren(el('div', 'font-weight:700;color:#000000;margin-bottom:2px;', `${title} :`));
   const head = lines.findIndex(l => TABLE_HEAD.test(l));
   if (head < 0) {
-    block.append(el('div', 'font-size:8pt;color:#475569;font-style:italic;padding-left:8px;', lines.join(' ')));
+    block.append(el('div', 'font-size:8pt;color:#000000;font-style:italic;padding-left:8px;', lines.join(' ')));
     return;
   }
-  block.append(el('div', 'font-style:italic;margin-bottom:6px;font-size:8pt;color:#475569;', lines.slice(0, head).join(' ')));
+  block.append(el('div', 'font-style:italic;margin-bottom:2px;font-size:8pt;color:#000000;', lines.slice(0, head).join(' ')));
   // the words of the table, without its header, up to "Grand Total" and its amount
   const words = lines.slice(head).join(' ').replace(/row\s*labels|sum\s*of\s*plafo?n|interest\s*rate/gi, ' ').split(/\s+/).filter(Boolean);
   const rows: [string, string, string][] = [];
@@ -104,8 +112,8 @@ export function writeSlikBlock(block: HTMLElement, value: string) {
       name = [];
     } else name.push(w);
   }
-  const cell = (tag: 'td' | 'th', text: string, style: string) => el(tag, `padding:3px 6px;border:1px solid ${tag === 'th' ? '#cbd5e1' : '#e2e8f0'};${style}`, text);
-  const table = el('table', 'width:100%;border-collapse:collapse;font-size:8pt;margin-bottom:8px;');
+  const cell = (tag: 'td' | 'th', text: string, style: string) => el(tag, `padding:1px 5px;border:1px solid #000000;${style}`, text);
+  const table = el('table', 'width:100%;border-collapse:collapse;font-size:8pt;margin-bottom:2px;');
   const thead = el('thead', '');
   const hr = el('tr', 'background:#f1f5f9;');
   hr.append(cell('th', 'Row Labels', 'text-align:left;'), cell('th', 'Sum of plafon', 'width:35%;text-align:right;'), cell('th', 'Interest Rate', 'width:22%;text-align:right;'));
@@ -118,7 +126,7 @@ export function writeSlikBlock(block: HTMLElement, value: string) {
   }
   const tfoot = el('tfoot', '');
   const fr = el('tr', 'background:#f8fafc;font-weight:700;');
-  fr.append(cell('th', 'Grand Total', 'text-align:left;'), cell('th', total, 'text-align:right;color:#1e3a8a;font-family:monospace;'), cell('th', '-', 'text-align:right;'));
+  fr.append(cell('th', 'Grand Total', 'text-align:left;'), cell('th', total, 'text-align:right;font-family:monospace;'), cell('th', '-', 'text-align:right;'));
   tfoot.append(fr);
   table.append(thead, tbody, tfoot);
   block.append(table);
@@ -128,8 +136,8 @@ export function writeSlikBlock(block: HTMLElement, value: string) {
   if (rest.length && AMOUNT.test(rest[0].split(/\s+/)[0])) rest[0] = rest[0].split(/\s+/).slice(1).join(' ');
   if (rest[0] === '-' || rest[0] === '') rest.shift();
   const terms = rest.length > 1 ? rest.pop()! : '';
-  if (rest.length) block.append(el('div', 'font-size:8pt;color:#334155;margin-bottom:6px;', rest.join(' ')));
-  if (terms) block.append(el('div', 'font-size:8pt;color:#334155;font-weight:600;background:#f8fafc;padding:4px;border:1px solid #e2e8f0;', terms));
+  if (rest.length) block.append(el('div', 'font-size:8pt;color:#000000;margin-bottom:2px;', rest.join(' ')));
+  if (terms) block.append(el('div', 'font-size:8pt;color:#000000;font-weight:600;background:#f8fafc;padding:1px 5px;border:1px solid #e2e8f0;', terms));
 }
 
 /** The part a row of a SLIK entity only the signed document has ("SLIK A, lender 1" -> "lender 1"); null for a row of a whole entity (an older comparison). */
@@ -147,13 +155,13 @@ export function writeSlikEntity(block: HTMLElement, parts: {id: string; part: st
     if (id) n.id = id;
     return n;
   };
-  const cell = (tag: 'td' | 'th', text: string, style: string) => el(tag, `padding:3px 6px;border:1px solid ${tag === 'th' ? '#cbd5e1' : '#e2e8f0'};${style}`, text);
-  block.setAttribute('style', 'margin-top:14px;padding:4px;border-radius:4px;');
+  const cell = (tag: 'td' | 'th', text: string, style: string) => el(tag, `padding:1px 5px;border:1px solid #000000;${style}`, text);
+  block.setAttribute('style', 'margin-top:5px;padding:0;');
   block.replaceChildren();
   let table: HTMLElement | null = null;
   const tableOf = () => {
     if (table) return table;
-    table = el('table', 'width:100%;border-collapse:collapse;font-size:8pt;margin-bottom:8px;');
+    table = el('table', 'width:100%;border-collapse:collapse;font-size:8pt;margin-bottom:2px;');
     const hr = el('tr', 'background:#f1f5f9;');
     hr.append(cell('th', 'Row Labels', 'text-align:left;'), cell('th', 'Sum of plafon', 'width:35%;text-align:right;'), cell('th', 'Interest Rate', 'width:22%;text-align:right;'));
     const thead = el('thead', '');
@@ -163,11 +171,11 @@ export function writeSlikEntity(block: HTMLElement, parts: {id: string; part: st
     return table;
   };
   for (const {id, part, value} of parts) {
-    if (part === 'entity') block.append(el('div', 'font-weight:700;color:#1b365d;margin-bottom:4px;', value, id));
-    else if (part === 'highlight') block.append(el('div', 'font-style:italic;margin-bottom:6px;font-size:8pt;color:#475569;', value, id));
-    else if (part === 'remarks') block.append(el('div', 'font-size:8pt;color:#475569;font-style:italic;padding-left:8px;', value, id));
-    else if (part === 'notes') block.append(el('div', 'font-size:8pt;color:#334155;margin-bottom:6px;', value, id));
-    else if (part === 'terms') block.append(el('div', 'font-size:8pt;color:#334155;font-weight:600;background:#f8fafc;padding:4px;border:1px solid #e2e8f0;', value, id));
+    if (part === 'entity') block.append(el('div', 'font-weight:700;color:#000000;margin-bottom:2px;', value, id));
+    else if (part === 'highlight') block.append(el('div', 'font-style:italic;margin-bottom:2px;font-size:8pt;color:#000000;', value, id));
+    else if (part === 'remarks') block.append(el('div', 'font-size:8pt;color:#000000;font-style:italic;padding-left:8px;', value, id));
+    else if (part === 'notes') block.append(el('div', 'font-size:8pt;color:#000000;margin-bottom:2px;', value, id));
+    else if (part === 'terms') block.append(el('div', 'font-size:8pt;color:#000000;font-weight:600;background:#f8fafc;padding:1px 5px;border:1px solid #e2e8f0;', value, id));
     else if (/^lender\b/.test(part)) {
       const tr = el('tr', '', undefined, id);
       const [lender, plafond, rate] = lenderCells(value);
@@ -176,9 +184,9 @@ export function writeSlikEntity(block: HTMLElement, parts: {id: string; part: st
     } else if (part === 'grand total') {
       const tr = el('tr', 'background:#f8fafc;font-weight:700;', undefined, id);
       const amount = value.replace(/^\s*grand\s*total\s*/i, '').replace(/\s*-\s*$/, '');
-      tr.append(cell('th', 'Grand Total', 'text-align:left;'), cell('th', amount, 'text-align:right;color:#1e3a8a;font-family:monospace;'), cell('th', '-', 'text-align:right;'));
+      tr.append(cell('th', 'Grand Total', 'text-align:left;'), cell('th', amount, 'text-align:right;font-family:monospace;'), cell('th', '-', 'text-align:right;'));
       tableOf().querySelector('tfoot')!.append(tr);
-    } else block.append(el('div', 'font-size:8pt;color:#334155;', value, id));
+    } else block.append(el('div', 'font-size:8pt;color:#000000;', value, id));
   }
 }
 
@@ -236,6 +244,7 @@ export function tableRows(kind: TableKind, value: string): {rows: string[][]; to
   const RATE_IN = /^(.*?)\s*\b(\d{1,2}(?:[.,]\d+)?)\s*%?\s*(.*)$/;
   let name: string[] = [];
   let open: string[] | null = null;
+  const cells = lines.some(l => /^\d{1,2}(?:[.,]\d+)?\s*%?$/.test(l));
   for (const [k, line] of lines.entries()) {
     // the sign-off block under the table is no competitor
     if (/^(propose|proposed|reviewed|approved|checked)\s*by\b/i.test(line)) return {rows, total, rest: [...name, ...lines.slice(k)]};
@@ -244,7 +253,8 @@ export function tableRows(kind: TableKind, value: string): {rows: string[][]; to
       open = null;
       continue;
     }
-    const m = RATE_IN.exec(line);
+    // a scan gives every cell as a line: then only a line that is a rate is the rate ("BNI Multifinance" read as "BN 1 Multifinance" is a name)
+    const m = cells ? (/^\d{1,2}(?:[.,]\d+)?\s*%?$/.test(line) ? ['', '', line.replace(/\s*%$/, ''), ''] : null) : RATE_IN.exec(line);
     if (m && (m[1] || name.length) && /^\d{1,2}(?:[.,]\d+)?$/.test(m[2])) {
       const row = [[...name, m[1]].filter(Boolean).join(' '), m[2], m[3]];
       rows.push(row);
@@ -266,7 +276,7 @@ export function writeTableRows(table: HTMLTableElement, kind: TableKind, value: 
     if (i === 0 && body.id !== id) tr.id = id;
     cells.forEach((text, c) => {
       const td = document.createElement('td');
-      td.setAttribute('style', `padding:3px 6px;border:1px solid #e2e8f0;${kind === 'milestones' && c === 0 ? 'font-weight:600;' : ''}${kind === 'unitComposition' && c === 2 ? 'text-align:right;' : ''}`);
+      td.setAttribute('style', `padding:1px 5px;border:1px solid #000000;${kind === 'milestones' && c === 0 ? 'font-weight:600;' : ''}${kind === 'unitComposition' && c === 2 ? 'text-align:right;' : ''}`);
       td.textContent = text;
       tr.appendChild(td);
     });

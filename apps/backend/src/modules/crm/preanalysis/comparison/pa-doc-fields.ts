@@ -24,6 +24,10 @@ export type DocPiece = {
   group?: string;
   /** a label the system document does not print (its part is switched off) but a signed sheet may: text under it is cut off from the field above */
   paperOnly?: boolean;
+  /** a short text field that holds a sentence, not a name, a number, a date or a code: the usual slips of a scan are forgiven (ocr-equal slipEqual) */
+  sentence?: boolean;
+  /** printed only under a title of its own (the piece `<key>:label`): a signed document without that title does not hold it */
+  ownTitle?: boolean;
 };
 export type DocSection = {id: string; title: string; pieces: DocPiece[]};
 export type DocNames = {projectStatus?: string; recommendation?: string; investmentOptions?: Record<string, string>};
@@ -172,10 +176,11 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   const sections: DocSection[] = Object.entries(SECTION_TITLES).map(([id, title]) => ({id, title, pieces: []}));
   const at = (id: string) => sections.find(s => s.id === id)!.pieces;
   const add = (section: string, key: string, label: string, kind: DocKind, text: string, extra: Partial<DocPiece> = {}) => at(section).push({key, label, section, kind, text, ...extra});
-  const row = (section: string, key: string, label: string, kind: DocKind, text: string, printed: string) => {
+  const row = (section: string, key: string, label: string, kind: DocKind, text: string, printed: string, extra: Partial<DocPiece> = {}) => {
     add(section, `${key}:label`, `${label} (label)`, 'fixed', printed, {printedLabel: true});
-    add(section, key, label, kind, text);
+    add(section, key, label, kind, text, extra);
   };
+  const sentence = {sentence: true};
 
   // 1. general information (the title block and "No. :" come before it)
   add('1', 'preAnalysisNo', 'Pre-analysis number', 'text', str(form.preAnalysisNo));
@@ -204,20 +209,20 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   ];
   for (const [key, label, prefix, printed] of lists) {
     add('2', `${key}:label`, `${label} (label)`, 'fixed', printed, {printedLabel: true});
-    for (const p of projectListPieces(prefix, label, form[key])) add('2', p.key, p.label, 'text', p.text, {group: key});
+    for (const p of projectListPieces(prefix, label, form[key])) add('2', p.key, p.label, 'text', p.text, {group: key, ...sentence});
   }
   row('2', 'customerRole', 'Role of Customer', 'rich', plain(form.customerRole), 'Role of Customer');
   row('2', 'otherContractors', 'Other Contractor work in the same bowheer', 'rich', plain(form.otherContractors), 'Other Contractor work in the same bowheer');
   row('2', 'projectOwner', 'Project Owner', 'rich', plain(form.projectOwner), 'Project Owner');
-  row('2', 'projectOwnerMainBusiness', 'Main Business of Project Owner', 'text', str(form.projectOwnerMainBusiness), 'Main Business of Project Owner');
+  row('2', 'projectOwnerMainBusiness', 'Main Business of Project Owner', 'text', str(form.projectOwnerMainBusiness), 'Main Business of Project Owner', sentence);
   row('2', 'bowheerInfo', 'Bowheer Information', 'rich', plain(form.bowheerInfo), 'Bowheer Information');
-  row('2', 'projectStatus', 'Project Status', 'text', `${names.projectStatus || ''}${form.projectStatusRemarks ? ` - ${form.projectStatusRemarks}` : ''}`, 'Project Status');
+  row('2', 'projectStatus', 'Project Status', 'text', `${names.projectStatus || ''}${form.projectStatusRemarks ? ` - ${form.projectStatusRemarks}` : ''}`, 'Project Status', sentence);
   add('2', 'investmentPlan:label', 'Investment Plan (label)', 'fixed', 'Investment Plan', {printedLabel: true});
   const selected: string[] = form.investmentPlanSelected || [];
   if (selected.length)
     selected.forEach((code, i) => {
       const remark = (form.investmentPlanRemarks || {})[code] || '';
-      add('2', `investmentPlan-${i}`, `Investment plan: ${names.investmentOptions?.[code] || code}`, 'text', `${names.investmentOptions?.[code] || code}${remark ? ` - ${remark}` : ''}`, {group: 'investmentPlan'});
+      add('2', `investmentPlan-${i}`, `Investment plan: ${names.investmentOptions?.[code] || code}`, 'text', `${names.investmentOptions?.[code] || code}${remark ? ` - ${remark}` : ''}`, {group: 'investmentPlan', ...sentence});
     });
   else if (str(form.investmentPlan).trim()) add('2', 'investmentPlan', 'Investment Plan', 'rich', plain(form.investmentPlan));
   row('2', 'financingSchemeRequested', 'Financing Scheme Requested', 'rich', plain(form.financingSchemeRequested), 'Financing Scheme Requested');
@@ -233,17 +238,17 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   // switched off in the system, the part can still be on a signed sheet: its label is kept to cut there, the text under it is extra text
   add('3', 'uboInformation:label', 'UBO Information (label)', 'fixed', 'UBO Information (Group Shareholding Structure & Legal Profile)', {printedLabel: true, ...(form.showUboInformation === false ? {paperOnly: true} : {})});
   // always a field, empty when the system prints none: UBO text only the signed document has is that field, not extra text (user, 2026-12-07)
-  add('3', 'uboInformation', 'UBO Information', 'rich', form.showUboInformation !== false ? plain(form.uboInformation) : '');
+  add('3', 'uboInformation', 'UBO Information', 'rich', form.showUboInformation !== false ? plain(form.uboInformation) : '', {ownTitle: true});
   add('3', 'milestones:label', 'Company Milestones (label)', 'fixed', 'Company Milestones', {printedLabel: true});
   add('3', 'milestones:head', 'Company Milestones (header)', 'fixed', 'Year Milestone');
   (form.milestones || []).forEach((m: any, i: number) => {
     add('3', `milestones-${i}-year`, `Milestone ${i + 1}, year`, 'text', str(m.year), {group: 'milestones'});
-    add('3', `milestones-${i}-text`, `Milestone ${i + 1}, milestone`, 'text', str(m.milestone), {group: 'milestones'});
+    add('3', `milestones-${i}-text`, `Milestone ${i + 1}, milestone`, 'text', str(m.milestone), {group: 'milestones', ...sentence});
   });
   row('3', 'existingFincoBackup', 'Existing Finco Backup', 'rich', plain(form.existingFincoBackup), 'Existing Finco Backup');
 
   // 4. equipment
-  row('4', 'equipmentJobFit', 'Equipment-to-Job Fit', 'text', str(form.equipmentJobFit), 'Equipment-to-Job Fit');
+  row('4', 'equipmentJobFit', 'Equipment-to-Job Fit', 'text', str(form.equipmentJobFit), 'Equipment-to-Job Fit', sentence);
   row('4', 'utilizationDuration', 'Utilization vs Project Duration', 'rich', plain(form.utilizationDuration), 'Utilization vs Project Duration');
   add('4', 'unitComposition:label', 'Current Unit Composition (label)', 'fixed', 'Current Unit Composition', {printedLabel: true});
   add('4', 'unitComposition:head', 'Current Unit Composition (header)', 'fixed', 'Asset Category Brand Qty');
@@ -258,9 +263,9 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   row('4', 'serviceAgreementFmc', 'Have Service Agreement / FMC', 'rich', plain(form.serviceAgreementFmc), 'Have Service Agreement / FMC');
 
   // 5. delivery and QA
-  row('5', 'deliveryStatus', 'Delivery Status', 'text', str(form.deliveryStatus), 'Delivery Status');
+  row('5', 'deliveryStatus', 'Delivery Status', 'text', str(form.deliveryStatus), 'Delivery Status', sentence);
   row('5', 'deliveryDate', 'Delivery Date', 'date', previewDate(form.deliveryDate), 'Delivery Date');
-  row('5', 'qaIlinkComment', 'QA Comment', 'text', str(form.qaDocumentName || form.qaIlinkComment), 'QA Comment - iLink/GPS Performance Check');
+  row('5', 'qaIlinkComment', 'QA Comment', 'text', str(form.qaDocumentName || form.qaIlinkComment), 'QA Comment - iLink/GPS Performance Check', sentence);
   row('5', 'qaConclusion', 'QA Conclusion', 'rich', plain(form.qaConclusion), 'QA Conclusion');
 
   // 6. cross-check with the dealer / LMI
@@ -296,10 +301,10 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   add('7', 'assessment:head', 'Assessment table (header)', 'fixed', 'Aspect Assessment Notes');
   add('7', 'goodProject:label', 'Good Project (label)', 'fixed', 'Good Project?', {printedLabel: true});
   add('7', 'goodProject', 'Good Project?', 'tick', form.goodProject ? 'Yes' : 'No', {group: 'assessment'});
-  add('7', 'goodProjectNote', 'Good Project, notes', 'text', str(form.goodProjectNote), {group: 'assessment'});
+  add('7', 'goodProjectNote', 'Good Project, notes', 'text', str(form.goodProjectNote), {group: 'assessment', ...sentence});
   add('7', 'goodCustomer:label', 'Good Customer (label)', 'fixed', 'Good Customer?', {printedLabel: true});
   add('7', 'goodCustomer', 'Good Customer?', 'tick', form.goodCustomer ? 'Yes' : 'No', {group: 'assessment'});
-  add('7', 'goodCustomerNote', 'Good Customer, notes', 'text', str(form.goodCustomerNote), {group: 'assessment'});
+  add('7', 'goodCustomerNote', 'Good Customer, notes', 'text', str(form.goodCustomerNote), {group: 'assessment', ...sentence});
   add('7', 'briefNote:label', 'Brief Note (label)', 'fixed', 'Brief Note:', {printedLabel: true});
   add('7', 'briefNote', 'Brief Note', 'rich', plain(form.briefNote));
   add('7', 'recommendation:label', 'Recommendation (label)', 'fixed', 'RECOMMENDATION:', {printedLabel: true});
@@ -314,7 +319,9 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
     add('7', `competitionTable-${i}-purpose`, `Competitor ${i + 1}, purpose`, 'text', str(c.purpose), {group: 'competitionTable'});
   });
   // sign-off: three signatories per row; the cells are read one by one: the heads, the stamp boxes, then name, position and date of each signatory
-  const sigs: any[] = form.signatories || [];
+  // a form without signatories still prints the grid: one empty box for each of the first three signatory roles (the roles come from Master
+  // Data and are not part of the frozen form, so their heads are not compared)
+  const sigs: any[] = form.signatories?.length ? form.signatories : [{}, {}, {}];
   const date = signatureDate(form.signatureDate);
   for (let start = 0; start < sigs.length; start += 3) {
     const chunk = sigs.slice(start, start + 3);

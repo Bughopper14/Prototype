@@ -39,6 +39,8 @@ export type Extra = {
   lines?: string[];
   /** where each of those lines starts on its page (0..1 of the width): the SLIK terms print in a box, a little right of the notes */
   lineLeft?: number[];
+  /** a signatory box only the signed document has (its number from 0): `lines` are its head, name, position and date */
+  signatory?: number;
 };
 
 /** Words further apart than this (part of the page width) are in another column, not the next word of a sentence. */

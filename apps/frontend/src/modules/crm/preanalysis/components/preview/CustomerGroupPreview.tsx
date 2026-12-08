@@ -42,7 +42,7 @@ export function CustomerGroupPreview() {
               style={{
                 padding: '4px 6px',
                 cursor: 'pointer',
-                color: '#0f172a',
+                color: '#000000',
               }}
             >
               {renderRichHtml(data.companyBackground)}
@@ -63,9 +63,9 @@ export function CustomerGroupPreview() {
                   <div
                     style={{
                       fontSize: '8.5pt',
-                      color: '#1e293b',
+                      color: '#000000',
                       marginBottom: '10px',
-                      lineHeight: 1.4,
+                      lineHeight: 1.2,
                     }}
                   >
                     {renderRichHtml(data.uboInformation)}

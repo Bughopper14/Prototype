@@ -132,7 +132,7 @@ export function FapFocusDocumentView({
   const gridRef = useRef<HTMLDivElement>(null);
   const isImage = !!(activeFile?.fileName && /\.(png|jpe?g|webp|gif|bmp)$/i.test(activeFile.fileName));
   const origPdfSrc = activeFileUrl
-    ? `${activeFileUrl.split('#')[0]}#${origFitWidth ? 'view=FitH' : `zoom=${focusPct}`}`
+    ? `${activeFileUrl.split('#')[0]}#toolbar=0&navpanes=0&${origFitWidth ? 'view=FitH' : `zoom=${focusPct}`}`
     : '';
 
   const currentIdx = Math.max(
@@ -311,7 +311,7 @@ export function FapFocusDocumentView({
 
         {/* Signed form OCR / Original file pane */}
         <section className="fap-r2-doc-pane fap-pane-card">
-          <div className={`fap-r2-doc-head ${rightPaneMode === 'original' ? 'mode-original' : 'mode-ocr'}`}>
+          <div className="fap-r2-doc-head">
             <div>
               <h4>{rightPaneMode === 'original' ? 'Original file' : 'Signed form (OCR)'}</h4>
               <p title={activeFile?.fileName || ''}>{activeFile?.fileName || 'Signed FAP'}</p>

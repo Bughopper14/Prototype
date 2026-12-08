@@ -39,7 +39,7 @@ export function ChangePasswordModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) {
-        throw new Error(data.error || 'Failed to change password.');
+        throw new Error(data.message || data.error || 'Failed to change password.');
       }
       onSuccess('Password changed successfully.');
       onClose();

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {Controller, Get, Req, Res} from '@nestjs/common';
 import type {Response} from 'express';
 import {CrmDatabase} from '../../../core/db/crm-database';
+import {Problem} from '../../../core/domain';
 import type {HttpRequest} from '../../../core/http/api-request';
 import {StorageService} from '../../../core/storage';
 import {requireAuthority} from '../../users/auth/session';
@@ -63,11 +64,11 @@ export class StoredDocumentsController {
       'CRM_LEGAL_EDIT',
     );
     const file = this.storage.documentPath(([] as string[]).concat((req.params as any).path ?? []));
-    if (!file) return res.status(404).send('Not found');
+    if (!file) throw new Problem(404, 'Document not found');
     // the authority alone is not enough: the file's application must be one the user may see, as on the application page (BUG-001)
     const key = path.relative(this.storage.rootDir, file).split(path.sep).join('/');
     const app = await applicationOfStoredFile(this.db.pool, key);
-    if (!app) return res.status(404).send('Not found');
+    if (!app) throw new Problem(404, 'Document not found');
     await assertCanViewApplication(this.db.pool, req.actor, app);
     try {
       const body = await fs.readFile(file);
@@ -84,7 +85,7 @@ export class StoredDocumentsController {
         .setHeader('Cache-Control', 'no-store')
         .send(body);
     } catch {
-      res.status(404).send('Not found');
+      throw new Problem(404, 'The file is missing from storage');
     }
   }
 }

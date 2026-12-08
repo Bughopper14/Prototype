@@ -189,6 +189,11 @@ def rules_from_image(image: np.ndarray):
         x, y, cw, ch, _ = stats[i]
         if ch <= max(6, h * 0.004):
             hor.append(((y + ch / 2) / h, x / w, (x + cw) / w))
+        elif cw >= w * 0.3 and ch <= h * 0.03:
+            # a filled bar (the title bar of a section) with the top line of the table glued under it is too thick for a line: its top and
+            # bottom edges are borders, else the first cell of the table below reaches up to the line above the bar
+            hor.append((y / h, x / w, (x + cw) / w))
+            hor.append(((y + ch) / h, x / w, (x + cw) / w))
     count, _, stats, _ = cv2.connectedComponentsWithStats(ver_img)
     for i in range(1, count):
         x, y, cw, ch, _ = stats[i]
@@ -367,6 +372,16 @@ RULE_SHARE = 0.85  # a row of the box inked over this part of its width is a rul
 DASH_WORD = re.compile(r"[-–—]")  # a word that is only a dash: the separator of a printed line
 STRIP_HEIGHT = 900   # pixels: a strip keeps the engine at full resolution (a whole dense page would be scaled down to about 2000 px)
 STRIP_OVERLAP = 140
+EDGE_PX = 2  # a box this close to the top or bottom of a strip was cut by the strip edge
+KEEP_SLACK = 6  # pixels: two strips measure a line a few pixels apart, so a line right on the keep line could be kept by neither (the box
+# below is then dropped as the same box as the one above)
+
+
+def _same_box(a: Cell, b: Cell) -> bool:
+    """Do two boxes cover the same words: most of the lower one's height and width lies in the other."""
+    dy = min(a.y2, b.y2) - max(a.y1, b.y1)
+    dx = min(a.x2, b.x2) - max(a.x1, b.x1)
+    return dy > 0.5 * min(a.y2 - a.y1, b.y2 - b.y1) and dx > 0.5 * min(a.x2 - a.x1, b.x2 - b.x1)
 
 
 def _ocr_cells(image: np.ndarray, page: int) -> List[Cell]:
@@ -386,7 +401,9 @@ def _ocr_cells(image: np.ndarray, page: int) -> List[Cell]:
             if end >= height:
                 break
             y = end - STRIP_OVERLAP
+    earlier: List[Cell] = []  # the cells of the strip above, for a line on the keep line of two strips
     for index, (y0, y1) in enumerate(strips):
+        mine: List[Cell] = []
         keep_from = y0 + (STRIP_OVERLAP // 2 if index else 0)
         keep_to = y1 - (STRIP_OVERLAP // 2 if index < len(strips) - 1 else 0)
         found = OCREngine.process_image(image[y0:y1], use_cls=False, word_boxes=True)
@@ -395,14 +412,25 @@ def _ocr_cells(image: np.ndarray, page: int) -> List[Cell]:
             text = str(box.get("text") or "").strip()
             if not text:
                 continue
+            # a line cut by the edge of a strip lies whole in the next strip (the overlap is taller than a line); its cut box has a shifted centre
+            # and would be kept twice in a dense page
+            if (index < len(strips) - 1 and box["y_max"] >= (y1 - y0) - EDGE_PX) or (index > 0 and box["y_min"] <= EDGE_PX):
+                continue
             ycenter = y0 + (box["y_min"] + box["y_max"]) / 2
-            if not (keep_from <= ycenter < keep_to or (index == 0 and ycenter < keep_to) or (index == len(strips) - 1 and ycenter >= keep_from)):
+            low = keep_from - (KEEP_SLACK if index else 0)
+            high = keep_to + (KEEP_SLACK if index < len(strips) - 1 else 0)
+            if not (low <= ycenter < high or (index == 0 and ycenter < high) or (index == len(strips) - 1 and ycenter >= low)):
                 continue
             cell = Cell(text, box["x_min"] / width, (y0 + box["y_min"]) / height, box["x_max"] / width, (y0 + box["y_max"]) / height,
                         float(box.get("confidence") or 0.0), page)
             if box.get("box"):
                 cell.role = json.dumps([[float(q[0]) / width, (y0 + float(q[1])) / height] for q in box["box"]])
-            cells.append(cell)
+            # a line whose centre lies on the keep line is measured a pixel or two apart in the two strips and kept by both
+            if any(_same_box(cell, other) for other in earlier):
+                continue
+            mine.append(cell)
+        cells += mine
+        earlier = mine
     return cells
 
 
@@ -506,6 +534,74 @@ def _reread_unsure(image: np.ndarray, cells: List[Cell]) -> None:
                 best_conf, best = conf, text
         if best is not None and best != c.text and not _merges_a_run(c.text, best):
             c.text = _merge_spacing(c.text, best)
+
+
+# The month of a FAP or Pre-analysis number is a roman numeral ("070/AF/VIII/2026"). Its I's stand close together and the recogniser loses or
+# adds one at any enlargement ("VIII" read "VI" or "VII", "XII" read "XI"), so their number is counted in the picture: in such a line an I is the
+# only glyph that is a thin upright stroke (a slash, a digit 1 and the other letters are wider). User, 2026-12-08: "fix semuanya".
+ROMAN_NUMBER = re.compile(r"(\d{2,4}\s*/\s*[A-Z](?: ?[A-Z])+(?:\s*/\s*[A-Z](?: ?[A-Z])+)*\s*/+\s*)([IVXl1|!](?: ?[IVXl1|!])*)(\s*/+\s*\d{4})")
+ROMAN_MONTHS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+THIN_STROKE = 0.27  # an I: width at most this share of its height (a slash is about 0.38, a digit 0.65)
+
+
+def _count_roman_month(image: np.ndarray, cells: List[Cell]) -> None:
+    import cv2
+
+    h, w = image.shape[:2]
+    for c in cells:
+        m = ROMAN_NUMBER.search(c.text)
+        if not m:
+            continue
+        run = re.sub(r"[l1|!]", "I", m.group(2).replace(" ", ""))
+        head = re.fullmatch(r"([VX]?)(I*)", run)
+        if not head:
+            continue  # IV, IX: the I stands before the V or X, nothing to count
+        x1, x2 = max(0, int(c.x1 * w) - 4), min(w, int(c.x2 * w) + 5)
+        y1, y2 = max(0, int(c.y1 * h) - 3), min(h, int(c.y2 * h) + 4)
+        gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image[y1:y2, x1:x2]
+        if gray.size == 0:
+            continue
+        _, ink = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+        # only the glyphs around the month (its place in the text, one and a half character more on each side: the slashes, never a digit)
+        per = (x2 - x1) / max(1, len(c.text))
+        left, right = (m.start(2) - 1.5) * per, (m.end(2) + 1.5) * per
+        glyphs = [(i, s) for i, s in enumerate(stats[1:], start=1) if s[4] >= 6 and s[2] < ink.shape[1] * 0.5]  # not a border line through the box
+        if not glyphs:
+            continue
+        tall = float(np.median([s[3] for _, s in glyphs]))
+        thin, merged = 0, 0
+        for i, s in glyphs:
+            if s[3] < 0.75 * tall or not left <= s[0] + s[2] / 2 <= right:
+                continue
+            if s[2] <= THIN_STROKE * s[3]:
+                thin += 1
+                continue
+            if s[0] + s[2] / 2 < m.start(2) * per:
+                continue  # a glyph before the month ("T/" of MKT/): its stem belongs to the word before
+            # on a photo an I can touch the slash or the X next to it: count the upright full height strokes inside the glyph,
+            # only on the month itself (half a character to each side), so the stem of an F before it or a digit after it is not counted
+            lo, hi = max(int(s[0]), int((m.start(2) - 0.5) * per)), min(int(s[0] + s[2]), int((m.end(2) + 0.5) * per))
+            if hi <= lo:
+                continue
+            fill = (labels[:, lo:hi] == i).sum(axis=0)
+            upright = fill >= 0.8 * tall
+            run, gap = 0, 0
+            for col in list(upright) + [False, False]:
+                if col:
+                    run, gap = run + 1, 0
+                elif run:
+                    gap += 1
+                    if gap > 1:
+                        if run <= THIN_STROKE * tall + 1:
+                            merged += 1
+                        run, gap = 0, 0
+        for strokes in (thin + merged, thin):  # a stroke inside a merged glyph is less sure: without them when the sum is no month
+            month = head.group(1) + "I" * strokes
+            if strokes and month in ROMAN_MONTHS:
+                if month != m.group(2):
+                    c.text = c.text[: m.start(2)] + month + c.text[m.end(2):]
+                break
 
 
 def _skew_degrees(cells: List[Cell], width: int, height: int) -> float:
@@ -680,6 +776,7 @@ def scanned_pages(path: Optional[Path], data: Optional[bytes], name: str, max_pa
                     cells = _ocr_cells(image, index + 1)
                 if not first_only:  # the check of page 1 at the upload only needs to know the document, not every letter
                     _reread_unsure(image, cells)
+                    _count_roman_month(image, cells)
                 pages.append({"cells": cells, "images": [], "page": index + 1, "size": image.shape[1::-1], "png": _keep_image(image), "rules": rules_from_image(image)})
                 del image
             except DocumentTooLarge:
@@ -922,6 +1019,11 @@ def label_tops(p: Dict[str, Any]) -> List[Tuple[Any, float]]:
     return out
 
 
+TABLE_ROW = 0.045  # at most three printed lines: a band this high between two borders is one row of a table
+TILT = 0.002  # a border of a tilted photo can lie this much under the top of the text it carries
+UNDER_BORDER = 0.006  # half a table row: a text line that starts this close under a border is in the row that border opens
+
+
 def read_order(p: Dict[str, Any]) -> List[Tuple[str, Any]]:
     """The page as a list of ("title", cell) and ("line", [cells]) in reading order. A bordered table cell is one unit read top to bottom, the
     cells of a row left to right (so a wrapped cell never mixes with its neighbour); text outside a table is read line by line. Units are ordered
@@ -932,23 +1034,40 @@ def read_order(p: Dict[str, Any]) -> List[Tuple[str, Any]]:
             if x1 - 0.01 <= (c.x1 + c.x2) / 2 <= x2 + 0.01 and y1 - 0.01 <= c.yc <= y2 + 0.01:
                 c.drop = "image"
     live = [c for c in live if c.drop in ("", "title")]
-    units: List[Tuple[float, float, List[Cell]]] = []
+    # (top, column, own top, cells): the units of one top are read left to right; lines of one column with the same top (the lines of a wrapped
+    # cell placed by the border of their row) top to bottom
+    units: List[Tuple[float, float, float, List[Cell]]] = []
+    column = lambda x: round(x / 0.02) * 0.02
     in_region: Dict[Any, List[Cell]] = {}
     free: List[Cell] = []
     for c in live:
         (in_region.setdefault(c.region, []) if c.region else free).append(c)
     for region, cells in in_region.items():
-        units.append((round(region[2] / 0.004) * 0.004, region[0], cells))
+        units.append((round(region[2] / 0.004) * 0.004, column(region[0]), region[2], cells))
+    hor = p.get("rules", ([], []))[0]
+    row_tops = [region[2] for region in in_region]  # the tops of the bordered cells: a band with one of them is a table row
     for ln in _lines(free):
-        units.append((round(min(c.y1 for c in ln) / 0.004) * 0.004, ln[0].x1, ln))
+        top = min(c.y1 for c in ln)
+        # a line right under a border (a table cell whose side border a photo lost) is placed by that border, as the bordered cells of its row:
+        # placed by its own top it would come after them ("23.538.710.000 11.25 PT Surya Artha ...")
+        cx = (ln[0].x1 + ln[0].x2) / 2
+        border = max((y for y, x1, x2 in hor if top - UNDER_BORDER <= y <= top + TILT and x1 - 0.003 <= cx <= x2 + 0.003), default=None)
+        if border is None:
+            # the second line of a wrapped cell ("Jakarta)" of a long lender name): inside one table row, between a border above and one below
+            bottom = max(c.y2 for c in ln)
+            above = max((y for y, x1, x2 in hor if y <= top + TILT and x1 - 0.003 <= cx <= x2 + 0.003), default=None)
+            below = min((y for y, x1, x2 in hor if y >= bottom - TILT and x1 - 0.003 <= cx <= x2 + 0.003), default=None)
+            if above is not None and below is not None and below - above <= TABLE_ROW and any(abs(t - above) < 0.002 for t in row_tops):
+                border = above
+        units.append((round((top if border is None else border) / 0.004) * 0.004, column(ln[0].x1), top, ln))
     # A printed label is not part of the stream, but where it stands is kept as an anchor: the value right of it and below it, up to the next label,
     # belongs to that label. It is a unit of its own (the lines of the other cells are formed exactly as without it), placed by the top of its
     # table cell, or a little above its own top outside a table so that it comes before the value on its line.
     for c, top in label_tops(p):
-        units.append((round(top / 0.004) * 0.004, c.x1, [c]))
-    units.sort(key=lambda u: (u[0], u[1]))
+        units.append((round(top / 0.004) * 0.004, column(c.x1), top, [c]))
+    units.sort(key=lambda u: (u[0], u[1], u[2]))
     out: List[Tuple[str, Any]] = []
-    for _, _, cells in units:
+    for _, _, _, cells in units:
         if len(cells) == 1 and cells[0].drop == "label":
             out.append(("label", cells[0]))
             continue

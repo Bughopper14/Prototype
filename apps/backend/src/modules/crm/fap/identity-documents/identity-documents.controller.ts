@@ -1,7 +1,7 @@
-import {Controller, Get, Post, Res} from '@nestjs/common';
+import {Controller, Get, Post} from '@nestjs/common';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../../core/http/api-request';
+import {API_PREFIX, ApiReq, type ApiRequest} from '../../../../core/http/api-request';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {ensure, Problem} from '../../../../core/domain';
@@ -288,29 +288,20 @@ export class IdentityDocumentsController {
   }
 
   /** The answer when the reader fails: busy is 503 with its code, anything else 500. No file path of the server is shown to the user, only file names. */
-  private ocrFailure(err: any, res: ApiResponse) {
+  private ocrFailure(err: any): never {
     const problem = toOcrProblem(err);
-    if (problem instanceof Problem && problem.status === 503) {
-      res.status(503);
-      return {error: problem.message, code: 'OCR_BUSY'};
-    }
+    if (problem instanceof Problem && problem.status === 503) throw new Problem(503, problem.message, [], undefined, 'OCR_BUSY');
     // a document over the limits of the reader (422) and a read that took too long (504) say so, with the status the screen can act on
-    if (problem instanceof Problem && (problem.status === 422 || problem.status === 504)) {
-      res.status(problem.status);
-      return {error: problem.message};
-    }
-    res.status(500);
-    return {error: 'OCR processing error: ' + scrubFilePaths(err?.message || err)};
+    if (problem instanceof Problem && (problem.status === 422 || problem.status === 504)) throw new Problem(problem.status, problem.message);
+    // any other failure is a 500: the screen gets the general text, the cause goes to the server log
+    throw new Problem(500, 'OCR processing error: ' + scrubFilePaths(err?.message || err));
   }
 
   @Post('ocr/scan')
-  async scan(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  async scan(@ApiReq() req: ApiRequest) {
     requireAuthority(req.actor, ...OCR_AUTHORITIES);
     const file = req.file;
-    if (!file) {
-      res.status(400);
-      return {error: 'File not found'};
-    }
+    if (!file) throw new Problem(400, 'File not found');
     const docType = String(req.body.doc_type || 'auto').toLowerCase();
     const subType = String(req.body.sub_type || req.body.context || req.body.subType || '').trim().toUpperCase();
     const stakeholderId = String(req.body.stakeholder_id || '').trim();
@@ -391,7 +382,7 @@ export class IdentityDocumentsController {
       try {
         result = await this.worker.run(temp.absolutePath, docType, undefined, workerOptions);
       } catch (err: any) {
-        return this.ocrFailure(err, res);
+        this.ocrFailure(err);
       }
     } else if (!canRunOcr) {
       return {
@@ -411,7 +402,7 @@ export class IdentityDocumentsController {
       try {
         result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType, undefined, workerOptions);
       } catch (err: any) {
-        return this.ocrFailure(err, res);
+        this.ocrFailure(err);
       }
     }
     if (result.type_mismatch) {
@@ -443,11 +434,7 @@ export class IdentityDocumentsController {
           errorMsg = `This looks like a ${found}, not a ${expected}. Please upload it in the ${otherTab} tab.`;
         }
       }
-      res.status(422);
-      return {
-        error: errorMsg,
-        code: 'WRONG_DOCUMENT_TYPE',
-      };
+      throw new Problem(422, errorMsg, [], undefined, 'WRONG_DOCUMENT_TYPE');
     }
     // the audit trail: what the scan read, for a saved application (a scan made before the first save has nowhere to go)
     if (savedApplication) {
@@ -472,23 +459,14 @@ export class IdentityDocumentsController {
 
   /** The stakeholder was saved: the scan made in its form is filed under the application now, recorded as this stakeholder's document. */
   @Post('stakeholders/documents/save')
-  async save(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  async save(@ApiReq() req: ApiRequest) {
     requireAuthority(req.actor, 'CRM_STAKEHOLDER_EDIT', 'CRM_LEGAL_EDIT');
     const {stakeholder_id, doc_type, data} = req.body || {};
-    if (!stakeholder_id) {
-      res.status(400);
-      return {error: 'stakeholder_id is required'};
-    }
+    if (!stakeholder_id) throw new Problem(400, 'stakeholder_id is required');
     const type = String(doc_type || 'ktp').toLowerCase();
-    if (!IDENTITY_TYPES.includes(type)) {
-      res.status(404);
-      return {error: 'Invalid doc type'};
-    }
+    if (!IDENTITY_TYPES.includes(type)) throw new Problem(404, 'Invalid doc type');
     const appNumber = await this.identities.applicationNumberOf(String(stakeholder_id));
-    if (!appNumber) {
-      res.status(409);
-      return {error: 'Save the stakeholder first.'};
-    }
+    if (!appNumber) throw new Problem(409, 'Save the stakeholder first.');
     const tempKey = String(data?.temp_key || '');
     if (!tempKey) return {status: 'unchanged', stakeholder_id, doc_type: type, file_name: null, document_path: null};
     // a scan can only be filed for a stakeholder of the application it was made in
@@ -503,18 +481,12 @@ export class IdentityDocumentsController {
   }
 
   @Get('stakeholders/documents/:docType/:stakeholderId')
-  async find(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  async find(@ApiReq() req: ApiRequest) {
     requireAuthority(req.actor, 'CRM_STAKEHOLDER_VIEW', 'CRM_LEGAL_VIEW', 'CRM_STAKEHOLDER_EDIT');
     const type = req.params.docType.toLowerCase();
-    if (!IDENTITY_TYPES.includes(type)) {
-      res.status(404);
-      return {error: 'Invalid doc type'};
-    }
+    if (!IDENTITY_TYPES.includes(type)) throw new Problem(404, 'Invalid doc type');
     const file = await this.identities.latestFile(req.params.stakeholderId, type);
-    if (!file) {
-      res.status(404);
-      return {status: 'not_found', data: null};
-    }
+    if (!file) throw new Problem(404, 'No document of this type has been saved for the stakeholder.');
     const documentPath = `documents/${file.storagePath}`;
     return {status: 'success', data: {file_name: file.fileName, fileName: file.fileName, fileUrl: `/documents/${file.storagePath}`, filePath: documentPath, document_path: documentPath}};
   }

@@ -29,6 +29,8 @@ const EXPECTED = {
   'competitionTable-0-rate': 'different',
   'competitionTable-0-finco': 'different',
   briefNote: 'different',
+  // a second competitor only the sheet has, printed between the table and the sign-off (it was dropped as sign-off text before 2026-12-08)
+  'extra-1@competitionTable-0-purpose': 'extra',
 };
 
 test('every change of the sheet is found in its own field, nothing else differs', () => {

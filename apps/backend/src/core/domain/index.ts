@@ -6,6 +6,8 @@ export class Problem extends Error {
     public errors: {field: string; detail: string}[] = [],
     /** What is still missing (a list the screen can show with links), for answers that refuse an action as incomplete. */
     public missing?: {target: string; label: string; detail?: string}[],
+    /** A fixed code the screen can act on (for example OCR_BUSY, WRONG_DOCUMENT_TYPE); sent as `code` in the answer. */
+    public code?: string,
   ) {
     super(message);
   }

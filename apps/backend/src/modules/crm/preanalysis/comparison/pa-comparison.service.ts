@@ -8,6 +8,7 @@ import {htmlToPlain} from '../../../../core/domain/normalize';
 import {StorageService} from '../../../../core/storage';
 import type {Actor} from '../../../users/auth/session';
 import {ACTIVITY_ITEM, recordActivity} from '../../activity/activity-log';
+import {notifyUsers} from '../../activity/notifications';
 import {ApplicationsService} from '../../applications/applications.service';
 import {PA_DOCUMENT} from '../../applications/constants';
 import {DocumentsRepository} from '../../documents/documents.repository';
@@ -212,8 +213,10 @@ export class PaComparisonService {
           return null;
         }
         await this.logScan(id, file, rows, rescan, actor);
+        await this.notifyRead(id, actor, true);
         return {...(await this.complete(await this.ocr.read(id, file.id), file)), isCurrent};
       } catch (err) {
+        await this.notifyRead(id, actor, false);
         if (err instanceof Problem) throw err;
         this.logger.error(`Pre-analysis comparison of ${key} failed: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
         throw toOcrProblem(err);
@@ -222,6 +225,28 @@ export class PaComparisonService {
     this.running.set(key, task);
     void this.scans.track(id, task).catch(() => undefined);
     return task.finally(() => this.running.delete(key));
+  }
+
+  /**
+   * The signed document is read in the background (after an upload or a Re-scan OCR): the user who started it is told when it is ready or when it
+   * failed; the notification opens the Document Comparison tab of the Pre-analysis stage. User, 2026-12-08: only the uploader, also on a failure,
+   * no count of differences in the text.
+   */
+  private async notifyRead(id: string, actor: Actor, ok: boolean) {
+    try {
+      const detail = await this.applications.detail(id, actor);
+      const company = detail?.companyName || detail?.applicationNumber || 'The application';
+      await notifyUsers([Number(actor.portalUserId)], actor, {
+        applicationId: id,
+        stageCode: this.paStage(detail) || null,
+        type: 'COMPARISON',
+        action: ok ? 'INFO' : 'ERROR',
+        title: ok ? 'Pre-analysis comparison is ready' : 'Pre-analysis comparison failed',
+        message: ok ? `${company}: the signed Pre-analysis has been read.` : `${company}: the signed document could not be read. Upload it again or use Re-scan OCR.`,
+      }, undefined, {includeActor: true});
+    } catch (err) {
+      this.logger.warn(`Pre-analysis comparison notification of ${id} not sent: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /** The audit trail of a scan: every piece the scan compared and what the document says. */

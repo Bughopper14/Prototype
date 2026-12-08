@@ -101,8 +101,6 @@ export function PreAnalysisRichEditor({
             });
           },
           content_style: RICH_EDITOR_CONTENT_STYLE,
-          // 1.35 is the default of the editor and the document, so it can be chosen again
-          line_height_formats: '1 1.1 1.2 1.3 1.35 1.4 1.5 2',
         })}
       />
     </div>

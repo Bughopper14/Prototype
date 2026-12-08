@@ -74,7 +74,6 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
             }
             #preana-digital-twin-doc {
               font-size: ${screen.fontSize} !important;
-              line-height: ${screen.lineHeight} !important;
               zoom: ${A4_WIDTH_PX / DOCUMENT_WIDTH_PX} !important;
               margin: 0 !important;
               padding-top: 0 !important;
@@ -84,6 +83,18 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
             }
             tr, img {
               page-break-inside: avoid !important;
+            }
+            /* a field that does not fit continues on the next page instead of jumping there and leaving the page half empty */
+            #preana-digital-twin-doc > table > tbody > tr {
+              page-break-inside: auto !important;
+            }
+            /* a total row is printed once, after the last row (a table footer would repeat on every page of a split table) */
+            #preana-digital-twin-doc tfoot {
+              display: table-row-group !important;
+            }
+            /* a section title bar does not stay alone at the bottom of a page */
+            #preana-digital-twin-doc > div[id^='preana-preview-sec-'] {
+              break-after: avoid;
             }
           </style>
         </head>

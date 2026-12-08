@@ -1033,14 +1033,6 @@
   border-color: #3b82f6;
 }
 
-.fap-r2-doc-head.mode-ocr {
-  border-top: 3px solid #f59e0b;
-}
-
-.fap-r2-doc-head.mode-original {
-  border-top: 3px solid #2563eb;
-}
-
 .fap-r2-section-select {
   display: inline-flex !important;
   flex-direction: row !important;

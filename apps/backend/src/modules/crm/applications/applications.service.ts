@@ -1126,6 +1126,7 @@ export class ApplicationsService {
     const ids = [...new Set(applicationIds)];
     const pic = (await this.mktPics.names([mktPicId])).get(mktPicId);
     ensure(pic, 'Selected Marketing PIC was not found');
+    ensure((await this.mktPics.candidates()).some(c => c.id === mktPicId), 'The selected user does not have permission to edit applications.');
 
     const idMarks = placeholders(ids.length);
     // the old PIC is read and the new one written in one transaction; the activity and the notifications follow after the commit

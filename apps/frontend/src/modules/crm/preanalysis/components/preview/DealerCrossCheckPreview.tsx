@@ -85,7 +85,7 @@ export function DealerCrossCheckPreview() {
                           fontStyle: 'italic',
                           marginBottom: '6px',
                           fontSize: '8pt',
-                          color: '#475569',
+                          color: '#000000',
                         }}
                       >
                         {stripHtmlTags(data.slikPefindoHighlight)}
@@ -183,7 +183,7 @@ export function DealerCrossCheckPreview() {
                           </tr>
                         </tfoot>
                       </table>
-                      <div id={`preana-preview-cell-slik-${idx}-notes`} style={{fontSize: '8pt', color: '#334155', marginBottom: '6px'}}>
+                      <div id={`preana-preview-cell-slik-${idx}-notes`} style={{fontSize: '8pt', color: '#000000', marginBottom: '6px'}}>
                         {renderRichHtml(review.pefindoNotes)}
                       </div>
                       {review.pefindoTerms && (
@@ -191,7 +191,7 @@ export function DealerCrossCheckPreview() {
                           id={`preana-preview-cell-slik-${idx}-terms`}
                           style={{
                             fontSize: '8pt',
-                            color: '#334155',
+                            color: '#000000',
                             fontWeight: 600,
                             background: '#f8fafc',
                             padding: '4px',
@@ -223,7 +223,7 @@ export function DealerCrossCheckPreview() {
                         id={`preana-preview-cell-slik-${idx}-noRecord`}
                         style={{
                           fontSize: '8pt',
-                          color: '#475569',
+                          color: '#000000',
                           fontStyle: 'italic',
                           paddingLeft: '8px',
                         }}

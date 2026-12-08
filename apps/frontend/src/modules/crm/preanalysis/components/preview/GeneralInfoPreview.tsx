@@ -9,10 +9,10 @@ export function formatPreviewDate(raw?: string): string {
   const iso = normalizeBirthDate(raw) || (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim()) ? raw.trim() : '');
   if (!iso) return raw;
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d)
-    .toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'})
-    .replace(/ /g, '-');
+  // a fixed month list: the browser's en-GB month is "Sept" for September, the comparison of a signed sheet reads "Sep"
+  return `${String(d).padStart(2, '0')}-${PREVIEW_MONTHS[m - 1]}-${y}`;
 }
+const PREVIEW_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Plain digits get thousand separators as in the PDF (130.000.000.000); anything else is shown as typed. */
 function formatAmount(raw?: string): string {

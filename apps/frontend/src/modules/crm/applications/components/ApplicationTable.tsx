@@ -520,23 +520,16 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     setPicSearch('');
     setSelectedNewPicId('');
     setChangePicOpen(true);
+    setMktPicOptions([]);
     setMktPicLoading(true);
     try {
       const list = await api('/applications/mkt-pics');
       if (Array.isArray(list)) {
         setMktPicOptions(list);
       }
-    } catch {
-      // Fallback to usersData.users if mkt-pics endpoint is restricted
-      if (usersData.users.length) {
-        setMktPicOptions(
-          usersData.users.map(u => ({
-            id: u.id,
-            name: u.fullName || u.username,
-            username: u.username,
-          })),
-        );
-      }
+    } catch (e: any) {
+      setChangePicOpen(false);
+      setBulkFeedback({type: 'error', message: e?.message || 'The user list could not be loaded.'});
     } finally {
       setMktPicLoading(false);
     }
@@ -863,18 +856,20 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
         <table className="app-table">
           <thead>
             <tr>
-              <th className="th-checkbox">
-                <input
-                  type="checkbox"
-                  className="app-table-checkbox"
-                  checked={allVisibleSelected}
-                  ref={el => {
-                    if (el) el.indeterminate = someSelected;
-                  }}
-                  onChange={toggleSelectAll}
-                  aria-label="Select all rows"
-                />
-              </th>
+              {!compact && (
+                <th className="th-checkbox">
+                  <input
+                    type="checkbox"
+                    className="app-table-checkbox"
+                    checked={allVisibleSelected}
+                    ref={el => {
+                      if (el) el.indeterminate = someSelected;
+                    }}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all rows"
+                  />
+                </th>
+              )}
               <th>APPLICATION</th>
               <th className="sortable" onClick={() => handleSort('company')}>
                 <span style={{display: 'inline-flex', alignItems: 'center', gap: '4px'}}>
@@ -921,15 +916,17 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   }}
                   style={isSelected ? {backgroundColor: '#f1f5f9'} : undefined}
                 >
-                  <td className="td-checkbox" onClick={e => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      className="app-table-checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelect(r.id)}
-                      aria-label={`Select ${r.company_name || appNumber}`}
-                    />
-                  </td>
+                  {!compact && (
+                    <td className="td-checkbox" onClick={e => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="app-table-checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelect(r.id)}
+                        aria-label={`Select ${r.company_name || appNumber}`}
+                      />
+                    </td>
+                  )}
                   <td className="app-cell-application">{appNumber}</td>
                   <td className="app-cell-company">{r.company_name || '–'}</td>
                   <td>
@@ -1126,7 +1123,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 })
             )}
             {!mktPicLoading && mktPicOptions.length === 0 && (
-              <div className="app-bulk-pic-empty">No active users found.</div>
+              <div className="app-bulk-pic-empty">No eligible users found.</div>
             )}
           </div>
 

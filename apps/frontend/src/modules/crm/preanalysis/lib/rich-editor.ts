@@ -5,7 +5,7 @@ export const RICH_EDITOR_CONTENT_STYLE = `
             body { 
               font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
               font-size: 13px; 
-              line-height: 1.35; 
+              line-height: 1.2; 
               color: #0f172a; 
               padding: 8px 12px; 
             }
@@ -24,7 +24,7 @@ export const RICH_EDITOR_CONTENT_STYLE = `
             }
             li {
               margin-bottom: 3px;
-              line-height: 1.35;
+              line-height: 1.2;
             }
             p {
               margin: 0 0 5px 0;

@@ -18,7 +18,7 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
         body: JSON.stringify({username: form.get('username'), password: form.get('password'), next: next ? safeSameSitePath(next) : undefined}),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Sign in failed');
+      if (!response.ok) throw new Error(data.message || data.error || 'Sign in failed');
       window.location.assign(safeSameSitePath(data.redirect));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sign in failed');

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {alignDocument} from '../src/modules/crm/preanalysis/comparison/align-document';
-import {computePaRows, slikEntityParts} from '../src/modules/crm/preanalysis/comparison/pa-diff';
+import {computePaRows, rejoinWords, slikEntityParts} from '../src/modules/crm/preanalysis/comparison/pa-diff';
 import {paDocumentSections} from '../src/modules/crm/preanalysis/comparison/pa-doc-fields';
 
 const base = path.resolve(__dirname, 'fixtures/pa');
@@ -83,4 +83,12 @@ test('a SLIK entity only the signed document has is cut into the parts an entity
     ['entity', 'J. JALAN HAULING KM 40 - No Records'],
     ['remarks', 'Entitas baru, belum ada catatan SLIK'],
   ]);
+});
+
+test('what the screen shows of a scan: gaps inside a word closed, a lost gap between two names opened (2026-12-08)', () => {
+  assert.equal(rejoinWords('Mandiri Tu nas Fina nce', 'Mandiri Tunas Finance'), 'Mandiri Tunas Finance');
+  assert.equal(rejoinWords('PutriSimanjuntak', ''), 'Putri Simanjuntak');
+  assert.equal(rejoinWords('Karang JoangBalikpapan', 'Karang Joang - Balikpapan'), 'Karang Joang Balikpapan');
+  assert.equal(rejoinWords('Unit LiuGong 922F', 'Unit LiuGong 922F'), 'Unit LiuGong 922F');
+  assert.equal(rejoinWords('iLink GPS', ''), 'iLink GPS');
 });

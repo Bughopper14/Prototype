@@ -220,7 +220,7 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
     const data = await response.json().catch(() => ({}));
     setBusy(false);
     if (data.success) onDone('Password changed.');
-    else setError(data.error || 'Could not change the password.');
+    else setError(data.message || data.error || 'Could not change the password.');
   }
 
   return (

@@ -34,11 +34,11 @@ export function PaSignedFilePane({
   const [mode, setMode] = useState<'ocr' | 'pdf'>('ocr');
   const {ref: ocrRef, fit} = useFitZoom();
   const isPdf = isPdfFile(activeFile?.fileName, activeFile?.mimeType);
-  const src = fileUrl ? `${fileUrl.split('#')[0]}#${fitWidth && pct === 100 ? 'view=FitH' : `zoom=${pct}`}` : '';
+  const src = fileUrl ? `${fileUrl.split('#')[0]}#toolbar=0&navpanes=0&${fitWidth && pct === 100 ? 'view=FitH' : `zoom=${pct}`}` : '';
 
   return (
     <section className="fap-r2-doc-pane fap-pane-card">
-      <div className={`fap-r2-doc-head ${mode === 'pdf' ? 'mode-original' : 'mode-ocr'}`}>
+      <div className="fap-r2-doc-head">
         <div>
           <h4>{mode === 'pdf' ? 'Original uploaded file' : 'Signed form (OCR)'}</h4>
           <p title={activeFile?.fileName || ''}>{activeFile?.fileName || 'Signed Pre-analysis document'}</p>

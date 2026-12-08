@@ -21,7 +21,7 @@ export function renderProjectGroupListPreview(groupsOrItems?: any, idPrefix?: st
   if (!validGroups.length) return null;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: '6px'}}>
+    <div style={{display: 'flex', flexDirection: 'column', gap: '3px'}}>
       {validGroups.map((g, gIdx) => {
         const letter = String.fromCharCode(65 + gIdx);
         const validProjects = (g.projects || []).filter(
@@ -31,9 +31,9 @@ export function renderProjectGroupListPreview(groupsOrItems?: any, idPrefix?: st
         const headLabel = g.headName?.trim() || '';
 
         return (
-          <div key={g.id || gIdx} id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}` : undefined} style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
+          <div key={g.id || gIdx} id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}` : undefined} style={{display: 'flex', flexDirection: 'column', gap: 0}}>
             {showHeadName && (
-              <div id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-head` : undefined} style={{fontWeight: 700, fontSize: 'inherit', color: '#0f172a', lineHeight: 1.4}}>
+              <div id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-head` : undefined} style={{fontWeight: 700, fontSize: 'inherit', color: '#000000', lineHeight: 1.2}}>
                 {letter}. {headLabel}
               </div>
             )}
@@ -42,13 +42,13 @@ export function renderProjectGroupListPreview(groupsOrItems?: any, idPrefix?: st
                 paddingLeft: showHeadName ? '12px' : '0',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '2px',
+                gap: 0,
               }}
             >
               {validProjects.map((p, pIdx) => {
                 const parts = [p.projectName, p.location, p.scope, projectStartText(p, estimated)].filter(Boolean);
                 return (
-                  <div key={p.id || pIdx} id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-${pIdx}` : undefined} style={{lineHeight: 1.4, fontSize: 'inherit'}}>
+                  <div key={p.id || pIdx} id={idPrefix ? `preana-preview-cell-${idPrefix}-${gIdx}-${pIdx}` : undefined} style={{lineHeight: 1.2, fontSize: 'inherit'}}>
                     {validProjects.length > 1 ? `${pIdx + 1}. ` : ''}
                     {parts.join(' - ')}
                   </div>
@@ -77,7 +77,7 @@ export function renderInvestmentPlanPreview(d: PreAnalysisData) {
       {selected.map(optCode => {
         const rem = remarksMap[optCode] || '';
         return (
-          <div key={optCode} id={`preana-preview-cell-investmentPlan-${selected.indexOf(optCode)}`} style={{lineHeight: 1.4}}>
+          <div key={optCode} id={`preana-preview-cell-investmentPlan-${selected.indexOf(optCode)}`} style={{lineHeight: 1.2}}>
             <span style={{fontWeight: 600}}>{options.find(o => o.value === optCode)?.name || optCode}</span>
             {rem ? ' - ' + rem : ''}
           </div>

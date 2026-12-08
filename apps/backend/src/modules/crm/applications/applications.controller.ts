@@ -4,6 +4,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../co
 import {requireAuthority} from '../../users/auth/session';
 import {APPLICATION_VIEW_AUTHORITIES} from './application-visibility';
 import {ApplicationsService} from './applications.service';
+import {CHANGE_PIC_AUTHORITIES} from './mkt-pic.lookup';
 
 /**
  * The authorities of the routes that more than one kind of user may call (one place, so two routes of the same operation do not drift apart).
@@ -12,7 +13,7 @@ import {ApplicationsService} from './applications.service';
 const AUTH = {
   saveNpwpPerusahaan: ['CRM_CUSTOMER-PIC_EDIT', 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT'],
   generateFapNumber: ['CRM_APPLICATION_CREATE', 'CRM_WORKFLOW_SUBMIT', 'CRM_APPLICATION_EDIT'],
-  bulkChangePic: ['CRM_APPLICATION_EDIT', 'CRM_APPLICATION_CREATE'],
+  bulkChangePic: CHANGE_PIC_AUTHORITIES,
 } as const;
 
 @Controller(API_PREFIX)
@@ -46,10 +47,10 @@ export class ApplicationsController {
     return this.applications.create(body, req.actor);
   }
 
-  /** Active users: the choices for the PIC Marketing of a new application. */
+  /** The choices of the bulk Change PIC. */
   @Get('applications/mkt-pics')
   mktPics(@ApiReq() req: ApiRequest) {
-    requireAuthority(req.actor, 'CRM_APPLICATION_CREATE', 'CRM_APPLICATION_EDIT');
+    requireAuthority(req.actor, ...AUTH.bulkChangePic);
     return this.applications.mktPicCandidates();
   }
 

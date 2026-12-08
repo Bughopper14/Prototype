@@ -146,7 +146,7 @@ export function SignOffPreview() {
                         <div
                           style={{
                             fontSize: isMultiRow ? '7.5pt' : '8pt',
-                            color: '#1e293b',
+                            color: '#000000',
                             marginTop: '2px',
                             whiteSpace: 'pre-line',
                             wordBreak: 'break-word',
@@ -162,7 +162,7 @@ export function SignOffPreview() {
                           }}
                           style={{
                             fontSize: '7.5pt',
-                            color: '#0f172a',
+                            color: '#000000',
                             marginTop: '6px',
                             fontWeight: 600,
                             cursor: 'pointer',

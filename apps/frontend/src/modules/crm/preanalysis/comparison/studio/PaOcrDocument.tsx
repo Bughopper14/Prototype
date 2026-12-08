@@ -11,16 +11,30 @@ import {LENDER_KEY, PROJECT_KEY, TABLE_AFTER, slikPartOf, writeLenderRow, writeP
 import {findPreviewCell} from '@/modules/crm/preanalysis/lib/preview-cells';
 import {leafCells, sectionAnchor, spotlight, tintCell} from '@/modules/crm/preanalysis/lib/spotlight';
 
-/** The element that holds the value inside the element of a field: a table row holds it in a column, a list in its first list, a block with a label in its last part. */
+/**
+ * The element that holds the value inside the element of a field: a table row holds it in a column, a rich text field in its rendered text (all of
+ * it: paragraphs and lists of the system must not stay around what was read), a list in its first list, a block with a label in its last part.
+ */
 function fillTarget(el: HTMLElement, key: string): HTMLElement {
   if (el.tagName === 'TR') {
     const cells = el.querySelectorAll<HTMLElement>('td, th');
-    return (/Note$/.test(key) ? cells[cells.length - 1] : cells[Math.min(1, cells.length - 1)]) || el;
+    const cell = (/Note$/.test(key) ? cells[cells.length - 1] : cells[Math.min(1, cells.length - 1)]) || el;
+    return cell.querySelector<HTMLElement>('.preana-rich-rendered-html') || valueHolder(cell);
   }
+  const rich = el.matches('.preana-rich-rendered-html') ? el : el.querySelector<HTMLElement>('.preana-rich-rendered-html');
+  if (rich) return rich;
   const list = el.querySelector<HTMLElement>('ul, ol');
   if (list) return list;
+  return valueHolder(el);
+}
+
+/**
+ * The last part of an element. It stops where a value is written as a tag and loose text next to each other ("<span>Not Yet Started</span> - remarks"):
+ * both are the value, so the whole element is replaced.
+ */
+function valueHolder(el: HTMLElement): HTMLElement {
   let t = el;
-  while (t.lastElementChild) t = t.lastElementChild as HTMLElement;
+  while (t.lastElementChild && ![...t.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) t = t.lastElementChild as HTMLElement;
   return t;
 }
 
@@ -32,6 +46,8 @@ function insertNear(anchor: HTMLElement, block: HTMLElement, afterField: boolean
     const td = document.createElement('td');
     td.colSpan = 99;
     td.style.padding = '0';
+    // the cell already has the padding of a document cell
+    block.style.padding = '0';
     td.appendChild(block);
     tr.appendChild(td);
     row.parentElement.insertBefore(tr, row.nextSibling);
@@ -58,10 +74,48 @@ function fillText(target: HTMLElement, text: string) {
     return;
   }
   const prefix = /^(?:No\.|RECOMMENDATION)\s*:\s*/.exec(target.textContent || '')?.[0] || '';
+  // the lines of a longer text stay lines
+  target.style.whiteSpace = 'pre-line';
   target.textContent = prefix + text;
 }
 
-const UBO_TITLE = 'UBO Information (Group Shareholding Structure & Legal Profile)';
+/**
+ * A signatory box only the signed document has ("Checked by" next to the three of the system): one more box of the sign-off grid, three to a row as
+ * the form prints them. `value` holds its head, name, position and date, one per line. Returns the table it went into (the next box joins it).
+ */
+function addSignBox(model: HTMLTableElement, open: HTMLTableElement | null, id: string, value: string): HTMLTableElement {
+  const [role = '', name = '', position = '', date = ''] = value.split('\n');
+  let table = open && open.rows[0].cells.length < 3 ? open : null;
+  if (!table) {
+    table = model.cloneNode(true) as HTMLTableElement;
+    table.removeAttribute('id');
+    for (const tr of [...table.rows]) while (tr.cells.length) tr.deleteCell(-1);
+    const host = model.parentElement!;
+    const tables = [...host.children].filter(e => e.tagName === 'TABLE');
+    (open || tables[tables.length - 1] || model).after(table);
+  }
+  const cols = table.rows[0].cells.length;
+  [...model.rows].forEach((tr, k) => {
+    const cell = tr.cells[0].cloneNode(true) as HTMLTableCellElement;
+    cell.removeAttribute('id');
+    cell.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    cell.style.borderRight = 'none';
+    const before = table!.rows[k].cells[cols - 1];
+    if (before) before.style.borderRight = '1.5px solid #000000';
+    table!.rows[k].appendChild(cell);
+  });
+  table.style.width = `${(((cols + 1) / 3) * 100).toFixed(2)}%`;
+  table.rows[0].cells[cols].textContent = role;
+  const info = table.rows[table.rows.length - 1].cells[cols];
+  info.id = `preana-preview-cell-${id}`;
+  [name, position, date].forEach((text, k) => {
+    const line = info.children[k] as HTMLElement | undefined;
+    if (line) line.textContent = text;
+  });
+  return table;
+}
+
+const UBO_TITLE ='UBO Information (Group Shareholding Structure & Legal Profile)';
 
 /**
  * The UBO information read, under its printed title, as the form prints it with "Include UBO Information" on. When the system has it switched off
@@ -89,7 +143,7 @@ function writeUboInformation(copy: HTMLElement, text: string) {
   // the title stays; the text replaces what the system prints under it
   const title = cell.firstElementChild;
   const value = document.createElement('div');
-  value.setAttribute('style', 'font-size:8.5pt;color:#1e293b;margin-bottom:10px;line-height:1.4;');
+  value.setAttribute('style', 'font-size:8.5pt;color:#000000;margin-bottom:10px;line-height:1.2;');
   value.textContent = text;
   cell.replaceChildren(...(title ? [title] : []), value);
 }
@@ -128,6 +182,12 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
         lastAdded.set(after, head);
         continue;
       }
+      // a signatory only the signed document has is one more box of the sign-off grid
+      const signGrid = near && after && /^signatory-\d+-/.test(after) && /^Signatory \d+$/.test(row.label) ? near.closest('table') : null;
+      if (signGrid) {
+        lastAdded.set('@signatory', addSignBox(signGrid, (lastAdded.get('@signatory') as HTMLTableElement | undefined) || null, row.field, row.ocrValue));
+        continue;
+      }
       // a lender only the signed document has is one more row of the same table
       const table = near && after && LENDER_KEY.test(after) ? near.closest('table') : null;
       const model = table?.querySelector<HTMLElement>('tbody tr');
@@ -143,7 +203,7 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
       }
       const block = document.createElement('div');
       block.id = `preana-preview-cell-${row.field}`;
-      block.setAttribute('style', 'margin:3px 0;padding:4px 6px;font-size:8.5pt;color:#1e293b;');
+      block.setAttribute('style', 'margin:0;padding:1px 5px;font-size:8pt;color:#000000;');
       // text behind a printed label whose field the system has empty (a whole list the system has not): inside that field's own cell,
       // a head project as a head project block, in the order of the signed document
       if (near && after?.endsWith(':label')) {
@@ -169,7 +229,7 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
         const rest = writeTableRows(grid, kind as 'milestones' | 'unitComposition' | 'competition', row.ocrValue, id);
         if (rest.length) {
           const note = document.createElement('div');
-          note.setAttribute('style', 'margin:4px 0;padding:4px 6px;font-size:8.5pt;color:#1e293b;');
+          note.setAttribute('style', 'margin:0;padding:1px 5px;font-size:8pt;color:#000000;');
           note.textContent = rest.join(' ');
           // text that is no row of the table (the sign-off block under the competition table) stands under it, in the order of the document
           if (!copy.querySelector(`#${CSS.escape(id)}`)) note.id = id;
@@ -206,15 +266,34 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
         if (h) el.style.minHeight = `${Math.round(h)}px`;
         continue;
       }
-      if (el.tagName === 'TR' && LENDER_KEY.test(row.field) && text) {
-        writeLenderRow(el, text);
+      // a signatory box holds the name, the position and the date one under the other: each is written in its own line of the box
+      const sig = /^signatory-\d+-(name|position)$/.exec(row.field);
+      if (sig) {
+        const line = el.children[sig[1] === 'name' ? 0 : 1] as HTMLElement | undefined;
+        if (line) {
+          line.style.whiteSpace = 'pre-line';
+          line.textContent = text;
+        }
+        continue;
+      }
+      // a lender row: name, plafond and rate in their columns; a lender the signed document has not is an empty row, no system text stays
+      if (el.tagName === 'TR' && LENDER_KEY.test(row.field)) {
+        writeLenderRow(el, row.ocrValue);
+        // an empty row keeps the height of the system row, so each lender the paper has not stays a row of its own
+        const h = findPreviewCell(src, row.field)?.getBoundingClientRect().height || 0;
+        if (h && !row.ocrValue) el.style.height = `${Math.round(h)}px`;
+        continue;
+      }
+      // the grand total row prints "Grand Total" in its first column: only the amount read goes in the amount column
+      if (el.tagName === 'TR' && /^slik-\d+-total$/.test(row.field)) {
+        fillText(fillTarget(el, row.field), text.replace(/^\s*grand\s*total\s*/i, '').replace(/\s+-\s*$/, ''));
         continue;
       }
       const target = fillTarget(el, row.field);
       // an empty cell keeps the height of the system cell, so its box stays visible
       const srcEl = findPreviewCell(src, row.field);
       const h = (srcEl ? fillTarget(srcEl, row.field) : null)?.getBoundingClientRect().height || 0;
-      if (h) target.style.minHeight = `${Math.round(h)}px`;
+      if (h && !text) target.style.minHeight = `${Math.round(h)}px`;
       fillText(target, text);
     }
     setHtml(copy.innerHTML);
