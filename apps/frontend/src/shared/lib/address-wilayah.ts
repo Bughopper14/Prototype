@@ -2,6 +2,27 @@
 import {cleanWilayahStr, matchWilayahName, normalizeWilayahInput, stripWilayahPrefix} from '@/shared/master-data';
 import {emptyMasterCatalog, type MasterCatalog} from '@liugong/shared';
 
+const WILAYAH_ABBR: Record<string, string> = {
+  kby: 'Kebayoran',
+  tg: 'Tanjung',
+  kp: 'Kampung',
+  gn: 'Gunung',
+  pd: 'Pondok',
+  ps: 'Pasar',
+  kb: 'Kebon',
+  prpt: 'Prapatan',
+  cemp: 'Cempaka',
+};
+
+function expandWilayahAbbr(raw: string): string {
+  return raw
+    .replace(/\./g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map(tok => WILAYAH_ABBR[tok.toLowerCase()] ?? tok)
+    .join(' ');
+}
+
 export function extractWilayahFromAddressAndText(rawText: string, alamat: string, catalog?: MasterCatalog) {
   const master = catalog || emptyMasterCatalog();
   const vList = master.village || [];
@@ -63,20 +84,20 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     result.city = normalizeWilayahInput(cityExplicit[1].trim());
   }
 
-  // District (e.g. "Kec. Depok", "Kecamatan Setiabudi")
+  // District (e.g. "Kec. Depok", "Kecamatan Setiabudi", "Kec. Kby. Baru")
   const distExplicit = fullText.match(
-    /(?:kecamatan|kec\.|kec\b)\s*[:.]?\s*([a-zA-Z\s]{3,35}?)(?:,\s*kab|,\s*kota|,\s*kot|\bkab\.|\bkabupaten|\bkota|\bkot|\bprov|[\n\r,;]|$)/i,
+    /(?:kecamatan|kec\.|kec\b)\s*[:.]?\s*([a-zA-Z.\s]{3,40}?)(?:,\s*kab|,\s*kota|,\s*kot|\bkab\.|\bkabupaten|\bkota|\bkot|\bprov|[\n\r,;]|$)/i,
   );
   if (distExplicit && distExplicit[1].trim()) {
-    result.district = normalizeWilayahInput(distExplicit[1].trim());
+    result.district = normalizeWilayahInput(expandWilayahAbbr(distExplicit[1]));
   }
 
   // Village (e.g. "Desa/Kelurahan Kasugengan Kidul", "Kel. Karet Semanggi", "Desa Sukamaju")
   const villExplicit = fullText.match(
-    /(?:desa\/kelurahan|kelurahan\/desa|kelurahan|desa|kel\.|kel\b|ds\.|ds\b)\s*[:.]?\s*([a-zA-Z\s]{3,35}?)(?:,\s*kec|\bkec\.|\bkecamatan|\bkab|[\n\r,;]|$)/i,
+    /(?:desa\/kelurahan|kelurahan\/desa|kelurahan|desa|kel\.|kel\b|ds\.|ds\b)\s*[:.]?\s*([a-zA-Z.\s]{3,40}?)(?:,\s*kec|\bkec\.|\bkecamatan|\bkab|[\n\r,;]|$)/i,
   );
   if (villExplicit && villExplicit[1].trim()) {
-    result.village = normalizeWilayahInput(villExplicit[1].trim());
+    result.village = normalizeWilayahInput(expandWilayahAbbr(villExplicit[1]));
   }
 
   // 4. Tokenize alamat by delimiter for fallback searches

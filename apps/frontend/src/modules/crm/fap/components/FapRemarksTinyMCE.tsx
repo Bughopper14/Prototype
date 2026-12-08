@@ -1,5 +1,5 @@
 import {Editor} from '@tinymce/tinymce-react';
-import {remarksEditorInit} from '@/shared/ui/rich-editor/editor-config';
+import {fullEditorInit} from '@/shared/ui/rich-editor/editor-config';
 import {useState} from 'react';
 
 export function FapRemarksTinyMCE({
@@ -21,7 +21,7 @@ export function FapRemarksTinyMCE({
         initialValue={initialValue}
         disabled={disabled}
         onEditorChange={onChange}
-        init={remarksEditorInit({
+        init={fullEditorInit({
           height: 220,
           content_style: `
             body { 

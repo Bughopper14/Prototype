@@ -88,7 +88,6 @@ export function ChecklistCustomizeDialog({
   const [customName, setCustomName] = useState('');
   /** The department responsible for a document added to this application: asked for every added document; it starts as the department of the stage. */
   const [dept, setDept] = useState('');
-  const [customMandatory, setCustomMandatory] = useState(false);
 
   const load = useCallback(() => api(`/applications/${application.id}/document-options`).then(setOptions), [application.id]);
   useEffect(() => {
@@ -147,7 +146,7 @@ export function ChecklistCustomizeDialog({
         const pool = openPool.find(x => `${x.stageCode}|${x.code}` === key);
         return pool ? [{key, body: {action: 'ADD', stageCode: pool.stageCode, workflowDocumentCode: pool.code, departmentCode: department}}] : [];
       }),
-      ...(typed ? [{key: null, body: {action: 'ADD', stageCode: defaultStage, customName: typed, departmentCode: department, isMandatory: customMandatory}}] : []),
+      ...(typed ? [{key: null, body: {action: 'ADD', stageCode: defaultStage, customName: typed, departmentCode: department}}] : []),
     ];
     setBusy(true);
     let added = 0;
@@ -175,7 +174,6 @@ export function ChecklistCustomizeDialog({
     if (!typedFailed) {
       setOtherOn(false);
       setCustomName('');
-      setCustomMandatory(false);
     }
   };
 
@@ -363,11 +361,6 @@ export function ChecklistCustomizeDialog({
             </div>
 
             <div className="cc-foot">
-              {!!typed && (
-                <label className="cc-check">
-                  <input type="checkbox" checked={customMandatory} onChange={e => setCustomMandatory(e.target.checked)} /> Mandatory
-                </label>
-              )}
               <button type="button" className="button primary" disabled={!canAdd} onClick={() => void add()}>
                 <Plus size={14} /> {picked.length + (typed ? 1 : 0) > 1 ? `Add ${picked.length + (typed ? 1 : 0)} documents` : 'Add to checklist'}
               </button>

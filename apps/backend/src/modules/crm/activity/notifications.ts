@@ -449,8 +449,8 @@ function formatNotificationRow(
   };
 }
 
-/** The most notifications one list answers with (newest first). */
-const NOTIFICATION_LIMIT = 500;
+/** The most notifications returned per recipient user (newest first). */
+const NOTIFICATION_LIMIT_PER_USER = 500;
 
 export async function notificationsOf(userId: number) {
   const [rows] = await pool.query<any[]>(
@@ -461,25 +461,29 @@ export async function notificationsOf(userId: number) {
      LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
      WHERE n.recipient_user_id=?
        AND (a.id IS NULL OR a.deleted_at IS NULL)
-     ORDER BY n.created_at DESC
-     LIMIT ${NOTIFICATION_LIMIT}`,
+     ORDER BY n.created_at DESC, n.id DESC
+     LIMIT ${NOTIFICATION_LIMIT_PER_USER}`,
     [userId],
   );
   const targets = await enrichNotificationTargets(rows);
   return rows.map(r => formatNotificationRow(r, targets.get(r.id)));
 }
 
-/** Admin overview: returns all per-user notification rows with their recipient names and individual read states. */
+/** Admin overview: returns up to NOTIFICATION_LIMIT_PER_USER newest notification rows per recipient user. */
 export async function notificationsOfAll(_viewerUserId?: number) {
   const [rows] = await pool.query<any[]>(
-    `SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name
-     FROM ${CRM.applicationNotifications} n
-     LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
-     LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
-     LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
-     WHERE (a.id IS NULL OR a.deleted_at IS NULL)
-     ORDER BY n.created_at DESC
-     LIMIT ${NOTIFICATION_LIMIT}`,
+    `SELECT ranked.*
+     FROM (
+       SELECT n.*,p.company_name,a.application_number,st.code AS stage_code,st.name AS stage_name,
+              ROW_NUMBER() OVER (PARTITION BY n.recipient_user_id ORDER BY n.created_at DESC, n.id DESC) AS rn
+       FROM ${CRM.applicationNotifications} n
+       LEFT JOIN ${CRM.applications} a ON a.id=n.application_id
+       LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=n.application_id
+       LEFT JOIN ${CRM.frozenWorkflowStages} st ON st.id=n.stage_id
+       WHERE (a.id IS NULL OR a.deleted_at IS NULL)
+     ) ranked
+     WHERE ranked.rn <= ${NOTIFICATION_LIMIT_PER_USER}
+     ORDER BY ranked.created_at DESC, ranked.id DESC`,
   );
   const recipientUserIds = rows
     .map(r => r.recipient_user_id)

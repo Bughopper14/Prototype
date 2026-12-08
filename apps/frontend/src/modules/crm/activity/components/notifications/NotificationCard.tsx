@@ -84,23 +84,6 @@ export function NotificationCard({
             >
               {item.title}
             </span>
-            {item.authorityName && (
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: '#92400e',
-                  background: '#fef3c7',
-                  border: '1px solid #fde68a',
-                  borderRadius: 999,
-                  padding: '2px 8px',
-                  lineHeight: 1.3,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {item.authorityName}
-              </span>
-            )}
             {item.targetRecipient && (
               <span
                 style={{

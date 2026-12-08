@@ -255,7 +255,9 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
 
 /**
  * Resolves where clicking a notification should navigate based on `type`, `action`, `stageCode`, and ownership:
- * - Actionable items (`ACTION` / `REJECTED`) belonging to the signed-in user open Inbox deep-linked to the item.
+ * - Rejected items (`REJECTED`) belonging to the signed-in user open Inbox deep-linked to the item.
+ * - Waiting/approval items (`ACTION`, "Open Inbox") open the Application Workspace at Document Checklist (tab 9),
+ *   except Legal deed items which open the Legal tab (tab 5).
  * - Approved items (`APPROVED`), PIC assignments (`PIC` / `ASSIGNED`), or admin-inspected notifications for other users
  *   open the exact Application Workspace tab (`tabIndex`) and workflow stage (`stageCode`).
  */
@@ -272,16 +274,26 @@ export function resolveNotificationDestination(
   const appTab = item.tabIndex ?? resolveNotificationTab(item);
   const stage = item.stageCode || undefined;
 
-  const isActionable =
+  const isWaitingApproval =
     action === 'ACTION' ||
-    action === 'REJECTED' ||
     type === 'WORKFLOW_ACTION' ||
-    type.includes('REJECTED') ||
     lowerTitle.includes('waiting for your approval') ||
+    lowerTitle.includes('waiting for approval') ||
     lowerTitle.includes('needs your approval');
 
+  if (isWaitingApproval) {
+    return {
+      kind: 'application',
+      appId,
+      tab: appTab === 5 ? 5 : 9,
+      stage,
+    };
+  }
+
+  const isRejectedActionable = action === 'REJECTED' || type.includes('REJECTED');
+
   const isOwn = isOwnNotification(item, currentUser);
-  if (isActionable && (isOwn || Boolean(item.isLiveAction))) {
+  if (isRejectedActionable && (isOwn || Boolean(item.isLiveAction))) {
     return {kind: 'inbox', target: resolveNotificationInboxTarget(item)};
   }
 
@@ -336,7 +348,7 @@ export function getNotificationVisual(
       kind: 'waiting',
       bg: '#fef3c7',
       color: '#b45309',
-      actionLabel: 'Open Inbox',
+      actionLabel: tab === 5 ? 'Open Legal' : 'Open Application',
     };
   }
 
@@ -405,7 +417,9 @@ export function formatNotificationSubtitle(
 ): string {
   const appNo = String(item.applicationNumber || '').trim();
   const company = String(item.companyName || '').trim();
-  const msg = String(item.message || '').trim();
+  const msg = String(item.message || '')
+    .replace(/\s*\(CRM_[A-Z0-9_-]+\)/g, '')
+    .trim();
   const prefix = [appNo, company].filter(Boolean).join(' - ');
 
   if (!prefix) return msg;

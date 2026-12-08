@@ -11,7 +11,7 @@ import {useEffect, useRef, type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import './NotificationBubbleLayer.css';
 
-const AUTO_DISMISS_MS = 10_000;
+const AUTO_DISMISS_MS = 5_000;
 
 function BubbleCard({
   item,
