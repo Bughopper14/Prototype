@@ -43,6 +43,9 @@ def _log(message: str) -> None:
 
 # Milliseconds spent per stage of the document being read (reset for every document); process_document writes them as one line.
 _TIMING: Dict[str, float] = {}
+# what a refused scan read (boxes, markers, text), written with its [ocr-timing] line; cleared for every document
+_REFUSED: Dict[str, Any] = {}
+REFUSED_TEXT_MAX = 800
 
 
 def _tick(stage: str, started: float) -> None:
@@ -208,6 +211,10 @@ def _needs_orientation_retry(doc_type: str, boxes: Boxes) -> bool:
     return False
 
 
+# A KTP read well gives about 30 text boxes; a clean pass with fewer than this lost most of the card.
+KTP_MIN_CLEAN_BOXES = 8
+
+
 def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray]:
     """RapidOCR with use_cls=False fast path; falls back to auto-orientation/clean/raw only when needed."""
     if doc_type == "ktp":
@@ -220,7 +227,7 @@ def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np
         if iw >= ih * 1.1:
             clean_bgr, clean_gray, _ = DocumentPreprocessor.enhance_ktp_for_ocr(image)
             boxes = fast_nocls(clean_bgr)
-            if boxes and _has_nik_14_16(boxes) and DocumentPreprocessor.is_ktp_upright(clean_bgr, boxes):
+            if boxes and len(boxes) >= KTP_MIN_CLEAN_BOXES and _has_nik_14_16(boxes) and DocumentPreprocessor.is_ktp_upright(clean_bgr, boxes):
                 boxes = DocumentPreprocessor.refine_ktp_box_spacing(clean_gray, boxes, OCREngine.get_engine())
                 return boxes, clean_bgr
 
@@ -235,7 +242,8 @@ def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np
                 work_gray, boxes, OCREngine.get_engine()
             )
         # B&W/CamScanner PDFs can lose thin digits under cyan stripe cleaning: fall back or inject raw NIK when clean pass misses it.
-        if not boxes or not _has_nik_14_16(boxes):
+        # Small photos (a 250 px thumbnail) lose most words in the clean pass while the NIK survives: few boxes also try the raw read.
+        if not boxes or not _has_nik_14_16(boxes) or len(boxes) < KTP_MIN_CLEAN_BOXES:
             raw_boxes = fast_nocls(oriented)
             if raw_boxes:
                 raw_gray = cv2.cvtColor(oriented, cv2.COLOR_BGR2GRAY) if oriented.ndim == 3 else oriented
@@ -390,6 +398,9 @@ KITAS_FUZZY_MARKERS = (("TERBATAS", 6), ("PERMITCARD", 7))
 PASSPORT_MRZ = re.compile(r"P[<O0][A-Z]{3}[A-Z]*<<|<{6,}")
 
 
+NPWP_NUMBER_RE = re.compile(r"\b\d{2}[.,]\d{3}[.,]\d{3}[.,]\d[-.]\d{3}[.,]\d{3}\b")
+
+
 def _longest_common(text: str, word: str) -> int:
     return SequenceMatcher(None, text, word, autojunk=False).find_longest_match(0, len(text), 0, len(word)).size
 
@@ -423,6 +434,22 @@ def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
     - KTP uploads must carry a NIK label + 14-18 digit NIK number and not be NPWP/NIB/Passport/KITAS/FAP.
     - Passport uploads must carry PASSPORT/PASPOR/MRZ markers (and not be KITAS).
     - KITAS uploads must carry KITAS/Kartu Ijin|Izin Tinggal Terbatas/NIORA markers (and not be Passport/NIB/NPWP)."""
+    m = _document_markers(boxes)
+    is_nib, is_fap, has_npwp_marker, has_kitas, has_passport = m["nib"], m["fap"], m["npwp_words"], m["kitas"], m["passport"]
+
+    if kind == "nib":
+        return "" if is_nib else "not_nib"
+
+    if kind == "ktp":
+        if is_nib or is_fap or has_npwp_marker or has_kitas or has_passport:
+            return "not_ktp"
+        return "" if (m["nik_label"] and m["nik_number"]) else "not_ktp"
+
+    return _wrong_document_rest(kind, boxes, sub_type, m)
+
+
+def _document_markers(boxes: Boxes) -> Dict[str, bool]:
+    """What the text of a scan carries, as the document checks see it (also written to the log when a scan is refused)."""
     text = " ".join(str(b.get("text") or "") for b in boxes).upper()
     squashed = re.sub(r"[^A-Z0-9<]", "", text)
     alpha_squashed = squashed.replace("0", "O")
@@ -438,6 +465,9 @@ def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
         or "NOMORPOKOKWAJIBPAJAK" in alpha_squashed
         or "DIREKTORATJENDERALPAJAK" in alpha_squashed
         or "WAJIBPAJAK" in alpha_squashed
+        # small or blurred cards: the word misread ("NPVP", "NPWF") or only the number in its NPWP form 99.999.999.9-999.999
+        or bool(re.search(r"\bNP[WV][PF]\b", text))
+        or bool(NPWP_NUMBER_RE.search(text))
     )
     # Guard KITAS fuzzy matches ("TERBATAS") against NIB ("Perseroan Terbatas") / NPWP / FAP documents
     has_kitas = (not is_nib and not is_fap and not has_npwp_marker) and (
@@ -453,16 +483,20 @@ def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
         or bool(re.search(r"PASS?P[O0A][AR]T", squashed))
         or bool(PASSPORT_MRZ.search(squashed))
     )
+    return {
+        "nib": is_nib,
+        "fap": is_fap,
+        "npwp_words": has_npwp_marker,
+        "kitas": has_kitas,
+        "passport": has_passport,
+        "nik_label": bool(re.search(r"(?<![A-Z])(?:N[I1LT!|]K|M[I1L]K)(?:\s*[:?.：\-]*\s*\d{6,}|\b)", text)),
+        "nik_number": _has_nik_14_16(boxes),
+    }
 
-    if kind == "nib":
-        return "" if is_nib else "not_nib"
 
-    if kind == "ktp":
-        if is_nib or is_fap or has_npwp_marker or has_kitas or has_passport:
-            return "not_ktp"
-        has_nik_label = bool(re.search(r"(?<![A-Z])(?:N[I1LT!|]K|M[I1L]K)(?:\s*[:?.：\-]*\s*\d{6,}|\b)", text))
-        return "" if (has_nik_label and _has_nik_14_16(boxes)) else "not_ktp"
-
+def _wrong_document_rest(kind: str, boxes: Boxes, sub_type: str, m: Dict[str, bool]) -> str:
+    """The checks of _wrong_document for NPWP, passport and KITAS."""
+    is_nib, is_fap, has_npwp_marker, has_kitas, has_passport = m["nib"], m["fap"], m["npwp_words"], m["kitas"], m["passport"]
     if kind == "npwp":
         sub = sub_type.upper()
         is_company_target = sub == "NPWPUSAHA"
@@ -535,6 +569,7 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
     """Reads one document and writes one `[ocr-timing]` line (JSON) to stderr: where the time went (render, OCR, the rest) and how it ended.
     The API forwards that line to its log."""
     _TIMING.clear()
+    _REFUSED.clear()
     started = time.perf_counter()
     result: Dict[str, Any] = {}
     failure = ""
@@ -558,6 +593,7 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
             "render_ms": round(render),
             "other_ms": round(max(0.0, total - ocr - render)),
             "error": failure or result.get("error") or "",
+            **({"refused": {"mismatch": result.get("type_mismatch"), **_REFUSED}} if _REFUSED else {}),
         }, ensure_ascii=False) + "\n")
         sys.stderr.flush()
 
@@ -661,6 +697,13 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
             "not_kitas": "The uploaded file is not a valid KITAS document. Please upload an official KITAS document.",
         }
         err_msg = err_map.get(wrong)
+        # for the log only (never sent to the screen): what was read and which markers the checks found, so a refusal can be explained
+        _REFUSED.update(
+            boxes=len(boxes),
+            markers={k: v for k, v in _document_markers(boxes).items()},
+            # " ~ " between the boxes: the log columns are split by "|"
+            text=" ~ ".join(str(b.get("text") or "").replace("\n", " ").replace("|", "/") for b in boxes)[:REFUSED_TEXT_MAX],
+        )
         return {
             "status": "wrong_document",
             "doc_type": doc_type,

@@ -62,7 +62,20 @@ export const appLog = {
 };
 
 /** What the Python worker reports about one document: how the time was spent. */
-export type OcrTiming = {type: string; file: string; status: string; pages?: number; boxes?: number; total_ms: number; ocr_ms: number; render_ms: number; other_ms: number; error?: string};
+export type OcrTiming = {
+  type: string;
+  file: string;
+  status: string;
+  pages?: number;
+  boxes?: number;
+  total_ms: number;
+  ocr_ms: number;
+  render_ms: number;
+  other_ms: number;
+  error?: string;
+  /** Only when the scan was refused as the wrong document: what was read and which markers the checks found. */
+  refused?: {mismatch?: string; boxes?: number; markers?: Record<string, boolean>; text?: string};
+};
 
 /** The `[ocr-timing]` line the worker writes after every document (JSON), or null for any other line. */
 export function parseOcrTiming(line: string): OcrTiming | null {
@@ -76,7 +89,18 @@ export function parseOcrTiming(line: string): OcrTiming | null {
 
 /** "3 page(s), 95 text boxes; render 0ms, OCR 2030ms, other 47ms": where the time of one scan went. */
 export function describeOcrTiming(t: OcrTiming) {
-  return `${t.pages ?? '?'} page(s), ${t.boxes ?? '?'} text boxes; render ${t.render_ms}ms, OCR ${t.ocr_ms}ms, other ${t.other_ms}ms`;
+  const boxes = t.boxes ?? t.refused?.boxes;
+  const timing = `${t.pages ?? '?'} page(s), ${boxes ?? '?'} text boxes; render ${t.render_ms}ms, OCR ${t.ocr_ms}ms, other ${t.other_ms}ms`;
+  return t.refused ? `${timing}; ${describeRefusal(t.refused)}` : timing;
+}
+
+/** `refused not_ktp; found: nik_number; missing: nik_label, ...; read: "PROVINSI DKI JAKARTA ~ ..."`: why a scan was refused. */
+function describeRefusal(r: NonNullable<OcrTiming['refused']>) {
+  const markers = Object.entries(r.markers || {});
+  const found = markers.filter(([, v]) => v).map(([k]) => k);
+  const missing = markers.filter(([, v]) => !v).map(([k]) => k);
+  const text = String(r.text || '').replace(/\s+/g, ' ').trim();
+  return `refused ${r.mismatch || '?'}; found: ${found.join(', ') || 'none'}; missing: ${missing.join(', ') || 'none'}; read: "${text}"`;
 }
 
 /** OCR scans take seconds by nature: they are only marked slow after this long. */
