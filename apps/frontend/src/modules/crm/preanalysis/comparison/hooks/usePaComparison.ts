@@ -12,9 +12,12 @@ import {buildPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-compariso
 /** The checklist item of the Pre-analysis document of an application. */
 export function findPreAnalysisDocument(a: any): any {
   const docs: any[] = Array.isArray(a?.documentChecks) ? a.documentChecks : Array.isArray(a?.documents) ? a.documents : [];
+  // the QA document (PREANALYSIS-QA) sits on the same stage and its code contains PREANALYSIS: it is never the signed Pre-analysis
+  const signed = docs.filter(d => String(d.documentCode || '').toUpperCase() !== 'PREANALYSIS-QA');
   return (
-    docs.find(d => ['PRE-ANALYSIS', 'PREANALYSIS', 'PRE_ANALYSIS'].includes((d.stageCode || '').toUpperCase())) ||
-    docs.find(d => (d.documentCode || '').includes('PRE_ANALYSIS') || (d.documentCode || '').includes('PREANALYSIS')) ||
+    signed.find(d => String(d.documentCode || '').toUpperCase() === 'PREANALYSIS') ||
+    signed.find(d => ['PRE-ANALYSIS', 'PREANALYSIS', 'PRE_ANALYSIS'].includes((d.stageCode || '').toUpperCase())) ||
+    signed.find(d => (d.documentCode || '').includes('PRE_ANALYSIS') || (d.documentCode || '').includes('PREANALYSIS')) ||
     null
   );
 }
