@@ -417,7 +417,9 @@ export function formatNotificationSubtitle(
 ): string {
   const appNo = String(item.applicationNumber || '').trim();
   const company = String(item.companyName || '').trim();
-  const msg = String(item.message || '').trim();
+  const msg = String(item.message || '')
+    .replace(/\s*\(CRM_[A-Z0-9_-]+\)/g, '')
+    .trim();
   const prefix = [appNo, company].filter(Boolean).join(' - ');
 
   if (!prefix) return msg;
