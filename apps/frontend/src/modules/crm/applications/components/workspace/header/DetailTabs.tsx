@@ -25,7 +25,7 @@ function resolveSelectedStageCode(a: any, activeStage: string, activeStageCode: 
 }
 
 export function DetailTabs() {
-  const {a, notify, tab, setTab, draft, setError, tabs, tabOrder, activeStage, activeStageCode, missingByStage} = useWorkspace();
+  const {a, tab, setTab, draft, setError, tabs, tabOrder, activeStage, activeStageCode, missingByStage} = useWorkspace();
   const stageProgress = (a?.stageProgress || []) as any[];
   const wfStages = (a?.workflow?.stages || []) as any[];
   const selectedStageCode = resolveSelectedStageCode(a, activeStage, activeStageCode);
@@ -52,7 +52,7 @@ export function DetailTabs() {
           className={tab === id ? 'active' : ''}
           onClick={() => {
             if (draft.isNew && !OPEN_BEFORE_SAVE.includes(id)) {
-              notify('Please save the application (FAP Stage) before opening other tabs.');
+              setError('Please save the application (FAP Stage) before opening other tabs.');
               return;
             }
             setTab(id);

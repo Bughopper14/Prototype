@@ -1,4 +1,5 @@
 /** Preview, upload and delete stage files; save FAP remarks; approve, dismiss or re-run the FAP comparison. */
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {currentAllowedDocumentFileTypes} from '@/shared/master-data';
@@ -123,6 +124,7 @@ export function useDocumentFileActions({
     try {
       const updated = await api(`/applications/${a.id}/documents/files/${fileId}`, 'DELETE');
       onChange(updated);
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
 
       const isFap = item.code === FAP_CODE;
       const updatedFap = (updated.documentChecks || []).find((d: any) => d.documentCode === FAP_CODE);

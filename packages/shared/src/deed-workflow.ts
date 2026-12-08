@@ -1,5 +1,6 @@
 import {validateInput} from './input-validation';
-import {legalDeedFields} from './fields';
+import {legalDeedFields, stakeholderFields} from './fields';
+import {FORM_SECTION} from './form-rules';
 /**
  * Deed approval states, the values of crm_fap_legal_deeds.approval_status. NOT_STARTED means the deed was never
  * submitted. REJECTED covers a deed rejected by a level, and a deed opened again by the rejection of its stage or group: it is
@@ -306,3 +307,102 @@ export const COMPARISON_PROFILES = [
 export type ComparisonProfile = (typeof COMPARISON_PROFILES)[number];
 export const comparisonProfileOfSection = (section?: string | null): ComparisonProfile | undefined => COMPARISON_PROFILES.find(p => p.section === section);
 export const comparisonProfileOfDocument = (document?: string | null): ComparisonProfile | undefined => COMPARISON_PROFILES.find(p => p.document === document);
+
+export type DeedMandatoryField = {key: string; label: string};
+export type DeedStakeholderGap = {index: number; name: string; fields: DeedMandatoryField[]};
+export type DeedMandatoryGaps = {
+  deedMissing: DeedMandatoryField[];
+  stakeholderMissing: DeedStakeholderGap[];
+};
+
+/** Treats blank strings, whitespace, and UI placeholders ('-' or '00000' for postalCode) as empty. */
+export function isStakeholderFieldEmpty(key: string, rawVal: unknown): boolean {
+  const s = rawVal === undefined || rawVal === null ? '' : String(rawVal).trim();
+  if (!s || s === '-') return true;
+  if (key === 'postalCode' && s === '00000') return true;
+  return false;
+}
+
+function isDeedFieldEmpty(key: string, deed: any): boolean {
+  if (key === 'type') return !['establishment', 'amendment'].includes(String(deed?.type || '').toLowerCase());
+  if (key === 'remarkCategoryIds') {
+    const ids = Array.isArray(deed?.remarkCategoryIds) ? deed.remarkCategoryIds.filter(Boolean) : [];
+    return ids.length === 0 && !String(deed?.remarkCategoryId || '').trim();
+  }
+  if (key === 'remarks') {
+    return !String(deed?.remarks || '')
+      .replace(/<[^>]*>/g, '')
+      .trim();
+  }
+  const v = deed?.[key];
+  return v === undefined || v === null || String(v).trim() === '';
+}
+
+const DEED_FIELD_ORDER: {key: string; label: string}[] = [
+  {key: 'type', label: 'Deed Type'},
+  ...legalDeedFields.map(f => ({key: f.key, label: f.label})),
+  {key: 'remarkCategoryIds', label: 'Remarks Categories'},
+  {key: 'remarks', label: 'Remarks'},
+];
+
+/** Evaluates workflow-mandatory Deed (LEGAL-DEEDS-AMENDMENTS) and Stakeholder (SHAREHOLDERS-MANAGEMENT) fields for a single deed. */
+export function deedMandatoryGaps(
+  deed: any,
+  options: {
+    deedMandatoryKeys: Iterable<string>;
+    stakeholderMandatoryKeys: Iterable<string>;
+    deedLabels?: Record<string, string>;
+    stakeholderLabels?: Record<string, string>;
+  },
+): DeedMandatoryGaps {
+  const deedKeys = new Set(options.deedMandatoryKeys);
+  const shKeys = new Set(options.stakeholderMandatoryKeys);
+  const deedMissing: DeedMandatoryField[] = [];
+  for (const f of DEED_FIELD_ORDER) {
+    if (!deedKeys.has(f.key)) continue;
+    if (isDeedFieldEmpty(f.key, deed)) {
+      deedMissing.push({key: f.key, label: options.deedLabels?.[f.key] || f.label});
+    }
+  }
+
+  const stakeholderMissing: DeedStakeholderGap[] = [];
+  const people: any[] = Array.isArray(deed?.stakeholders) ? deed.stakeholders : [];
+  const activeShFields = stakeholderFields.filter(f => f.required !== false && !f.locked && shKeys.has(f.key));
+  for (let i = 0; i < people.length; i++) {
+    const s = people[i];
+    const missing: DeedMandatoryField[] = [];
+    for (const f of activeShFields) {
+      if (isStakeholderFieldEmpty(f.key, s?.[f.key])) {
+        missing.push({key: f.key, label: options.stakeholderLabels?.[f.key] || f.label});
+      }
+    }
+    if (missing.length) {
+      const displayName =
+        [s?.firstName, s?.middleName, s?.lastName].map(x => String(x || '').trim()).filter(Boolean).join(' ') ||
+        String(s?.name || '').trim() ||
+        `Stakeholder ${i + 1}`;
+      stakeholderMissing.push({index: i, name: displayName, fields: missing});
+    }
+  }
+  return {deedMissing, stakeholderMissing};
+}
+
+/** Formats a clear user-facing error message explaining missing mandatory deed or stakeholder fields. */
+export function formatDeedMandatoryError(deed: any, gaps: DeedMandatoryGaps): string {
+  const no = String(deed?.deedNumber || '').trim();
+  const prefix = `Cannot request approval / submit${no ? ` Deed ${no}` : ' this deed'}:`;
+  const parts: string[] = [];
+  if (gaps.deedMissing.length) {
+    parts.push(`mandatory deed fields are empty (${gaps.deedMissing.map(f => f.label).join(', ')})`);
+  }
+  if (gaps.stakeholderMissing.length) {
+    const shText = gaps.stakeholderMissing
+      .map(s => `${s.name}: ${s.fields.map(f => f.label).join(', ')}`)
+      .join('; ');
+    parts.push(`mandatory stakeholder fields are empty (${shText})`);
+  }
+  if (!parts.length) return '';
+  return `${prefix} ${parts.join(' and ')}. Fill all mandatory fields first.`;
+}
+
+export const STAKEHOLDER_SECTION_CODE = FORM_SECTION.STAKEHOLDERS;

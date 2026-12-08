@@ -639,8 +639,8 @@ svg.up { transform: rotate(180deg); }
 
 
 /* Customize checklist dialog */
-.cc-modal { width: min(620px, 94vw); }
-.cc-body { display: grid; gap: 16px; padding: 4px 22px 22px; max-height: 78vh; overflow: auto; }
+.modal.cc-modal { width: min(740px, 88vw) !important; height: min(580px, 84vh) !important; max-height: 84vh !important; }
+.cc-body { display: grid; align-content: start; gap: 16px; padding: 4px 22px 22px; flex: 1 1 auto; min-height: 0; overflow: auto; }
 .cc-intro { margin: 0; color: #64748b; font-size: 14px; }
 .cc-list h4 { margin: 0 0 8px; font-size: 13px; color: #334155; text-transform: uppercase; letter-spacing: .04em; }
 .cc-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

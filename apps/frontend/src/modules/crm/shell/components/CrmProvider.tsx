@@ -45,6 +45,8 @@ type CrmContextValue = {
   addCustomer: (customer: any) => void;
   loading: boolean;
   error: string;
+  actionError: {id: number; message: string} | null;
+  clearActionError: () => void;
   reload: () => Promise<void>;
   notify: (message: string, tone?: 'info' | 'error') => void;
   confirm: (ask: ConfirmAsk) => Promise<boolean>;
@@ -115,6 +117,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [activitiesLoaded, setActivitiesLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState<{id: number; message: string} | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [newAppModal, setNewAppModal] = useState<{open: boolean; customerId?: string}>({open: false});
   const [recentlyCreatedAppId, setRecentlyCreatedAppId] = useState<string | null>(null);
@@ -180,22 +183,21 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     void refreshNotifications();
   }, [user, refreshNotifications]);
 
+  const clearActionError = useCallback(() => {
+    setActionError(null);
+  }, []);
+
+  useEffect(() => {
+    if (!actionError) return;
+    const timer = window.setTimeout(() => setActionError(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [actionError]);
+
   const notify = useCallback((message: string, tone?: 'info' | 'error') => {
     const resolvedTone = tone ?? (/^(failed|could not|error|cannot)/i.test(message.trim()) ? 'error' : 'info');
-    const item: SystemNotificationItem = {
-      id: `toast:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
-      companyName: '',
-      type: resolvedTone === 'error' ? 'ALERT' : 'SYSTEM',
-      action: resolvedTone === 'error' ? 'ERROR' : 'SAVED',
-      title: message,
-      message: '',
-      priority: resolvedTone === 'error' ? 'high' : 'normal',
-      createdAt: new Date().toISOString(),
-      isLiveAction: true,
-      isRead: false,
-      readAt: null,
-    };
-    setLiveBubbles(prev => [item, ...prev].slice(0, 6));
+    // Only notifications saved in crm_application_notifications appear as notification bubbles; local actions stay quiet unless an error needs attention.
+    if (resolvedTone !== 'error') return;
+    setActionError({id: Date.now(), message});
   }, []);
 
   const reload = useCallback(async () => {
@@ -392,22 +394,6 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       setNewAppModal({open: false});
       await reload();
       setRecentlyCreatedAppId(created.id);
-      const item: SystemNotificationItem = {
-        id: `created:${created.id}:${Date.now()}`,
-        applicationId: created.id,
-        applicationNumber: created.applicationNumber,
-        companyName: created.companyName,
-        tabIndex: 0,
-        type: 'APPLICATION',
-        action: 'CREATED',
-        title: 'Application created',
-        message: 'Choose FAP or Pre-analysis',
-        createdAt: new Date().toISOString(),
-        isLiveAction: true,
-        isRead: false,
-        readAt: null,
-      };
-      setLiveBubbles(prev => [item, ...prev.filter(x => x.id !== item.id)].slice(0, 6));
       // Ensure the user lands on All Applications without pre-selecting any stage
       if (pathname !== CRM_PAGES[1].href) {
         navigate(CRM_PAGES[1].href);
@@ -454,6 +440,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     addCustomer: customer => setCustomers(previous => [customer, ...previous]),
     loading,
     error,
+    actionError,
+    clearActionError,
     reload,
     notify,
     confirm,

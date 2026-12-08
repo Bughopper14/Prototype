@@ -9,7 +9,7 @@ import {SCREEN, useMasterData, workflowStages} from '@/shared/master-data';
 const SCREEN_TAB: Record<string, number> = {[SCREEN.FAP]: 0, [SCREEN.PRE_ANALYSIS]: 8, [SCREEN.DOCUMENTS]: 6};
 
 export function ChevronStepper() {
-  const {a, notify, activeStage, setActiveStage, activeStageCode, setActiveStageCode, tab, setTab, draft} =
+  const {a, setError, activeStage, setActiveStage, activeStageCode, setActiveStageCode, tab, setTab, draft} =
     useWorkspace();
   const master = useMasterData();
   // The stages of the application's workflow (an application without one falls back to the Master Data stages).
@@ -37,7 +37,7 @@ export function ChevronStepper() {
             title={needsSave ? 'Please save the application first' : `Switch to ${stage.name}`}
             onClick={() => {
               if (needsSave) {
-                notify(`Please save the application first to open the ${stage.name} stage.`);
+                setError(`Please save the application first to open the ${stage.name} stage.`);
                 return;
               }
               setActiveStageCode(stage.value);

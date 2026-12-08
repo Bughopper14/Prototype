@@ -65,7 +65,7 @@ export interface NpwpOcrModalProps {
     sourceFileName?: string;
     tempKey?: string;
   }) => void;
-  notify?: (msg: string) => void;
+  notify?: (msg: string, tone?: 'info' | 'error') => void;
   applicationId?: string;
   /** The application as the form holds it now (also what is not saved yet); shown in the pop-up before what is saved on the server. */
   current?: any;
@@ -181,7 +181,6 @@ export function NpwpOcrModal({
     if (!detected || !npwpAllowedTypes.includes(detected)) {
       const msg = `Only ${npwpAcceptLabel} files are supported for NPWP.`;
       setErrorMessage(msg);
-      notify?.(msg);
       return false;
     }
     return true;
@@ -223,7 +222,6 @@ export function NpwpOcrModal({
       if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
         setOcrLoading(false);
         setErrorMessage(null);
-        notify?.(res.message || `Document ${f.name} uploaded. Fill the NPWP fields manually.`);
         return;
       }
       if (res && res.data) {
@@ -246,7 +244,6 @@ export function NpwpOcrModal({
         setOcrLoading(false);
         const msg = backendErr?.message || 'The file could not be processed by OCR';
         setErrorMessage(msg);
-        notify?.(msg);
         return;
       }
     }
@@ -275,9 +272,7 @@ export function NpwpOcrModal({
             });
             setCustomFields({});
             setOcrLoading(false);
-            if (npwpFinal) {
-              if (notify) notify(`✓ NPWP document ${f.name} successfully scanned`);
-            } else {
+            if (!npwpFinal) {
               setErrorMessage('The NPWP number could not be read from the image. You can enter it manually beside it.');
             }
           } catch (cErr: any) {
@@ -305,9 +300,7 @@ export function NpwpOcrModal({
     setCustomFields(extractedCustom);
     setOcrLoading(false);
 
-    if (extractedNpwp) {
-      if (notify) notify(`✓ NPWP document ${f.name} successfully scanned`);
-    } else if (!errorMessage) {
+    if (!extractedNpwp && !errorMessage) {
       setErrorMessage('The NPWP number could not be read. Check the file or enter it manually on the form.');
     }
   };
@@ -358,7 +351,7 @@ export function NpwpOcrModal({
       Promise.resolve()
         .then(() => (tempKey ? api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}) : null))
         .catch(e => {
-          notify?.(e.message || 'The NPWP scan was not added to the document checklist.');
+          notify?.(e.message || 'The NPWP scan was not added to the document checklist.', 'error');
           return null;
         })
         .then(kept =>
@@ -371,10 +364,10 @@ export function NpwpOcrModal({
         .then(updated => {
           if (updated && onDocumentUploaded) onDocumentUploaded(updated);
         })
-        .catch(e => notify?.(e.message || 'The company NPWP data could not be saved.'));
+        .catch(e => notify?.(e.message || 'The company NPWP data could not be saved.', 'error'));
     } else if (tempKey) {
       api('/ocr/keep', 'POST', {temp_key: tempKey, doc_type: 'npwp'}).catch(e =>
-        notify?.(e.message || 'The NPWP scan was not added to the document checklist.'),
+        notify?.(e.message || 'The NPWP scan was not added to the document checklist.', 'error'),
       );
     }
 
@@ -391,7 +384,7 @@ export function NpwpOcrModal({
     const d = await rescanSavedFile(saved.fileUrl, saved.fileName, 'npwp', 'NPWPUSAHA', applicationId);
     setOcrLoading(false);
     if (!d) {
-      notify?.('The saved NPWP file could not be scanned.');
+      notify?.('The saved NPWP file could not be scanned.', 'error');
       return;
     }
     const scanned = {
@@ -405,15 +398,12 @@ export function NpwpOcrModal({
       tanggalTerdaftar: d.tanggal_terdaftar || '',
     };
     const next = {...formData};
-    let filled = 0;
     (Object.keys(scanned) as (keyof typeof scanned)[]).forEach(k => {
       if (!formData[k] && scanned[k]) {
         next[k] = scanned[k];
-        filled++;
       }
     });
     setFormData(next);
-    notify?.(filled ? `✓ ${filled} empty fields filled from the saved file` : 'No new data found in the saved file.');
   };
   const filledCount = Object.values(formData).filter(v => Boolean(v && v.trim())).length;
 

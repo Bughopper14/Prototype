@@ -7,6 +7,7 @@
  * can carry it without knowing any authority name. What it shows comes from the backend: the round of this place and, for each step,
  * `canAct` (the person holds the authority of the step). One review button (the dialog holds Approve and Reject) is drawn only when `canAct` is true.
  */
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {DEED_SECTION} from '@liugong/shared';
@@ -65,6 +66,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
     setBusy(true);
     try {
       onChange(await api(path, 'POST', body));
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(done);
     } catch (e: any) {
       notify(e.message || 'Could not complete this', 'error');

@@ -29,6 +29,7 @@ export function useSaveApplication({
   a,
   user,
   onChange,
+  onSaved,
   notify,
 }: {
   customerCategory: string;
@@ -49,6 +50,7 @@ export function useSaveApplication({
   a: any;
   user: any;
   onChange: (a: any) => void;
+  onSaved?: () => void;
   notify: (s: string) => void;
 }) {
   async function save() {
@@ -190,7 +192,7 @@ export function useSaveApplication({
       setDraft((prev: any) => ({...prev, ...nextApp}));
       setCustomerDraft((prev: any) => ({...prev, ...customerPayload}));
       onChange(nextApp);
-      notify('Changes saved successfully');
+      onSaved?.();
       // the server records what the save changed: the activity lists read it again
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
     } catch (e: any) {

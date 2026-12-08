@@ -98,6 +98,7 @@ export function useApplicationWorkspace({
   const [tab, setTab] = useState(resolvedInitialTab),
     [draft, setDraft] = useState<any>(() => initDraftBase(a)),
     [busy, setBusy] = useState(false),
+    [saveStatus, setSaveStatus] = useState<'idle' | 'saved'>('idle'),
     [error, setError] = useState(''),
     [decision, setDecision] = useState<{stepId: string; step: string; kind: 'APPROVED' | 'REJECTED'} | null>(null),
     [submitStageCode, setSubmitStageCode] = useState<string | null>(null),
@@ -241,7 +242,29 @@ export function useApplicationWorkspace({
       stageProgress: updated.stageProgress ?? latestApp.current.stageProgress,
       activities: updated.activities ?? latestApp.current.activities,
       fapStageApproved: updated.fapStageApproved ?? latestApp.current.fapStageApproved,
+      customer: updated.customer ?? latestApp.current.customer,
+      latestDeedNo: updated.latestDeedNo !== undefined ? updated.latestDeedNo : latestApp.current.latestDeedNo,
+      latestDeedDate: updated.latestDeedDate !== undefined ? updated.latestDeedDate : latestApp.current.latestDeedDate,
+      experienceYears: updated.experienceYears !== undefined ? updated.experienceYears : latestApp.current.experienceYears,
+      experienceMonths: updated.experienceMonths !== undefined ? updated.experienceMonths : latestApp.current.experienceMonths,
     };
+    if (updated.customer !== undefined) {
+      setCustomerDraft((prev: any) => ({
+        ...(prev || {}),
+        establishmentActNo: updated.customer?.establishmentActNo || '',
+        establishmentDate: updated.customer?.establishmentDate || '',
+      }));
+    }
+    setDraft((prev: any) => ({
+      ...prev,
+      latestDeedNo: updated.latestDeedNo ?? '',
+      latestDeedDate: updated.latestDeedDate ?? '',
+      customer: {
+        ...(prev?.customer || {}),
+        establishmentActNo: updated.customer?.establishmentActNo || '',
+        establishmentDate: updated.customer?.establishmentDate || '',
+      },
+    }));
     checklistOnly.current = next;
     onChange(next);
   };
@@ -296,10 +319,17 @@ export function useApplicationWorkspace({
     a,
     user,
     onChange,
+    onSaved: () => setSaveStatus('saved'),
     notify,
   });
 
-  const {handlePrintFap} = usePrintFap({a, draft, tab, notify, setBusy, save});
+  useEffect(() => {
+    if (saveStatus !== 'saved') return;
+    const t = window.setTimeout(() => setSaveStatus('idle'), 4000);
+    return () => window.clearTimeout(t);
+  }, [saveStatus]);
+
+  const {handlePrintFap} = usePrintFap({a, draft, tab, setError, setBusy, save});
 
   const newApplication = useNewApplication({
     customers,
@@ -319,7 +349,6 @@ export function useApplicationWorkspace({
     setTab,
     onChange,
     onCustomerCreated,
-    notify,
   });
 
   const p = draft.proposal || {...blank(proposalFields), units: []};
@@ -393,6 +422,7 @@ export function useApplicationWorkspace({
     setDraft,
     busy,
     setBusy,
+    saveStatus,
     error,
     setError,
     decision,

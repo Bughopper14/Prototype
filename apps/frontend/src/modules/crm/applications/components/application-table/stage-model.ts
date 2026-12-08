@@ -1,7 +1,7 @@
 export type StageDocItem = {
   code?: string;
   name: string;
-  status: 'Uploaded' | 'Not uploaded' | 'Rejected' | 'Optional';
+  status: 'Uploaded' | 'Not uploaded' | 'Rejected' | 'Optional' | 'Approved' | 'In approval' | 'Ready to submit' | 'Submitted';
   isUploaded?: boolean;
   isMandatory?: boolean;
 };

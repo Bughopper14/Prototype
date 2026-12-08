@@ -25,6 +25,7 @@ const fileModel = (f: any, who: (id: unknown) => string | null, isCurrent = true
   isCurrent,
   fileSize: Number(f.file_size),
   mimeType: f.mime_type,
+  uploadedById: f.uploaded_by ? Number(f.uploaded_by) : null,
   uploadedBy: who(f.uploaded_by),
   createdAt: f.uploaded_at || f.created_at,
   approvalStatus: (f.approval_status as string | undefined) || 'NOT_STARTED',

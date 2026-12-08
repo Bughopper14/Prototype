@@ -49,6 +49,8 @@ export function CrmShell({children}: {children: ReactNode}) {
     customers,
     loading,
     error,
+    actionError,
+    clearActionError,
     reload,
     notify,
     newAppModal,
@@ -232,6 +234,20 @@ export function CrmShell({children}: {children: ReactNode}) {
           onClose={closeNewApplication}
           onCreated={completeNewApplication}
         />
+      )}
+
+      {actionError && (
+        <div className="toast toast-error" role="alert">
+          <span>{actionError.message}</span>
+          <button
+            type="button"
+            className="toast-close"
+            onClick={clearActionError}
+            aria-label="Dismiss error"
+          >
+            <X size={15} />
+          </button>
+        </div>
       )}
 
       <NotificationBubbleLayer />

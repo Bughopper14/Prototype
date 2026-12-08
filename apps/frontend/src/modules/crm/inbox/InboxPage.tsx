@@ -64,7 +64,7 @@ export default function InboxPage() {
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
-  const [sortOrder, setSortOrder] = useState<'oldest' | 'newest'>('oldest');
+  const [sortOrder, setSortOrder] = useState<'oldest' | 'newest'>('newest');
   const [docQuickFilter, setDocQuickFilter] = useState<DocQuickFilter>('ALL');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -145,7 +145,7 @@ export default function InboxPage() {
     const inApprovals = data.approvalApps.some(a => a.id === deepLink.appId);
 
     let nextTab: InboxTab = deepLink.tab ?? 'documents';
-    if (nextTab === 'documents' && !inDocs && !deepLink.doc && !deepLink.checklistId) {
+    if (nextTab === 'documents' && !inDocs) {
       if (inApprovals) nextTab = 'approvals';
       else if (inSubmit) nextTab = 'submit';
     } else if (nextTab === 'submit' && !inSubmit && inDocs && (deepLink.doc || deepLink.checklistId)) {
@@ -258,10 +258,15 @@ export default function InboxPage() {
       if (deepLink.doc && String(doc.documentCode || '').toUpperCase() === deepLink.doc.toUpperCase()) return true;
       if (deepLink.hint) {
         const h = deepLink.hint.toLowerCase();
-        return (
+        if (
           String(doc.documentName || '').toLowerCase().includes(h) ||
           String(doc.documentCode || '').toLowerCase().includes(h)
-        );
+        ) {
+          return true;
+        }
+      }
+      if (!deepLink.doc && !deepLink.checklistId && deepLink.stage) {
+        return String(doc.stageCode || '').toUpperCase() === deepLink.stage.toUpperCase();
       }
       return false;
     },
@@ -308,7 +313,7 @@ export default function InboxPage() {
       if (targetEl) targetEl.scrollIntoView({behavior: 'smooth', block: 'center'});
       const selectedCard = document.querySelector('.inbox-app-card.is-selected');
       if (selectedCard) selectedCard.scrollIntoView({behavior: 'smooth', block: 'nearest'});
-      scrolledHighlightRef.current = renderKey;
+      if (targetEl || selectedCard) scrolledHighlightRef.current = renderKey;
     });
     return () => window.cancelAnimationFrame(raf);
   }, [loading, deepLink.appId, deepLink.key, tab, selectedApp]);
@@ -673,8 +678,8 @@ export default function InboxPage() {
             value={sortOrder}
             onChange={e => setSortOrder(e.target.value as 'oldest' | 'newest')}
           >
-            <option value="oldest">Sort: Oldest first</option>
             <option value="newest">Sort: Newest first</option>
+            <option value="oldest">Sort: Oldest first</option>
           </select>
         </div>
 

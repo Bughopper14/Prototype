@@ -6,6 +6,7 @@ import {userId} from '../../../core/db/user-id';
 import {ensure} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {notifyUsers} from '../activity/notifications';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
 import {assertCanViewApplication} from '../applications/application-visibility';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
@@ -93,7 +94,7 @@ export class DocumentOverridesService {
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
     const [[ov]] = await this.db.pool.query<any[]>(
-      `SELECT stage_code,action,custom_name,document_code FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      `SELECT stage_code,action,custom_name,document_code,added_by_user_id FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
       [overrideId, app.id],
     );
     await this.db.transaction(async conn => {
@@ -111,6 +112,27 @@ export class DocumentOverridesService {
       },
       actor,
     );
+    if (ov) {
+      const actorLabel = actor.name || actor.username || 'Team member';
+      const docLabel = ov.custom_name || ov.document_code || 'Document';
+      const recipients = [ov.added_by_user_id, app.mkt_pic_id, app.created_by]
+        .map(Number)
+        .filter(n => Number.isInteger(n) && n > 0);
+      await notifyUsers(
+        recipients,
+        actor,
+        {
+          applicationId: app.id,
+          stageCode: ov.stage_code ?? null,
+          type: 'DOCUMENT',
+          action: 'DELETED',
+          title: `${ov.action === 'ADD' ? 'Document requirement deleted' : 'Document removal deleted'}: ${docLabel}`,
+          message: `${docLabel} deleted by ${actorLabel}`,
+        },
+        undefined,
+        {includeActor: true},
+      );
+    }
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }
 

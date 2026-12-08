@@ -65,11 +65,13 @@ function BubbleCard({
   } as CSSProperties;
   const clickable = Boolean(item.applicationId);
 
+  const isRejected = visual.kind === 'rejected';
+
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`notif-bubble notif-bubble--compact-chip ${clickable ? 'is-clickable' : ''}`}
+      className={`notif-bubble notif-bubble--compact-chip ${isRejected ? 'notif-bubble--rejected' : ''} ${clickable ? 'is-clickable' : ''}`}
       style={styleVars}
       onClick={() => {
         onDismiss(item.id);

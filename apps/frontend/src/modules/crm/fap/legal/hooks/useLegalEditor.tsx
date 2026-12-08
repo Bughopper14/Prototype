@@ -1,4 +1,5 @@
 /** All state, derived values and handlers of LegalEditor; shared with its sections through LegalEditorContext. */
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {legalDeedList} from '@/modules/crm/fap/legal/components/DeedViews';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
@@ -299,9 +300,9 @@ export function useLegalEditor({
    */
   const persistEditingDeed = async (
     deedDraft: any,
-    options?: {requireFullShares?: boolean; closeEditor?: boolean; successMessage?: string},
+    options?: {requireFullShares?: boolean; closeEditor?: boolean},
   ): Promise<{ok: boolean; savedDeedId?: string; savedDeed?: any}> => {
-    const {requireFullShares = true, closeEditor = true, successMessage} = options || {};
+    const {requireFullShares = true, closeEditor = true} = options || {};
     if (!deedDraft || editorLocked || disabled) return {ok: false};
     if (!validateDeedStep1(deedDraft)) return {ok: false};
 
@@ -384,13 +385,11 @@ export function useLegalEditor({
                   },
             );
           }
-          if (successMessage) notify?.(successMessage);
         }
       } catch (e: any) {
         console.error('Save legal deed error:', e);
         const msg = e.message || 'Failed to save deed to database.';
         setFormError(msg);
-        if (!closeEditor) notify?.(msg);
         return {ok: false};
       }
     } else {
@@ -404,7 +403,6 @@ export function useLegalEditor({
           stakeholders: preparedPeople,
         });
       }
-      if (successMessage) notify?.(successMessage);
     }
 
     if (closeEditor) setEditing(null);
@@ -412,14 +410,9 @@ export function useLegalEditor({
   };
 
   const saveDeed = async () => {
-    const labelName =
-      editing?.type === 'amendment'
-        ? `Amendment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`
-        : `Establishment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`;
     const res = await persistEditingDeed(editing, {
       requireFullShares: true,
       closeEditor: true,
-      successMessage: `${labelName} saved to Drafts.`,
     });
     return res.ok;
   };
@@ -452,12 +445,8 @@ export function useLegalEditor({
         }
       }
       onApplicationUpdated?.(updated);
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       setEditing(null);
-      const labelName =
-        editing?.type === 'amendment'
-          ? `Amendment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`
-          : `Establishment deed${editing?.deedNumber ? ` ${deedNoLabel(editing.deedNumber)}` : ''}`;
-      notify?.(masterApproves ? `${labelName} saved and sent for review.` : `${labelName} saved and submitted.`);
       return true;
     } catch (e: any) {
       setFormError(e?.message || 'Deed saved, but could not be sent for review.');
@@ -474,7 +463,6 @@ export function useLegalEditor({
       {
         requireFullShares: false,
         closeEditor: false,
-        successMessage: 'Stakeholder saved to database successfully.',
       },
     );
     return res.ok;
@@ -484,10 +472,6 @@ export function useLegalEditor({
     if (application?.id && deleting.deedNumber) {
       storedAuto.current.add(`${application.id}:${String(deleting.deedNumber).trim().toLowerCase()}`);
     }
-    const deletedLabel =
-      deleting.type === 'amendment'
-        ? `Amendment deed${deleting.deedNumber ? ` ${deedNoLabel(deleting.deedNumber)}` : ''}`
-        : `Establishment deed${deleting.deedNumber ? ` ${deedNoLabel(deleting.deedNumber)}` : ''}`;
     const appKey = application?.id || 'app';
     const systemAlias = deleting.type === 'establishment' ? `system-establishment-${appKey}` : `system-amendment-${appKey}`;
     const nextHiddenIds = [...new Set([...(value.hiddenDeedIds || []), deleting.id, systemAlias])];
@@ -509,14 +493,14 @@ export function useLegalEditor({
           if (res?.legal) {
             onChange({...res.legal, hiddenDeedIds: nextHiddenIds});
             onApplicationUpdated?.(res);
-            notify?.(`${deletedLabel} deleted.`);
           }
+          window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
         })
         .catch(e => {
           // the server refused the delete: the deed comes back on screen, and the user is told why
           if (before.wasSelected) onStakeholdersChange(before.value, before.rows);
           else onChange(before.value);
-          notify?.(e?.message || 'The deed could not be deleted.');
+          notify?.(e?.message || 'The deed could not be deleted.', 'error');
         });
     }
     setDeleting(null);

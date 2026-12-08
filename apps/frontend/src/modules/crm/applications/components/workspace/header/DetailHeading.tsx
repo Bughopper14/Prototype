@@ -1,8 +1,7 @@
-/** Application title, customer name and status badge. */
-import {initialStatusCode, masterDisplayValue, useMasterData} from '@/shared/master-data';
+/** Application title and customer metadata. */
+import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {date} from '@/shared/lib/format';
-import {Badge} from '@/shared/ui/Badge';
 import {IconBox} from '@/shared/ui/IconBox';
 import {label} from '@liugong/shared';
 import {Building2} from 'lucide-react';
@@ -64,7 +63,6 @@ export function DetailHeading() {
           </p>
         )}
       </div>
-      <Badge status={draft.isNew ? initialStatusCode() : a.status} />
     </div>
   );
 }

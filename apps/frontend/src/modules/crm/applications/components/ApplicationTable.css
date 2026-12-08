@@ -2117,10 +2117,24 @@
   box-sizing: border-box;
 }
 
-.app-stage-hover-doc-circle.is-missing,
-.app-stage-hover-doc-circle.is-rejected {
+.app-stage-hover-doc-circle.is-missing {
   border: 1.5px solid #cbd5e1;
   background: transparent;
+}
+
+.app-stage-hover-doc-circle.is-rejected {
+  background: #dc2626;
+  border: none;
+}
+
+.app-stage-hover-doc-circle.is-review {
+  background: #d97706;
+  border: none;
+}
+
+.app-stage-hover-doc-circle.is-ready {
+  background: #2563eb;
+  border: none;
 }
 
 .app-stage-hover-doc-circle.is-uploaded {
@@ -2151,6 +2165,14 @@
 
 .app-stage-hover-doc-status.is-rejected {
   color: #dc2626;
+}
+
+.app-stage-hover-doc-status.is-review {
+  color: #d97706;
+}
+
+.app-stage-hover-doc-status.is-ready {
+  color: #2563eb;
 }
 
 .app-stage-hover-doc-status.is-uploaded {

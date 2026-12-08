@@ -116,7 +116,7 @@ export function ChecklistCustomizeDialog({
 
   const post = (body: object) => api(`/applications/${application.id}/document-overrides`, 'POST', body);
 
-  if (!options) return <Modal title="Customize checklist" onClose={onClose}><div className="loading-strip" /></Modal>;
+  if (!options) return <Modal title="Customize checklist" onClose={onClose} className="cc-modal"><div className="loading-strip" /></Modal>;
   const openStages = options.stages.filter(s => !isStageApproved(application, s.code));
   const openPool = options.pool.filter(p => !isStageApproved(application, p.stageCode));
   const defaultStage = stage && openStages.some(s => s.code === stage) ? stage : openStages[0]?.code || '';
@@ -170,7 +170,7 @@ export function ChecklistCustomizeDialog({
     } finally {
       setBusy(false);
     }
-    notify(failed.length ? `${added} added, ${failed.length} failed: ${failed[0]}` : added === 1 ? 'Document added' : `${added} documents added`);
+    if (failed.length) notify(`${added} added, ${failed.length} failed: ${failed[0]}`, 'error');
     setPicked(retry);
     if (!typedFailed) {
       setOtherOn(false);

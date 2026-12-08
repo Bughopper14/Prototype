@@ -96,8 +96,6 @@ type DocSpec = {
     meta: {applicationId?: string; stakeholderId?: string; strict?: boolean},
   ) => Promise<any>;
   merge: (base: any, extracted: any, dataUrl: string, f: File) => any;
-  successNote: (fileName: string, extracted: any) => string;
-  failNote: string;
 };
 
 const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
@@ -117,8 +115,6 @@ const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
     mimeKey: 'ktpMime',
     extract: extractKtpTextFromImage,
     merge: (base, extracted, dataUrl, f) => mergeExtractedDoc(base, 'KTP', extracted, dataUrl, f),
-    successNote: name => `✓ e-KTP "${name}" scanned and fields filled.`,
-    failNote: 'Failed to read KTP file.',
   },
   NPWP: {
     type: 'NPWP',
@@ -136,11 +132,6 @@ const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
     mimeKey: 'npwpMime',
     extract: extractNpwpTextFromImage,
     merge: mergeNpwpNumberOnly,
-    successNote: (name, extracted) =>
-      extracted?.npwpNumber || extracted?.rawNpwp
-        ? `✓ NPWP "${name}" scanned and NPWP number filled.`
-        : `✓ NPWP "${name}" uploaded. Enter the NPWP number below if needed.`,
-    failNote: 'Failed to read NPWP file.',
   },
   PASSPORT: {
     type: 'PASSPORT',
@@ -158,8 +149,6 @@ const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
     mimeKey: 'passportMime',
     extract: extractPassportTextFromImage,
     merge: (base, extracted, dataUrl, f) => mergeExtractedDoc(base, 'PASSPORT', extracted, dataUrl, f),
-    successNote: name => `✓ Passport "${name}" scanned and fields filled.`,
-    failNote: 'Failed to read Passport file.',
   },
   KITAS: {
     type: 'KITAS',
@@ -177,8 +166,6 @@ const DOC_SPECS: Record<StakeholderDocType, DocSpec> = {
     mimeKey: 'kitasMime',
     extract: extractKitasTextFromImage,
     merge: (base, extracted, dataUrl, f) => mergeExtractedDoc(base, 'KITAS', extracted, dataUrl, f),
-    successNote: name => `✓ KITAS "${name}" scanned and fields filled.`,
-    failNote: 'Failed to read KITAS file.',
   },
 };
 
@@ -220,7 +207,7 @@ export function DeedEditorStepPersonDetail({
   onCancel: () => void;
   footerHost?: HTMLElement | null;
 }) {
-  const {application, editorLocked, setFormError, notify} = useLegalEditorContext();
+  const {application, editorLocked, setFormError} = useLegalEditorContext();
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
   const allowedDocTypes = useAllowedDocumentFileTypes();
@@ -413,7 +400,6 @@ export function DeedEditorStepPersonDetail({
           fileName: f.name,
         },
       }));
-      notify?.(msg, 'error');
       return;
     }
 
@@ -470,7 +456,6 @@ export function DeedEditorStepPersonDetail({
         return nextHints;
       });
       onChangePerson(merged);
-      notify?.(spec.successNote(f.name, extracted));
     } catch (err: any) {
       const dataUrl = await dataUrlPromise;
       if (scanRunIdsRef.current[docType] !== runId) return;
@@ -505,7 +490,6 @@ export function DeedEditorStepPersonDetail({
           isPdf,
         },
       }));
-      notify?.(message, 'error');
     } finally {
       if (scanRunIdsRef.current[docType] === runId) {
         if (previewUrl) {

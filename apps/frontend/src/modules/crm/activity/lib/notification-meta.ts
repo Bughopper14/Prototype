@@ -2,7 +2,7 @@
 import type {SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import type {InboxTabKind, InboxTarget} from '@/shared/lib/routes';
 
-export type NotificationIconKind = 'rejected' | 'waiting' | 'deed-approved' | 'approved' | 'overdue' | 'assigned';
+export type NotificationIconKind = 'rejected' | 'waiting' | 'deed-approved' | 'approved' | 'overdue' | 'assigned' | 'deleted';
 
 /** Normalizes a raw backend notification record into `SystemNotificationItem`. */
 export function normalizeNotificationItem(n: any): SystemNotificationItem {
@@ -74,15 +74,13 @@ export function isOwnNotification(
   const authorities =
     typeof currentUser === 'object' && Array.isArray(currentUser.authorities) ? currentUser.authorities : [];
 
-  if (
-    item.recipientUserId !== undefined &&
-    item.recipientUserId !== null &&
-    userId !== undefined &&
-    userId !== null &&
-    userId !== '' &&
-    Number(item.recipientUserId) === Number(userId)
-  ) {
-    return true;
+  if (item.recipientUserId !== undefined && item.recipientUserId !== null) {
+    return (
+      userId !== undefined &&
+      userId !== null &&
+      userId !== '' &&
+      Number(item.recipientUserId) === Number(userId)
+    );
   }
 
   if (item.authorityName && authorities.length) {
@@ -159,10 +157,13 @@ function subjectHintFromTitle(title: string): string | undefined {
   const cleaned = title
     .replace(/^Waiting for (?:your )?approval:\s*/i, '')
     .replace(/^Legal approved\s+/i, '')
-    // accepts the old stored format (middle dot before 'level N') and the new one (' - ' or ', ')
+    .replace(/^Document requirement removed:\s*/i, '')
+    .replace(/^Document requirement deleted:\s*/i, '')
     .replace(/\s*(?:,|-|\xB7)\s*level\s+\d+.*$/i, '')
     .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
     .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
+    .replace(/\s+file\s+deleted$/i, '')
+    .replace(/\s+deleted$/i, '')
     .replace(/\s+stage$/i, '')
     .trim();
   return cleaned.length >= 2 ? cleaned : undefined;
@@ -218,9 +219,10 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
     (String(item.id || '').startsWith('approval:') ? String(item.id).slice('approval:'.length) : undefined);
 
   let tab: InboxTabKind = 'documents';
-  if (isPendingApproval || item.inboxTab === 'approvals') {
-    tab = 'approvals';
-  } else if (item.inboxTab === 'submit' || (type === 'WORKFLOW' && isRejected) || type === 'WORKFLOW_REJECTED') {
+  if (
+    !isPendingApproval &&
+    (item.inboxTab === 'submit' || (type === 'WORKFLOW' && isRejected) || type === 'WORKFLOW_REJECTED')
+  ) {
     tab = 'submit';
   } else if (
     type === 'DOCUMENT' ||
@@ -233,9 +235,11 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
     item.inboxTab === 'documents'
   ) {
     tab = 'documents';
+  } else if (!isPendingApproval && item.inboxTab === 'approvals') {
+    tab = 'approvals';
   }
 
-  const hint = !doc && !checklistId && !stepId ? subjectHintFromTitle(title) : undefined;
+  const hint = !doc && !checklistId ? subjectHintFromTitle(title) : undefined;
 
   return {
     tab,
@@ -297,6 +301,15 @@ export function getNotificationVisual(
   const action = String(item.action || '').toUpperCase();
   const title = String(item.title || '').toLowerCase();
   const tab = item.tabIndex ?? resolveNotificationTab(item);
+
+  if (action === 'DELETED' || title.includes('deleted')) {
+    return {
+      kind: 'deleted',
+      bg: '#fee2e2',
+      color: '#dc2626',
+      actionLabel: tab === 5 ? 'Open Legal' : 'Open Application',
+    };
+  }
 
   if (
     type === 'ALERT' ||

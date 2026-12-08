@@ -19,7 +19,6 @@ export function GenerateFapNumberButton({
     try {
       const updated = await api(`/applications/${applicationId}/fap-number`, 'POST', {});
       onGenerated(updated);
-      notify(`FAP number ${updated.fapNumber} generated`);
     } catch (e: any) {
       notify(e.message || 'Could not generate the FAP number', 'error');
     } finally {

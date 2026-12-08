@@ -6,6 +6,7 @@ import {Problem, ensure} from '../../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {StorageService} from '../../../core/storage';
 import {itemOfDocument, recordActivity} from '../activity/activity-log';
+import {notifyApplicationOwners} from '../activity/notifications';
 import {ApplicationsService} from '../applications/applications.service';
 import {APPLICATION_VIEW_AUTHORITIES, assertCanViewApplication} from '../applications/application-visibility';
 import {PA_DOCUMENT} from '../applications/constants';
@@ -132,6 +133,22 @@ export class DocumentsController {
         newStatus: current.status,
       },
       req.actor,
+    );
+    const actorLabel = req.actor.name || req.actor.username || 'Team member';
+    await notifyApplicationOwners(
+      id,
+      req.actor,
+      {
+        applicationId: id,
+        stageCode: owner?.stageCode || current.workflowStage?.code || null,
+        type: owner?.documentCode === 'FAP' ? 'COMPARISON' : 'DOCUMENT',
+        action: 'DELETED',
+        title: `${owner?.documentName || owner?.documentCode || 'Document'} file deleted`,
+        message: `${current.companyName ? `${current.companyName} - ` : ''}${removed?.fileName ?? fileId}, deleted by ${actorLabel}`,
+      },
+      [removed?.uploadedById],
+      undefined,
+      {includeActor: true},
     );
     return this.applications.detail(id, req.actor);
   }

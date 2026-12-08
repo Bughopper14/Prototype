@@ -1,6 +1,6 @@
 /** Circular semantic icon badge for notification items (used in both Notifications page and navbar bell popover). */
 import type {NotificationVisual} from '@/modules/crm/activity/lib/notification-meta';
-import {AlertCircle, Check, Clock, User, X} from 'lucide-react';
+import {AlertCircle, Check, Clock, Trash2, User, X} from 'lucide-react';
 
 export function NotificationGlyph({visual, size = 34}: {visual: NotificationVisual; size?: number}) {
   const iconSize = Math.round(size * 0.48);
@@ -8,6 +8,8 @@ export function NotificationGlyph({visual, size = 34}: {visual: NotificationVisu
     switch (visual.kind) {
       case 'rejected':
         return <X size={iconSize} strokeWidth={2.4} />;
+      case 'deleted':
+        return <Trash2 size={iconSize} strokeWidth={2.1} />;
       case 'waiting':
         return <Clock size={iconSize} strokeWidth={2.2} />;
       case 'deed-approved':

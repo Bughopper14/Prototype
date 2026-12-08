@@ -112,7 +112,6 @@ export const CRM = {
   preanalysisDocumentOcrDiscrepancies: crmTable('preanalysis_document_ocr_discrepancies'),
   applicationActivityLogs: crmTable('application_activity_logs'),
   applicationNotifications: crmTable('application_notifications'),
-  applicationNotificationReadsPerUser: crmTable('application_notification_reads_per_user'),
   frozenWorkflows: crmTable('frozen_workflows'),
   frozenWorkflowStageGroups: crmTable('frozen_workflow_stage_groups'),
   frozenWorkflowStages: crmTable('frozen_workflow_stages'),
