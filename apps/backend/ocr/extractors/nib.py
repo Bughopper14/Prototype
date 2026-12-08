@@ -165,13 +165,17 @@ def extract_nib(boxes: list) -> tuple:
     # 5. Ekstraksi Alamat Perusahaan
     addr_lines = []
     capturing_addr = False
-    stop_pat = r'^(?:\d+[\.\)]\s*)?(?:nama|npwp|nomor\s+pokok|(?:no\.?\s*)?telepon|(?:no\.?\s*)?telp|phone|email|status\s+penanaman|kode\s+kbli|kbli|nomor\s+induk|diterbitkan|pada\s+tanggal)'
+    stop_pat = r'^(?:\d+[\.\)]\s*)?(?:nama|npwp|nomor\s+pokok|(?:no\.?\s*|nomor\s+)?(?:telepon|telp|fax)|phone|email|surel|status\s+penanaman|kode\s+(?:dan\s+nama\s+)?kbli|kbli|nomor\s+induk|diterbitkan|pada\s+tanggal|qr\s*code|pemerintah\s+republik)'
     for idx, line in enumerate(lines):
         clean_l = line.strip()
-        m_start = re.search(r'^(?:\d+[\.\)]\s*)?(?:alamat\s+perusahaan|alamat\s+kantor|alamat\s+usaha|alamat\s+domisili|alamat)[\s:：.\-–—=]*(.*)$', clean_l, re.IGNORECASE)
+        m_start = re.search(
+            r'^(?:\d+[\.\)]\s*)?(?:alamat(?:\s+(?:perusahaan|kantor|usaha|domisili))?(?:\s*[/\s]\s*korespondensi)?|korespondensi)[\s:：.\-–—=]*(.*)$',
+            clean_l,
+            re.IGNORECASE,
+        )
         if m_start:
             val = m_start.group(1).strip()
-            if val:
+            if val and not re.fullmatch(r'[:：.\-–—=]+', val):
                 addr_lines.append(val)
             capturing_addr = True
             continue
@@ -181,8 +185,41 @@ def extract_nib(boxes: list) -> tuple:
                 capturing_addr = False
                 break
             if clean_l and len(addr_lines) < 6:
-                addr_lines.append(clean_l)
+                if not re.fullmatch(r'[:：.\-–—=]+', clean_l):
+                    addr_lines.append(clean_l)
             else:
+                break
+
+    # Fallback: some PDFs (e.g. TCPDF OSS NIBs) emit all left-column labels first and right-column values later
+    if not addr_lines or not any(re.search(r'[A-Za-z0-9]{2,}', a) for a in addr_lines):
+        addr_lines = []
+        boilerplate_pat = re.compile(
+            r'(?:berdasarkan\s+ketentuan|peraturan\s+pemerintah|lembaga\s+oss|dokumen\s+ini|seluruh\s+data|apabila\s+di\s+kemudian|dengan\s+ketentuan|powered\s+by|nib\s+merupakan|nib\s+adalah)',
+            re.IGNORECASE,
+        )
+        addr_start_pat = re.compile(
+            r'(?:\b(?:jl\.?|jln\.?|jalan|komp\.?|komplek|perum(?:ahan)?|gedung|menara|graha|wisma|ruko|kav\.?)\b.*\b(?:kec\.?|kecamatan|kel\.?|kelurahan|desa|kota|kab\.?|kabupaten|prov\.?|provinsi|rt\b)\b|\b(?:rt[/\s.:]*\d{1,3}|kec\.?|kecamatan)\b.*\b(?:kota|kab\.?|kabupaten|prov\.?|provinsi)\b)',
+            re.IGNORECASE,
+        )
+        addr_cont_pat = re.compile(
+            r'^(?:adm\.?|kota|kab\.?|kabupaten|kec\.?|kecamatan|kel\.?|kelurahan|desa|prov\.?|provinsi|kode\s*pos|\d{5}\b)',
+            re.IGNORECASE,
+        )
+        for idx, line in enumerate(lines):
+            clean_l = line.strip()
+            if not clean_l or boilerplate_pat.search(clean_l):
+                continue
+            if addr_start_pat.search(clean_l):
+                addr_lines.append(clean_l)
+                for next_l in lines[idx + 1: idx + 5]:
+                    nc = next_l.strip()
+                    if not nc or re.search(stop_pat, nc, re.IGNORECASE) or boilerplate_pat.search(nc):
+                        break
+                    if addr_cont_pat.search(nc) or clean_l.rstrip().endswith(','):
+                        addr_lines.append(nc)
+                        clean_l = nc
+                    else:
+                        break
                 break
 
     def format_company_name(name: str) -> str:
@@ -249,6 +286,7 @@ def extract_nib(boxes: list) -> tuple:
         alamat_full = re.sub(r'^[/:：,\s.\-–—]+', '', alamat_full).strip()
         alamat_full = re.sub(r'^(?:korespondensi\b)?[\s:：.\-–—=]*', '', alamat_full, flags=re.IGNORECASE).strip()
         alamat_full = re.sub(r'^(?:kantor|perusahaan|usaha|domisili)?[\s:：.\-–—=]+', '', alamat_full, flags=re.IGNORECASE).strip()
+        alamat_full = re.sub(r'(?:,\s*){2,}', ', ', alamat_full).strip()
 
     # Ekstraksi nama jalan spesifik (sebelum Desa/Kelurahan, Kelurahan, Kecamatan, RT/RW, Kota, Provinsi)
     street_part = ""
@@ -290,17 +328,42 @@ def extract_nib(boxes: list) -> tuple:
     if pos_match:
         kode_pos = pos_match.group(1)
 
-    kec_match = re.search(r'\b(?:kecamatan|kec\.?)[\s:.\-–—]*([A-Za-z\s]+?)(?:,|$|\n|kabupaten|kota|kelurahan|kode\s*pos)', target_addr, re.IGNORECASE)
-    if not kec_match and target_addr != full_text:
-        kec_match = re.search(r'\b(?:kecamatan|kec\.?)[\s:.\-–—]*([A-Za-z\s]+?)(?:,|$|\n|kabupaten|kota|kelurahan|kode\s*pos)', full_text, re.IGNORECASE)
-    if kec_match:
-        kecamatan = re.sub(r'[^A-Za-z\s]', '', kec_match.group(1)).strip().upper()
+    def _expand_wilayah_abbr(name: str) -> str:
+        abbr_map = {
+            'KBY': 'KEBAYORAN',
+            'TG': 'TANJUNG',
+            'KP': 'KAMPUNG',
+            'GN': 'GUNUNG',
+            'PD': 'PONDOK',
+            'PS': 'PASAR',
+            'KB': 'KEBON',
+            'PRPT': 'PRAPATAN',
+            'CEMP': 'CEMPAKA',
+        }
+        tokens = [abbr_map.get(tok, tok) for tok in name.split()]
+        return " ".join(tokens)
 
-    kel_match = re.search(r'\b(?:desa[/\s]*kelurahan|kelurahan|kel\.?|desa)[\s:.\-–—]*([A-Za-z\s]+?)(?:,|$|\n|kecamatan|kode\s*pos)', target_addr, re.IGNORECASE)
+    kec_match = re.search(r'\b(?:kecamatan|kec\.?)[\s:.\-–—]*([A-Za-z.\s]+?)(?:,|$|\n|kabupaten|kota|kelurahan|kode\s*pos)', target_addr, re.IGNORECASE)
+    if not kec_match and target_addr != full_text:
+        kec_match = re.search(r'\b(?:kecamatan|kec\.?)[\s:.\-–—]*([A-Za-z.\s]+?)(?:,|$|\n|kabupaten|kota|kelurahan|kode\s*pos)', full_text, re.IGNORECASE)
+    if kec_match:
+        kecamatan = _expand_wilayah_abbr(re.sub(r'[^A-Za-z\s]', ' ', kec_match.group(1)).strip().upper())
+        kecamatan = re.sub(r'\s+', ' ', kecamatan).strip()
+
+    kel_match = re.search(r'\b(?:desa[/\s]*kelurahan|kelurahan|kel\.?|desa)[\s:.\-–—]*([A-Za-z.\s]+?)(?:,|$|\n|kecamatan|kode\s*pos)', target_addr, re.IGNORECASE)
     if not kel_match and target_addr != full_text:
-        kel_match = re.search(r'\b(?:desa[/\s]*kelurahan|kelurahan|kel\.?|desa)[\s:.\-–—]*([A-Za-z\s]+?)(?:,|$|\n|kecamatan|kode\s*pos)', full_text, re.IGNORECASE)
+        kel_match = re.search(r'\b(?:desa[/\s]*kelurahan|kelurahan|kel\.?|desa)[\s:.\-–—]*([A-Za-z.\s]+?)(?:,|$|\n|kecamatan|kode\s*pos)', full_text, re.IGNORECASE)
     if kel_match:
-        kelurahan = re.sub(r'[^A-Za-z\s]', '', kel_match.group(1)).strip().upper()
+        kelurahan = _expand_wilayah_abbr(re.sub(r'[^A-Za-z\s]', ' ', kel_match.group(1)).strip().upper())
+        kelurahan = re.sub(r'\s+', ' ', kelurahan).strip()
+    elif alamat_full:
+        # OSS NIBs often omit "Kel."/"Desa" and place the village right before "Kec. ..."
+        m_pre_kec = re.search(r',\s*([A-Za-z.\s]{2,40}?)\s*,\s*(?:kecamatan|kec\.?)\b', alamat_full, re.IGNORECASE)
+        if m_pre_kec:
+            cand_kel = re.sub(r'[^A-Za-z\s]', ' ', m_pre_kec.group(1)).strip()
+            cand_kel = re.sub(r'\s+', ' ', cand_kel).strip()
+            if cand_kel and not re.search(r'\b(?:rt|rw|jl|jalan|jln|no|blok|kav|lantai|lt)\b', cand_kel, re.IGNORECASE):
+                kelurahan = _expand_wilayah_abbr(cand_kel.upper())
 
     prov_match = re.search(r'\b(?:provinsi|propinsi|prov\.?)[\s:.\-–—]*([A-Za-z\s]+?)(?:,|$|\n|kode\s*pos)', target_addr, re.IGNORECASE)
     if not prov_match and target_addr != full_text:

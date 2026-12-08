@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {useSearchParams} from 'react-router';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {useMasterData} from '@/shared/master-data';
@@ -61,7 +60,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   ) {
   const master = useMasterData();
   const {reload} = useCrm();
-  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
 
@@ -95,16 +93,12 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   };
   const [pageSize, setPageSize] = useState<number>(() => {
     if (compact) return 5;
-    const rawRows = Number(searchParams.get('rows'));
-    if ([10, 25, 50, 100].includes(rawRows)) return rawRows;
     const stored = readStoredPagination();
     if ([10, 25, 50, 100].includes(Number(stored.pageSize))) return Number(stored.pageSize);
     return 10;
   });
   const [page, setPage] = useState<number>(() => {
     if (compact) return 0;
-    const rawPage = Number(searchParams.get('page'));
-    if (Number.isInteger(rawPage) && rawPage >= 1) return rawPage - 1;
     const stored = readStoredPagination();
     if (Number.isInteger(stored.page) && Number(stored.page) >= 0) return Number(stored.page);
     return 0;
@@ -117,19 +111,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       try {
         sessionStorage.setItem(APP_PAGINATION_KEY, JSON.stringify({page: safePage, pageSize: nextSize}));
       } catch {}
-      setSearchParams(
-        prev => {
-          const next = new URLSearchParams(prev);
-          if (safePage > 0) next.set('page', String(safePage + 1));
-          else next.delete('page');
-          if (nextSize !== 10) next.set('rows', String(nextSize));
-          else next.delete('rows');
-          return next;
-        },
-        {replace: true},
-      );
     },
-    [compact, setSearchParams],
+    [compact],
   );
 
   const goToPage = useCallback(
@@ -140,13 +123,6 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     },
     [pageSize, persistPagination],
   );
-
-  // Sync restored sessionStorage pagination back into URL on mount so Back/Open/F5 keeps the page number
-  useEffect(() => {
-    if (compact) return;
-    persistPagination(page, pageSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [quickViewApp, setQuickViewApp] = useState<any | null>(null);
   const [changePicOpen, setChangePicOpen] = useState(false);
