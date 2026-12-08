@@ -1,4 +1,5 @@
 /** Tab: Pre Analysis form. */
+import {api} from '@/shared/lib/api';
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {PaArchiveButton} from '@/modules/crm/preanalysis/comparison/studio/PaArchiveButton';
@@ -17,6 +18,7 @@ export function PreAnalysisTab() {
     setPreAnalysisDraft,
     assignedPreAnalysisNo,
     onChange,
+    refreshDocuments,
   } = useWorkspace();
   return (
     <>
@@ -36,7 +38,11 @@ export function PreAnalysisTab() {
           pic={draft.pic}
           profile={draft}
           // the server records what the save changed (Activity tab); the activity lists only read it again
-          onSaved={() => window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT))}
+          onSaved={() => {
+            window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
+            // the QA file of the form is also a row of the document checklist: read the checklist again so the tab shows it at once
+            if (a?.id) api(`/applications/${a.id}`).then(fresh => fresh?.documentChecks && refreshDocuments(fresh)).catch(() => undefined);
+          }}
           notify={notify}
           registerSave={fn => {
             preAnalysisSaveRef.current = fn;
