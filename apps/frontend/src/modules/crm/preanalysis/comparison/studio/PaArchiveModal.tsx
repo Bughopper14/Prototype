@@ -9,7 +9,7 @@ import {useMemo, useState} from 'react';
 import {renderRichHtml} from '@/modules/crm/preanalysis/components/RichHtml';
 import {Modal} from '@/shared/ui/Modal';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
-import {buildPaRows, PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {buildPaRows, groupPaRows, PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
 
 const happened = (code?: string) => (code === 'APPROVED' ? 'Approved' : code === 'REJECTED' ? 'Rejected' : code === 'UPLOADED' ? 'Pre-analysis uploaded' : 'Submitted');
@@ -19,10 +19,10 @@ const label = {fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontW
 
 /** The rows of one version: the stored comparison when there is one, else its list of discrepancies. */
 function versionRows(v: any): PaRow[] {
-  if (v?.comparison) return buildPaRows(v.comparison);
+  if (v?.comparison) return groupPaRows(buildPaRows(v.comparison));
   // ACCEPTED_SYSTEM = a free text that matched below 100 percent: not a difference
   const list: any[] = (Array.isArray(v?.discrepancies) ? v.discrepancies : []).filter((d: any) => d.resolution !== 'ACCEPTED_SYSTEM');
-  return buildPaRows({
+  return groupPaRows(buildPaRows({
     diffs: list.map(d => ({
       field: d.field,
       label: d.label,
@@ -32,7 +32,7 @@ function versionRows(v: any): PaRow[] {
       oldValue: d.systemValue ?? d.oldValue,
       newValue: d.ocrValue ?? d.newValue,
     })),
-  });
+  }));
 }
 
 export function PaArchiveModal({

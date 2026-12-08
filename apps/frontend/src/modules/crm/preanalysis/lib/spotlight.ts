@@ -39,10 +39,14 @@ export function tintCell(el: HTMLElement, tone: SpotlightTone): () => void {
 }
 
 /** Draws the spotlight over `el` inside `root` and brings it to the middle of the pane that scrolls (`[data-pa-scroll]`). Returns the cleanup. */
-export function spotlight(root: HTMLElement, el: HTMLElement, pillText: string, tone: SpotlightTone, scroll = true): () => void {
+/** `el` can be several elements (every entry of a list): the box goes around all of them. */
+export function spotlight(root: HTMLElement, el: HTMLElement | HTMLElement[], pillText: string, tone: SpotlightTone, scroll = true): () => void {
   if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
   const rr = root.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
+  const boxes = (Array.isArray(el) ? el : [el]).map(e => e.getBoundingClientRect());
+  const left = Math.min(...boxes.map(b => b.left));
+  const top = Math.min(...boxes.map(b => b.top));
+  const r = {left, top, width: Math.max(...boxes.map(b => b.right)) - left, height: Math.max(...boxes.map(b => b.bottom)) - top};
   const color = tone === 'system' ? '#2563eb' : '#f59e0b';
   const layer = document.createElement('div');
   layer.setAttribute('data-pa-spotlight', '1');
@@ -61,12 +65,15 @@ export function spotlight(root: HTMLElement, el: HTMLElement, pillText: string, 
     'box-shadow:0 0 0 99999px rgba(15, 23, 42, 0.18)',
     'box-sizing:border-box',
   ].join(';');
+  const pane = root.closest<HTMLElement>('[data-pa-scroll]');
+  // a box taller than the pane (a whole list) has its top edge off the screen: the pill then sits inside the box, at its top, and the box is scrolled to the top
+  const tall = !!pane && r.height + pad * 2 + 40 > pane.clientHeight;
   const pill = document.createElement('div');
   pill.textContent = pillText;
   pill.style.cssText = [
     'position:absolute',
-    'left:0',
-    'bottom:calc(100% + 8px)',
+    tall ? 'left:8px' : 'left:0',
+    tall ? 'top:8px' : 'bottom:calc(100% + 8px)',
     `background:${color}`,
     'color:#ffffff',
     "font-family:'Outfit',system-ui,sans-serif",
@@ -84,14 +91,13 @@ export function spotlight(root: HTMLElement, el: HTMLElement, pillText: string, 
   box.appendChild(pill);
   layer.appendChild(box);
   root.appendChild(layer);
-  const pane = root.closest<HTMLElement>('[data-pa-scroll]');
   if (scroll && pane) {
     const c = pane.getBoundingClientRect();
     // vertical: the field in the middle. Horizontal: stay at the left edge (the row label is there) unless the field is far to the right
     const relLeft = pane.scrollLeft + (r.left - c.left);
     const reachable = relLeft + Math.min(r.width, pane.clientWidth * 0.5) <= pane.clientWidth;
     pane.scrollTo({
-      top: Math.max(0, pane.scrollTop + (r.top - c.top) - pane.clientHeight / 2 + r.height / 2),
+      top: Math.max(0, tall ? pane.scrollTop + (r.top - c.top) - pad - 8 : pane.scrollTop + (r.top - c.top) - pane.clientHeight / 2 + r.height / 2),
       left: reachable ? 0 : Math.max(0, relLeft - pane.clientWidth * 0.25),
     });
   }

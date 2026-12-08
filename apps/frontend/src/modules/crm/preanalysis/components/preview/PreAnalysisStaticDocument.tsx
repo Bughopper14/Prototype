@@ -53,7 +53,7 @@ export function PreAnalysisStaticDocument({
   /** Bring the first highlighted field to the middle of the pane. */
   scroll?: boolean;
   /** The field of the focus view: spotlight with a pill of its value (the FAP focus view does the same). */
-  focus?: {key: string; pill: string; /** A text with no field of its own: the title of this section is outlined instead. */ section?: string; /** The field the text follows: outlined in preference to the section title. */ anchor?: string | null};
+  focus?: {key: string; /** The fields of a list shown as one row: all outlined together. */ keys?: string[]; pill: string; /** A text with no field of its own: the title of this section is outlined instead. */ section?: string; /** The field the text follows: outlined in preference to the section title. */ anchor?: string | null};
 }) {
   const state = useStaticState(data || EMPTY, zoom, names);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -67,7 +67,8 @@ export function PreAnalysisStaticDocument({
     const undo = leafCells(root, highlightKeys).map(el => tintCell(el, side));
     let clean: (() => void) | null = null;
     if (focus) {
-      const el = focus.section ? (focus.anchor ? findPreviewCell(root, focus.anchor) : null) || sectionAnchor(root, focus.section) : findPreviewCell(root, focus.key);
+      const list = focus.keys?.map(k => findPreviewCell(root, k)).filter((e): e is HTMLElement => !!e);
+      const el = focus.section ? (focus.anchor ? findPreviewCell(root, focus.anchor) : null) || sectionAnchor(root, focus.section) : list?.length ? list : findPreviewCell(root, focus.key);
       if (el) clean = spotlight(root, el, focus.pill, side, scroll);
     }
     return () => {
@@ -75,7 +76,7 @@ export function PreAnalysisStaticDocument({
       clean?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keysId, tone, zoom, scroll, state.data, focus?.key, focus?.pill]);
+  }, [keysId, tone, zoom, scroll, state.data, focus?.key, focus?.keys?.join('|'), focus?.pill]);
 
   return (
     <PreAnalysisContext.Provider value={state}>

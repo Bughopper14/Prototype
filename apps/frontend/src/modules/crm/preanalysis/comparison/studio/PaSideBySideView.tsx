@@ -16,7 +16,7 @@ export function PaSideBySideView({
   viewMode: 'comparison' | 'side-by-side';
   setViewMode: (v: 'comparison' | 'side-by-side') => void;
 }) {
-  const {a, systemForm, systemNames} = usePaStudio();
+  const {a, systemForm, systemNames, pieceRows} = usePaStudio();
   const [pct, setPct] = useState(100);
   const [section, setSection] = useState<string>('all');
   const {ref, fit} = useFitZoom();
@@ -79,7 +79,7 @@ export function PaSideBySideView({
           </div>
           <div className="fap-r2-doc-body">
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(rows)} zoom={fit * (pct / 100)} tone="system" scroll={false} />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(pieceRows)} zoom={fit * (pct / 100)} tone="system" scroll={false} />
             </div>
           </div>
         </section>

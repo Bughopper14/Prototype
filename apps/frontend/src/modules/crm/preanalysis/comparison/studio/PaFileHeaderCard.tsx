@@ -6,7 +6,7 @@ import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparis
 import {formatDateTime} from '@/shared/lib/format';
 
 export function PaFileHeaderCard() {
-  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, locked, approvalStatus, acceptAttr, setHistoryOpen, setError, upload, rerun} = usePaStudio();
+  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, locked, approvalStatus, acceptAttr, setHistoryOpen, setError, upload, rerun} = usePaStudio();
   const uploadLocked = !canUpload || !!preDoc?.replaceLocked || !!preDoc?.addLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -24,7 +24,8 @@ export function PaFileHeaderCard() {
     (!!preDoc?.approval?.waitingFor && approvalStatus !== 'REJECTED') ||
     sectionApproval?.state === 'APPROVED' ||
     sectionApproval?.state === 'OPEN';
-  const noted = comparison?.notedDiffs?.length || 0;
+  // one per label of a list, as the table counts them
+  const noted = rows.filter(r => r.status === 'noted').length;
   const earlierPill =
     activeFile?.approvalStatus === 'APPROVED'
       ? {label: 'Approved', tone: 'verified'}

@@ -19,12 +19,15 @@ export function PaFocusDocumentView({
   onSelectField: (field: string) => void;
   onBack: () => void;
 }) {
-  const {a, systemForm, systemNames} = usePaStudio();
+  const {a, systemForm, systemNames, pieceRows} = usePaStudio();
   const [pct, setPct] = useState(150);
   const {ref, fit} = useFitZoom();
   const currentIdx = Math.max(0, rows.findIndex(r => r.field === focusedField));
   const current = rows[currentIdx];
   if (!current) return null;
+  // a list is one item: the system pane outlines the entries the system has, the signed pane all of them
+  const all = current.members || [current];
+  const members = all.filter(m => !m.noSystemField).length ? all.filter(m => !m.noSystemField) : all;
 
   const sectionRows = rows.filter(r => r.sectionId === current.sectionId);
   const sectionsWithRows = PA_SECTIONS.filter(s => rows.some(r => r.sectionId === s.id));
@@ -107,13 +110,13 @@ export function PaFocusDocumentView({
           </div>
           <div className="fap-r2-doc-body">
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(rows)} focus={{key: current.field, pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraListKey(current.field) || extraAnchorKey(current.field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(pieceRows)} focus={{key: members[0].field, keys: members.map(m => m.field), pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraListKey(members[0].field) || extraAnchorKey(members[0].field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
             </div>
           </div>
         </section>
 
         {/* Signed file pane */}
-        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(150)} showPercent focusKey={current.field} />
+        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(150)} showPercent focusKeys={all.map(m => m.field)} />
       </div>
     </div>
   );
