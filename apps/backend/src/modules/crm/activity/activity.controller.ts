@@ -31,7 +31,7 @@ export class ActivityController {
 
   @Patch('notifications/read-all')
   async markAllRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    // Any signed-in CRM user can mark their own notifications as read without needing a special authority.
     await markAllNotificationsRead(req.actor.portalUserId);
     return {ok: true};
   }

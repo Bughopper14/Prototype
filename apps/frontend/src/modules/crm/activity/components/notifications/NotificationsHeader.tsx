@@ -29,30 +29,35 @@ export function NotificationsHeader({
         </p>
       </div>
 
-      {unreadList.length > 0 && (
-        <button
-          type="button"
-          onClick={onMarkAllRead}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '7px 14px',
-            fontSize: 13,
-            fontWeight: 600,
-            color: '#1e293b',
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            borderRadius: 8,
-            cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
-          }}
-          title="Mark all notifications as read (clears unread badge count)"
-        >
-          <Check size={15} strokeWidth={2.2} style={{color: '#475569'}} />
-          <span>Mark all as read</span>
-        </button>
-      )}
+      {(() => {
+        const hasUnread = unreadList.length > 0;
+        return (
+          <button
+            type="button"
+            disabled={!hasUnread}
+            onClick={onMarkAllRead}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '7px 14px',
+              fontSize: 13,
+              fontWeight: 600,
+              color: hasUnread ? '#1e293b' : '#94a3b8',
+              background: '#ffffff',
+              border: '1px solid #cbd5e1',
+              borderRadius: 8,
+              cursor: hasUnread ? 'pointer' : 'not-allowed',
+              opacity: hasUnread ? 1 : 0.65,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+            }}
+            title={hasUnread ? 'Mark all your notifications as read' : 'No unread notifications for your account'}
+          >
+            <Check size={15} strokeWidth={2.2} style={{color: hasUnread ? '#475569' : '#94a3b8'}} />
+            <span>Mark all as read</span>
+          </button>
+        );
+      })()}
     </div>
   );
 }
