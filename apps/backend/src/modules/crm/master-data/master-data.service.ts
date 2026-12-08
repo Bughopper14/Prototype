@@ -28,9 +28,18 @@ type Queryable = Pick<PoolConnection, 'query'>;
 type GroupSaver = {
   groups: string[];
   fill: (catalog: MasterCatalog) => Promise<MasterCatalog> | MasterCatalog;
+  /** Reads one list of the repository (and what a save of it needs) instead of all its lists; without it `fill` is used. */
+  fillGroup?: (catalog: MasterCatalog, group: string) => Promise<MasterCatalog> | MasterCatalog;
+  /** The lists this repository derives from each other (a ZIP code is active when its province, city and village are): a save of any of them leaves the others of the client stale. */
+  derived?: boolean;
   save: (catalog: MasterCatalog, previous: MasterCatalog, by: UserId, conn: PoolConnection) => Promise<unknown>;
 };
 type CatalogData = {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes: string[]};
+/**
+ * The answer of a save: only the list that was saved (a save used to send back the whole catalog, 15 MB), the new revision, and `refresh` when the
+ * client must read the whole catalog again because lists derived from the saved one changed (the screen does that after it showed the save).
+ */
+export type SavedGroup = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes: string[]; partial: true; refresh: boolean; /** `catalog[group]` holds only the item that was added or changed: the client replaces or appends it by its value */ merge?: true};
 
 /** Every crm_ master table the catalog is built from; a change in any of them changes the revision. */
 const REVISION_TABLES = [
@@ -194,13 +203,17 @@ export class MasterDataService {
   }
 
   /** Saves one group only (adding an option from a form, or one list in Master Data). */
-  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: UserId, added?: unknown): Promise<CatalogData> {
+  /**
+   * Saves one list. `rawItems` replaces the list; `added` adds one item (quick add: never edits); `changed` adds or replaces one item by its value, so a
+   * screen that edits or switches off one item of a long list does not send the list.
+   */
+  async saveGroup(group: string, rawItems: unknown[], revision: unknown, by: UserId, added?: unknown, changed?: unknown): Promise<SavedGroup> {
     // Only a group with a repository behind it can be saved. Others are read only here (derived from the workflow or from the FAP form) or do not exist:
     // answering 200 for them would look like a save that never happened.
     const editable = this.groupSavers().flatMap(x => x.groups);
     if (!editable.includes(group)) throw new Problem(422, `The list "${group}" cannot be edited here (it does not exist or is read only).`);
     let items: ReturnType<typeof validateMasterGroupItems> = [];
-    if (added === undefined) {
+    if (added === undefined && changed === undefined) {
       try {
         items = validateMasterGroupItems(group, rawItems);
       } catch (e: any) {
@@ -210,8 +223,10 @@ export class MasterDataService {
     const owner = this.groupSavers().find(x => x.groups.includes(group))!;
     const refreshed = await this.withSaveLock(async conn => {
       // Only the list's own repository is read (it is all the save needs), not the 9 modules of the catalog.
-      const previous = await this.loadOwner(owner, conn);
+      const previous = await this.loadOwner(owner, conn, group);
       ensure(revision === previous.revision, STALE, 409, undefined, 'STALE_DATA');
+      // the value of the item added or changed as it is stored (the validation can normalise it): the answer holds only that item
+      let onlyValue: string | undefined;
       if (added !== undefined) {
         // Adding only: the stored items stay exactly as they are, the new one must not exist yet (quick add never edits a list).
         ensure(added && typeof added === 'object' && !Array.isArray(added), 'The item is required.', 422);
@@ -223,15 +238,29 @@ export class MasterDataService {
         } catch (e: any) {
           throw new Problem(422, e.message);
         }
+        onlyValue = items[items.length - 1]?.value;
+      }
+      if (changed !== undefined) {
+        ensure(changed && typeof changed === 'object' && !Array.isArray(changed), 'The item is required.', 422);
+        const existing = (previous.catalog[group] || []) as {value: string; parentValue?: string | null}[];
+        const same = (x: {value: string; parentValue?: string | null}) => x.value === (changed as any).value && (group !== 'postalCode' || (x.parentValue ?? '') === ((changed as any).parentValue ?? ''));
+        const at = existing.findIndex(same);
+        const next = at >= 0 ? existing.map((x, i) => (i === at ? changed : x)) : [...existing, changed];
+        try {
+          items = validateMasterGroupItems(group, next);
+        } catch (e: any) {
+          throw new Problem(422, e.message);
+        }
+        onlyValue = items[at >= 0 ? at : items.length - 1]?.value;
       }
       this.keepOldValues(previous.catalog, {[group]: items}, [group]);
       const catalog = {...previous.catalog, [group]: items} as MasterCatalog;
       await this.db.transaction(async tx => {
         await owner.save(catalog, previous.catalog, by, tx);
       });
-      return this.refreshCache(owner, previous.revision, conn);
+      return this.savedGroup(owner, group, previous.revision, conn, onlyValue);
     });
-    return refreshed ?? this.reloadAll();
+    return refreshed;
   }
 
   /** Creates or updates a ZIP code (allowing code edits) and syncs its linked Sub-Districts / Villages. */
@@ -246,7 +275,7 @@ export class MasterDataService {
       villageIds?: unknown;
     },
     by: UserId,
-  ): Promise<CatalogData> {
+  ): Promise<SavedGroup> {
     const villageIds = Array.isArray(input?.villageIds)
       ? input.villageIds.filter((x): x is string => typeof x === 'string')
       : [];
@@ -268,16 +297,16 @@ export class MasterDataService {
           by,
         );
       });
-      return this.refreshCache(owner, seen, conn);
+      return this.savedGroup(owner, 'postalCode', seen, conn);
     });
-    return refreshed ?? this.reloadAll();
+    return refreshed;
   }
 
   /** Only the part of the catalog a list lives in, read inside the save lock. */
-  private async loadOwner(owner: GroupSaver, conn: Queryable): Promise<CatalogData> {
+  private async loadOwner(owner: GroupSaver, conn: Queryable, group: string): Promise<CatalogData> {
     const revision = await this.revision(conn);
     return {
-      catalog: await owner.fill(emptyMasterCatalog()),
+      catalog: await (owner.fillGroup ? owner.fillGroup(emptyMasterCatalog(), group) : owner.fill(emptyMasterCatalog())),
       revision,
       allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
     };
@@ -303,6 +332,26 @@ export class MasterDataService {
     return next;
   }
 
+  /**
+   * The answer of a save of one list, built inside the save lock: the list as stored now, the new revision. A repository whose lists derive from
+   * each other (the location lists) drops the cached catalog (its ZIP codes changed too) and tells the client to read the whole catalog again; the
+   * other repositories patch the cache as before.
+   */
+  private async savedGroup(owner: GroupSaver, group: string, seen: number, conn: Queryable, only?: string): Promise<SavedGroup> {
+    // one item added or changed: only that item goes back (a village list is 84,000 items)
+    const shown = (list: MasterCatalog[string] = []) => (only === undefined ? {catalog: {[group]: list}, merge: undefined} : {catalog: {[group]: list.filter(x => x.value === only)}, merge: true as const});
+    if (owner.derived) {
+      this.invalidate();
+      const revision = await this.revision(conn);
+      const catalog = await (owner.fillGroup ? owner.fillGroup(emptyMasterCatalog(), group) : owner.fill(emptyMasterCatalog()));
+      const {merge, ...shownGroup} = shown(catalog[group]);
+      return {...shownGroup, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(), partial: true, refresh: true, ...(merge ? {merge} : {})};
+    }
+    const next = (await this.refreshCache(owner, seen, conn)) ?? (await this.reloadAll());
+    const {merge, ...shownGroup} = shown(next.catalog[group]);
+    return {...shownGroup, revision: next.revision, allowedDocumentFileTypes: next.allowedDocumentFileTypes, partial: true, refresh: false, ...(merge ? {merge} : {})};
+  }
+
   /** Drops the cache and builds the whole catalog again (the fallback of every save, and the only way of "save all"). */
   private reloadAll(): Promise<CatalogData> {
     this.invalidate();
@@ -319,7 +368,7 @@ export class MasterDataService {
   /** One registry for the group routing: the master-data groups of each repository, how it saves them and how it fills its part of a catalog. */
   private groupSavers(): GroupSaver[] {
     return [
-      {groups: LocationRepository.groups, fill: c => this.location.catalog(c), save: (c, p, by, conn) => this.location.save(c, p, by, conn)},
+      {groups: LocationRepository.groups, derived: true, fill: c => this.location.catalog(c), fillGroup: (c, g) => this.location.catalogUpTo(c, g), save: (c, p, by, conn) => this.location.save(c, p, by, conn)},
       {groups: CustomerMastersRepository.groups, fill: c => this.customer.catalog(c), save: (c, _p, by, conn) => this.customer.save(c, by, conn)},
       {groups: BusinessMastersRepository.groups, fill: c => this.business.catalog(c), save: (c, _p, by, conn) => this.business.save(c, by, conn)},
       {groups: LegalMastersRepository.groups, fill: c => this.legal.catalog(c), save: (c, _p, by, conn) => this.legal.save(c, by, conn)},

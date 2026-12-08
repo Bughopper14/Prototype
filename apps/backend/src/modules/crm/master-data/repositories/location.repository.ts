@@ -30,6 +30,25 @@ const equal = (a: any, b: any) =>
   JSON.stringify([a?.value, a?.name, a?.active, a?.parentValue || '', a?.region || '', a?.zipCode || '']) ===
   JSON.stringify([b?.value, b?.name, b?.active, b?.parentValue || '', b?.region || '', b?.zipCode || '']);
 
+/** Case-insensitive compare: the ids are UUIDs and the ZIPs digits, so it gives the order of the utf8mb4_unicode_ci columns. */
+const ci = (a: unknown, b: unknown) => {
+  const x = String(a ?? '').toLowerCase();
+  const y = String(b ?? '').toLowerCase();
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
+const toItem = (r: any): MasterItem => ({
+  value: r.id,
+  name: r.name,
+  active: !!r.is_active,
+  parentValue: r.parent,
+  ...(r.region ? {region: r.region} : {}),
+  ...(r.zip ? {zipCode: r.zip} : {}),
+});
+
+/** How deep a list sits in the location tree: reading a list needs the lists above it, never the ones below. */
+const DEPTH: Record<string, number> = {country: 0, province: 1, city: 2, district: 3, village: 4};
+
 async function saveCountries(c: PoolConnection, catalog: MasterCatalog, by: UserId) {
   const [stored] = await c.query<any[]>(`SELECT id,code,name,is_active FROM ${CRM.masterCountries} FOR UPDATE`);
   for (const row of catalog.country || []) {
@@ -113,11 +132,6 @@ export class LocationRepository {
     );
     const [zipCodes] = await this.db.pool.query<any[]>(`SELECT village_id,postal_code,is_active FROM ${CRM.masterPostalCodes}`);
     const [provinceRows] = await this.db.pool.query<any[]>(`SELECT id,is_active FROM ${CRM.masterProvinces}`);
-    const ci = (a: unknown, b: unknown) => {
-      const x = String(a ?? '').toLowerCase();
-      const y = String(b ?? '').toLowerCase();
-      return x < y ? -1 : x > y ? 1 : 0;
-    };
     const minZip = new Map<string, string>();
     for (const z of zipCodes) {
       const code = String(z.postal_code);
@@ -127,14 +141,7 @@ export class LocationRepository {
     const villages = villageRows
       .map(v => ({...v, zip: minZip.get(v.id) ?? null}))
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || ci(a.id, b.id));
-    const item = (r: any): MasterItem => ({
-      value: r.id,
-      name: r.name,
-      active: !!r.is_active,
-      parentValue: r.parent,
-      ...(r.region ? {region: r.region} : {}),
-      ...(r.zip ? {zipCode: r.zip} : {}),
-    });
+    const item = toItem;
     result.province = provinces.map(item);
     result.city = cities.map(item);
     result.district = districts.map(item);
@@ -162,6 +169,47 @@ export class LocationRepository {
     result.postalCode = [...zipByCity.values()]
       .sort((a, b) => ci(a.cityId, b.cityId) || ci(a.code, b.code))
       .map(r => ({value: r.code, name: r.code, active: r.active, parentValue: r.cityId}));
+    return result;
+  }
+
+  /**
+   * One list of the catalog with the lists above it (the saves of a list need no more): a province is read without the 84,000 villages. A list
+   * with no depth here (the ZIP codes, which are worked out from all of them) is read in full.
+   */
+  async catalogUpTo(base: MasterCatalog, group: string): Promise<MasterCatalog> {
+    const depth = DEPTH[group];
+    if (depth === undefined) return this.catalog(base);
+    const result = {...base};
+    const [countries] = await this.db.pool.query<any[]>(`SELECT code,name,is_active FROM ${CRM.masterCountries} ORDER BY sort_order,created_at,id`);
+    result.country = countries.map(x => ({value: x.code, name: x.name, active: !!x.is_active}));
+    if (depth >= 1) {
+      const [rows] = await this.db.pool.query<any[]>(
+        `SELECT a.id,a.name,a.is_active,a.region,c.code AS parent FROM ${CRM.masterProvinces} a JOIN ${CRM.masterCountries} c ON c.id=a.country_id ORDER BY a.created_at,a.id`,
+      );
+      result.province = rows.map(toItem);
+    }
+    if (depth >= 2) {
+      const [rows] = await this.db.pool.query<any[]>(`SELECT id,name,is_active,province_id AS parent FROM ${CRM.masterCities} ORDER BY created_at,id`);
+      result.city = rows.map(toItem);
+    }
+    if (depth >= 3) {
+      const [rows] = await this.db.pool.query<any[]>(`SELECT id,name,is_active,city_id AS parent FROM ${CRM.masterDistricts} ORDER BY created_at,id`);
+      result.district = rows.map(toItem);
+    }
+    if (depth >= 4) {
+      const [villageRows] = await this.db.pool.query<any[]>(`SELECT id,name,is_active,district_id AS parent,created_at FROM ${CRM.masterVillages}`);
+      const [zipCodes] = await this.db.pool.query<any[]>(`SELECT village_id,postal_code FROM ${CRM.masterPostalCodes}`);
+      const minZip = new Map<string, string>();
+      for (const z of zipCodes) {
+        const code = String(z.postal_code);
+        const seen = minZip.get(z.village_id);
+        if (seen === undefined || ci(code, seen) < 0) minZip.set(z.village_id, code);
+      }
+      result.village = villageRows
+        .map(v => ({...v, zip: minZip.get(v.id) ?? null}))
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || ci(a.id, b.id))
+        .map(toItem);
+    }
     return result;
   }
 

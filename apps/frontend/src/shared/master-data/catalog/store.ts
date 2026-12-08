@@ -38,12 +38,39 @@ export function setMasterData(data: {catalog: MasterCatalog; revision: number; a
   window.dispatchEvent(new Event('master-data-updated'));
 }
 
+/** The answer of a save: the list that was saved, the new revision; `refresh` when lists derived from it (ZIP codes) must be read again. */
+type SavedMasterData = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes?: string[]; partial?: boolean; refresh?: boolean; /** the list holds only the item that was added or changed */ merge?: boolean};
+
+/** Puts the answer of a save in the in-memory catalog: only the saved list is replaced, so a save does not move the whole catalog around. */
+export function applySavedMasterData(result: SavedMasterData) {
+  if (!result.partial) return setMasterData(result as {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]});
+  if (result.merge) {
+    // one item added or changed: replaced in its list by its value, or put at the end of it
+    const next = {...catalog};
+    for (const [group, items] of Object.entries(result.catalog)) {
+      const list = [...(next[group] || [])];
+      for (const item of items || []) {
+        const at = list.findIndex(x => x.value === item.value);
+        if (at >= 0) list[at] = item;
+        else list.push(item);
+      }
+      next[group] = list;
+    }
+    catalog = next;
+  } else catalog = {...catalog, ...(result.catalog as MasterCatalog)};
+  revision = result.revision;
+  window.dispatchEvent(new Event('master-data-updated'));
+  // after the screen showed the save: the lists derived from the saved one (ZIP codes of a location list) are read again, not waited for
+  if (result.refresh) void refreshMasterData(true, true).catch(() => {});
+}
+
 let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> | null = null;
 let lastRefreshAt = 0;
 
 /** Refreshes the in-memory master catalog from `/master-data` (deduplicated and lightly throttled). */
 export function refreshMasterData(
   force = false,
+  replace = false,
 ): Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> {
   const now = Date.now();
   if (inFlightRefresh) return inFlightRefresh;
@@ -56,7 +83,7 @@ export function refreshMasterData(
       const nextTypes = data.allowedDocumentFileTypes
         ? normalizeDocumentFileTypes(data.allowedDocumentFileTypes)
         : allowedDocumentFileTypes;
-      if (data.revision !== revision || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
+      if (replace || data.revision !== revision || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
         setMasterData(data);
       }
       return data;
@@ -91,7 +118,7 @@ export async function saveCatalog(next: MasterCatalog, groupKey?: string) {
   if (groupKey && next[groupKey]) {
     validateMasterGroupItems(groupKey, next[groupKey]);
     const result = await api('/master-data', 'PUT', {group: groupKey, items: next[groupKey], revision});
-    setMasterData(result);
+    applySavedMasterData(result);
     return result;
   }
   validateMasterCatalog(next);
@@ -100,10 +127,17 @@ export async function saveCatalog(next: MasterCatalog, groupKey?: string) {
   return result;
 }
 
+/** Adds or replaces one item of a list (an edit, or switching an item off): only that item is sent, not the list (a village list is 84,000 items). */
+export async function saveMasterItem(groupKey: string, item: unknown) {
+  const result = await api('/master-data', 'PUT', {group: groupKey, item, revision});
+  applySavedMasterData(result);
+  return result;
+}
+
 /** Quick add: stores one new item of a list. The server only adds it, so a user who may add (not edit) master data can use it. */
 export async function addMasterItem(groupKey: string, item: unknown) {
   const result = await api(`/master-data/groups/${encodeURIComponent(groupKey)}/items`, 'POST', {item, revision});
-  setMasterData(result);
+  applySavedMasterData(result);
   return result;
 }
 
@@ -117,6 +151,6 @@ export async function savePostalCodeItem(payload: {
   villageIds: string[];
 }) {
   const result = await api('/master-data/postal-codes', 'PUT', {...payload, revision});
-  setMasterData(result);
+  applySavedMasterData(result);
   return result;
 }
