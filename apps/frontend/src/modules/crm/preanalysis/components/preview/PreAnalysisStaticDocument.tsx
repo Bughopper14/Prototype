@@ -11,7 +11,7 @@ import {useSlikReviews} from '@/modules/crm/preanalysis/hooks/useSlikReviews';
 import type {PreAnalysisState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisState';
 import {defaultInitialData} from '@/modules/crm/preanalysis/lib/defaults';
 import {findPreviewCell} from '@/modules/crm/preanalysis/lib/preview-cells';
-import {leafCells, spotlight, tintCell} from '@/modules/crm/preanalysis/lib/spotlight';
+import {leafCells, sectionAnchor, spotlight, tintCell} from '@/modules/crm/preanalysis/lib/spotlight';
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 
 const noop = () => {};
@@ -53,7 +53,7 @@ export function PreAnalysisStaticDocument({
   /** Bring the first highlighted field to the middle of the pane. */
   scroll?: boolean;
   /** The field of the focus view: spotlight with a pill of its value (the FAP focus view does the same). */
-  focus?: {key: string; pill: string};
+  focus?: {key: string; pill: string; /** A text with no field of its own: the title of this section is outlined instead. */ section?: string; /** The field the text follows: outlined in preference to the section title. */ anchor?: string | null};
 }) {
   const state = useStaticState(data || EMPTY, zoom, names);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export function PreAnalysisStaticDocument({
     const undo = leafCells(root, highlightKeys).map(el => tintCell(el, side));
     let clean: (() => void) | null = null;
     if (focus) {
-      const el = findPreviewCell(root, focus.key);
+      const el = focus.section ? (focus.anchor ? findPreviewCell(root, focus.anchor) : null) || sectionAnchor(root, focus.section) : findPreviewCell(root, focus.key);
       if (el) clean = spotlight(root, el, focus.pill, side, scroll);
     }
     return () => {

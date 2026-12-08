@@ -1,18 +1,9 @@
 /** Ribbon above the FAP sheet: file badge, zoom, print and the section quick-jump chips. */
 import {useEffect, useRef} from 'react';
 import {FileSpreadsheet, ZoomIn, ZoomOut, RotateCcw, Printer, ChevronLeft, ChevronRight} from 'lucide-react';
+import {FAP_SECTION_NAMES, fapSectionChip} from '@/modules/crm/fap/lib/fap-section-names';
 
-const SECTION_CHIPS = [
-  {id: 'fap-preview-sec-header', label: '1. Identity'},
-  {id: 'fap-preview-sec-company', label: '2. Domicile'},
-  {id: 'fap-preview-sec-business', label: '3. Profile'},
-  {id: 'fap-preview-sec-pic', label: '4. PIC'},
-  {id: 'fap-preview-sec-purpose-assets', label: '5. Purpose & Assets'},
-  {id: 'fap-preview-sec-projects', label: '6. Projects'},
-  {id: 'fap-preview-sec-banks', label: '7. References'},
-  {id: 'fap-preview-sec-proposal', label: '8. Financing Proposal'},
-  {id: 'fap-preview-sec-financial', label: '9. Financial Statements'},
-];
+const SECTION_CHIPS = FAP_SECTION_NAMES.map(s => ({id: s.id, label: fapSectionChip(s.id)}));
 
 export function SheetRibbon({
   zoomLevel,

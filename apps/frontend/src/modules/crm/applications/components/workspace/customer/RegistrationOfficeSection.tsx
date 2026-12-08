@@ -5,6 +5,7 @@ import {Fields} from '@/shared/ui/Fields';
 import {profileFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function RegistrationOfficeSection() {
   const {
@@ -28,8 +29,8 @@ export function RegistrationOfficeSection() {
       dataSection="company"
       open={!!openSections['fap-preview-sec-company']}
       onToggle={() => toggleSection('fap-preview-sec-company')}
-      step="02"
-      title="Registration Office & Company Domicile"
+      step={fapSectionStep('fap-preview-sec-company')}
+      title={fapSectionTitle('fap-preview-sec-company')}
       subtitle="Application branch, domicile ownership, full address, and official contact"
       badge={{text: <>{draft.city ? `${resolvedCity} (${resolvedBranch || 'Branch'})` : 'Not filled'}</>, success: !!(draft.city && (draft.companyAddress || draft.companyFullAddress))}}
       actions={

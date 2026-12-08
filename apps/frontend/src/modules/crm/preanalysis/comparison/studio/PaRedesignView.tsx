@@ -53,7 +53,8 @@ export function PaRedesignView({
     <PaComparisonContext.Provider value={studio}>
       <div className="evidence-studio-container">
         {error && (
-          <div className="error" role="alert" style={{marginBottom: '14px'}}>
+          // the tab bar already leaves 28px under it: the banner moves up so the gap above it is about the gap below it
+          <div className="error" role="alert" style={{margin: '-18px 0 14px'}}>
             {error}
           </div>
         )}

@@ -168,3 +168,30 @@ test('codesToString builds long strings', () => {
   assert.equal(s.slice(0, 3), 'abc');
   assert.equal(codesToString(codes, 26, 29), 'abc');
 });
+
+test('a word in the middle of a rewritten sentence stays with its field', () => {
+  const pieces: Piece[] = [
+    {key: 'background', text: 'Didirikan tahun 2016 di Jakarta mengerjakan jaringan transmisi di Kalimantan'},
+    {key: 'finco', text: 'Mandiri Tunas Finance'},
+  ];
+  const r = alignLetters(pieces, stream('Berdiri sejak 2012 di Balikpapan sebagai penyedia alat berat Baru masuk pekerjaan transmisi PLN pada 2021 Mandiri Tunas Finance'));
+  assert.equal(r.extras.length, 0);
+  assert.ok(find(r, 'background').found.includes('Baru masuk pekerjaan'));
+});
+
+test('a longer sentence that wraps onto the next line stays with its field', () => {
+  const pieces: Piece[] = [{key: 'role', text: 'Pemilik kebun'}, {key: 'next', text: 'Kontraktor lain tidak ada'}];
+  const observed = stream('Pemilik kebun sekaligus pelaksana angkutan buah segar Kontraktor lain tidak ada').map((t, i) => ({...t, l: i < 4 ? 0 : i < 8 ? 1 : 2}));
+  const r = alignLetters(pieces, observed);
+  assert.equal(r.extras.length, 0);
+  assert.ok(find(r, 'role').found.endsWith('buah segar'));
+});
+
+test('the columns of a table on the next lines are not part of a field', () => {
+  const pieces: Piece[] = [{key: 'sign', text: 'Propose by'}];
+  const words = ['Propose', 'by', 'Reviewed', 'by', 'Putri', 'Rahmat'];
+  const x = [0.1, 0.18, 0.45, 0.55, 0.1, 0.45];
+  const observed = words.map((t, i) => ({t, n: letters(t), c: 1, p: 1, b: [x[i], 0, x[i] + 0.07, 0], l: i < 4 ? 0 : 1}));
+  const r = alignLetters(pieces, observed);
+  assert.equal(find(r, 'sign').found, 'Propose by');
+});

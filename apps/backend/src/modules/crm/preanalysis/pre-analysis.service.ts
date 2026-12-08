@@ -1,4 +1,4 @@
-import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension} from '@liugong/shared';
+import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension, screenOfForm} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
@@ -11,6 +11,8 @@ import {createBlankPreAnalysisData} from './store/defaults';
 import {toWrite, type PaWrite} from './store/form-mapping';
 import {generatePreAnalysisNo} from './store/numbering';
 import {userId} from '../../../core/db/user-id';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {paDocumentSections} from './comparison/pa-doc-fields';
 
 /** A value the form has not filled in yet. */
 const missing = (v: unknown) => !v || String(v).trim() === '';
@@ -176,7 +178,50 @@ export class PreAnalysisService {
     for (const key of files.toBin) await this.storage.moveToBin(key).catch(() => undefined);
     await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
     const saved = (await this.repo.load(id))!;
+    await this.recordChanges(id, app, stored?.data ?? null, saved.data, actor);
     return {data: await this.withFiles(saved), version: saved.version};
+  }
+
+  /**
+   * What a save changed, field by field, for the Activity tab: the fields are the pieces of the printed Pre-analysis (pa-doc-fields), so
+   * every field of the form counts, with the label and value as the document shows them. A save that changed nothing is not recorded.
+   * The save is committed already: a failure here is only logged.
+   */
+  private async recordChanges(id: string, app: any, before: any, after: any, actor: Actor) {
+    try {
+      const fields = (form: any) =>
+        new Map(
+          paDocumentSections(form || {}).flatMap(s =>
+            s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed').map(p => [p.key, {label: p.label, section: s.title, text: p.text.trim()}] as const),
+          ),
+        );
+      const old = fields(before);
+      const now = fields(after);
+      const changes = [...new Set([...old.keys(), ...now.keys()])].flatMap(key => {
+        const o = old.get(key)?.text ?? '';
+        const n = now.get(key)?.text ?? '';
+        if (o === n) return [];
+        const f = (now.get(key) ?? old.get(key))!;
+        return [{section: ACTIVITY_ITEM.preAnalysis.section, subSection: f.section, field: key, label: f.label, oldValue: o || '(empty)', newValue: n || '(empty)'}];
+      });
+      if (!changes.length) return;
+      const stageCode = ((app?.workflow?.stages || []) as any[]).find(st => screenOfForm(st.formCode) === 'PRE_ANALYSIS')?.code ?? null;
+      const short = (v: string) => (v.length > 80 ? `${v.slice(0, 80)}...` : v);
+      await recordActivity(
+        {
+          applicationId: id,
+          stageCode,
+          ...ACTIVITY_ITEM.preAnalysis,
+          actionType: 'UPDATE',
+          title: `${ACTIVITY_ITEM.preAnalysis.section} saved: ${changes.length} ${changes.length === 1 ? 'field' : 'fields'} changed`,
+          details: changes.slice(0, 3).map(c => `${c.subSection}, ${c.label}: ${short(c.oldValue)} to ${short(c.newValue)}`).join('; '),
+          changes: changes.slice(0, 500),
+        },
+        actor,
+      );
+    } catch (e) {
+      console.error('Activity log failed:', (e as Error).message);
+    }
   }
 
   /**

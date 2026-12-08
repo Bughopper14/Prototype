@@ -1524,11 +1524,26 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+/* one line: a long value is cut with "..." (the full text is in the tooltip), the arrow and the document value stay visible */
+.fap-r2-focus-item-vals > span:not(.fap-r2-arrow) {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fap-r2-focus-item-vals > span:first-child {
+  max-width: 50%;
 }
 
 .fap-r2-focus-item-vals .fap-r2-arrow {
   color: #94a3b8;
+  flex: none;
 }
 
 .fap-r2-focus-item-vals .is-diff {

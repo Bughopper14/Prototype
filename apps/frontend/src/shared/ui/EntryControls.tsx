@@ -8,7 +8,7 @@ const ADD_BASE: CSSProperties = {cursor: 'pointer'};
 const ADD_STYLES: Record<AddVariant, CSSProperties> = {
   // filled blue button next to a list title ("Add Head Project (B)")
   solid: {display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '5px', padding: '4px 10px', fontSize: '0.72rem', fontWeight: 700, marginLeft: '4px'},
-  // light blue bordered button with a plus icon ("Add Project to Head A")
+  // light blue bordered button with a plus icon ("Add Project")
   light: {display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '5px', padding: '3px 8px', fontSize: '0.7rem', fontWeight: 700},
   // small light button above a table, the "+" is part of the label ("+ Add Finco")
   compact: {fontSize: '0.7rem', padding: '2px 8px', borderRadius: '4px', background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe'},

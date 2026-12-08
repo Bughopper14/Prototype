@@ -4,7 +4,7 @@
  * document checklist and financial statements. The field key is the cell id of the on-screen FAP sheet, so a difference can
  * be highlighted on the sheet. System values come from the FAP form frozen at the upload.
  */
-import {businessToday} from '@liugong/shared';
+import {businessToday, fapCellSectionId, fapSectionTitle} from '@liugong/shared';
 import {htmlToPlain, parseAmount, str} from '../../../core/domain/normalize';
 import type {FapDiff} from './fap-diff';
 
@@ -68,26 +68,27 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
   const h = f.header || {};
   const p = f.proposal || {};
   const out: SheetField[] = [];
-  const add = (cell: string, label: string, section: string, value: any, kind: SheetKind = 'text') =>
-    out.push({key: `fap-cell-${cell}`, label, section, kind, value: text(value)});
+  const add = (cell: string, label: string, value: any, kind: SheetKind = 'text') =>
+    // the section is the FAP section of the cell (one list with the screens); the group the caller names (Bank References, Realization Plan ...) is already in the label
+    out.push({key: `fap-cell-${cell}`, label, section: fapSectionTitle(fapCellSectionId(cell)), kind, value: text(value)});
 
-  add('fapNumber', 'Registration number', 'Identity', h.fap_registration_number);
+  add('fapNumber', 'Registration number', h.fap_registration_number);
   const deedDate = h.latest_deed_date ? businessToday(new Date(h.latest_deed_date)).split('-').reverse().join('/') : '';
-  add('shareholderDeedRef', 'Shareholder structure: based on deed', 'Shareholders', `Based on Act No: ${h.latest_deed_no || h.establishment_act_no || '.....'} Tanggal/Date: ${deedDate || '.....'}`, 'deed');
-  add('sign-debtor-company', 'Signature block: debtor company', 'Identity', h.company_name, 'company');
+  add('shareholderDeedRef', 'Shareholder structure: based on deed', `Based on Act No: ${h.latest_deed_no || h.establishment_act_no || '.....'} Tanggal/Date: ${deedDate || '.....'}`, 'deed');
+  add('sign-debtor-company', 'Signature block: debtor company', h.company_name, 'company');
 
   for (let i = 0; i < 8; i++) {
     const s = f.stakeholders[i] || {};
     const n = `Shareholder ${i + 1}`;
-    add(`sh-${i}-name`, `${n}: name`, 'Shareholders', [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' '));
-    add(`sh-${i}-pos`, `${n}: position`, 'Shareholders', s.position_name);
-    add(`sh-${i}-shares`, `${n}: amount of share`, 'Shareholders', amount(s.deposited_capital || s.primary_capital), 'number');
-    add(`sh-${i}-pct`, `${n}: % share`, 'Shareholders', amount(s.share_percentage), 'number');
+    add(`sh-${i}-name`, `${n}: name`, [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' '));
+    add(`sh-${i}-pos`, `${n}: position`, s.position_name);
+    add(`sh-${i}-shares`, `${n}: amount of share`, amount(s.deposited_capital || s.primary_capital), 'number');
+    add(`sh-${i}-pct`, `${n}: % share`, amount(s.share_percentage), 'number');
   }
 
   const purposes = new Set(f.purposes.filter(x => x.is_selected).map(x => x.param_key));
   const cellOf = (paramKey: string) => paramKey.replace(/^fap-cell-/, '');
-  for (const o of f.purposeOptions) add(cellOf(o.param_key), `Financing purpose: ${o.label}`, 'Financing Purpose', check(purposes.has(o.param_key)), 'check');
+  for (const o of f.purposeOptions) add(cellOf(o.param_key), `Financing purpose: ${o.label}`, check(purposes.has(o.param_key)), 'check');
 
   const lg = [Number(h.asset_he_liugong) || 0, Number(h.asset_truck_liugong) || 0];
   const nlg = [Number(h.asset_he_non_liugong) || 0, Number(h.asset_truck_non_liugong) || 0];
@@ -99,23 +100,23 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
   ];
   for (const [prefix, name, he, truck] of rows) {
     const shown = (v: number) => (total > 0 ? String(v) : '');
-    add(`asset-${prefix}-he`, `Fixed assets ${name}: HE`, 'Fixed Assets', shown(he), 'number');
-    add(`asset-${prefix}-truck`, `Fixed assets ${name}: truck`, 'Fixed Assets', shown(truck), 'number');
-    add(`asset-${prefix}-unit`, `Fixed assets ${name}: unit`, 'Fixed Assets', shown(he + truck), 'number');
-    add(`asset-${prefix}-pct`, `Fixed assets ${name}: percentage`, 'Fixed Assets', total > 0 ? (((he + truck) / total) * 100).toFixed(1) : '', 'number');
+    add(`asset-${prefix}-he`, `Fixed assets ${name}: HE`, shown(he), 'number');
+    add(`asset-${prefix}-truck`, `Fixed assets ${name}: truck`, shown(truck), 'number');
+    add(`asset-${prefix}-unit`, `Fixed assets ${name}: unit`, shown(he + truck), 'number');
+    add(`asset-${prefix}-pct`, `Fixed assets ${name}: percentage`, total > 0 ? (((he + truck) / total) * 100).toFixed(1) : '', 'number');
   }
 
-  for (const o of f.segmentationOptions || []) add(cellOf(o.param_key), `Segmentation: ${o.label}`, 'Business Background', check(h.industry_segment_code === o.code), 'check');
-  for (const o of f.mainBusinessOptions || []) add(cellOf(o.param_key), `Main business role: ${o.label}`, 'Business Background', check(h.business_role_code === o.code), 'check');
+  for (const o of f.segmentationOptions || []) add(cellOf(o.param_key), `Segmentation: ${o.label}`, check(h.industry_segment_code === o.code), 'check');
+  for (const o of f.mainBusinessOptions || []) add(cellOf(o.param_key), `Main business role: ${o.label}`, check(h.business_role_code === o.code), 'check');
 
   for (let i = 0; i < 7; i++) {
     const x = f.projects[i] || {};
     const status = text(x.contract_status);
     const n = `Project ${i + 1}`;
-    add(`proj-${i}-owner`, `${n}: owner`, 'Projects', x.project_owner);
-    add(`proj-${i}-loc`, `${n}: location`, 'Projects', x.project_location);
-    add(`proj-${i}-role`, `${n}: role`, 'Projects', x.project_role_name || x.project_role_code);
-    add(`proj-${i}-status`, `${n}: existing / new`, 'Projects', status.toUpperCase() === 'EXISTING' ? 'Existing' : status.toUpperCase() === 'NEW' ? 'New' : status);
+    add(`proj-${i}-owner`, `${n}: owner`, x.project_owner);
+    add(`proj-${i}-loc`, `${n}: location`, x.project_location);
+    add(`proj-${i}-role`, `${n}: role`, x.project_role_name || x.project_role_code);
+    add(`proj-${i}-status`, `${n}: existing / new`, status.toUpperCase() === 'EXISTING' ? 'Existing' : status.toUpperCase() === 'NEW' ? 'New' : status);
   }
 
   let installments = 0;
@@ -123,17 +124,17 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     const x = f.banks[i] || {};
     installments += Number(x.monthly_installment) || 0;
     const n = `Bank reference ${i + 1}`;
-    add(`ref-${i}-bank`, `${n}: bank`, 'Bank References', x.institution_name || x.institution_code);
-    add(`ref-${i}-currency`, `${n}: currency`, 'Bank References', x.currency_code);
-    add(`ref-${i}-credit`, `${n}: credit facility`, 'Bank References', amount(x.credit_facility), 'number');
-    add(`ref-${i}-installment`, `${n}: monthly installment`, 'Bank References', amount(x.monthly_installment), 'number');
-    add(`ref-${i}-year`, `${n}: year started`, 'Bank References', x.year_started, 'number');
-    add(`ref-${i}-rate`, `${n}: interest rate`, 'Bank References', amount(x.interest_rate), 'number');
-    add(`ref-${i}-record`, `${n}: payment record`, 'Bank References', x.payment_record);
-    add(`ref-${i}-status`, `${n}: status`, 'Bank References', x.facility_status);
+    add(`ref-${i}-bank`, `${n}: bank`, x.institution_name || x.institution_code);
+    add(`ref-${i}-currency`, `${n}: currency`, x.currency_code);
+    add(`ref-${i}-credit`, `${n}: credit facility`, amount(x.credit_facility), 'number');
+    add(`ref-${i}-installment`, `${n}: monthly installment`, amount(x.monthly_installment), 'number');
+    add(`ref-${i}-year`, `${n}: year started`, x.year_started, 'number');
+    add(`ref-${i}-rate`, `${n}: interest rate`, amount(x.interest_rate), 'number');
+    add(`ref-${i}-record`, `${n}: payment record`, x.payment_record);
+    add(`ref-${i}-status`, `${n}: status`, x.facility_status);
   }
-  add('ref-total-installment', 'Total monthly installment', 'Bank References', amount(installments), 'number');
-  add('ref-comments', 'Bank reference comments', 'Bank References', plain(h.reference_comments));
+  add('ref-total-installment', 'Total monthly installment', amount(installments), 'number');
+  add('ref-comments', 'Bank reference comments', plain(h.reference_comments));
 
   // the column of the chosen method is compared by the main fields; here: its security deposit and the two columns that must stay empty
   const chosen = termsColumn(p.financing_method_code);
@@ -141,41 +142,41 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     const name = column === 'fl' ? 'Financial lease' : column === 'slb' ? 'Sale and lease back' : 'Installment financing';
     const money = column === 'if' ? (['dp', 'down payment'] as const) : (['deposit', 'security deposit'] as const);
     if (column === chosen) {
-      if (column !== 'if') add(`tc-${column}-deposit`, `${name}: security deposit`, 'Terms & Conditions', amount(p.security_deposit), 'number');
+      if (column !== 'if') add(`tc-${column}-deposit`, `${name}: security deposit`, amount(p.security_deposit), 'number');
       continue;
     }
     for (const [cell, label] of [['purpose', 'working capital / investment'], ['curr', 'currency'], money, ['rate', 'interest rate'], ['tenor', 'tenor'], ['payment', 'payment method']] as const)
-      add(`tc-${column}-${cell}`, `${name}: ${label}`, 'Terms & Conditions', '');
+      add(`tc-${column}-${cell}`, `${name}: ${label}`, '');
   }
     // the form crosses out the other one of "IDR / USD" once a currency is chosen; nothing is crossed out before that
-  add('prop-curr-choice', 'Currency of the financing value (IDR / USD)', 'Financing Proposal', p.currency_code === 'IDR' || p.currency_code === 'USD' ? p.currency_code : '');
+  add('prop-curr-choice', 'Currency of the financing value (IDR / USD)', p.currency_code === 'IDR' || p.currency_code === 'USD' ? p.currency_code : '');
 
   const plan = [Number(p.realization_liugong_he) || 0, Number(p.realization_liugong_truck) || 0, Number(p.realization_non_liugong_he) || 0, Number(p.realization_non_liugong_truck) || 0];
-  add('prop-asset-lg-he', 'Realization plan LiuGong: HE', 'Realization Plan', amount(plan[0]), 'number');
-  add('prop-asset-lg-truck', 'Realization plan LiuGong: truck', 'Realization Plan', amount(plan[1]), 'number');
-  add('prop-asset-lg-unit', 'Realization plan LiuGong: unit', 'Realization Plan', amount(plan[0] + plan[1]), 'number');
-  add('prop-asset-nlg-he', 'Realization plan Non LiuGong: HE', 'Realization Plan', amount(plan[2]), 'number');
-  add('prop-asset-nlg-truck', 'Realization plan Non LiuGong: truck', 'Realization Plan', amount(plan[3]), 'number');
-  add('prop-asset-nlg-unit', 'Realization plan Non LiuGong: unit', 'Realization Plan', amount(plan[2] + plan[3]), 'number');
-  add('prop-asset-tot-unit', 'Realization plan: total unit', 'Realization Plan', amount(plan.reduce((a, b) => a + b, 0)), 'number');
+  add('prop-asset-lg-he', 'Realization plan LiuGong: HE', amount(plan[0]), 'number');
+  add('prop-asset-lg-truck', 'Realization plan LiuGong: truck', amount(plan[1]), 'number');
+  add('prop-asset-lg-unit', 'Realization plan LiuGong: unit', amount(plan[0] + plan[1]), 'number');
+  add('prop-asset-nlg-he', 'Realization plan Non LiuGong: HE', amount(plan[2]), 'number');
+  add('prop-asset-nlg-truck', 'Realization plan Non LiuGong: truck', amount(plan[3]), 'number');
+  add('prop-asset-nlg-unit', 'Realization plan Non LiuGong: unit', amount(plan[2] + plan[3]), 'number');
+  add('prop-asset-tot-unit', 'Realization plan: total unit', amount(plan.reduce((a, b) => a + b, 0)), 'number');
 
-  add('prop-notes', 'Notes', 'Notes', plain(p.proposal_notes));
+  add('prop-notes', 'Notes', plain(p.proposal_notes));
 
   const ticked = new Set(f.requirements.filter(x => x.is_checked).map(x => x.param_key));
-  for (const o of f.requirementOptions) add(cellOf(o.param_key), `Document requirement: ${o.label}`, 'Document Checklist', check(ticked.has(o.param_key)), 'check');
+  for (const o of f.requirementOptions) add(cellOf(o.param_key), `Document requirement: ${o.label}`, check(ticked.has(o.param_key)), 'check');
 
-  add('fin-audited', 'Financial statements audited', 'Financial Statements', check(!!h.is_financial_audited), 'check');
+  add('fin-audited', 'Financial statements audited', check(!!h.is_financial_audited), 'check');
   // with no statement saved the form still prints the last three finished years as column titles (its starting rows)
   const printedIn = new Date(h.frozen_at || Date.now()).getFullYear();
   for (let i = 0; i < 3; i++) {
     const x = f.statements[i] || {};
     const starting = f.statements.length ? undefined : String(printedIn - 3 + i);
     for (const [cell, name] of [['bs', 'Balance sheet'], ['is', 'Income statement']]) {
-      add(`fin-${cell}-yr-${i}`, `${name}: year ${i + 1}`, 'Financial Statements', x.fiscal_year, 'year');
+      add(`fin-${cell}-yr-${i}`, `${name}: year ${i + 1}`, x.fiscal_year, 'year');
       out[out.length - 1].also = starting;
     }
     for (const [cell, column, name] of STATEMENT_ROWS)
-      add(`fin-${cell}-${i}`, `${name} ${x.fiscal_year || `(column ${i + 1})`}`, 'Financial Statements', amount(x[column]), 'number');
+      add(`fin-${cell}-${i}`, `${name} ${x.fiscal_year || `(column ${i + 1})`}`, amount(x[column]), 'number');
   }
   return out;
 }

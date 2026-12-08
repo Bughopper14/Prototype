@@ -6,13 +6,14 @@ import {ProjectStatusField} from '@/modules/crm/preanalysis/components/form/proj
 import {InvestmentPlanField} from '@/modules/crm/preanalysis/components/form/project-info/InvestmentPlanField';
 import {FinancingSchemeField} from '@/modules/crm/preanalysis/components/form/project-info/FinancingSchemeField';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';
+import {paSectionStep, paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 export function ProjectInfoSection() {
   return (
     <AccordionSection
       id="sec2"
-      step="02"
-      title="2. PROJECT INFORMATION"
+      step={paSectionStep('2')}
+      title={paSectionTitle('2')}
       contentStyle={{padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px'}}
     >
       <ProjectNameLocationFields />

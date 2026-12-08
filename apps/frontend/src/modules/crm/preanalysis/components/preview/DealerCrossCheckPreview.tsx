@@ -1,4 +1,5 @@
 /** Section 6 of the document: cross-check with the dealer / LMI (SLIK per entity). */
+import {formatPlafonCurrency, parsePlafonNumber} from '@/modules/crm/preanalysis/lib/text';
 import {renderRichHtml} from '@/modules/crm/preanalysis/components/RichHtml';
 import {stripHtmlTags} from '@/modules/crm/preanalysis/lib/text';
 import {PreviewSectionTitle} from '@/modules/crm/preanalysis/components/preview/PreviewSectionTitle';
@@ -56,7 +57,7 @@ export function DealerCrossCheckPreview() {
           </tr>
           <tr style={{borderBottom: '1px solid #e2e8f0'}}>
             <td style={{padding: '4px 6px', fontWeight: 700, verticalAlign: 'top'}}>SLIK/Bureau Highlight</td>
-            <td style={{padding: '4px 6px'}}>
+            <td id="preana-preview-cell-slik" style={{padding: '4px 6px'}}>
               {slikEntities.map((entity, idx) => {
                 const fullEntityName = entity.name || `Entity #${idx + 1}`;
                 const review = getEntityReview(idx, fullEntityName);
@@ -75,10 +76,11 @@ export function DealerCrossCheckPreview() {
                         borderRadius: '4px',
                       }}
                     >
-                      <div style={{fontWeight: 700, color: '#1b365d', marginBottom: '4px'}}>
-                        {idx + 1}. {fullEntityName.toUpperCase()} :
+                      <div id={`preana-preview-cell-slik-${idx}-title`} style={{fontWeight: 700, color: '#1b365d', marginBottom: '4px'}}>
+                        {String.fromCharCode(65 + idx)}. {fullEntityName.toUpperCase()} :
                       </div>
                       <div
+                        id={`preana-preview-cell-slik-${idx}-highlight`}
                         style={{
                           fontStyle: 'italic',
                           marginBottom: '6px',
@@ -97,7 +99,7 @@ export function DealerCrossCheckPreview() {
                         }}
                       >
                         <thead>
-                          <tr style={{background: '#f1f5f9'}}>
+                          <tr id={`preana-preview-cell-slik-${idx}-head`} style={{background: '#f1f5f9'}}>
                             <th
                               style={{
                                 padding: '3px 6px',
@@ -131,7 +133,7 @@ export function DealerCrossCheckPreview() {
                         </thead>
                         <tbody>
                           {(review.lenderExposures || []).map((lex, lIdx) => (
-                            <tr key={lIdx}>
+                            <tr key={lIdx} id={`preana-preview-cell-slik-${idx}-lender-${lIdx}`}>
                               <td style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{lex.lender}</td>
                               <td
                                 style={{
@@ -141,7 +143,7 @@ export function DealerCrossCheckPreview() {
                                   fontFamily: 'monospace',
                                 }}
                               >
-                                {lex.plafond}
+                                {String(lex.plafond ?? '').trim() ? formatPlafonCurrency(parsePlafonNumber(lex.plafond)) : ''}
                               </td>
                               <td
                                 style={{
@@ -156,7 +158,7 @@ export function DealerCrossCheckPreview() {
                           ))}
                         </tbody>
                         <tfoot>
-                          <tr style={{background: '#f8fafc', fontWeight: 700}}>
+                          <tr id={`preana-preview-cell-slik-${idx}-total`} style={{background: '#f8fafc', fontWeight: 700}}>
                             <td style={{padding: '4px 6px', border: '1px solid #cbd5e1'}}>Grand Total</td>
                             <td
                               style={{
@@ -181,11 +183,12 @@ export function DealerCrossCheckPreview() {
                           </tr>
                         </tfoot>
                       </table>
-                      <div style={{fontSize: '8pt', color: '#334155', marginBottom: '6px'}}>
+                      <div id={`preana-preview-cell-slik-${idx}-notes`} style={{fontSize: '8pt', color: '#334155', marginBottom: '6px'}}>
                         {renderRichHtml(review.pefindoNotes)}
                       </div>
                       {review.pefindoTerms && (
                         <div
+                          id={`preana-preview-cell-slik-${idx}-terms`}
                           style={{
                             fontSize: '8pt',
                             color: '#334155',
@@ -213,10 +216,11 @@ export function DealerCrossCheckPreview() {
                         borderRadius: '4px',
                       }}
                     >
-                      <div style={{fontWeight: 700, color: '#1b365d', marginBottom: '4px'}}>
-                        {idx + 1}. {fullEntityName.toUpperCase()} - No Records
+                      <div id={`preana-preview-cell-slik-${idx}-title`} style={{fontWeight: 700, color: '#1b365d', marginBottom: '4px'}}>
+                        {String.fromCharCode(65 + idx)}. {fullEntityName.toUpperCase()} - No Records
                       </div>
                       <div
+                        id={`preana-preview-cell-slik-${idx}-noRecord`}
                         style={{
                           fontSize: '8pt',
                           color: '#475569',

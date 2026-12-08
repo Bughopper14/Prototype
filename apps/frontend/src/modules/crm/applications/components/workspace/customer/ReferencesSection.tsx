@@ -7,6 +7,7 @@ import {bankFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function ReferencesSection() {
   const {
@@ -28,8 +29,8 @@ export function ReferencesSection() {
       dataSection="banks"
       open={!!openSections['fap-preview-sec-banks']}
       onToggle={() => toggleSection('fap-preview-sec-banks')}
-      step="07"
-      title="References"
+      step={fapSectionStep('fap-preview-sec-banks')}
+      title={fapSectionTitle('fap-preview-sec-banks')}
       subtitle="Existing company credit facilities, bank references, and loans"
       badge={{text: <>{draft.bankReferences?.length || 0} References</>, success: !!((draft.bankReferences?.length || 0) > 0)}}
       actions={

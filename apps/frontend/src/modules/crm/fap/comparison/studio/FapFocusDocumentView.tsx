@@ -151,7 +151,7 @@ export function FapFocusDocumentView({
     if (!sysCellIds.length && !ocrCellIds.length) return;
 
     const sysLabel = current.systemValue || 'Empty';
-    const ocrLabel = current.ocrValue || 'Not on document';
+    const ocrLabel = current.ocrValue || 'Empty';
 
     const run = () => {
       const container = gridRef.current;
@@ -238,16 +238,14 @@ export function FapFocusDocumentView({
         <aside className="fap-r2-focus-sidebar">
           <div className="fap-r2-focus-side-head">
             <span>DIFFERENCES — {current.sectionLabel.toUpperCase()}</span>
-            <em>
-              {sectionRows.length} of {rows.length}
-            </em>
+            <em title="Differences in this section, and in the whole document">{sectionRows.length} here, {rows.length} in total</em>
           </div>
 
           <div className="fap-r2-focus-side-list">
             {sectionRows.map(item => {
               const active = item.field === current.field;
               const sysText = item.systemValue || 'Empty';
-              const ocrText = item.ocrValue || 'Not on document';
+              const ocrText = item.ocrValue || 'Empty';
               return (
                 <button
                   key={item.field}
@@ -256,7 +254,7 @@ export function FapFocusDocumentView({
                   onClick={() => onSelectField(item.field)}
                 >
                   <div className="fap-r2-focus-item-label">{item.label}</div>
-                  <div className="fap-r2-focus-item-vals">
+                  <div className="fap-r2-focus-item-vals" title={`${sysText} → ${ocrText}`}>
                     <span>{sysText}</span>
                     <span className="fap-r2-arrow">→</span>
                     <span className={item.status === 'match' ? '' : 'is-diff'}>{ocrText}</span>

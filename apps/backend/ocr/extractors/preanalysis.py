@@ -82,6 +82,8 @@ def ratio(a: str, b: str) -> float:
 
 
 LABEL_N = sorted({norm(x) for x in LABELS if norm(x)}, key=len, reverse=True)
+# Labels printed inside their own box, not in the left column ("RECOMMENDATION: RECOMMENDED TO ..."): found wherever they stand.
+INLINE_LABELS = {norm("RECOMMENDATION:")}
 LABEL_WORDS = {norm(x): [norm(w) for w in x.split() if norm(w)] for x in LABELS}
 SECTION_N = {k: [norm(t) for t in v] for k, v in SECTION_TITLES.items()}
 
@@ -90,7 +92,7 @@ SECTION_N = {k: [norm(t) for t in v] for k, v in SECTION_TITLES.items()}
 # Pages -> cells
 
 class Cell:
-    __slots__ = ("text", "x1", "y1", "x2", "y2", "conf", "page", "line", "words", "drop", "role", "region")
+    __slots__ = ("text", "x1", "y1", "x2", "y2", "conf", "page", "line", "words", "drop", "role", "region", "label")
 
     def __init__(self, text, x1, y1, x2, y2, conf, page):
         self.text, self.x1, self.y1, self.x2, self.y2, self.conf, self.page = text, x1, y1, x2, y2, conf, page
@@ -99,6 +101,7 @@ class Cell:
         self.drop = ""  # why it is not in the stream: header, footer, label, title, image
         self.role = ""
         self.region = None  # the bordered table cell the text sits in: (left, right, top, bottom) in 0..1, None outside a table
+        self.label = ""  # the printed label (letters of the LABELS entry) that this cell is, or that was cut from its start: an anchor of the stream
 
     @property
     def yc(self):
@@ -137,7 +140,7 @@ def digital_pages(pdf) -> Optional[List[Dict[str, Any]]]:
             x0, y0, x1, y1 = info["bbox"]
             if (x1 - x0) * (y1 - y0) > 0.004 * w * h and (x1 - x0) > 0.12 * w:  # a picture, not an icon or a tick
                 images.append([x0 / w, y0 / h, x1 / w, y1 / h])
-        pages.append({"cells": cells, "images": images, "page": index + 1, "size": (w, h), "rules": rules_from_drawings(page, w, h)})
+        pages.append({"cells": cells, "images": images, "page": index + 1, "size": (w, h), "rules": rules_from_drawings(page, w, h), "row_rules": row_rules_from_drawings(page, w, h)})
     return pages if total >= 40 else None
 
 
@@ -156,6 +159,19 @@ def rules_from_drawings(page, w: float, h: float):
             else:
                 ver.append(((r.x0 + r.x1) / 2 / w, r.y0 / h, r.y1 / h))
     return hor, ver
+
+
+def row_rules_from_drawings(page, w: float, h: float):
+    """The lines between the rows of the document, any colour but white (the table rows print light grey lines): [(y, x1, x2)] in 0..1."""
+    out = []
+    for d in page.get_drawings():
+        fill = d.get("fill") or d.get("color")
+        if not fill or sum(fill) > 2.7:
+            continue
+        r = d["rect"]
+        if r.height <= 1.6 and r.width >= 6:
+            out.append(((r.y0 + r.y1) / 2 / h, r.x0 / w, r.x1 / w))
+    return out
 
 
 def rules_from_image(image: np.ndarray):
@@ -191,7 +207,25 @@ def assign_regions(p: Dict[str, Any]) -> None:
         right = min((x for x, y1, y2 in ver if x > cx + 0.0005 and y1 - eps <= cy <= y2 + eps), default=None)
         top = max((y for y, x1, x2 in hor if y < cy - 0.0005 and x1 - eps <= cx <= x2 + eps), default=None)
         bottom = min((y for y, x1, x2 in hor if y > cy + 0.0005 and x1 - eps <= cx <= x2 + eps), default=None)
-        c.region = (round(left, 3), round(right, 3), round(top, 3), round(bottom, 3)) if None not in (left, right, top, bottom) else None
+        found = None not in (left, right, top, bottom) and (bottom - top <= TALL_CELL or (_walled(ver, left, top, bottom) and _walled(ver, right, top, bottom)))
+        c.region = (round(left, 3), round(right, 3), round(top, 3), round(bottom, 3)) if found else None
+
+
+# A "cell" taller than this share of the page can be made of the lines of two different tables when the lines in between were lost in a scan: it counts
+# only when its side borders really run along it (WALL_COVER of its height). Reading such a false cell top to bottom would mix a table column by column.
+TALL_CELL = 0.2
+WALL_COVER = 0.8
+
+
+def _walled(ver, x: float, top: float, bottom: float) -> bool:
+    """Does the vertical border at `x` run along the cell from `top` to `bottom`?"""
+    spans = sorted((max(top, y1), min(bottom, y2)) for vx, y1, y2 in ver if abs(vx - x) <= 0.006 and y2 > top and y1 < bottom)
+    covered, end = 0.0, top
+    for y1, y2 in spans:
+        if y2 > end:
+            covered += y2 - max(y1, end)
+            end = y2
+    return covered >= WALL_COVER * (bottom - top)
 
 
 def _cell_from_words(run, w, h, page) -> Cell:
@@ -200,6 +234,16 @@ def _cell_from_words(run, w, h, page) -> Cell:
     cell = Cell(" ".join(r[4] for r in run), x0 / w, y0 / h, x1 / w, y1 / h, 1.0, page)
     cell.words = [(r[4], r[0] / w, r[2] / w) for r in run]
     return cell
+
+
+def _keep_numbers(new: str, old: str) -> str:
+    """Reading word by word can cut a number at a narrow digit ("ISO 900 1", "Armada 1 00"): two digit runs are joined again when the line had
+    them together before."""
+    while True:
+        m = next((m for m in re.finditer(r"(\d+) (\d+)", new) if m.group(1) + m.group(2) in old and m.group(0) not in old), None)
+        if not m:
+            return new
+        new = new[:m.start()] + m.group(1) + m.group(2) + new[m.end():]
 
 
 def _respace(strip: np.ndarray, boxes: List[Dict[str, Any]]) -> None:
@@ -218,7 +262,8 @@ def _respace(strip: np.ndarray, boxes: List[Dict[str, Any]]) -> None:
     H, W = gray.shape[:2]
     for box in boxes:
         text = str(box.get("text") or "")
-        if len(text) < 9 or re.fullmatch(r"[\d/\-:.,\s]+", text):
+        # a short value ("30hari") only through the character boxes below; the word by word reading needs a longer line
+        if len(text) < 4 or re.fullmatch(r"[\d/\-:.,\s]+", text):
             continue
         x1, y1, x2, y2 = max(0, int(box["x_min"]) - 2), max(0, int(box["y_min"]) - 2), min(W, int(box["x_max"]) + 2), min(H, int(box["y_max"]) + 2)
         roi = gray[y1:y2, x1:x2]
@@ -227,6 +272,13 @@ def _respace(strip: np.ndarray, boxes: List[Dict[str, Any]]) -> None:
         up = 3 if roi.shape[0] < 30 else 2 if roi.shape[0] < 60 else 1
         work = cv2.resize(roi, (roi.shape[1] * up, roi.shape[0] * up), interpolation=cv2.INTER_CUBIC) if up > 1 else roi
         _, bw = cv2.threshold(work, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        # a rule through the box (the line under a signatory name) inks every column and hides the word gaps: its rows, with the two soft
+        # rows on each side, are no letters
+        ruled = np.where((bw > 0).sum(axis=1) >= RULE_SHARE * bw.shape[1])[0]
+        if len(ruled):
+            bw = bw.copy()
+            for r in ruled:
+                bw[max(0, r - 2):r + 3] = 0
         rows = np.where((bw > 0).sum(axis=1) >= 2)[0]
         if len(rows) < 4:
             continue
@@ -248,6 +300,40 @@ def _respace(strip: np.ndarray, boxes: List[Dict[str, Any]]) -> None:
         spans = [(a, b) for a, b in spans if b - a >= 3]
         if len(spans) - 1 <= text.count(" "):  # nothing missing
             continue
+        chars = box.get("chars")
+        if len(text) < 9 and not (chars and "".join(c[0] for c in chars).strip() == text):
+            continue
+        if chars and "".join(c[0] for c in chars).strip() == text:
+            # the recognizer says where every character stands: a space goes where a white gap of the picture lies between two characters
+            # a word gap is a white run of at least WORD_GAP of the glyph height (measured on the bench scans: word gaps 0.29 to 0.50, gaps
+            # inside a word up to 0.26); both in pixels of the strip: the middle of each such run, the middle of each character
+            # t, f and r reach right and f, j and t reach left over the white between two words, so next to them a narrower run is a word gap
+            # too ("Start from" 0.27, "Pembuatan jalan" 0.27; on 4 bench scans no such run of PAIR_GAP or more lies inside a word)
+            inner = cols
+            ink = np.where(inner > 0)[0]
+            gaps, run = [], None  # (middle of the run in pixels of the strip, width as part of the glyph height)
+            for i in range(int(ink[0]), int(ink[-1]) + 1) if len(ink) else []:
+                if inner[i] == 0:
+                    run = i if run is None else run
+                elif run is not None:
+                    if i - run >= PAIR_GAP * glyph:
+                        gaps.append((x1 + ((run + i) / 2) / up, (i - run) / glyph))
+                    run = None
+            centres = [(c[1] + c[2]) / 2 for c in chars]
+            out = ""
+            for i, (ch, _l, _r) in enumerate(chars):
+                if i:
+                    wide = max((w for x, w in gaps if centres[i - 1] < x < centres[i]), default=0.0)
+                    if wide >= WORD_GAP or (wide >= PAIR_GAP and (chars[i - 1][0] in OVERHANG_RIGHT or ch in OVERHANG_LEFT)):
+                        if ch not in " .,:;)" and chars[i - 1][0] not in " (" and not out.endswith(" "):
+                            out += " "
+                out += ch
+            box["text"] = text = re.sub(r" {2,}", " ", out).strip()
+            # italic text leaves narrower gaps between its slanted words: when gaps are still missing, the words are read one by one below;
+            # not for a line of words in capitals: the recommendation is printed letter-spaced, its gaps between letters would cut its words
+            # (a number in capitals without spaces, "002/AF/XII/2026", is still read again: that reading mends "XI//")
+            if len(spans) - 1 <= text.count(" ") or (not re.search(r"[a-z]", text) and " " in text) or len(text) < 9:
+                continue
         crops = []
         for a, b in spans:
             c = work[:, max(0, a - 4):min(work.shape[1], b + 4)]
@@ -261,12 +347,24 @@ def _respace(strip: np.ndarray, boxes: List[Dict[str, Any]]) -> None:
         words = [str(r[0]).strip() for r in result]
         if sum(1 for w in words if len(norm(w)) <= 1 and not w.isdigit()) > 0.2 * len(words):  # a split inside words: not a word gap
             continue
-        new = " ".join(w for w in words if w)
+        new = _keep_numbers(" ".join(w for w in words if w), text)
         if len(words) >= 2 and SequenceMatcher(None, squash(new), squash(text)).ratio() >= 0.93:
             box["text"] = new
             box["confidence"] = round(min(float(box.get("confidence") or 0.0), float(np.mean([float(r[1]) for r in result]))), 4)
+    # a dash with a space on one side only is the separator " - " of the project lines ("blok 1A - Kutai"), whose gap before the dash is narrow;
+    # a hyphen inside a value ("Tower 1-20", "rata-rata") has no space on either side and stays
+    for box in boxes:
+        box["text"] = SEPARATOR_AFTER.sub(" - ", SEPARATOR_BEFORE.sub(" - ", str(box.get("text") or "")))
 
 
+WORD_GAP = 0.28  # a white run this wide (part of the glyph height of the line) between two characters is a space
+PAIR_GAP = 0.20  # the same next to a letter that reaches over the gap (OVERHANG_RIGHT on the left of it, OVERHANG_LEFT on the right)
+OVERHANG_RIGHT = "tfr"
+OVERHANG_LEFT = "fjt"
+SEPARATOR_BEFORE = re.compile(r"(?<=[^\W_])- (?=\S)")  # "1A- Kutai"
+SEPARATOR_AFTER = re.compile(r"(?<=[^\W_]) -(?=[^\W\d_])")  # "Paser -Drainase"
+RULE_SHARE = 0.85  # a row of the box inked over this part of its width is a rule, not text (text rows reach about 0.6)
+DASH_WORD = re.compile(r"[-–—]")  # a word that is only a dash: the separator of a printed line
 STRIP_HEIGHT = 900   # pixels: a strip keeps the engine at full resolution (a whole dense page would be scaled down to about 2000 px)
 STRIP_OVERLAP = 140
 
@@ -291,7 +389,7 @@ def _ocr_cells(image: np.ndarray, page: int) -> List[Cell]:
     for index, (y0, y1) in enumerate(strips):
         keep_from = y0 + (STRIP_OVERLAP // 2 if index else 0)
         keep_to = y1 - (STRIP_OVERLAP // 2 if index < len(strips) - 1 else 0)
-        found = OCREngine.process_image(image[y0:y1], use_cls=False)
+        found = OCREngine.process_image(image[y0:y1], use_cls=False, word_boxes=True)
         _respace(image[y0:y1], found)
         for box in found:
             text = str(box.get("text") or "").strip()
@@ -306,6 +404,108 @@ def _ocr_cells(image: np.ndarray, page: int) -> List[Cell]:
                 cell.role = json.dumps([[float(q[0]) / width, (y0 + float(q[1])) / height] for q in box["box"]])
             cells.append(cell)
     return cells
+
+
+# A scan is a picture: the recogniser guesses letters that look alike (I and 1, r and n, rn and m, e and o) and loses thin ones (i, l). A line it was
+# not sure of is read a second time from an enlarged, sharpened copy, the way fap_cells.py reads a value, and the reading it is surer of keeps its
+# letters (user, 2026-12-07: "read twice"). Bench 2026-12-07, letters wrong against the digital print: 200 dpi 5 -> 1, 300 dpi 5 -> 1, low contrast
+# 13 -> 4; a photo, a tilted page and a 100 dpi scan stay about the same. Reading about 1.4 times as long.
+REREAD_BELOW = 0.98  # every line that changed on the bench was read with a confidence of 0.97 or less
+REREAD_MARGIN = 0.02  # the second reading wins only when the recogniser is this much surer of it
+# 3 times wider and 2 times taller, as fap_cells.py: widened more than heightened, repeated letters stay apart; enlarged the same both ways, a scan
+# merges them ("XII" read as "XI") and the recogniser is sure of it
+REREAD_SIZES = ((3, 2),)
+
+
+def _enlarged_read(picture: np.ndarray, fx: int, fy: int) -> Tuple[str, float]:
+    """One line read again (fap_cells.py Form._line): padded, enlarged, sharpened, recognised without detection, a long line in pieces. The text and
+    the mean confidence of its pieces."""
+    import cv2
+    from app.services.ocr_engine import OCREngine
+
+    picture = cv2.copyMakeBorder(picture, 8, 8, 12, 12, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+    picture = cv2.resize(picture, None, fx=fx, fy=fy, interpolation=cv2.INTER_CUBIC)
+    picture = cv2.addWeighted(picture, 1.6, cv2.GaussianBlur(picture, (0, 0), 1.5), -0.6, 0)
+    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY) if picture.ndim == 3 else picture
+    width, piece = picture.shape[1], picture.shape[0] * 14
+    cuts, start = [], 0
+    blank = ~(gray < 170).any(axis=0)
+    while width - start > piece:
+        gaps = np.where(blank[start + piece // 2:start + piece])[0]
+        end = start + piece // 2 + int(gaps[-1]) if gaps.size else start + piece
+        cuts.append((start, end))
+        start = end
+    cuts.append((start, width))
+    found = []
+    for left, right in cuts:
+        found += [b for b in OCREngine.process_image(picture[:, left:right], use_cls=False, use_det=False) if b.get("text")]
+    if not found:
+        return "", 0.0
+    return " ".join(str(b["text"]).strip() for b in found).strip(), sum(float(b.get("confidence") or 0) for b in found) / len(found)
+
+
+def _merge_spacing(spaced: str, other: str) -> str:
+    """The letters of `other` with the word breaks of `spaced`, the first reading, whose spaces `_respace` measured in the picture: a lost letter joins
+    its word, a changed letter keeps the breaks around it."""
+    a, b = spaced.replace(" ", ""), other.replace(" ", "")
+    breaks, k = set(), 0
+    for ch in spaced:
+        if ch == " ":
+            breaks.add(k)
+        else:
+            k += 1
+    out: List[str] = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            for d in range(i2 - i1):
+                if i1 + d in breaks and out:
+                    out.append(" ")
+                out.append(b[j1 + d])
+        elif op == "insert":
+            out.append(b[j1:j2])
+        elif j2 > j1:
+            if i1 in breaks and out:
+                out.append(" ")
+            new = b[j1:j2]
+            inner = {k - i1 for k in breaks if i1 < k < i2}
+            out.append("".join((" " if k in inner else "") + ch for k, ch in enumerate(new)))
+    return re.sub(r" {2,}", " ", "".join(out)).strip()
+
+
+_ALIKE = str.maketrans({"I": "i", "l": "i", "1": "i", "|": "i", "!": "i", "O": "o", "0": "o"})
+
+
+def _merges_a_run(first: str, second: str) -> bool:
+    """Has the second reading lost a character of a run of look-alike ones of the first? ("XI1" read again as "XI", "1.100" as "1.10"): the
+    enlarged copy can merge them and still be sure of it, and a lost I of a month (XI and XII) is a real difference."""
+    a, b = first.replace(" ", ""), second.replace(" ", "")
+    same = lambda x: x.translate(_ALIKE).lower()
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op in ("delete", "replace") and i2 - i1 > j2 - j1:
+            for k in range(i1, i2):
+                if (k > 0 and same(a[k]) == same(a[k - 1])) or (k + 1 < len(a) and same(a[k]) == same(a[k + 1])):
+                    return True
+    return False
+
+
+def _reread_unsure(image: np.ndarray, cells: List[Cell]) -> None:
+    """Every line read with a confidence under REREAD_BELOW is read again enlarged (REREAD_SIZES); a reading surer by REREAD_MARGIN gives its letters.
+    The confidence of the line stays that of the first reading."""
+    h, w = image.shape[:2]
+    for c in cells:
+        if c.conf >= REREAD_BELOW or not c.text:
+            continue
+        x1, x2 = max(0, int(c.x1 * w) - 4), min(w, int(c.x2 * w) + 5)
+        y1, y2 = max(0, int(c.y1 * h) - 3), min(h, int(c.y2 * h) + 4)
+        if x2 - x1 < 4 or y2 - y1 < 4:
+            continue
+        best_conf, best = c.conf, None
+        for fx, fy in REREAD_SIZES:
+            text, conf = _enlarged_read(image[y1:y2, x1:x2], fx, fy)
+            if text and conf > best_conf + REREAD_MARGIN:
+                best_conf, best = conf, text
+        if best is not None and best != c.text and not _merges_a_run(c.text, best):
+            c.text = _merge_spacing(c.text, best)
 
 
 def _skew_degrees(cells: List[Cell], width: int, height: int) -> float:
@@ -478,6 +678,8 @@ def scanned_pages(path: Optional[Path], data: Optional[bytes], name: str, max_pa
                 if abs(angle) > 0.6:
                     image = _rotate(image, angle)
                     cells = _ocr_cells(image, index + 1)
+                if not first_only:  # the check of page 1 at the upload only needs to know the document, not every letter
+                    _reread_unsure(image, cells)
                 pages.append({"cells": cells, "images": [], "page": index + 1, "size": image.shape[1::-1], "png": _keep_image(image), "rules": rules_from_image(image)})
                 del image
             except DocumentTooLarge:
@@ -552,18 +754,23 @@ def _title_of(text: str) -> Optional[str]:
     return None
 
 
-def label_prefix_chars(text: str) -> int:
-    """How many leading letters/digits of `text` are a printed label (0 when none). Works on the letters only, so a label glued to its value
-    ("LeadSource LMI", "ProjectName&Location") or read with small errors is still found. The longest label that fits wins."""
+def match_label(text: str) -> Tuple[int, str]:
+    """(how many leading letters/digits of `text` are a printed label, which label: its letters), (0, "") when none. Works on the letters only, so a
+    label glued to its value ("LeadSource LMI", "ProjectName&Location") or read with small errors is still found. The longest label that fits wins."""
     cn = norm(text)
-    best = 0
+    best, which = 0, ""
     for label in LABEL_N:
         k = len(label)
         if k > len(cn) or k < best:
             continue
         if ratio(cn[:k], label) >= (0.87 if k > 7 else 0.99):
-            best = k
-    return best
+            best, which = k, label
+    return best, which
+
+
+def label_prefix_chars(text: str) -> int:
+    """How many leading letters/digits of `text` are a printed label (0 when none), see match_label."""
+    return match_label(text)[0]
 
 
 def split_label(text: str) -> Tuple[int, str]:
@@ -614,11 +821,13 @@ def clean(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if title:
                 c.drop, c.role = "title", title
                 continue
-            if band[0] <= c.x1 <= band[1]:
+            if band[0] <= c.x1 <= band[1] or match_label(c.text)[1] in INLINE_LABELS:
                 k, rest = split_label(c.text)
                 if k and not norm(rest):
                     c.drop = "label"
-                elif k:  # "No. : 014/PREANA/..." or "Customer / Project PT Bumi ...": the label goes, the value stays
+                    c.label = match_label(c.text)[1]
+                elif k:
+                    c.label = match_label(c.text)[1]  # "No. : 014/PREANA/..." or "Customer / Project PT Bumi ...": the label goes, the value stays
                     if c.words:  # text layer: cut whole words (a word is never part label, part value there)
                         left = k
                         while c.words and left > 0:
@@ -641,6 +850,8 @@ def clean(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if k3 and not norm(rest3):
                 for c in group:
                     c.drop = "label"
+                    c.label = ""
+                min(group, key=lambda c: (c.y1, c.x1)).label = match_label(joined)[1]
         # a label that wraps over two or three lines of the left column ("Other Contractor work in the same bowheer")
         cells = [c for c in p["cells"] if not c.drop and band[0] <= c.x1 <= band[1] and c.x2 < left + 0.36]
         cells.sort(key=lambda c: c.y1)
@@ -658,6 +869,8 @@ def clean(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 if k2 and not norm(rest2):
                     for g in group:
                         g.drop = "label"
+                        g.label = ""
+                    group[0].label = match_label(text)[1]
                     break
     return sections
 
@@ -679,6 +892,36 @@ def locate_charts(pages: List[Dict[str, Any]]) -> None:
                     p["images"].append([0.04, c.y2 + 0.003, 0.96, bottom - 0.003])
 
 
+# How far above its own top a label outside a table is placed in the reading order (part of the page height, less than half a line).
+LABEL_LEAD = 0.004
+
+
+def label_tops(p: Dict[str, Any]) -> List[Tuple[Any, float]]:
+    """The labels of a page with the top of their row. A label is printed in the middle of its row, so the value can start above it: the row
+    starts at the line drawn above the label (the nearest one that runs under the label and lies below the middle of the label before it). Without
+    such a line (a scan that lost it) the label's own top is used. A label inside a bordered cell uses the top of that cell."""
+    # a label glued to its value in one cell ("RECOMMENDATION: RECOMMENDED ...") stays with its cell, but the next label's row starts below it
+    heads = sorted((c for c in p["cells"] if c.label and c.drop in ("label", "")), key=lambda c: c.y1)
+    rules = p.get("row_rules")
+    if rules is None:
+        rules = p.get("rules", ([], []))[0]
+    out = []
+    prev_mid = -1.0
+    for c in heads:
+        if c.drop != "label":
+            prev_mid = c.yc
+            continue
+        if c.region:
+            top = c.region[2]
+        else:
+            cx = (c.x1 + c.x2) / 2
+            above = [y for y, x1, x2 in rules if prev_mid < y < c.y1 + 0.002 and x1 - 0.01 <= cx <= x2 + 0.01]
+            top = max(above) - 0.002 if above else c.y1 - LABEL_LEAD
+        out.append((c, top))
+        prev_mid = c.yc
+    return out
+
+
 def read_order(p: Dict[str, Any]) -> List[Tuple[str, Any]]:
     """The page as a list of ("title", cell) and ("line", [cells]) in reading order. A bordered table cell is one unit read top to bottom, the
     cells of a row left to right (so a wrapped cell never mixes with its neighbour); text outside a table is read line by line. Units are ordered
@@ -698,9 +941,17 @@ def read_order(p: Dict[str, Any]) -> List[Tuple[str, Any]]:
         units.append((round(region[2] / 0.004) * 0.004, region[0], cells))
     for ln in _lines(free):
         units.append((round(min(c.y1 for c in ln) / 0.004) * 0.004, ln[0].x1, ln))
+    # A printed label is not part of the stream, but where it stands is kept as an anchor: the value right of it and below it, up to the next label,
+    # belongs to that label. It is a unit of its own (the lines of the other cells are formed exactly as without it), placed by the top of its
+    # table cell, or a little above its own top outside a table so that it comes before the value on its line.
+    for c, top in label_tops(p):
+        units.append((round(top / 0.004) * 0.004, c.x1, [c]))
     units.sort(key=lambda u: (u[0], u[1]))
     out: List[Tuple[str, Any]] = []
     for _, _, cells in units:
+        if len(cells) == 1 and cells[0].drop == "label":
+            out.append(("label", cells[0]))
+            continue
         for ln in _lines(cells):
             for c in ln:
                 if c.drop == "title":
@@ -711,15 +962,26 @@ def read_order(p: Dict[str, Any]) -> List[Tuple[str, Any]]:
     return out
 
 
-def tokens_of(pages: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def tokens_of(pages: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The word stream, the section titles and the label anchors ({n: letters of the label, start: index of the first word after it, p: page})."""
     tokens: List[Dict[str, Any]] = []
     sections: List[Dict[str, Any]] = []
+    anchors: List[Dict[str, Any]] = []
     line_no = 0
 
     class _Keep(list):  # a word with no letter or digit (a bullet, a colon) is not a token, so the section starts count only real tokens
+        # a dash between two words of one printed line ("Tower 1-20 - Balikpapan - Pondasi") is no token either, but the text of the word before
+        # it keeps it, so the screen shows the line as printed (`n`, the letters compared, does not change)
+        dash: Optional[Dict[str, Any]] = None
+
         def append(self, t):
             if t["n"]:
+                if self.dash is not None and self and (self[-1]["p"], self[-1]["l"]) == (t["p"], t["l"]) == (self.dash["p"], self.dash["l"]):
+                    self[-1] = {**self[-1], "t": f'{self[-1]["t"]} {self.dash["t"]}'}
+                self.dash = None
                 super().append(t)
+            else:
+                self.dash = t if DASH_WORD.fullmatch(t["t"]) else None
 
     tokens = _Keep()
     for p in pages:
@@ -727,8 +989,13 @@ def tokens_of(pages: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[D
             if kind == "title":
                 sections.append({"id": item.role, "title": item.text, "start": len(tokens), "page": p["page"]})
                 continue
+            if kind == "label":
+                anchors.append({"n": item.label, "start": len(tokens), "p": p["page"]})
+                continue
             line_no += 1
             for c in item:
+                if c.label:  # a label cut from the start of this cell: its value follows
+                    anchors.append({"n": c.label, "start": len(tokens), "p": p["page"]})
                 if c.words:
                     for word, x1, x2 in c.words:
                         tokens.append({"t": word, "n": norm(word), "c": 1.0, "p": p["page"], "b": [round(x1, 4), round(c.y1, 4), round(x2, 4), round(c.y2, 4)], "l": line_no})
@@ -738,7 +1005,7 @@ def tokens_of(pages: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[D
                         fx1 = c.x1 + (c.x2 - c.x1) * m.start() / span
                         fx2 = c.x1 + (c.x2 - c.x1) * m.end() / span
                         tokens.append({"t": m.group(), "n": norm(m.group()), "c": round(c.conf, 3), "p": p["page"], "b": [round(fx1, 4), round(c.y1, 4), round(fx2, 4), round(c.y2, 4)], "l": line_no})
-    return list(tokens), sections
+    return list(tokens), sections, anchors
 
 
 def chart_text(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -796,7 +1063,7 @@ def read_document(path: Optional[str] = None, data: Optional[bytes] = None, name
     failed = [pg["page"] for pg in pages if pg.get("failed")]
     clean(pages)
     locate_charts(pages)
-    tokens, sections = tokens_of(pages)
+    tokens, sections, anchors = tokens_of(pages)
     labels = [{"p": c.page, "y": round(c.y1, 4), "text": c.text} for pg in pages for c in pg["cells"] if c.drop == "label"]
     try:
         images = chart_text(pages)
@@ -811,6 +1078,7 @@ def read_document(path: Optional[str] = None, data: Optional[bytes] = None, name
         "sections": sections,
         "images": images,
         "labels": labels,
+        "anchors": anchors,
         "quality": {"tokens": len(tokens), "avg_confidence": round(sum(conf) / len(conf), 4) if conf else None, "labels_found": len(labels), "images": len(images), "failed_pages": failed},
     }
 

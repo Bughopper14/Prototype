@@ -12,7 +12,7 @@ export function CrmClientRoot({user, children}: {user: any; children: ReactNode}
     return (
       <>
         <CrmStyles />
-        <AccessGate authority="CRM_DASHBOARD_ACCESS">
+        <AccessGate authority="CRM_DASHBOARD_ACCESS" standalone>
           {null}
         </AccessGate>
       </>

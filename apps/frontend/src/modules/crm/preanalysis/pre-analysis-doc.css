@@ -17,3 +17,11 @@
 .pre-analysis-digital-twin-doc tr:has([id^='preana-preview-cell-']) {
   cursor: pointer;
 }
+
+/* the table lines of the document are dark enough to survive a scan of the printed sheet (the reader finds the rows by them); screen and print look the same */
+.pre-analysis-digital-twin-doc table,
+.pre-analysis-digital-twin-doc tr,
+.pre-analysis-digital-twin-doc th,
+.pre-analysis-digital-twin-doc td {
+  border-color: #8fa0b8 !important;
+}

@@ -47,6 +47,11 @@ export class DocumentUploadService {
 
   /** The rules that close a document to a new file (locks, approvals in progress). Run before the check scan and once more after it, because the scan can take minutes. */
   private async assertAllowed(id: string, current: any, row: any, code: string, checklistCode: string) {
+    // a document of a stage that is shown locked (an earlier stage or group is not approved yet) takes no file
+    const doc = row
+      ? (current.documentChecks as any[]).find(d => d.id === row.id)
+      : (current.documentChecks as any[]).find(d => String(d.documentCode).toUpperCase() === code);
+    this.applications.assertStageOpen(current, doc?.stageCode ?? row?.stage_code);
     // A closed document takes nothing new, administrators included (see applications/workflow/file-locks).
     const rowLocked = row
       ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)

@@ -11,6 +11,7 @@ import {PA_DOCUMENT} from '../applications/constants';
 /** The items of the audit trail: the tab of the application where it happened (the ids are the screen's tab ids). */
 export const ACTIVITY_ITEM = {
   form: {section: 'FAP Form', tabIndex: 0},
+  preAnalysis: {section: 'Pre Analysis Form', tabIndex: 8},
   stakeholders: {section: 'Stakeholders', tabIndex: 1},
   legal: {section: 'Legal', tabIndex: 5},
   comparison: {section: 'Document Comparison', tabIndex: 6},

@@ -4,6 +4,7 @@ import {Fields} from '@/shared/ui/Fields';
 import {picFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function PrimaryContactSection() {
   const {
@@ -23,8 +24,8 @@ export function PrimaryContactSection() {
       dataSection="pic"
       open={!!openSections['fap-preview-sec-pic']}
       onToggle={() => toggleSection('fap-preview-sec-pic')}
-      step="04"
-      title="Primary Contact / Person in Charge (PIC)"
+      step={fapSectionStep('fap-preview-sec-pic')}
+      title={fapSectionTitle('fap-preview-sec-pic')}
       subtitle="PIC personal data, position/title, mobile number, and PIC domicile address"
       badge={{text: <>{draft.pic?.picName ? `${draft.pic.picName} (${draft.pic.position || 'PIC'})` : 'Not filled'}</>, success: !!(draft.pic?.picName)}}
       actions={

@@ -5,6 +5,7 @@ import {Fields} from '@/shared/ui/Fields';
 import {type Field, profileFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function BusinessProfileSection() {
   const {
@@ -25,8 +26,8 @@ export function BusinessProfileSection() {
       dataSection="business"
       open={!!openSections['fap-preview-sec-business']}
       onToggle={() => toggleSection('fap-preview-sec-business')}
-      step="03"
-      title="Business Profile & Deed Legality"
+      step={fapSectionStep('fap-preview-sec-business')}
+      title={fapSectionTitle('fap-preview-sec-business')}
       subtitle="Main business sector, operational experience, source of funds, and latest deed number"
       badge={{text: <>{draft.mainBusiness || 'Not filled'}</>, success: !!(draft.mainBusiness)}}
       actions={

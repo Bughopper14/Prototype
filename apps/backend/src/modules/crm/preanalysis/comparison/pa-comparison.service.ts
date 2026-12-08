@@ -15,7 +15,7 @@ import {OcrWorkerService, toOcrProblem} from '../../ocr/ocr-worker.service';
 import {PreAnalysisFreezeRepository} from '../pre-analysis-freeze.repository';
 import {alignDocument} from './align-document';
 import {paDocumentSections, type DocPiece, type DocSection} from './pa-doc-fields';
-import {computePaRows, subSectionOf, type PaRow} from './pa-diff';
+import {computePaRows, projectListSubSection, subSectionOf, type PaRow} from './pa-diff';
 import {FINAL_PA_COMPARISON, PaOcrRepository} from './pa-ocr.repository';
 import {PaScanTracker, paScanTimeout} from './pa-scan-tracker';
 
@@ -132,10 +132,21 @@ export class PaComparisonService {
     for (const s of made?.sections || []) for (const p of s.pieces) pieces.set(p.key, p);
     const enrich = (r: any) => {
       const piece = pieces.get(r.field);
-      return {...r, kind: piece?.kind ?? 'rich', subSection: piece ? subSectionOf(piece) : undefined};
+      return {...r, kind: piece?.kind ?? 'rich', subSection: piece ? subSectionOf(piece) : projectListSubSection(r.label || '')};
     };
-    const diffs = stored.diffs.map(enrich);
-    const notedDiffs = stored.notedDiffs.map(enrich);
+    // the stored rows come back in the order of their ids: put them in the order of the printed document, a text the system has no field for
+    // (`extra-N@field`) right after the field it follows on the document
+    const position = new Map<string, number>();
+    for (const s of made?.sections || []) for (const p of s.pieces) position.set(p.key, position.size);
+    const place = (field: string): number => {
+      if (position.has(field)) return position.get(field)!;
+      const hit = /^extra-(\d+)(?:@(.+))?$/.exec(field);
+      const after = hit?.[2] !== undefined ? position.get(hit[2]) : undefined;
+      return after !== undefined ? after + 0.5 + Number(hit![1]) / 1e6 : Number.MAX_SAFE_INTEGER;
+    };
+    const byPrint = (a: any, b: any) => place(a.field) - place(b.field);
+    const diffs = stored.diffs.map(enrich).sort(byPrint);
+    const notedDiffs = stored.notedDiffs.map(enrich).sort(byPrint);
     const near = new Map<string, any>(stored.nearMatches.map((r: any) => [r.field, enrich(r)]));
     const listed = new Set<string>([...diffs, ...notedDiffs].map((d: any) => d.field));
     const matched: any[] = [];
@@ -144,7 +155,7 @@ export class PaComparisonService {
         if (p.printedLabel || p.kind === 'fixed' || p.kind === 'image' || !p.text || listed.has(p.key)) continue;
         matched.push(near.get(p.key) ?? {field: p.key, label: p.label, section: section.id, subSection: subSectionOf(p), oldValue: p.text, newValue: p.text, matched: true, similarity: 1, statusDetail: null, kind: p.kind});
       }
-    const all = [...matched, ...diffs, ...notedDiffs];
+    const all = [...matched, ...diffs, ...notedDiffs].sort(byPrint);
     const {nearMatches: _near, ...rest} = stored;
     return {
       ...rest,
@@ -192,8 +203,8 @@ export class PaComparisonService {
         lap('frozen form ready');
         // let the answers waiting on the event loop go first: the alignment below is plain CPU work
         await new Promise(resolve => setImmediate(resolve));
-        const alignment = alignDocument(made.sections, read!.tokens || [], read!.sections || []);
-        const rows = computePaRows(made.sections, alignment);
+        const alignment = alignDocument(made.sections, read!.tokens || [], read!.sections || [], undefined, read!.anchors || []);
+        const rows = computePaRows(made.sections, alignment, {ocr: read!.source !== 'text-layer'});
         lap('aligned');
         // false: the file was deleted or replaced while the scan ran (or the stage was submitted): nothing is written, so no comparison is left for a file that is gone
         if (!(await this.ocr.saveResult(id, file.id, rows, userId(actor), read!.pages ?? null))) {

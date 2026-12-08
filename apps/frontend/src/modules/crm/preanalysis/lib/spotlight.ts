@@ -2,6 +2,7 @@
  * The focus view draws the same spotlight as the FAP (applyFocusSpotlight): a box around the field (blue on the system data, orange on the signed
  * form), the rest of the page dimmed, and a pill above it with the value. `tint` marks every differing field the way the FAP sheet does.
  */
+import {paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 import {findPreviewCell} from '@/modules/crm/preanalysis/lib/preview-cells';
 
 export type SpotlightTone = 'system' | 'ocr';
@@ -10,6 +11,15 @@ export type SpotlightTone = 'system' | 'ocr';
 export function leafCells(root: ParentNode, keys: string[]): HTMLElement[] {
   const found = [...new Set(keys.map(k => findPreviewCell(root, k)).filter((el): el is HTMLElement => !!el))];
   return found.filter(el => !found.some(other => other !== el && el.contains(other)));
+}
+
+/** The title bar of a section of the document ("2. PROJECT INFORMATION"); section 1 has none, its anchor is the "No. :" line under the title. Where a text without a field of its own belongs. */
+export function sectionAnchor(root: ParentNode, sectionId: string): HTMLElement | null {
+  if (sectionId === '1') return findPreviewCell(root, 'preAnalysisNo') || root.querySelector<HTMLElement>('table');
+  const title = paSectionTitle(sectionId);
+  if (!title) return null;
+  const starts = `${sectionId}. ${title}`.toUpperCase();
+  return [...root.querySelectorAll<HTMLElement>('div, h2, h3')].find(el => !el.children.length && (el.textContent || '').trim().toUpperCase().startsWith(starts)) || null;
 }
 
 /** The red (system) or orange (signed form) tint of a field that differs. */

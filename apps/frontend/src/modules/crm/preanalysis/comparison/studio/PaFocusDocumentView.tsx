@@ -1,10 +1,10 @@
 /** Focused 3-column view: the differences of the section, the system document with the field outlined, and the signed file (the counterpart of FapFocusDocumentView). */
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {useFitZoom} from '@/modules/crm/preanalysis/comparison/hooks/useFitZoom';
-import {PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {PA_SECTIONS, type PaRow, extraAnchorKey} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
 import {PaSignedFilePane} from '@/modules/crm/preanalysis/comparison/studio/PaSignedFilePane';
 
@@ -22,12 +22,6 @@ export function PaFocusDocumentView({
   const {a, systemForm, systemNames} = usePaStudio();
   const [pct, setPct] = useState(150);
   const {ref, fit} = useFitZoom();
-  // a text with no field in the system form has nothing to spotlight: the system page goes back to its top left instead of staying where the last field was
-  const noSystemField = !!rows.find(r => r.field === focusedField)?.noSystemField;
-  useEffect(() => {
-    if (noSystemField) ref.current?.scrollTo({top: 0, left: 0});
-  }, [focusedField, noSystemField, ref]);
-
   const currentIdx = Math.max(0, rows.findIndex(r => r.field === focusedField));
   const current = rows[currentIdx];
   if (!current) return null;
@@ -71,19 +65,17 @@ export function PaFocusDocumentView({
         <aside className="fap-r2-focus-sidebar">
           <div className="fap-r2-focus-side-head">
             <span>DIFFERENCES — {current.sectionLabel.toUpperCase()}</span>
-            <em>
-              {sectionRows.length} of {rows.length}
-            </em>
+            <em title="Differences in this section, and in the whole document">{sectionRows.length} here, {rows.length} in total</em>
           </div>
 
           <div className="fap-r2-focus-side-list">
             {sectionRows.map(item => (
               <button key={item.field} type="button" className={`fap-r2-focus-item ${item.field === current.field ? 'active' : ''}`} onClick={() => onSelectField(item.field)}>
                 <div className="fap-r2-focus-item-label">{item.label}</div>
-                <div className="fap-r2-focus-item-vals">
+                <div className="fap-r2-focus-item-vals" title={`${item.systemValue || 'Empty'} → ${item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Empty')}`}>
                   <span>{item.systemValue || 'Empty'}</span>
                   <span className="fap-r2-arrow">→</span>
-                  <span className={item.status === 'match' ? '' : 'is-diff'}>{item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Not on document')}</span>
+                  <span className={item.status === 'match' ? '' : 'is-diff'}>{item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Empty')}</span>
                 </div>
               </button>
             ))}
@@ -115,7 +107,7 @@ export function PaFocusDocumentView({
           </div>
           <div className="fap-r2-doc-body">
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={rows.filter(r => r.status !== 'match' && !r.noSystemField).map(r => r.field)} focus={current.noSystemField ? undefined : {key: current.field, pill: current.systemValue || 'Empty'}} zoom={fit * (pct / 100)} tone="system" />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={rows.filter(r => r.status !== 'match' && !r.noSystemField).map(r => r.field)} focus={{key: current.field, pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraAnchorKey(current.field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
             </div>
           </div>
         </section>

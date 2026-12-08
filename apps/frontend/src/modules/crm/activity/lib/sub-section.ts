@@ -1,5 +1,7 @@
 /** Maps a changed field to the form section / sub-section name shown in the feed. */
 
+import {fapSectionTitle, paSectionTitle} from '@liugong/shared';
+
 export function resolveSubSectionName(fieldKey: string, sectionName: string = ''): string {
   const k = (fieldKey || '').toLowerCase();
   const sec = (sectionName || '').toLowerCase();
@@ -12,7 +14,7 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
       k.includes('scheme') ||
       k.includes('contractor')
     ) {
-      return 'Project Information';
+      return paSectionTitle('2');
     }
     if (
       k.includes('ubo') ||
@@ -21,7 +23,7 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
       k.includes('milestone') ||
       k.includes('finco')
     ) {
-      return 'Customer & Group Background';
+      return paSectionTitle('3');
     }
     if (
       k.includes('equipment') ||
@@ -31,10 +33,10 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
       k.includes('fmc') ||
       k.includes('unit')
     ) {
-      return 'Equipment Possibility of Success';
+      return paSectionTitle('4');
     }
     if (k.includes('delivery') || k.includes('qa')) {
-      return 'Unit Delivery Status & QA Check';
+      return paSectionTitle('5');
     }
     if (
       k.includes('equity') ||
@@ -44,9 +46,9 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
       k.includes('pic') ||
       k.includes('lead')
     ) {
-      return 'Basic / General Information';
+      return paSectionTitle('1');
     }
-    return 'Credit Evaluation & Analyst Remarks';
+    return paSectionTitle('7');
   }
 
   // Customer & PIC mappings
@@ -66,10 +68,10 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
     k.includes('domicile') ||
     k.includes('location')
   ) {
-    return 'Registration Office & Company Domicile';
+    return fapSectionTitle('fap-preview-sec-company');
   }
   if (k.includes('pic') || k.includes('contact') || k.includes('ktp') || k.includes('idcard')) {
-    return 'Primary Contact / Person in Charge (PIC)';
+    return fapSectionTitle('fap-preview-sec-pic');
   }
   if (
     k.includes('nib') ||
@@ -80,7 +82,7 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
     k.includes('companytype') ||
     k.includes('classification')
   ) {
-    return 'Debtor Identity & Classification';
+    return fapSectionTitle('fap-preview-sec-header');
   }
   if (
     k.includes('business') ||
@@ -90,16 +92,16 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
     k.includes('establishment') ||
     k.includes('latestdeed')
   ) {
-    return 'Business Profile & Deed Legality';
+    return fapSectionTitle('fap-preview-sec-business');
   }
   if (k.includes('segment') || k.includes('role') || k.includes('project')) {
-    return 'Industry Segmentation & Active Projects';
+    return fapSectionTitle('fap-preview-sec-projects');
   }
   if (k.includes('share') || k.includes('stakeholder')) {
-    return 'Shareholders & Stakeholder Register';
+    return fapSectionTitle('fap-preview-sec-projects');
   }
   if (k.includes('bank')) {
-    return 'Bank Facilities';
+    return fapSectionTitle('fap-preview-sec-banks');
   }
   if (
     k.includes('financing') ||
@@ -108,13 +110,13 @@ export function resolveSubSectionName(fieldKey: string, sectionName: string = ''
     k.includes('interest') ||
     k.includes('paymentmethod')
   ) {
-    return 'Financing Proposal';
+    return fapSectionTitle('fap-preview-sec-proposal');
   }
   if (k.includes('unit') || k.includes('equipment')) {
-    return 'Equipment Units';
+    return fapSectionTitle('fap-preview-sec-proposal');
   }
   if (k.includes('financial') || k.includes('balance') || k.includes('profit')) {
-    return 'Balance Sheet & Income Statement';
+    return fapSectionTitle('fap-preview-sec-financial');
   }
-  return 'General Information';
+  return fapSectionTitle('fap-preview-sec-header');
 }

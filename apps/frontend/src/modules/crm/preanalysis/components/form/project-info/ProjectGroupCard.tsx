@@ -25,7 +25,7 @@ export function ProjectGroupCard({
   handleUpdateHeadName: (gIdx: number, val: string) => void;
   onFocus: (() => void) | undefined;
   handleRemoveProject: (gIdx: number, pIdx: number) => void;
-  handleUpdateProject: (gIdx: number, pIdx: number, key: keyof PreAnalysisProjectItem, val: string) => void;
+  handleUpdateProject: (gIdx: number, pIdx: number, patch: Partial<PreAnalysisProjectItem>) => void;
 }) {
   const {reqMark} = usePreAnalysisContext();
 

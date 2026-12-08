@@ -3,6 +3,7 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {FinancialStatementsCarousel} from '@/modules/crm/applications/components/workspace/customer/FinancialStatementsCarousel';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function FinancialStatementsSection() {
   const {draft, openSections, setOpenSections, handleTriggerSync, toggleSection} = useWorkspace();
@@ -12,8 +13,8 @@ export function FinancialStatementsSection() {
       dataSection="financial"
       open={!!openSections['fap-preview-sec-financial']}
       onToggle={() => toggleSection('fap-preview-sec-financial')}
-      step="09"
-      title="Financial Statements"
+      step={fapSectionStep('fap-preview-sec-financial')}
+      title={fapSectionTitle('fap-preview-sec-financial')}
       subtitle="Three years of financial performance. All figures in IDR (Max. 3 fiscal years)"
       badge={{text: <>{draft.financialStatements?.length || 0} Fiscal Years</>, success: !!((draft.financialStatements?.length || 0) > 0)}}
       actions={

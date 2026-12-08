@@ -1,0 +1,204 @@
+{
+ "form": {
+  "preAnalysisNo": "002/PREANA/MKT/XII/2026",
+  "preAnalysisDate": "2026-12-07",
+  "customerProjectName": "PT Anugerah Mineral Abadi",
+  "taxId": "012345678013000",
+  "fapNumber": "002/AF/XII/2026",
+  "leadSource": "Dealer",
+  "customerArea": "Samarinda, Kalimantan Timur",
+  "dealerPic": "Yohanes Siregar",
+  "lmiPic": "Chen Wei",
+  "lfiPic": "Putri Simanjuntak",
+  "customerPic": "Andreas Wijaya (Finance Director)",
+  "equity": "6200000000",
+  "paidUpCapital": "1000000000",
+  "sourceOfRepayment": "Kontrak jasa penambangan",
+  "projectName": "Pengupasan lapisan tanah penutup",
+  "projectLocation": "Kutai Kartanegara, Kalimantan Timur",
+  "projectAddress": "",
+  "currentProjects": [
+   {
+    "id": "c98cb922-0506-4f72-b4a4-69da065a1ed0",
+    "headName": "Pit selatan",
+    "projects": [
+     {
+      "id": "805bd3f2-e566-4618-9dc4-9578cc832a28",
+      "projectName": "Overburden removal",
+      "location": "Kutai Kartanegara",
+      "scope": "Pengupasan",
+      "startMonth": "11",
+      "startYear": "2025"
+     }
+    ]
+   }
+  ],
+  "historyProjects": [
+   {
+    "id": "34cae2bf-e8c2-4c98-9659-6c986e28fd3c",
+    "headName": "Pit Muara Jawa",
+    "projects": [
+     {
+      "id": "cc7d9bfd-8515-43f6-96b1-2ab7e7a8b4ca",
+      "projectName": "Hauling batubara",
+      "location": "Muara Jawa",
+      "scope": "Pengangkutan",
+      "startMonth": "",
+      "startYear": "2022"
+     }
+    ]
+   }
+  ],
+  "investmentProjectPlans": [
+   {
+    "id": "f0075816-b33a-4318-b701-7db4efd0113e",
+    "headName": "Kutai Barat",
+    "projects": [
+     {
+      "id": "5ff7e74c-3163-4c00-904b-4721e8ccaae7",
+      "projectName": "Pit baru",
+      "location": "Kutai Barat",
+      "scope": "Pengupasan",
+      "startMonth": "3",
+      "startYear": "2027"
+     }
+    ]
+   }
+  ],
+  "customerRole": "<p>Subkontraktor pengupasan overburden.</p>",
+  "otherContractors": "<p>Satu kontraktor lain di pit utara.</p>",
+  "projectOwner": "PT Bara Kaltim Sejahtera",
+  "projectOwnerMainBusiness": "",
+  "bowheerInfo": "<p>Pemegang IUP produksi, kontrak dua tahun dengan pembayaran per BCM.</p>",
+  "projectStatus": "ONGOING",
+  "projectStatusRemarks": "Produksi 120.000 BCM per bulan",
+  "investmentPlan": "TENOR, RATE",
+  "investmentPlanSelected": [
+   "TENOR",
+   "RATE"
+  ],
+  "investmentPlanRemarks": {
+   "RATE": "tetap 12 persen",
+   "TENOR": "36 bulan"
+  },
+  "financingSchemeRequested": "Financial lease 36 bulan",
+  "uboInfo": [],
+  "companyBackground": "<p>Didirikan tahun 2016 di Samarinda. Subkontraktor penambangan untuk dua pemegang IUP.</p>",
+  "showUboInformation": true,
+  "uboInformation": "<p>Andreas Wijaya 65 persen, Siti Rahmawati 35 persen.</p>",
+  "milestones": [
+   {
+    "year": "2016",
+    "milestone": "Pendirian perusahaan"
+   },
+   {
+    "year": "2022",
+    "milestone": "Kontrak Bara Kaltim"
+   }
+  ],
+  "existingFincoBackup": "Astra Credit Companies",
+  "equipmentJobFit": "Excavator 36 ton sesuai untuk pengupasan overburden",
+  "utilizationDuration": "24 bulan",
+  "priorLiugongExperience": "Ada, 2 unit 936E",
+  "serviceAgreementFmc": "Ya, FMC 2 tahun",
+  "unitComposition": [
+   {
+    "kategoriAset": "Heavy Equipment",
+    "brand": "LiuGong",
+    "qty": 3
+   },
+   {
+    "kategoriAset": "Truck",
+    "brand": "Mercedes-Benz",
+    "qty": 6
+   }
+  ],
+  "deliveryStatus": "Delivered",
+  "deliveryDate": "2026-10-28",
+  "qaIlinkComment": "<p>iLink aktif, jam kerja rata-rata 18 jam per hari.</p>",
+  "qaDocumentName": "QA-check-iLink.pdf",
+  "qaConclusion": "<p>Unit diterima, perlu pemantauan jam kerja.</p>",
+  "dealerCheck": "Pembayaran ke dealer kadang terlambat 7 hari",
+  "topDealerToCustomer": "30 hari",
+  "topLmiToDealer": "21 hari",
+  "lmiArCheck": "Tidak ada tunggakan saat ini",
+  "slikPefindoHighlight": "<p>Kolektibilitas 1, pernah kolektibilitas 2 pada tahun 2025.</p>",
+  "applicantPefindoCheck": "Satu keterlambatan tahun 2025",
+  "pefindoTerms": "Kol 1",
+  "pefindoNotes": "<p>Keterlambatan sudah lunas.</p>",
+  "lenderExposures": [
+   {
+    "lender": "Bank BNI",
+    "plafond": "3000000000",
+    "rate": "10"
+   }
+  ],
+  "entitySlikReviews": {
+   "current_A": {
+    "id": "current_A",
+    "entityName": "Pit selatan",
+    "hasRecord": true,
+    "noRecordRemarks": "",
+    "pefindoTerms": "Kol 1",
+    "pefindoNotes": "Tidak ada tunggakan",
+    "lenderExposures": [
+     {
+      "lender": "Bank BNI",
+      "plafond": "3000000000",
+      "rate": "10"
+     }
+    ]
+   }
+  },
+  "goodProject": true,
+  "goodProjectNote": "Kontrak dengan pemegang IUP produksi",
+  "goodCustomer": true,
+  "goodCustomerNote": "Pengalaman tambang 10 tahun",
+  "recommendation": "RECOMMENDED-FULL-DOCUMENTATION",
+  "briefNote": "<p>Layak dengan pemantauan jam kerja unit.</p>",
+  "suggestions": [
+   "Jaminan fidusia atas unit",
+   "Cessie tagihan kontrak"
+  ],
+  "competitionNotes": "<p>ACC menawarkan uang muka lebih rendah.</p>",
+  "competitionTable": [
+   {
+    "finco": "Astra Credit Companies",
+    "rate": "12.5",
+    "purpose": "Investment"
+   }
+  ],
+  "reviewedBy": "Rahmat Hidayat",
+  "approvedBy": "Hendra Wijaya",
+  "proposedBy": "Putri Simanjuntak",
+  "signatureDate": "2026-12-07",
+  "signatories": [
+   {
+    "id": "54adef7f-bb01-43a7-80fc-6e197b85a9e6",
+    "role": "Propose by :",
+    "name": "Putri Simanjuntak",
+    "position": "Account Officer"
+   },
+   {
+    "id": "388fef3c-03dc-4f92-9a26-4523d855bc80",
+    "role": "Reviewed by :",
+    "name": "Rahmat Hidayat",
+    "position": "Credit Analyst"
+   },
+   {
+    "id": "4a84023d-fd25-49c6-9b26-0c595c69cb08",
+    "role": "Approved by :",
+    "name": "Hendra Wijaya",
+    "position": "Head of Credit"
+   }
+  ]
+ },
+ "names": {
+  "projectStatus": "Ongoing",
+  "recommendation": "RECOMMENDED TO FULL DOCUMENTATION",
+  "investmentOptions": {
+   "RATE": "Rate",
+   "TENOR": "Tenor"
+  }
+ }
+}
