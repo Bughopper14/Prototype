@@ -1557,6 +1557,8 @@ export class ApplicationsService {
     const customerId: string | null = body.customerId ? String(body.customerId) : null;
     const existing = customerId ? await this.partners.get(customerId) : null;
     ensure(!customerId || existing, 'Customer not found', 404);
+    // a company name that is not text (a number such as 1e400 became 'Infinity') is refused (BUG-011)
+    for (const v of [body.companyName, body.customer?.companyName]) ensure(v === undefined || v === null || typeof v === 'string', 'Company name must be text', 422);
     const customer = {...(existing?.customer || {}), ...(body.customer || {})};
     if (body.companyName && !customer.companyName) customer.companyName = body.companyName;
     if (customer.companyName) customer.companyName = formatCompanyName(String(customer.companyName).trim());

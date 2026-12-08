@@ -44,6 +44,8 @@ type CrmContextValue = {
   customers: any[];
   addCustomer: (customer: any) => void;
   loading: boolean;
+  /** True once the first load of applications and customers has finished (a screen can tell "not loaded yet" from "not found"). */
+  dataLoaded: boolean;
   error: string;
   actionError: {id: number; message: string} | null;
   clearActionError: () => void;
@@ -116,6 +118,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [activities, setActivities] = useState<SystemActivity[]>([]);
   const [activitiesLoaded, setActivitiesLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState<{id: number; message: string} | null>(null);
   const [confirm, confirmDialog] = useConfirm();
@@ -234,6 +237,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       }
     } finally {
       setLoading(false);
+      setDataLoaded(true);
     }
   }, [user]);
 
@@ -439,6 +443,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     customers,
     addCustomer: customer => setCustomers(previous => [customer, ...previous]),
     loading,
+    dataLoaded,
     error,
     actionError,
     clearActionError,

@@ -1,7 +1,9 @@
 import {type SystemActivity} from '@/modules/crm/activity/lib/types';
 import '@/modules/crm/applications/components/ApplicationTable.css';
 import {DateRangeFilter} from '@/modules/crm/applications/components/DateRangeFilter';
+import {CrmPageLoading} from '@/modules/crm/shell/components/CrmPageLoading';
 import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 import {CustomerDetailView} from '@/modules/crm/customers/components/CustomerDetailView';
 import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
 import {Pagination} from '@/shared/ui/Pagination';
@@ -36,6 +38,7 @@ export function CustomerDirectory({
   open,
   startNewApplication,
   notify,
+  dataLoaded = true,
 }: {
   customers: any[];
   rows: any[];
@@ -44,6 +47,8 @@ export function CustomerDirectory({
   open: (id: string, tab?: number) => void;
   startNewApplication?: (customerId?: string) => void;
   notify: (msg: string) => void;
+  /** False until the customers are loaded: an unknown key then waits instead of showing 'Customer not found'. */
+  dataLoaded?: boolean;
 }) {
   const [search, setSearch] = useState('');
   const [selectedSegments, setSelectedSegments] = useState<string[]>([]);
@@ -281,6 +286,12 @@ export function CustomerDirectory({
         onStartNewApplication={startNewApplication}
       />
     );
+  }
+
+  // a key that matches no customer: say so, as for an unknown application, instead of showing the list under its URL (BUG-012)
+  if (decodedKey) {
+    if (!dataLoaded) return <CrmPageLoading label="Loading customer..." />;
+    return <ErrorPage kind="data-not-found" subject="Customer" homeHref="/crm-dashboard/customers" homeLabel="Back to customers" embedded />;
   }
 
   return (

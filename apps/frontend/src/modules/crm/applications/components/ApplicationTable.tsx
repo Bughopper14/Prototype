@@ -16,6 +16,7 @@ import {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef
 import {useSearchParams} from 'react-router';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
+import {hasAuthority} from '@/shared/lib/auth';
 import {useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {label} from '@liugong/shared';
@@ -60,7 +61,9 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     ref
   ) {
   const master = useMasterData();
-  const {reload} = useCrm();
+  const {reload, user} = useCrm();
+  // the server lets only these authorities change the PIC (applications.controller.ts AUTH.bulkChangePic): nobody else is offered the action (BUG-010)
+  const canChangePic = hasAuthority(user, 'CRM_APPLICATION_EDIT') || hasAuthority(user, 'CRM_APPLICATION_CREATE');
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
@@ -650,15 +653,12 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
               <Download size={14} />
               <span>Export selected</span>
             </button>
-            <button
-              type="button"
-              className="app-bulk-btn"
-              onClick={openChangePicModal}
-              disabled={bulkBusy}
-            >
-              <Users size={14} />
-              <span>Change PIC</span>
-            </button>
+            {canChangePic && (
+              <button type="button" className="app-bulk-btn" onClick={openChangePicModal} disabled={bulkBusy}>
+                <Users size={14} />
+                <span>Change PIC</span>
+              </button>
+            )}
             <span className="app-bulk-divider" />
             <button
               type="button"

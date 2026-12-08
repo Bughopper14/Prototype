@@ -79,7 +79,7 @@ export function ChangePasswordModal({
             required
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
+            placeholder="Minimum 8 characters"
           />
         </label>
         <label style={{marginBottom: '18px'}}>

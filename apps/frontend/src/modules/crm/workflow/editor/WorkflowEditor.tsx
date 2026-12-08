@@ -24,6 +24,9 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
 import {refreshMandatoryRules} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
+import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
+import {workflowHref} from '@/shared/lib/routes';
 import {WorkflowHistory} from '../WorkflowHistory';
 import {workflowApi, type Catalog, type Definition, type Group, type Issue, type Stage, type WorkflowHeader} from '../api';
 import {placeGroup, placeStage, removePart, sortGroups, sortStages, stepsOf, tempKey, type Placement} from '../definition-ops';
@@ -47,6 +50,8 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
   const [panel, setPanel] = useState<{key: string; tab: StageTab} | null>(null);
   const [history, setHistory] = useState<Awaited<ReturnType<typeof workflowApi.history>> | null>(null);
   const [name, setName] = useState('');
+  /** A load that failed for a screen-level reason (an unknown id answers 404): the error screen replaces the editor (BUG-013). */
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const view: 'steps' | 'diagram' = searchParams.get('view') === 'diagram' ? 'diagram' : 'steps';
   const setView = (next: 'steps' | 'diagram') => {
@@ -68,8 +73,13 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     setPanel(null);
     setIssues([]);
     setHistory(null);
+    setLoadError(null);
     let alive = true;
-    load().catch(e => alive && notify(e.message, 'error'));
+    load().catch(e => {
+      if (!alive) return;
+      if (errorKindOf(e)) setLoadError(e);
+      else notify(e.message, 'error');
+    });
     return () => {
       alive = false;
     };
@@ -145,6 +155,18 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     }
   }
 
+  if (loadError)
+    return (
+      <ErrorPage
+        kind={errorKindOf(loadError) ?? 'server-error'}
+        subject="Workflow"
+        reference={errorReferenceOf(loadError)}
+        onRetry={() => window.location.reload()}
+        homeHref={workflowHref()}
+        homeLabel="Back to workflows"
+        embedded
+      />
+    );
   if (!workflow || !def) return <div className="loading-strip" />;
   const locked = !canEdit;
   const steps = stepsOf(def);

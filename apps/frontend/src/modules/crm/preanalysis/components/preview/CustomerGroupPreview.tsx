@@ -41,7 +41,6 @@ export function CustomerGroupPreview() {
               onClick={() => handlePreviewCellClick('companyBackground', 'sec3')}
               style={{
                 padding: '4px 6px',
-                whiteSpace: 'pre-line',
                 cursor: 'pointer',
                 color: '#0f172a',
               }}

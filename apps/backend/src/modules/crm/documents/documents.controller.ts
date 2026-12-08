@@ -243,6 +243,8 @@ export class DocumentsController {
     res
       .setHeader('X-Content-Type-Options', 'nosniff')
       .setHeader('Content-Type', file.mimeType)
+      // a private document is never kept in the browser cache (BUG-004)
+      .setHeader('Cache-Control', 'no-store')
       .setHeader(
         'Content-Disposition',
         `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,

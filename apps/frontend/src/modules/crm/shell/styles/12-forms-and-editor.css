@@ -136,8 +136,8 @@ th.fap-preview-sync-highlight,
 
 .preana-rich-rendered-html p {
   margin: 0 0 2px 0 !important;
-  padding: 0 !important;
-  line-height: 1.35 !important;
+  padding: 0;
+  line-height: 1.35;
 }
 
 .preana-rich-rendered-html p:last-child {
@@ -152,7 +152,7 @@ th.fap-preview-sync-highlight,
 
 .preana-rich-rendered-html li {
   margin-bottom: 2px !important;
-  line-height: 1.35 !important;
+  line-height: 1.35;
 }
 
 .preana-brief-note-content,
@@ -164,8 +164,8 @@ th.fap-preview-sync-highlight,
 .preana-brief-note-content p,
 .preana-brief-note-content .preana-rich-rendered-html p {
   margin: 0 0 2px 0 !important;
-  padding: 0 !important;
-  line-height: 1.35 !important;
+  padding: 0;
+  line-height: 1.35;
 }
 
 .preana-brief-note-content p:last-child,
@@ -184,7 +184,7 @@ th.fap-preview-sync-highlight,
 .preana-brief-note-content li,
 .preana-brief-note-content .preana-rich-rendered-html li {
   margin-bottom: 2px !important;
-  line-height: 1.35 !important;
+  line-height: 1.35;
 }
 
 .doc-checklist-container {

@@ -105,13 +105,28 @@ export class LocationRepository {
     const [districts] = await this.db.pool.query<any[]>(
       `SELECT id,name,is_active,city_id AS parent FROM ${CRM.masterDistricts} ORDER BY created_at,id`,
     );
-    const [villages] = await this.db.pool.query<any[]>(
-      `SELECT v.id,v.name,v.is_active,v.district_id AS parent,MIN(z.postal_code) AS zip
-       FROM ${CRM.masterVillages} v
-       LEFT JOIN ${CRM.masterPostalCodes} z ON z.village_id=v.id
-       GROUP BY v.id,v.name,v.is_active,v.district_id
-       ORDER BY v.created_at,v.id`,
+    // Villages and ZIP codes are ~84,000 rows each: joining, grouping and sorting them in SQL took ~5 s on every save (BUG-005). They are read as
+    // they are and put together here, in the same order as before (created_at, id / city, ZIP; the ids are UUIDs and the ZIPs digits, so a
+    // case-insensitive compare gives the order of the utf8mb4_unicode_ci columns).
+    const [villageRows] = await this.db.pool.query<any[]>(
+      `SELECT id,name,is_active,district_id AS parent,created_at FROM ${CRM.masterVillages}`,
     );
+    const [zipCodes] = await this.db.pool.query<any[]>(`SELECT village_id,postal_code,is_active FROM ${CRM.masterPostalCodes}`);
+    const [provinceRows] = await this.db.pool.query<any[]>(`SELECT id,is_active FROM ${CRM.masterProvinces}`);
+    const ci = (a: unknown, b: unknown) => {
+      const x = String(a ?? '').toLowerCase();
+      const y = String(b ?? '').toLowerCase();
+      return x < y ? -1 : x > y ? 1 : 0;
+    };
+    const minZip = new Map<string, string>();
+    for (const z of zipCodes) {
+      const code = String(z.postal_code);
+      const seen = minZip.get(z.village_id);
+      if (seen === undefined || ci(code, seen) < 0) minZip.set(z.village_id, code);
+    }
+    const villages = villageRows
+      .map(v => ({...v, zip: minZip.get(v.id) ?? null}))
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || ci(a.id, b.id));
     const item = (r: any): MasterItem => ({
       value: r.id,
       name: r.name,
@@ -125,22 +140,28 @@ export class LocationRepository {
     result.district = districts.map(item);
     result.village = villages.map(item);
 
-    const [zipRows] = await this.db.pool.query<any[]>(
-      `SELECT z.postal_code,d.city_id,MAX(z.is_active AND v.is_active AND d.is_active AND c.is_active AND p.is_active) AS is_active
-       FROM ${CRM.masterPostalCodes} z
-       JOIN ${CRM.masterVillages} v ON v.id=z.village_id
-       JOIN ${CRM.masterDistricts} d ON d.id=v.district_id
-       JOIN ${CRM.masterCities} c ON c.id=d.city_id
-       JOIN ${CRM.masterProvinces} p ON p.id=c.province_id
-       GROUP BY d.city_id,z.postal_code
-       ORDER BY d.city_id,z.postal_code`,
-    );
-    result.postalCode = zipRows.map(r => ({
-      value: String(r.postal_code),
-      name: String(r.postal_code),
-      active: !!r.is_active,
-      parentValue: String(r.city_id),
-    }));
+    // A ZIP code per city: active when one of its villages is active up to the province (the joins and MAX of the old query)
+    const villageById = new Map<string, any>(villageRows.map(v => [v.id, v]));
+    const districtById = new Map<string, any>(districts.map(d => [d.id, d]));
+    const cityById = new Map<string, any>(cities.map(c => [c.id, c]));
+    const provinceActive = new Map<string, boolean>(provinceRows.map(p => [p.id, !!p.is_active]));
+    const zipByCity = new Map<string, {cityId: string; code: string; active: boolean}>();
+    for (const z of zipCodes) {
+      const v = villageById.get(z.village_id);
+      const d = v && districtById.get(v.parent);
+      const c = d && cityById.get(d.parent);
+      const p = c && provinceActive.get(c.parent);
+      if (!c || p === undefined) continue;
+      const code = String(z.postal_code);
+      const key = `${String(d.parent).toLowerCase()}|${code.toLowerCase()}`;
+      const active = !!z.is_active && !!v.is_active && !!d.is_active && !!c.is_active && p;
+      const seen = zipByCity.get(key);
+      if (seen) seen.active ||= active;
+      else zipByCity.set(key, {cityId: String(d.parent), code, active});
+    }
+    result.postalCode = [...zipByCity.values()]
+      .sort((a, b) => ci(a.cityId, b.cityId) || ci(a.code, b.code))
+      .map(r => ({value: r.code, name: r.code, active: r.active, parentValue: r.cityId}));
     return result;
   }
 
