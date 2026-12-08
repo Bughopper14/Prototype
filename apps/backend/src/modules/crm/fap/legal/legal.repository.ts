@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {ageFromDateOfBirth, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
+import {ageFromDateOfBirth, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, type ErrorCode} from '@liugong/shared';
+import {Problem} from '../../../../core/domain';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {clean} from '../../applications/repositories/company-record';
@@ -14,7 +15,7 @@ import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
-const bad = (message: string, status = 422) => Object.assign(new Error(message), {status});
+const bad = (message: string, status = 422, code?: ErrorCode) => new Problem(status, message, [], undefined, code);
 
 /** A deed is valid for five years from its date; after that it is INACTIVE. */
 const DEED_VALID_YEARS = 5;
@@ -237,7 +238,7 @@ export class LegalRepository {
       const last = await this.lastChange(conn, applicationId);
       if (last.at > expected && last.by !== by) {
         const who = last.by === null ? null : (await userNames([last.by]))(last.by);
-        throw bad(`The Legal data was changed by ${who || 'another user'} after you opened it. Your changes were not saved. Reload the page to see the latest data, then try again.`, 409);
+        throw bad(`The Legal data was changed by ${who || 'another user'} after you opened it. Your changes were not saved. Reload the page to see the latest data, then try again.`, 409, 'STALE_DATA');
       }
     }
     return new Set(rows.filter(r => r.approval_status === 'IN_APPROVAL' || r.approval_status === 'APPROVED').map(r => r.id as string));

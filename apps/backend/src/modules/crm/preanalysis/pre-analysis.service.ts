@@ -152,7 +152,7 @@ export class PreAnalysisService {
     const app: any = await this.applications.detailOr404(id, actor);
     const data: any = {...(body as object)};
     const stored = await this.repo.load(id);
-    ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
+    ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
     // The Pre-Analysis number is never saved from a form (whatever the screen sends is ignored): it is made on request (generateNumber). The company follows the application when empty
     if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
@@ -244,16 +244,16 @@ export class PreAnalysisService {
   async generateNumber(id: string, actor: Actor): Promise<PreAnalysisForm> {
     const form = await this.get(id, actor);
     const stored = (await this.repo.load(id))!;
-    ensure(!stored.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
-    ensure(missing(form.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
+    ensure(!stored.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
+    ensure(missing(form.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409, undefined, 'DUPLICATE');
     const today = businessToday();
     return this.db.withNamedLock(
       `crm_preanalysis_number_${today.slice(0, 4)}`,
       async () => {
         // checked again under the lock: another request may have made the number, or the form was submitted, since the first check
         const now = (await this.repo.load(id))!;
-        ensure(!now.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
-        ensure(missing(now.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
+        ensure(!now.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
+        ensure(missing(now.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409, undefined, 'DUPLICATE');
         await this.repo.setNumber(id, generatePreAnalysisNo(await this.repo.numbers(), today), by(actor));
         await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
         const saved = (await this.repo.load(id))!;

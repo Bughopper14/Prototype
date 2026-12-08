@@ -247,11 +247,11 @@ export class DocumentsRepository {
         [o.applicationId, o.stageCode, wsdCode],
       );
       if (row[0]) {
-        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be removed', 409);
+        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be removed', 409, undefined, 'DUPLICATE');
         await conn.execute(`DELETE FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [row[0].id]);
       }
     } else if (wsdCode) {
-      ensure(!sd.is_default, 'This document is already on the checklist', 409);
+      ensure(!sd.is_default, 'This document is already on the checklist', 409, undefined, 'DUPLICATE');
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
     } else if (o.documentCode) {
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
@@ -262,7 +262,7 @@ export class DocumentsRepository {
         `SELECT id FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND stage_code=? AND document_type_id=?`,
         [o.applicationId, o.stageCode, typeId],
       );
-      ensure(!dup.length, 'This document is already on the checklist of the stage', 409);
+      ensure(!dup.length, 'This document is already on the checklist of the stage', 409, undefined, 'DUPLICATE');
     } else {
       ensure(String(o.customName || '').trim(), 'Give the document a name', 422);
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
@@ -272,7 +272,7 @@ export class DocumentsRepository {
          WHERE application_id=? AND stage_code=? AND action='ADD' AND is_active=1 AND LOWER(TRIM(custom_name))=LOWER(?)`,
         [o.applicationId, o.stageCode, String(o.customName).trim()],
       );
-      ensure(!same.length, 'A document with this name is already on the checklist of the stage', 409);
+      ensure(!same.length, 'A document with this name is already on the checklist of the stage', 409, undefined, 'DUPLICATE');
     }
     // one live customisation per document of a stage (the old unique key on the workflow document did this)
     const docCode = wsdCode ?? o.documentCode ?? null;
@@ -281,7 +281,7 @@ export class DocumentsRepository {
         `SELECT id FROM ${CRM.applicationDocumentOverrides} WHERE application_id=? AND stage_code=? AND document_code=? AND is_active=1 FOR UPDATE`,
         [o.applicationId, o.stageCode, docCode],
       );
-      ensure(!live.length, 'This document was already customised for this application. Undo that first.', 409);
+      ensure(!live.length, 'This document was already customised for this application. Undo that first.', 409, undefined, 'DUPLICATE');
     }
     if (wsdCode)
       await conn.execute(
@@ -329,7 +329,7 @@ export class DocumentsRepository {
         overrideId,
       ]);
       if (row[0]) {
-        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be taken off', 409);
+        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be taken off', 409, undefined, 'DUPLICATE');
         await conn.execute(`DELETE FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [row[0].id]);
       }
     }
@@ -603,7 +603,7 @@ export class DocumentsRepository {
       `SELECT 1 FROM ${CRM.applicationApprovalSteps} WHERE document_checklist_id=? AND status IN ('PENDING','WAITING') LIMIT 1`,
       [file.checklist_id],
     );
-    ensure(!running.length, 'The document is in approval, so its file cannot be removed.', 409);
+    ensure(!running.length, 'The document is in approval, so its file cannot be removed.', 409, undefined, 'LOCKED');
     const decided = ['APPROVED', 'REJECTED'].includes(String(file.approval_status).toUpperCase()) || (await this.wasSubmitted(conn, fileId));
     const binMoves: {id: string; storagePath: string}[] = [];
     if (decided) {
@@ -658,7 +658,7 @@ export class DocumentsRepository {
       `SELECT 1 FROM ${CRM.applicationApprovalSteps} WHERE document_checklist_id=? AND status IN ('PENDING','WAITING') LIMIT 1`,
       [checklistId],
     );
-    ensure(!running.length && fileApprovalStatus !== 'APPROVED', 'The file of a document that is being verified, or is already approved, cannot be deleted', 409);
+    ensure(!running.length && fileApprovalStatus !== 'APPROVED', 'The file of a document that is being verified, or is already approved, cannot be deleted', 409, undefined, 'LOCKED');
     const binPath = moveToBin ? await moveToBin(rows[0].storage_path) : rows[0].storage_path;
     await conn.execute(
       `UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,storage_path=?,updated_by=? WHERE id=?`,

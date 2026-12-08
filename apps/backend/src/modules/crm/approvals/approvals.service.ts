@@ -150,7 +150,7 @@ export class ApprovalsService {
     const last = await this.repo.lastRoundNo(conn, app.id, scope);
     if (last > 0) {
       const round = await this.repo.roundOf(conn, app.id, scope, last);
-      ensure(!round.some(s => OPEN.includes(s.status)), 'The approval of this part is already running.', 409);
+      ensure(!round.some(s => OPEN.includes(s.status)), 'The approval of this part is already running.', 409, undefined, 'LOCKED');
       // A document whose last round was approved but whose approvalStatus is no longer APPROVED got a new file after its approval: it needs a new round.
       // A section that approves a document (DOCUMENT-COMPARISON) is told so by its caller.
       let changedAfterApproval = !!options.changedAfterApproval;
@@ -158,7 +158,7 @@ export class ApprovalsService {
         const [[doc]] = await conn.query<any[]>(`SELECT approval_status FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [scope.checklistId]);
         changedAfterApproval = !!doc && doc.approval_status !== 'APPROVED';
       }
-      ensure(!round.length || changedAfterApproval || !round.every(s => s.status === 'APPROVED'), 'This part is already approved.', 409);
+      ensure(!round.length || changedAfterApproval || !round.every(s => s.status === 'APPROVED'), 'This part is already approved.', 409, undefined, 'LOCKED');
     }
     // A PIC Marketing level is approved by the PIC set on the application: it must exist when the round starts.
     let picUserId: number | null = null;

@@ -110,14 +110,14 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
 };
 
 /** What api() puts on the errors it throws. */
-type ApiError = {status?: number; message?: string; requestId?: string | null};
+type ApiError = {status?: number; code?: string; message?: string; requestId?: string | null};
 
 /** The error screen that fits a failed API call, or null when the failure is not a screen-level problem (a validation message, for example). */
 export function errorKindOf(error: unknown): ErrorKind | null {
   const e = (error ?? {}) as ApiError;
   const status = Number(e.status) || 0;
   if (status === 404) return 'data-not-found';
-  if (status === 403) return /no role on the CRM/i.test(e.message ?? '') ? 'no-crm-role' : 'access-restricted';
+  if (status === 403) return e.code === 'NO_CRM_ROLE' ? 'no-crm-role' : 'access-restricted';
   if (status === 429) return 'too-many-requests';
   if (status === 503) return 'service-unavailable';
   if (status >= 500) return 'server-error';

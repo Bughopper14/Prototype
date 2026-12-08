@@ -1722,7 +1722,7 @@ export class ApplicationsService {
   /** Submitting the stage that shows the FAP form locks the form (the frozen copy is made at that moment); a rejection of the stage opens it again. */
   private assertFapFormOpen(app: any) {
     if (Number(app.is_fap_form_locked)) {
-      throw new Problem(409, 'The FAP form is locked because it was submitted for approval. It opens again if rejected.');
+      throw new Problem(409, 'The FAP form is locked because it was submitted for approval. It opens again if rejected.', [], undefined, 'LOCKED');
     }
   }
 
@@ -1887,7 +1887,7 @@ export class ApplicationsService {
     ensure(state, 'This document is submitted through its approval.', 422);
     ensure(state.hasFile, 'Upload the signed Pre-analysis document first.', 422);
     ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
-    ensure(!state.submitted, 'This file is already submitted.', 409);
+    ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
     const file = pa!.files.find((f: any) => f.isCurrent) || pa!.files[pa!.files.length - 1];
     await this.paOcr.close(id, file.id, undefined, by(actor));
     await recordActivity(
@@ -1911,7 +1911,7 @@ export class ApplicationsService {
     ensure(state, 'This document is submitted through its approval.', 422);
     ensure(state.hasFile, 'Upload the signed FAP document first.', 422);
     ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
-    ensure(!state.submitted, 'This file is already submitted.', 409);
+    ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
     await this.db.transaction(conn => this.closeFapReview(conn, id, undefined, actor));
     const label = await this.label(id);
     await recordActivity(
@@ -2039,7 +2039,7 @@ export class ApplicationsService {
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
     const cfg = await this.config.load(app.workflow_freeze_id);
-    ensure(!app.fap_registration_number, 'This application already has a FAP number.', 409);
+    ensure(!app.fap_registration_number, 'This application already has a FAP number.', 409, undefined, 'DUPLICATE');
     const today = businessToday();
     let fapNumber = '';
     await this.db.withNamedLock(
@@ -2047,7 +2047,7 @@ export class ApplicationsService {
       () =>
         this.db.transaction(async conn => {
           fapNumber = await this.apps.nextFapNumber(conn, today);
-          ensure(await this.apps.setFapNumber(conn, id, fapNumber, actor), 'This application already has a FAP number.', 409);
+          ensure(await this.apps.setFapNumber(conn, id, fapNumber, actor), 'This application already has a FAP number.', 409, undefined, 'DUPLICATE');
           // the number is not FAP work (Pre-analysis asks for it too): the FAP stage is not marked as started
         }),
       'Another FAP number is being generated. Try again.',
@@ -2082,7 +2082,7 @@ export class ApplicationsService {
     const shows = (st: {formCode: string | null}) => screenOfForm(st.formCode) === 'FAP';
     // a signed Pre-analysis that is still being read would write its result into the stage after it is locked: wait a moment for it, else ask to try again
     if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS')
-      ensure(await this.paScans.settle(id, 20_000), 'The signed Pre-analysis is still being read. Try again in a moment.', 409);
+      ensure(await this.paScans.settle(id, 20_000), 'The signed Pre-analysis is still being read. Try again in a moment.', 409, undefined, 'LOCKED');
     let pending: AppStep[] = [];
     // What this stage still lacks (its required fields, mandatory documents, and the deeds when they belong to it), read before the transaction
     const gaps = await this.approvalGaps(id, app0, stage.code);
@@ -2894,7 +2894,7 @@ export class ApplicationsService {
         await this.assertMandatoryDocumentsDone(conn, id, step);
         // ... then the general rule: a stage is decided after the deeds and documents under it, a group after its stages (the screen only shows it then)
         if (lowerOpen((await this.approvals.raw(id, app.workflow_freeze_id, conn)).steps, step, cfg.stages.filter(x => x.groupCode === step.groupCode).map(x => x.code)))
-          throw new Problem(409, 'This approval can only be decided after everything below it (deeds, documents, stages) is approved.');
+          throw new Problem(409, 'This approval can only be decided after everything below it (deeds, documents, stages) is approved.', [], undefined, 'LOCKED');
       },
       // a group cannot be rejected either while a stage under it is still not approved
       beforeRejected: async (conn, step) => {

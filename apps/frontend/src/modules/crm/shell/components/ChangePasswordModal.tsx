@@ -1,3 +1,4 @@
+import {authApi} from '@/shared/lib/api';
 import {Modal} from '@/shared/ui/Modal';
 import {Key, Loader2} from 'lucide-react';
 import {useState} from 'react';
@@ -32,15 +33,7 @@ export function ChangePasswordModal({
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/auth/change-password', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({current_password: currentPassword, new_password: newPassword}),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || data.error || 'Failed to change password.');
-      }
+      await authApi('/change-password', 'POST', {current_password: currentPassword, new_password: newPassword});
       onSuccess('Password changed successfully.');
       onClose();
     } catch (err: any) {

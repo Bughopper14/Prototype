@@ -164,8 +164,10 @@ Frontend routes (`App.tsx`): `/login`, `/gallery`, `/user-management`, and under
 5. The domain controller runs. `ApiResultInterceptor` binds the audit actor to the MySQL connection (triggers fill
    `created_by` / `updated_by`), sets `Cache-Control: no-store` and sends the returned value as JSON (status 200 unless the
    handler sets another one).
-6. Errors are mapped by `ProblemFilter` to RFC 7807 `application/problem+json` without stack traces; an expired session
-   answers 401 `SESSION_TIMEOUT` and clears the cookie.
+6. Every answer has one JSON shape, built only in `core/http/problem.ts`: success `{status:'success', statusCode, data, timestamp}`, error
+   `{status:'error', statusCode, code, message, data?, timestamp}` (`data` = `{errors}` or `{missing}`; every `code` is in `packages/shared/src/error-codes.ts`). `ProblemFilter` maps errors without stack traces; a missing or
+   expired session answers 401 with a session `code` (NO_SESSION, SESSION_EXPIRED, SESSION_IDLE ...) and clears the cookie. The frontend reads
+   it only in `shared/lib/api.ts`.
 
 Adding an endpoint: put a method on the domain's controller (`@Get('applications/:id/x')`, parameters
 `@ApiReq() req, @Res() res`), return the result, and keep data access in that module's `*.repository.ts`. A new domain

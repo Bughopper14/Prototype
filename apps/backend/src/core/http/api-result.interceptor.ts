@@ -3,10 +3,11 @@ import type {Response} from 'express';
 import {from, lastValueFrom, map} from 'rxjs';
 import {withActor} from './session-port';
 import type {HttpRequest} from './api-request';
+import {successBody} from './problem';
 
 /**
  * Runs every handler with the audit actor bound to the MySQL connection (DB triggers fill created_by/updated_by), and
- * sends its return value as JSON unless the handler already answered.
+ * sends its return value wrapped in the one success body (successBody) unless the handler already answered.
  *
  * Handlers take `@Res()`, so Nest never writes the response itself: a status a handler set (201, 304, 400 …) is kept,
  * and API responses default to `Cache-Control: no-store` unless the handler chose another policy.
@@ -26,8 +27,7 @@ export class ApiResultInterceptor implements NestInterceptor {
     ).pipe(
       map(result => {
         if (res.headersSent || res.writableEnded) return;
-        if (result === undefined) res.end();
-        else res.json(result);
+        res.json(successBody(result, res.statusCode));
       }),
     );
   }

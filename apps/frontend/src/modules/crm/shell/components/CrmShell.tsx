@@ -1,3 +1,4 @@
+import {authApi} from '@/shared/lib/api';
 import {NewApplicationModal} from '@/modules/crm/applications/NewApplicationStart';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {CRM_PAGES, canAccessCrmPage, type CrmPageName} from '@/shared/lib/routes';
@@ -77,7 +78,7 @@ export function CrmShell({children}: {children: ReactNode}) {
 
   async function logout() {
     try {
-      await fetch('/api/auth/logout', {method: 'POST'});
+      await authApi('/logout');
     } catch {
       /* the server could not be reached: the sign in page still opens */
     }

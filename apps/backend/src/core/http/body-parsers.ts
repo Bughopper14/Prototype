@@ -1,7 +1,7 @@
 import express, {type ErrorRequestHandler, type RequestHandler} from 'express';
 import multer from 'multer';
 import {Problem} from '../domain';
-import {toProblem} from './problem';
+import {sendError, sessionBody, toProblem} from './problem';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
 import {SESSION_COOKIE, authenticate, readCookie, sessionCookie} from './session-port';
 import {ready} from '../ready';
@@ -46,11 +46,8 @@ const largeJson = express.json({limit: LARGE_JSON_LIMIT});
 
 const sessionExpired = (req: HttpRequest, res: Parameters<RequestHandler>[1]) => {
   const proto = req.headers['x-forwarded-proto'];
-  res
-    .status(401)
-    .setHeader('Set-Cookie', sessionCookie(null, new Headers(proto ? {'x-forwarded-proto': String(proto)} : {})))
-    .setHeader('Cache-Control', 'no-store')
-    .json({error: 'Please sign in first.', code: 'SESSION_TIMEOUT', reason: 'no-session'});
+  res.setHeader('Set-Cookie', sessionCookie(null, new Headers(proto ? {'x-forwarded-proto': String(proto)} : {}))).setHeader('Cache-Control', 'no-store');
+  sendError(res, 401, sessionBody('Please sign in first.', 'no-session'));
 };
 
 /**
@@ -97,7 +94,7 @@ export const bodyParserErrors: ErrorRequestHandler = (error, _req, res, next) =>
   else if (/^(Malformed part header|Unexpected end of form|Multipart: |Unexpected end of multipart|Malformed urlencoded)/i.test(String(error?.message ?? ''))) problem = new Problem(400, 'The upload is not a valid multipart request');
   const {status, body} = toProblem(problem);
   // the request log line says why the request failed (this answer does not pass the error filter)
-  res.locals.logMessage = String(body.message ?? body.title ?? '');
+  res.locals.logMessage = String(body.message ?? '');
   res.locals.logError = problem;
-  res.status(status).type('application/problem+json').send(JSON.stringify(body));
+  sendError(res, status, body);
 };

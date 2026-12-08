@@ -1,3 +1,4 @@
+import {successBody} from '../../../core/http/problem';
 import zlib from 'node:zlib';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
@@ -127,7 +128,7 @@ export class MasterDataService {
   }
 
   gzip(data: unknown) {
-    return (this.cachedGzip ??= zlib.gzipSync(Buffer.from(JSON.stringify(data), 'utf-8')));
+    return (this.cachedGzip ??= zlib.gzipSync(Buffer.from(JSON.stringify(successBody(data)), 'utf-8')));
   }
 
   /** The whole catalog. Served from memory unless `forceRefresh` or a connection (inside a save) is given. */
@@ -175,7 +176,7 @@ export class MasterDataService {
     }
     await this.withSaveLock(async conn => {
       const previous = await this.load(conn, true);
-      ensure(revision === previous.revision, STALE, 409);
+      ensure(revision === previous.revision, STALE, 409, undefined, 'STALE_DATA');
       this.keepOldValues(previous.catalog, catalog, Object.keys(catalog));
       // one transaction for every list: when one of them fails nothing is saved
       await this.db.transaction(async tx => {
@@ -210,13 +211,13 @@ export class MasterDataService {
     const refreshed = await this.withSaveLock(async conn => {
       // Only the list's own repository is read (it is all the save needs), not the 9 modules of the catalog.
       const previous = await this.loadOwner(owner, conn);
-      ensure(revision === previous.revision, STALE, 409);
+      ensure(revision === previous.revision, STALE, 409, undefined, 'STALE_DATA');
       if (added !== undefined) {
         // Adding only: the stored items stay exactly as they are, the new one must not exist yet (quick add never edits a list).
         ensure(added && typeof added === 'object' && !Array.isArray(added), 'The item is required.', 422);
         const existing = (previous.catalog[group] || []) as {value: string; parentValue?: string | null}[];
         const key = (x: {value: string; parentValue?: string | null}) => `${x.parentValue ?? ''}|${x.value}`;
-        ensure(!existing.some(x => key(x) === key(added as any)), 'This item already exists.', 409);
+        ensure(!existing.some(x => key(x) === key(added as any)), 'This item already exists.', 409, undefined, 'DUPLICATE');
         try {
           items = validateMasterGroupItems(group, [...existing, added]);
         } catch (e: any) {
@@ -252,7 +253,7 @@ export class MasterDataService {
     const owner = this.groupSavers().find(x => x.groups.includes('postalCode'))!;
     const refreshed = await this.withSaveLock(async conn => {
       const seen = await this.revision(conn);
-      ensure(input?.revision === seen, STALE, 409);
+      ensure(input?.revision === seen, STALE, 409, undefined, 'STALE_DATA');
       await this.db.transaction(async tx => {
         await this.location.savePostalCode(
           tx,

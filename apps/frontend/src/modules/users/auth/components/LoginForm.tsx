@@ -1,3 +1,4 @@
+import {authApi} from '@/shared/lib/api';
 import {AlertCircle, History, Loader2, Lock, LogIn, ShieldCheck, User} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
 import {safeSameSitePath} from '@/shared/lib/safe-path';
@@ -12,13 +13,7 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({username: form.get('username'), password: form.get('password'), next: next ? safeSameSitePath(next) : undefined}),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || 'Sign in failed');
+      const data = await authApi('/login', 'POST', {username: form.get('username'), password: form.get('password'), next: next ? safeSameSitePath(next) : undefined});
       window.location.assign(safeSameSitePath(data.redirect));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sign in failed');

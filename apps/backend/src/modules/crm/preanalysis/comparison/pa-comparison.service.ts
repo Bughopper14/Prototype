@@ -179,7 +179,7 @@ export class PaComparisonService {
     const {file, current: currentFile} = await this.paFile(id, fileId);
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
-    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.paComparisonLocked, 'The Pre-analysis document is submitted or approved, so the comparison cannot be changed.', 409);
+    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.paComparisonLocked, 'The Pre-analysis document is submitted or approved, so the comparison cannot be changed.', 409, undefined, 'LOCKED');
     else throw new Problem(409, 'An earlier file cannot be scanned again; its comparison is read only.');
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
@@ -289,7 +289,7 @@ export class PaComparisonService {
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const {file} = await this.paFile(id);
     if (!file) throw new Problem(404, 'No Pre-analysis document has been uploaded yet.');
-    ensure(!(await this.applications.detail(id, actor))?.paComparisonLocked, 'The Pre-analysis document is submitted or approved, so the verification remarks cannot be changed.', 409);
+    ensure(!(await this.applications.detail(id, actor))?.paComparisonLocked, 'The Pre-analysis document is submitted or approved, so the verification remarks cannot be changed.', 409, undefined, 'LOCKED');
     const plain = (html?: string | null) => htmlToPlain(html, {lines: false});
     const before = plain((await this.ocr.read(id, file.id))?.remarks);
     ensure(remarks.length <= MAX_REMARKS, 'The verification remarks are too long.', 422);

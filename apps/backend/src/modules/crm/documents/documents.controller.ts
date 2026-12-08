@@ -94,15 +94,15 @@ export class DocumentsController {
       (current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked)) ||
       submittedFiles(current.documentChecks || []).has(fileId)
     ) {
-      throw new Problem(409, 'The file is submitted or approved, so it cannot be deleted.');
+      throw new Problem(409, 'The file is submitted or approved, so it cannot be deleted.', [], undefined, 'LOCKED');
     }
     if (removed.checklistId) {
       const row = await this.documents.checklistRow(this.db.pool, id, removed.checklistId);
       if (row && (row.approval_status === 'IN_APPROVAL' || (row.code === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))) || (row.code === PA_DOCUMENT && (await this.documents.comparisonRunning(id, undefined, PA_DOCUMENT))))) {
-        throw new Problem(409, 'The document is in approval, so its file cannot be deleted.');
+        throw new Problem(409, 'The document is in approval, so its file cannot be deleted.', [], undefined, 'LOCKED');
       }
       if (removed.approvalStatus === 'APPROVED') {
-        throw new Problem(409, 'An approved file cannot be deleted.');
+        throw new Problem(409, 'An approved file cannot be deleted.', [], undefined, 'LOCKED');
       }
     }
     // the file moves while the delete is being saved: when the save fails it goes back, so its row never points at nothing

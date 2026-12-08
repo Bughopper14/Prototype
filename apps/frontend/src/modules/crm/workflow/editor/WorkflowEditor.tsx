@@ -97,7 +97,7 @@ export function WorkflowEditor({
     let alive = true;
     load().catch(e => {
       if (!alive) return;
-      if (Number(e?.status) === 422) setLoadError({status: 404, message: 'Workflow not found'});
+      if (e?.code === 'VALIDATION_FAILED') setLoadError({status: 404, message: 'Workflow not found'});
       else if (errorKindOf(e)) setLoadError(e);
       else notify(e.message, 'error');
     });

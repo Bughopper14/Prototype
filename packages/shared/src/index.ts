@@ -7,6 +7,7 @@ export * from './codes';
 export * from './deed-number';
 export * from './deed-workflow';
 export * from './document-file-types';
+export * from './error-codes';
 export * from './experience';
 export * from './fap-template';
 export * from './fields';
