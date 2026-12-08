@@ -289,6 +289,12 @@ export function requireAuthority(actor: Actor, ...authorities: string[]) {
   throw new Problem(403, 'Your role cannot perform this action');
 }
 
+/** Allows the action when the actor holds an active CRM Dashboard role (`crmAccess`). */
+export function requireCrmAccess(actor: Actor | null | undefined) {
+  if (actor?.crmAccess) return;
+  throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.');
+}
+
 // The HTTP layer in core/ knows only the port (core/http/session-port.ts); this is the implementation behind it.
 // Everything that used to be defined here is re-exported so the module imports stay as they are.
 export {SESSION_COOKIE, sessionCookie, readCookie, withActor, type Actor, type SessionCheck};

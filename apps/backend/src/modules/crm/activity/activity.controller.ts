@@ -12,7 +12,7 @@ import {
 } from './notifications';
 
 const hasNotificationAdmin = (actor: ApiRequest['actor']) =>
-  actorHasAuthority(actor, 'CRM_NOTIFICATION_ADMIN');
+  actorHasAuthority(actor, 'CRM_NOTIFICATION_ADMIN_VIEW');
 
 @Controller(API_PREFIX)
 export class ActivityController {
@@ -25,20 +25,20 @@ export class ActivityController {
 
   @Get('notifications')
   notifications(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW');
     return hasNotificationAdmin(req.actor) ? notificationsOfAll(req.actor.portalUserId) : notificationsOf(req.actor.portalUserId);
   }
 
   @Patch('notifications/read-all')
   async markAllRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    // Any signed-in CRM user can mark their own notifications as read without needing a special authority.
     await markAllNotificationsRead(req.actor.portalUserId);
     return {ok: true};
   }
 
   @Patch('notifications/read-batch')
   async markBatchRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW');
     const raw = (req.body as any)?.ids;
     const ids = Array.isArray(raw) ? raw.map((x: any) => String(x || '')).filter(Boolean) : [];
     await markNotificationsRead(ids, req.actor.portalUserId);
@@ -47,7 +47,7 @@ export class ActivityController {
 
   @Patch('notifications/:id/read')
   async markNotificationRead(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN');
+    requireAuthority(req.actor, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW');
     ensure(
       await markNotificationRead(req.params.id, req.actor.portalUserId, hasNotificationAdmin(req.actor)),
       'Notification not found.',

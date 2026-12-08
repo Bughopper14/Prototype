@@ -10,7 +10,12 @@ import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, reco
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../../../core/http/session-port';
-import {assertCanViewApplication, filterVisibleApplications} from './application-visibility';
+import {
+  actorHasApplicationAdminView,
+  actorHasAuthority,
+  assertCanViewApplication,
+  filterVisibleApplications,
+} from './application-visibility';
 import {BusinessPartnersRepository} from '../customers/business-partners.repository';
 import {comparisonState} from '../fap/comparison-state';
 import {DocumentsRepository} from '../documents/documents.repository';
@@ -636,6 +641,8 @@ export class ApplicationsService {
 
       return {
         id: r.id,
+        workflow_freeze_id: r.workflow_freeze_id ?? null,
+        created_by: r.created_by ? Number(r.created_by) : null,
         stages: visibleStages,
         application_number: r.application_number ?? null,
         applicationNumber: r.application_number ?? null,
@@ -1225,23 +1232,50 @@ export class ApplicationsService {
     );
 
     const [docApprovalAssignments] = await this.apps.pool.query<any[]>(
-      `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.document_code, COUNT(l.id) AS level_count
+      `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.section_code, a.document_code,
+              l.id AS level_id, l.authority_name
        FROM ${CRM.frozenWorkflowApprovalAssignments} a
        LEFT JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = a.approval_freeze_id
-       WHERE a.scope_type IN ('DOCUMENT', 'STAGE')
-       GROUP BY a.workflow_freeze_id, a.scope_type, a.stage_code, a.document_code`,
+       WHERE a.scope_type IN ('DOCUMENT', 'STAGE', 'SECTION')`,
     );
     const docApprovalSet = new Set<string>();
-    const configuredLevelCount = new Map<string, number>();
+    const configuredLevelIds = new Map<string, Set<string>>();
+    const approvalAuthsByKey = new Map<string, Set<string>>();
+    const addApprovalMeta = (key: string, levelId: unknown, authorityName: unknown) => {
+      if (levelId) {
+        let levels = configuredLevelIds.get(key);
+        if (!levels) {
+          levels = new Set<string>();
+          configuredLevelIds.set(key, levels);
+        }
+        levels.add(String(levelId));
+      }
+      const auth = String(authorityName || '').trim();
+      if (auth) {
+        let auths = approvalAuthsByKey.get(key);
+        if (!auths) {
+          auths = new Set<string>();
+          approvalAuthsByKey.set(key, auths);
+        }
+        auths.add(auth);
+      }
+    };
     for (const r of docApprovalAssignments) {
       if (r.scope_type === 'DOCUMENT') {
         const k = `${r.workflow_freeze_id}:${r.stage_code}:${r.document_code}`;
         docApprovalSet.add(k);
-        configuredLevelCount.set(`DOC:${k}`, Number(r.level_count || 0));
+        addApprovalMeta(`DOC:${k}`, r.level_id, r.authority_name);
       } else if (r.scope_type === 'STAGE') {
         const k = `${r.workflow_freeze_id}:${r.stage_code}`;
-        configuredLevelCount.set(`STAGE:${k}`, Number(r.level_count || 0));
+        addApprovalMeta(`STAGE:${k}`, r.level_id, r.authority_name);
+      } else if (r.scope_type === 'SECTION' && r.section_code) {
+        const k = `${r.workflow_freeze_id}:${r.stage_code}:${r.section_code}`;
+        addApprovalMeta(`SECTION:${k}`, r.level_id, r.authority_name);
       }
+    }
+    const configuredLevelCount = new Map<string, number>();
+    for (const [k, ids] of configuredLevelIds.entries()) {
+      configuredLevelCount.set(k, ids.size);
     }
 
     // Fetch approval steps across active applications to compute approval progress % per document/stage
@@ -1326,14 +1360,49 @@ export class ApplicationsService {
       this.db.pool.query<any[]>(`SELECT code,name FROM ${CRM.masterFormSections}`),
     ]);
     const inboxSectionNames = new Map<string, string>(inboxSections.map((r: any) => [r.code, r.name]));
+    const isAppAdmin = actorHasApplicationAdminView(actor);
+    const actorUserId = Number.isInteger(actor.portalUserId) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
+    const actorAuthSet = new Set((actor.authorities || []).map(a => String(a || '').trim()).filter(Boolean));
+    const isOwnerOrPic = (app: any) =>
+      actorUserId !== null && (Number(app.created_by) === actorUserId || Number(app.mkt_pic_id) === actorUserId);
+    const hasAnyApprovalAuth = (key: string) => {
+      const auths = approvalAuthsByKey.get(key);
+      if (!auths) return false;
+      for (const auth of auths) if (actorAuthSet.has(auth)) return true;
+      return false;
+    };
+    const canSeeChecklistDoc = (d: any, app: any, mapping: any, hasOwnApproval: boolean) => {
+      if (isAppAdmin || isOwnerOrPic(app)) return true;
+      if (hasOwnApproval) {
+        return hasAnyApprovalAuth(`DOC:${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
+      }
+      if (mapping?.inheritApproval && mapping.targetType === 'SECTION' && mapping.targetCode) {
+        return hasAnyApprovalAuth(`SECTION:${d.workflow_freeze_id}:${d.stage_code}:${mapping.targetCode}`);
+      }
+      if (mapping?.inheritApproval && mapping.targetType === 'FORM') {
+        return hasAnyApprovalAuth(`STAGE:${d.workflow_freeze_id}:${d.stage_code}`);
+      }
+      return false;
+    };
+    const canSeeRejectedDeeds = (app: any) => {
+      if (isAppAdmin || isOwnerOrPic(app) || actorAuthSet.has('CRM_LEGAL_EDIT')) return true;
+      return (app.stages || []).some((s: any) =>
+        hasAnyApprovalAuth(`SECTION:${app.workflow_freeze_id}:${s.code}:LEGAL-DEEDS-AMENDMENTS`),
+      );
+    };
+
     const docsByApp = new Map<string, any[]>();
     for (const d of checklistRows) {
       const held = holds.get(d.id);
       const app = appMap.get(d.application_id);
       if (!app) continue;
+      const docCodeUpper = String(d.code || '').toUpperCase();
+      const mapping = inboxMappings.get(docCodeUpper);
+      const hasOwnApproval = docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
+      if (!canSeeChecklistDoc(d, app, mapping, hasOwnApproval)) continue;
+
       const list = docsByApp.get(d.application_id) || [];
       const currentFile = latestFileByChecklist.get(d.id) || null;
-      const hasOwnApproval = docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
       const stageObj = (app.stages || []).find((s: any) => s.code === d.stage_code) || null;
       const stageStatus = stageObj?.status || null;
       const stageLocked = !!stageObj?.locked;
@@ -1389,7 +1458,7 @@ export class ApplicationsService {
 
     for (const app of appRows) {
       const docs = docsByApp.get(app.id) || [];
-      const rejectedDeeds = rejectedDeedsByApp.get(app.id) || [];
+      const rejectedDeeds = canSeeRejectedDeeds(app) ? rejectedDeedsByApp.get(app.id) || [] : [];
       const toFixCount = docs.filter(d => d.approvalStatus === 'REJECTED').length + rejectedDeeds.length;
       const missingCount = docs.filter(d => d.status === 'PENDING' && d.approvalStatus !== 'REJECTED').length;
       const readyCount = docs.filter(
@@ -1432,26 +1501,32 @@ export class ApplicationsService {
     }
 
     // 2. Submit tab: applications with unlocked stages in IN_PROGRESS or NEEDS_CHANGES (or ready documents)
+    const canSubmitWorkflow = isAppAdmin || actorHasAuthority(actor, 'CRM_WORKFLOW_SUBMIT');
     const submitApps: any[] = [];
-    for (const app of appRows) {
-      const stages = (app.stages || []).filter(
-        (s: any) => !s.locked && (s.status === 'IN_PROGRESS' || s.status === 'NEEDS_CHANGES'),
-      );
-      const docsReadyForApproval = (docsByApp.get(app.id) || []).filter(
-        d => d.hasOwnApproval && !d.heldByComparison && d.status !== 'PENDING' && (d.approvalStatus === 'NOT_STARTED' || d.approvalStatus === 'REJECTED'),
-      );
-      if (stages.length === 0 && docsReadyForApproval.length === 0) continue;
-      submitApps.push({
-        id: app.id,
-        applicationNumber: app.application_number,
-        companyName: app.company_name || 'Untitled',
-        branchCode: app.branch_code || '',
-        mktPicName: app.mkt_pic_name || (app.mkt_pic_id ? `User #${app.mkt_pic_id}` : '–'),
-        createdAt: app.created_at,
-        updatedAt: app.updated_at || app.created_at,
-        stages,
-        docsReadyForApproval,
-      });
+    if (canSubmitWorkflow) {
+      for (const app of appRows) {
+        const stages =
+          isAppAdmin || isOwnerOrPic(app)
+            ? (app.stages || []).filter(
+                (s: any) => !s.locked && (s.status === 'IN_PROGRESS' || s.status === 'NEEDS_CHANGES'),
+              )
+            : [];
+        const docsReadyForApproval = (docsByApp.get(app.id) || []).filter(
+          d => d.hasOwnApproval && !d.heldByComparison && d.status !== 'PENDING' && (d.approvalStatus === 'NOT_STARTED' || d.approvalStatus === 'REJECTED'),
+        );
+        if (stages.length === 0 && docsReadyForApproval.length === 0) continue;
+        submitApps.push({
+          id: app.id,
+          applicationNumber: app.application_number,
+          companyName: app.company_name || 'Untitled',
+          branchCode: app.branch_code || '',
+          mktPicName: app.mkt_pic_name || (app.mkt_pic_id ? `User #${app.mkt_pic_id}` : '–'),
+          createdAt: app.created_at,
+          updatedAt: app.updated_at || app.created_at,
+          stages,
+          docsReadyForApproval,
+        });
+      }
     }
 
     // 3. Approvals tab: pending approval steps waiting for actor

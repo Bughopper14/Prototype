@@ -58,23 +58,6 @@ const SHORT_OWNER_MAP: Record<string, string> = {
   FINANCE: 'Fin',
 };
 
-const SUPER_ADMIN_DEPARTMENTS: {code: string; label: string}[] = [
-  {code: 'BP', label: 'BP'},
-  {code: 'CA', label: 'CA'},
-  {code: 'MANAGEMENT', label: 'Management'},
-  {code: 'LEGAL', label: 'LEGAL'},
-  {code: 'MKT', label: 'MKT'},
-];
-
-function matchesDepartmentFilter(item: any, selectedDept: string): boolean {
-  if (selectedDept === 'ALL') return true;
-  const selCode = selectedDept.trim().toUpperCase();
-  const approvalDepts: string[] = Array.isArray(item.approvalDepartments)
-    ? item.approvalDepartments.map((x: any) => String(x || '').trim().toUpperCase())
-    : [];
-  return approvalDepts.includes(selCode);
-}
-
 function shortOwnerBadge(role?: string | null): string {
   const key = String(role || '').trim().toUpperCase();
   if (!key) return '—';
@@ -199,11 +182,10 @@ export function DocumentDesk({
   open: (id: string, tab?: number, stage?: string) => void;
 }) {
   const {user, reload, refreshInboxCount} = useCrm();
-  const canManageDesk = hasAuthority(user, 'CRM_DOCUMENT-DESK_MANAGE');
+  const isDeskAdmin = hasAuthority(user, 'CRM_APPLICATION_ADMIN_VIEW');
   const [items, setItems] = useState<any[]>([]);
   const [statusCard, setStatusCard] = useState<StatusCardKey>('ALL');
   const [search, setSearch] = useState('');
-  const [department, setDepartment] = useState('ALL');
   const [stageFilter, setStageFilter] = useState('ALL');
   const [sortOrder, setSortOrder] = useState<SortOrder>('oldest');
   const [sortOpen, setSortOpen] = useState(false);
@@ -238,16 +220,12 @@ export function DocumentDesk({
     loadDesk();
   }, [rows, loadDesk]);
 
-  useEffect(() => {
-    if (!canManageDesk) setDepartment('ALL');
-  }, [canManageDesk]);
-
   const enriched = useMemo(
     () =>
       items.map(d => {
         const bucket = classifyDocument(d);
         const stageLabel = resolveFormStageLabel(d);
-        const info = statusDisplay(d, bucket, canManageDesk);
+        const info = statusDisplay(d, bucket, isDeskAdmin);
         const ts = new Date(d.statusAt || d.decided_at || d.latest_uploaded_at || d.updated_at || d.created_at || 0).getTime();
         return {
           ...d,
@@ -258,16 +236,14 @@ export function DocumentDesk({
           activityTs: Number.isFinite(ts) ? ts : 0,
         };
       }),
-    [items, canManageDesk],
+    [items, isDeskAdmin],
   );
 
-  const departmentOptions = useMemo(() => (canManageDesk ? SUPER_ADMIN_DEPARTMENTS : []), [canManageDesk]);
   const stageOptions = FORM_STAGE_OPTIONS;
 
   const scopedItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enriched.filter(d => {
-      if (canManageDesk && department !== 'ALL' && !matchesDepartmentFilter(d, department)) return false;
       if (stageFilter !== 'ALL' && d.stageLabel !== stageFilter) return false;
       if (q) {
         const hay = `${d.company_name || ''} ${d.application_number || d.application_id || ''} ${d.document_name || ''} ${d.document_code || ''}`.toLowerCase();
@@ -275,7 +251,7 @@ export function DocumentDesk({
       }
       return true;
     });
-  }, [enriched, canManageDesk, department, stageFilter, search]);
+  }, [enriched, stageFilter, search]);
 
   const counts = useMemo(() => {
     let needsAction = 0;
@@ -332,7 +308,7 @@ export function DocumentDesk({
 
   useEffect(() => {
     setPage(1);
-  }, [statusCard, department, stageFilter, search, sortOrder]);
+  }, [statusCard, stageFilter, search, sortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -380,7 +356,7 @@ export function DocumentDesk({
             <div className="dd-stat-value-row">
               <strong className={`dd-stat-count ${card.toneClass || ''}`}>{counts[card.key]}</strong>
               <span className="dd-stat-sub">
-                {card.key === 'NEEDS_ACTION' && canManageDesk ? 'Pending approval' : card.sub}
+                {card.key === 'NEEDS_ACTION' && isDeskAdmin ? 'Pending approval' : card.sub}
               </span>
             </div>
           </button>
@@ -410,35 +386,22 @@ export function DocumentDesk({
             )}
           </div>
 
-          {canManageDesk && (
+          <div className="dd-select-wrap">
             <select
               className="dd-select"
-              aria-label="Filter assigned department"
-              value={department}
-              onChange={e => setDepartment(e.target.value)}
+              aria-label="Filter stage"
+              value={stageFilter}
+              onChange={e => setStageFilter(e.target.value)}
             >
-              <option value="ALL">All departments</option>
-              {departmentOptions.map(dept => (
-                <option value={dept.code} key={dept.code}>
-                  {dept.label}
+              <option value="ALL">All stages</option>
+              {stageOptions.map(st => (
+                <option value={st} key={st}>
+                  {st}
                 </option>
               ))}
             </select>
-          )}
-
-          <select
-            className="dd-select"
-            aria-label="Filter stage"
-            value={stageFilter}
-            onChange={e => setStageFilter(e.target.value)}
-          >
-            <option value="ALL">All stages</option>
-            {stageOptions.map(st => (
-              <option value={st} key={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+            <ChevronDown size={14} className="dd-select-chevron" aria-hidden="true" />
+          </div>
 
           <div className="dd-sort-wrap" ref={sortRef}>
             <button

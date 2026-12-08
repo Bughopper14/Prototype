@@ -913,11 +913,19 @@ body {
   background: #f8fafc;
 }
 
+.pt-auth-toolbar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .pt-auth-search-box {
   position: relative;
   display: flex;
   align-items: center;
-  margin-bottom: 6px;
+  flex: 1;
+  min-width: 0;
 }
 
 .pt-auth-search-icon {
@@ -1057,6 +1065,28 @@ body {
   font-size: 0.84rem;
   font-style: italic;
 }
+
+.pt-auth-action-select {
+  flex-shrink: 0;
+  min-width: 155px;
+  max-width: 190px;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e0;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.pt-auth-action-select:focus {
+  outline: none;
+  border-color: #002c5f;
+  box-shadow: 0 0 0 3px rgba(0, 44, 95, 0.08);
+}
+
 .pt-select {
   width: 100%;
   padding: 10px 12px;
@@ -1074,6 +1104,11 @@ body {
 }
 .pt-field {
   margin-bottom: 4px;
+}
+
+.pt-field--full {
+  display: block;
+  width: 100%;
 }
 
 .pt-role-picker {

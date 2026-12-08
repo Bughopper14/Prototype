@@ -137,7 +137,7 @@ export class WorkflowsController {
 
   @Post('applications/:id/document-overrides')
   async addOverride(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_UPLOAD');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_MANAGE');
     const body = z
       .object({
         action: z.enum(['ADD', 'REMOVE']),
@@ -159,7 +159,7 @@ export class WorkflowsController {
 
   @Delete('applications/:id/document-overrides/:overrideId')
   async cancelOverride(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DOCUMENT_UPLOAD');
+    requireAuthority(req.actor, 'CRM_DOCUMENT_MANAGE');
     return this.overrides.cancel(uuidParam(req.params.id), uuidParam(req.params.overrideId), req.actor);
   }
 }

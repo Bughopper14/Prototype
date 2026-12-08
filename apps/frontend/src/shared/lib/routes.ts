@@ -51,7 +51,7 @@ export const CRM_PAGES: CrmPageDef[] = [
     name: 'Notifications',
     href: `${CRM_BASE}/notifications`,
     authority: 'CRM_NOTIFICATION_VIEW',
-    anyOf: ['CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN'],
+    anyOf: ['CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW'],
   },
   {name: 'Activity', href: `${CRM_BASE}/activity`, authority: 'CRM_ACTIVITY_VIEW'},
 ];

@@ -168,7 +168,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   );
 
   const refreshNotifications = useCallback(() => {
-    if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')) return Promise.resolve();
+    if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW')) return Promise.resolve();
     return api('/notifications')
       .then(list => applyFetchedNotifications(list))
       .catch(() => {});
@@ -213,7 +213,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         canViewApps ? api('/applications') : [],
         can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
         api('/master-data'),
-        hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN') ? api('/notifications') : [],
+        hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW') ? api('/notifications') : [],
       ]);
       applyFetchedNotifications(notifications);
       setMasterData(masterData);
@@ -268,7 +268,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   useEffect(() => {
     let live = true;
     const refresh = () => {
-      if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN')) return;
+      if (!hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW')) return;
       void api('/notifications')
         .then(list => live && applyFetchedNotifications(list))
         .catch(() => {});

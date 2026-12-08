@@ -1,7 +1,7 @@
 import {Controller, Delete, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
-import {requireAuthority} from '../../users/auth/session';
+import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
 import {MasterDataService} from './master-data.service';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
 import {MasterUsageRepository} from './repositories/master-usage.repository';
@@ -20,7 +20,7 @@ export class MasterDataController {
 
   @Get('master-data')
   async catalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
+    requireCrmAccess(req.actor);
     const data = await this.masterData.load();
     const etag = `W/"master-${data.revision}-${data.allowedDocumentFileTypes.join(',')}-${this.masterData.gzip(data).length}"`;
     res.setHeader('ETag', etag).setHeader('Cache-Control', 'private, no-cache');
@@ -94,7 +94,7 @@ export class MasterDataController {
   /** Mandatory rules of a workflow (?workflowId=), default the active one. They are edited in Workflow setup. */
   @Get('mandatory')
   mandatoryList(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_DASHBOARD_ACCESS');
+    requireCrmAccess(req.actor);
     const workflowId = req.query?.workflowId ? String(req.query.workflowId) : undefined;
     return this.mandatoryRules.list(workflowId);
   }
