@@ -405,24 +405,17 @@ export function DeedEditorStepPersonDetail({
 
     const runId = (scanRunIdsRef.current[docType] || 0) + 1;
     scanRunIdsRef.current[docType] = runId;
-    // the preview opens at once and follows this slot: the new file replaces the old one when the scan is done
-    setPreviewDoc(docType);
 
     const isPdf = isPdfAsset('', f.name, f.type);
-    const isImage = !isPdf && isImageDocumentFile(f.name, f.type);
-    let previewUrl = '';
-    if (isImage || isPdf) {
-      try {
-        previewUrl = URL.createObjectURL(f);
-      } catch {}
-    }
 
     setScanErrors(prev => {
       const next = {...prev};
       delete next[docType];
       return next;
     });
-    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, mime: f.type, previewUrl, isPdf}}));
+    // Hide the file preview until OCR finishes & accepts the document
+    setPreviewDoc(prev => (prev === docType ? null : prev));
+    setScanningDocs(prev => ({...prev, [docType]: {name: f.name, mime: f.type, isPdf}}));
 
     const dataUrlPromise = new Promise<string>(resolve => {
       const r = new FileReader();
@@ -456,9 +449,11 @@ export function DeedEditorStepPersonDetail({
         return nextHints;
       });
       onChangePerson(merged);
+      setPreviewDoc(docType);
     } catch (err: any) {
       const dataUrl = await dataUrlPromise;
       if (scanRunIdsRef.current[docType] !== runId) return;
+      const isWrongDoc = err instanceof IdOcrScanError ? err.code === 'WRONG_DOCUMENT_TYPE' : err?.code === 'WRONG_DOCUMENT_TYPE';
       const title =
         err instanceof IdOcrScanError
           ? err.title
@@ -486,17 +481,12 @@ export function DeedEditorStepPersonDetail({
           message,
           fileName: f.name,
           mime: f.type,
-          previewDataUrl: dataUrl || undefined,
+          ...(isWrongDoc ? {} : {previewDataUrl: dataUrl || undefined}),
           isPdf,
         },
       }));
     } finally {
       if (scanRunIdsRef.current[docType] === runId) {
-        if (previewUrl) {
-          try {
-            URL.revokeObjectURL(previewUrl);
-          } catch {}
-        }
         setScanningDocs(prev => {
           const next = {...prev};
           delete next[docType];

@@ -69,7 +69,7 @@ class OCREngine:
         return cls._instance
 
     @classmethod
-    def process_image(cls, img: np.ndarray, use_cls: bool = True, use_det: bool = True) -> List[Dict[str, Any]]:
+    def process_image(cls, img: np.ndarray, use_cls: bool = True, use_det: bool = True, rec_batch_num: int = 6) -> List[Dict[str, Any]]:
         """
         Processes a numpy image array (BGR).
         Returns a list of detected bounding boxes with text and confidence scores.
@@ -77,6 +77,9 @@ class OCREngine:
         Set use_det=False for single-line cell crops (recognition-only, ~15ms/cell).
         """
         engine = cls.get_engine()
+        rec = getattr(engine, "text_recognizer", None)
+        if rec is not None:
+            rec.rec_batch_num = rec_batch_num or 6
         results, elapse = engine(img, use_det=use_det, use_cls=use_cls, use_rec=True)
 
         parsed_boxes: List[Dict[str, Any]] = []

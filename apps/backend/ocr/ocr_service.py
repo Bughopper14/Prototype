@@ -49,11 +49,23 @@ def _tick(stage: str, started: float) -> None:
     _TIMING[stage] = _TIMING.get(stage, 0.0) + (time.perf_counter() - started) * 1000
 
 
+def _box_needs_spacing(text: str, min_alpha_run: int = 11) -> bool:
+    """True only when a box shows glued words (camelCase boundary, colon without space, or long alpha run)."""
+    s = str(text or "").strip()
+    if not s:
+        return False
+    return bool(re.search(rf"[a-z][A-Z]|:[A-Za-z]|[A-Za-z]{{{min_alpha_run},}}", s))
+
+
 def _respace_nib_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
     """Splits NIB lines that came back without spaces at the visual word gaps; a line is only replaced when no character was lost or changed."""
+    candidates = [(idx, dict(b)) for idx, b in enumerate(boxes) if _box_needs_spacing(b.get("text"), min_alpha_run=13)]
+    if not candidates:
+        return boxes
     squash = lambda text: re.sub(r"[\W_]", "", str(text or "")).lower()
-    refined = DocumentPreprocessor.refine_ktp_box_spacing(gray, [dict(b) for b in boxes], OCREngine.get_engine())
-    for box, new in zip(boxes, refined):
+    refined = DocumentPreprocessor.refine_ktp_box_spacing(gray, [b for _, b in candidates], OCREngine.get_engine())
+    for (idx, _), new in zip(candidates, refined):
+        box = boxes[idx]
         # the splitter also cuts numbers ("031 35571 81", "201 9"): digits are put back together
         text = re.sub(r"(?<=\d) (?=\d)", "", str(new.get("text") or ""))
         if " " in text and squash(text) == squash(box.get("text")):
@@ -81,7 +93,7 @@ def _recover_nib_name(image: np.ndarray, boxes: Boxes) -> Boxes:
         if strip.size == 0:
             continue
         row_y = yc - y1
-        found = [b for b in OCREngine.process_image(strip) if abs((b["y_min"] + b["y_max"]) / 2 - row_y) < row_h * 0.6]
+        found = [b for b in OCREngine.process_image(strip, use_cls=False) if abs((b["y_min"] + b["y_max"]) / 2 - row_y) < row_h * 0.6]
         if found:
             break
     if not found:
@@ -116,17 +128,20 @@ def _respace_npwp_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
     recognizer = (getattr(engine, "text_rec", None) or getattr(engine, "text_recognizer", None)) if engine else None
     h, w = gray.shape[:2]
 
+    crop_items: List[Tuple[int, str, np.ndarray]] = []
     targets = []
     indices = []
     for idx, b in enumerate(boxes):
         txt = str(b.get("text") or "").strip()
         if re.search(r"\d{2}[.\s]?\d{3}[.\s]?\d{3}|nik\b.*\d{10}|terdaftar|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}", txt, re.I):
             continue
-        has_glued = (" " not in txt and len(re.sub(r"[^A-Za-z]", "", txt)) >= 8) or bool(re.search(r"[A-Za-z]{8,}", txt))
+        if re.search(r"^(?:kementerian\s+keuangan|direktorat\s+jenderal)", txt, re.I) and " " in txt:
+            continue
+        has_glued = (" " not in txt and len(re.sub(r"[^A-Za-z]", "", txt)) >= 10) or bool(re.search(r"[A-Za-z]{13,}", txt))
         if not has_glued:
             continue
 
-        # Upscale low-res/small crops (Lanczos 3x + unsharp) so the line recognizer sees inter-word gaps naturally.
+        # Upscale low-res/small crops (Lanczos 2-3x + unsharp) so the line recognizer sees inter-word gaps naturally.
         if recognizer is not None:
             x1, y1 = max(0, int(b.get("x_min", 0)) - 2), max(0, int(b.get("y_min", 0)) - 2)
             x2, y2 = min(w, int(b.get("x_max", 0)) + 2), min(h, int(b.get("y_max", 0)) + 2)
@@ -137,16 +152,28 @@ def _respace_npwp_boxes(gray: np.ndarray, boxes: Boxes) -> Boxes:
                 blur = cv2.GaussianBlur(up, (0, 0), 1.2)
                 sharp = cv2.addWeighted(up, 1.5, blur, -0.5, 0)
                 pad = cv2.copyMakeBorder(sharp, 12, 12, 16, 16, cv2.BORDER_CONSTANT, value=255)
-                rec_res, _ = recognizer([cv2.cvtColor(pad, cv2.COLOR_GRAY2BGR)])
-                if rec_res and rec_res[0][0]:
-                    cand = re.sub(r"\s+", " ", str(rec_res[0][0])).strip()
-                    if cand.count(" ") > txt.count(" ") and squash(cand) == squash(txt):
-                        boxes[idx]["text"] = cand
-                        continue
+                crop_items.append((idx, txt, cv2.cvtColor(pad, cv2.COLOR_GRAY2BGR)))
+                continue
 
         if " " not in txt:
             targets.append(dict(b))
             indices.append(idx)
+
+    if crop_items and recognizer is not None:
+        prev_b = getattr(recognizer, "rec_batch_num", 6)
+        recognizer.rec_batch_num = 1
+        try:
+            rec_res, _ = recognizer([item[2] for item in crop_items])
+        finally:
+            recognizer.rec_batch_num = prev_b
+        for (idx, txt, _), rec in zip(crop_items, rec_res or []):
+            cand_raw = rec[0] if rec else ""
+            cand = re.sub(r"\s+", " ", str(cand_raw)).strip() if cand_raw else ""
+            if cand and cand.count(" ") > txt.count(" ") and squash(cand) == squash(txt):
+                boxes[idx]["text"] = cand
+            elif " " not in txt:
+                targets.append(dict(boxes[idx]))
+                indices.append(idx)
 
     if not targets:
         return boxes
@@ -166,19 +193,50 @@ def _ocr_image(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray
         _tick("ocr", started)
 
 
+def _needs_orientation_retry(doc_type: str, boxes: Boxes) -> bool:
+    if not boxes:
+        return True
+    confs = [float(b.get("confidence") or 0.0) for b in boxes if isinstance(b.get("confidence"), (int, float))]
+    avg_c = (sum(confs) / len(confs)) if confs else 0.0
+    if doc_type == "npwp":
+        joined = " ".join(str(b.get("text") or "").upper() for b in boxes)
+        if any(k in joined for k in ("NPWP", "PAJAK", "TERDAFTAR", "KEUANGAN")):
+            return False
+        return len(boxes) < 3 or avg_c < 0.78
+    if doc_type in ("passport", "kitas"):
+        return len(boxes) < 4 or avg_c < 0.72
+    return False
+
+
 def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np.ndarray]:
-    """RapidOCR first; applies KTP orientation + stripe cleaning when scanning KTP, else standard fallback."""
+    """RapidOCR with use_cls=False fast path; falls back to auto-orientation/clean/raw only when needed."""
     if doc_type == "ktp":
-        oriented, _ = DocumentPreprocessor.orient_ktp_image(image, OCREngine.process_image)
-        clean_bgr, clean_gray, _ = DocumentPreprocessor.enhance_ktp_for_ocr(oriented)
-        boxes = OCREngine.process_image(clean_bgr)
+        ih, iw = image.shape[:2]
+        fast_nocls = lambda im: OCREngine.process_image(im, use_cls=False)
+        clean_bgr = None
+        clean_gray = None
+        boxes: Boxes = []
+        # Fast single-pass path for already-upright landscape KTP images
+        if iw >= ih * 1.1:
+            clean_bgr, clean_gray, _ = DocumentPreprocessor.enhance_ktp_for_ocr(image)
+            boxes = fast_nocls(clean_bgr)
+            if boxes and _has_nik_14_16(boxes) and DocumentPreprocessor.is_ktp_upright(clean_bgr, boxes):
+                boxes = DocumentPreprocessor.refine_ktp_box_spacing(clean_gray, boxes, OCREngine.get_engine())
+                return boxes, clean_bgr
+
+        oriented, ang = DocumentPreprocessor.orient_ktp_image(image, fast_nocls)
+        if ang == 0 and clean_bgr is not None and clean_gray is not None:
+            work_bgr, work_gray = clean_bgr, clean_gray
+        else:
+            work_bgr, work_gray, _ = DocumentPreprocessor.enhance_ktp_for_ocr(oriented)
+            boxes = fast_nocls(work_bgr)
         if boxes:
             boxes = DocumentPreprocessor.refine_ktp_box_spacing(
-                clean_gray, boxes, OCREngine.get_engine()
+                work_gray, boxes, OCREngine.get_engine()
             )
         # B&W/CamScanner PDFs can lose thin digits under cyan stripe cleaning: fall back or inject raw NIK when clean pass misses it.
         if not boxes or not _has_nik_14_16(boxes):
-            raw_boxes = OCREngine.process_image(oriented)
+            raw_boxes = fast_nocls(oriented)
             if raw_boxes:
                 raw_gray = cv2.cvtColor(oriented, cv2.COLOR_BGR2GRAY) if oriented.ndim == 3 else oriented
                 raw_boxes = DocumentPreprocessor.refine_ktp_box_spacing(raw_gray, raw_boxes, OCREngine.get_engine())
@@ -195,28 +253,33 @@ def _ocr_image_untimed(image: np.ndarray, doc_type: str = "") -> Tuple[Boxes, np
                         ]
                         boxes.append(nb)
         if not boxes:
-            boxes = TesseractEngine.process_image(clean_bgr)
-        return boxes, clean_bgr
+            boxes = TesseractEngine.process_image(work_bgr)
+        return boxes, work_bgr
 
-    boxes = OCREngine.process_image(image)
+    rec_batch = 1 if doc_type == "nib" else 6
+    boxes = OCREngine.process_image(image, use_cls=False, rec_batch_num=rec_batch)
     work_img = image
+    if _needs_orientation_retry(doc_type, boxes):
+        oriented, deg = DocumentPreprocessor.auto_orient_image(image)
+        if deg != 0 or not boxes:
+            re_boxes = OCREngine.process_image(oriented, use_cls=False, rec_batch_num=rec_batch)
+            if re_boxes and (deg != 0 or not boxes):
+                boxes = re_boxes
+                work_img = oriented
     if doc_type == "nib" and boxes:
         # the recognizer often returns the lines of a scanned NIB without spaces: split them at the visual word gaps
         try:
-            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+            gray = cv2.cvtColor(work_img, cv2.COLOR_BGR2GRAY) if work_img.ndim == 3 else work_img
             boxes = _respace_nib_boxes(gray, boxes)
-            boxes = _recover_nib_name(image, boxes)
+            boxes = _recover_nib_name(work_img, boxes)
         except Exception as error:
             _log(f"NIB spacing/name recovery skipped: {error}")
     elif doc_type == "npwp" and boxes:
         try:
-            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+            gray = cv2.cvtColor(work_img, cv2.COLOR_BGR2GRAY) if work_img.ndim == 3 else work_img
             boxes = _respace_npwp_boxes(gray, boxes)
         except Exception as error:
             _log(f"NPWP spacing recovery skipped: {error}")
-    if not boxes:
-        work_img, _ = DocumentPreprocessor.auto_orient_image(image)
-        boxes = OCREngine.process_image(work_img)
     if not boxes:
         boxes = TesseractEngine.process_image(image)
         work_img = image
@@ -331,22 +394,112 @@ def _longest_common(text: str, word: str) -> int:
     return SequenceMatcher(None, text, word, autojunk=False).find_longest_match(0, len(text), 0, len(word)).size
 
 
-def _wrong_document(kind: str, boxes: Boxes) -> str:
-    """Returns "kitas"/"passport" when the scan clearly is the other of the two documents, else "".
+COMPANY_NPWP_ENTITY_RE = re.compile(
+    r"(?:^|[\s.,/\-(])(?:"
+    r"P\.?\s*T\.?|C\.?\s*V\.?|U\.?\s*D\.?|F\.?\s*A\.?|P\.?\s*D\.?|P\.?\s*J\.?|"
+    r"TBK|PERSERO|PERSERODA|PERUMDA|PERUM|YAYASAN|KOPERASI|FIRMA|PERSEKUTUAN|"
+    r"BUMD|BUMN|BUMDES|BUT|"
+    r"CORP(?:ORATION)?|INC(?:ORPORATED)?|LTD|LIMITED|LLC|LLP|PLC|GMBH|"
+    r"PTE|SDN|BHD|HOLDINGS?|GROUP"
+    r")(?:$|[\s.,/\-)])",
+    re.IGNORECASE,
+)
 
-    A KITAS photographed on top of a passport carries both, so KITAS markers win: the passport tab rejects
-    it, the KITAS tab accepts it. Unclear scans (no markers either way) are accepted, not rejected."""
-    if kind not in ("passport", "kitas"):
-        return ""
-    text = "".join(b.get("text") or "" for b in boxes).upper()
+
+def _has_company_entity(name: Optional[str]) -> bool:
+    s = str(name or "").strip()
+    if not s:
+        return False
+    return bool(COMPANY_NPWP_ENTITY_RE.search(s))
+
+
+def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
+    """Returns a mismatch tag when the scan clearly is not or is the wrong document for the upload target.
+
+    - NIB uploads must carry NIB wording ("Nomor Induk Berusaha").
+    - Company NPWP ("NPWPUSAHA") uploads must carry NPWP wording, not be a NIB/FAP form, and carry a
+      corporate/entity indicator (e.g. PT, CV, UD, Yayasan, Koperasi, Corp, Ltd, Tbk) without a personal NIK.
+    - Stakeholder/personal NPWP uploads must carry NPWP wording without a corporate/entity indicator.
+    - KTP uploads must carry a NIK label + 14-18 digit NIK number and not be NPWP/NIB/Passport/KITAS/FAP.
+    - Passport uploads must carry PASSPORT/PASPOR/MRZ markers (and not be KITAS).
+    - KITAS uploads must carry KITAS/Kartu Ijin|Izin Tinggal Terbatas/NIORA markers (and not be Passport/NIB/NPWP)."""
+    text = " ".join(str(b.get("text") or "") for b in boxes).upper()
     squashed = re.sub(r"[^A-Z0-9<]", "", text)
-    has_kitas = any(m in squashed for m in KITAS_MARKERS) or any(
-        _longest_common(squashed, word) >= need for word, need in KITAS_FUZZY_MARKERS)
-    has_passport = any(m in squashed for m in PASSPORT_MARKERS) or bool(PASSPORT_MRZ.search(squashed))
-    if kind == "passport" and has_kitas:
-        return "kitas"
-    if kind == "kitas" and has_passport and not has_kitas:
-        return "passport"
+    alpha_squashed = squashed.replace("0", "O")
+
+    is_nib = (
+        "NOMORINDUKBERUSAHA" in alpha_squashed
+        or _longest_common(alpha_squashed, "NOMORINDUKBERUSAHA") >= 15
+        or ("INDUKBERUSAHA" in alpha_squashed and "PERIZINAN" in alpha_squashed)
+    )
+    is_fap = "FORMULIRAPLIKASIPEMBIAYAAN" in alpha_squashed or "FINANCINGAPPLICATIONFORM" in alpha_squashed
+    has_npwp_marker = (
+        "NPWP" in alpha_squashed
+        or "NOMORPOKOKWAJIBPAJAK" in alpha_squashed
+        or "DIREKTORATJENDERALPAJAK" in alpha_squashed
+        or "WAJIBPAJAK" in alpha_squashed
+    )
+    # Guard KITAS fuzzy matches ("TERBATAS") against NIB ("Perseroan Terbatas") / NPWP / FAP documents
+    has_kitas = (not is_nib and not is_fap and not has_npwp_marker) and (
+        any(m in squashed for m in KITAS_MARKERS)
+        or "TINGGALTERBATAS" in alpha_squashed
+        or "KARTUIJINTINGGALTERBATAS" in alpha_squashed
+        or "KARTUTJINTINGGALTERBATAS" in alpha_squashed
+        or "KARTULINTINGGALTERBATAS" in alpha_squashed
+        or any(_longest_common(squashed, word) >= need for word, need in KITAS_FUZZY_MARKERS)
+    )
+    has_passport = (
+        any(m in squashed for m in PASSPORT_MARKERS)
+        or bool(re.search(r"PASS?P[O0A][AR]T", squashed))
+        or bool(PASSPORT_MRZ.search(squashed))
+    )
+
+    if kind == "nib":
+        return "" if is_nib else "not_nib"
+
+    if kind == "ktp":
+        if is_nib or is_fap or has_npwp_marker or has_kitas or has_passport:
+            return "not_ktp"
+        has_nik_label = bool(re.search(r"(?<![A-Z])(?:N[I1LT!|]K|M[I1L]K)(?:\s*[:?.：\-]*\s*\d{6,}|\b)", text))
+        return "" if (has_nik_label and _has_nik_14_16(boxes)) else "not_ktp"
+
+    if kind == "npwp":
+        sub = sub_type.upper()
+        is_company_target = sub == "NPWPUSAHA"
+        is_personal_target = sub in ("NPWPSTAKEHOLDER", "NPWP", "NPWP_STAKEHOLDER", "NPWPPRIBADI")
+        if not (has_npwp_marker and not is_nib and not is_fap):
+            if is_company_target:
+                return "not_npwp_usaha"
+            if is_personal_target:
+                return "not_npwp_stakeholder"
+            return "not_npwp"
+        if not (is_company_target or is_personal_target):
+            return ""
+        norm_boxes = []
+        for idx, b in enumerate(boxes):
+            nb = dict(b)
+            if "y_min" not in nb and isinstance(nb.get("box"), (list, tuple)) and len(nb["box"]) == 4:
+                nb.update(x_min=nb["box"][0], y_min=nb["box"][1], x_max=nb["box"][2], y_max=nb["box"][3])
+            nb.setdefault("x_min", 0.0)
+            nb.setdefault("y_min", float(idx))
+            norm_boxes.append(nb)
+        parsed_npwp, _ = extract_npwp(norm_boxes)
+        if is_company_target and (parsed_npwp.nik or not _has_company_entity(parsed_npwp.nama)):
+            return "personal_npwp"
+        if is_personal_target and _has_company_entity(parsed_npwp.nama):
+            return "company_npwp"
+        return ""
+
+    if kind == "passport":
+        if has_kitas:
+            return "kitas"
+        return "" if has_passport else "not_passport"
+
+    if kind == "kitas":
+        if has_passport and not has_kitas:
+            return "passport"
+        return "" if has_kitas else "not_kitas"
+
     return ""
 
 
@@ -493,10 +646,30 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     if not boxes:
         boxes, page_count = _read_image(path, doc_type, data, filename)
 
-    wrong = _wrong_document(doc_type, boxes)
+    sub_type = str((options or {}).get("sub_type") or "").strip().upper()
+    wrong = _wrong_document(doc_type, boxes, sub_type=sub_type)
     if wrong:
-        return {"status": "wrong_document", "doc_type": doc_type, "type_mismatch": wrong,
-                "filename": filename, "page_count": page_count, "data": {}}
+        err_map = {
+            "not_nib": "The uploaded file is not a valid NIB document. Please upload an official NIB document.",
+            "not_npwp_usaha": "The uploaded file is not a valid Company NPWP document. Please upload the company NPWP document.",
+            "personal_npwp": "This looks like a personal NPWP. Please upload the Company NPWP document.",
+            "not_npwp_stakeholder": "The uploaded file is not a valid Personal NPWP document. Please upload a Personal NPWP document.",
+            "not_npwp": "The uploaded file is not a valid NPWP document. Please upload an official NPWP document.",
+            "company_npwp": "This looks like a Company NPWP. Please upload a Personal NPWP document.",
+            "not_ktp": "The uploaded file is not a valid KTP document. Please upload an official KTP document.",
+            "not_passport": "The uploaded file is not a valid Passport document. Please upload an official Passport document.",
+            "not_kitas": "The uploaded file is not a valid KITAS document. Please upload an official KITAS document.",
+        }
+        err_msg = err_map.get(wrong)
+        return {
+            "status": "wrong_document",
+            "doc_type": doc_type,
+            "type_mismatch": wrong,
+            "filename": filename,
+            "page_count": page_count,
+            "data": {},
+            **({"error": err_msg} if err_msg else {}),
+        }
 
     detected, data = _extract(_resolve_type(doc_type, boxes, filename), boxes, path)
     confidences = [float(b["confidence"]) for b in boxes if isinstance(b.get("confidence"), (int, float))]

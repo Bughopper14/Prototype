@@ -31,7 +31,16 @@ def main() -> None:
     from app.services.ocr_engine import OCREngine
     from ocr_service import process_document
 
-    OCREngine.get_engine()  # load the models now, not on the first request
+    import cv2
+    import numpy as np
+
+    engine = OCREngine.get_engine()  # load the models now, not on the first request
+    # Warm up ONNX Runtime memory arena for both det and rec (b=6 & b=1) with actual text crops
+    # so the very first user scan doesn't absorb cold graph/arena allocation latency.
+    dummy = np.full((80, 360, 3), 255, dtype=np.uint8)
+    cv2.putText(dummy, "NOMOR INDUK BERUSAHA 123", (12, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    OCREngine.process_image(dummy, use_cls=False, rec_batch_num=6)
+    OCREngine.process_image(dummy, use_cls=False, rec_batch_num=1)
     # the threads this worker was given (OCR_THREADS) are reported back, so the API can show what really runs
     send({"ready": True, "threads": int(os.environ.get("OCR_THREADS", "0") or 0)})
 

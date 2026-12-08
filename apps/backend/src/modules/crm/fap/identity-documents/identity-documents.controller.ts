@@ -353,11 +353,14 @@ export class IdentityDocumentsController {
     const ext = validated.extension || path.extname(file.originalname || '').toLowerCase() || '.pdf';
     let result: any;
     let tempKey: string | null = null;
+    let tempAbsolutePath: string | null = null;
     const canRunOcr = isOcrReadableDocumentType(validated.detectedType);
+    const workerOptions = jenisDoc ? {sub_type: jenisDoc} : undefined;
 
     if (savedApplication) {
       const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
       tempKey = temp.key;
+      tempAbsolutePath = temp.absolutePath;
       // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
       await fs.writeFile(`${temp.absolutePath}.kept`, JSON.stringify({originalName: String(file.originalname || '').slice(0, 255)})).catch(() => undefined);
       if (!canRunOcr) {
@@ -386,7 +389,7 @@ export class IdentityDocumentsController {
         };
       }
       try {
-        result = await this.worker.run(temp.absolutePath, docType);
+        result = await this.worker.run(temp.absolutePath, docType, undefined, workerOptions);
       } catch (err: any) {
         return this.ocrFailure(err, res);
       }
@@ -406,19 +409,43 @@ export class IdentityDocumentsController {
       };
     } else {
       try {
-        result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType);
+        result = await this.worker.runBuffer(file.originalname || 'scan', file.buffer, docType, undefined, workerOptions);
       } catch (err: any) {
         return this.ocrFailure(err, res);
       }
     }
     if (result.type_mismatch) {
-      // Wrong tab (e.g. a KITAS on the passport tab): it is not filed under the application and the data stays out of the tables
-      const found = String(result.type_mismatch).toUpperCase() === 'KITAS' ? 'KITAS' : 'passport';
-      const expected = docType === 'kitas' ? 'KITAS' : 'passport';
-      const otherTab = found === 'KITAS' ? 'KITAS' : 'Passport';
+      if (tempAbsolutePath) {
+        await fs.unlink(tempAbsolutePath).catch(() => undefined);
+        await fs.unlink(`${tempAbsolutePath}.kept`).catch(() => undefined);
+      }
+      const mismatch = String(result.type_mismatch).toLowerCase();
+      const MISMATCH_MESSAGES: Record<string, string> = {
+        not_nib: 'The uploaded file is not a valid NIB document. Please upload an official NIB document.',
+        not_npwp_usaha: 'The uploaded file is not a valid Company NPWP document. Please upload the company NPWP document.',
+        personal_npwp: 'This looks like a personal NPWP. Please upload the Company NPWP document.',
+        not_npwp_stakeholder: 'The uploaded file is not a valid Personal NPWP document. Please upload a Personal NPWP document.',
+        not_npwp: 'The uploaded file is not a valid NPWP document. Please upload an official NPWP document.',
+        company_npwp: 'This looks like a Company NPWP. Please upload a Personal NPWP document.',
+        not_ktp: 'The uploaded file is not a valid KTP document. Please upload an official KTP document.',
+        not_passport: 'The uploaded file is not a valid Passport document. Please upload an official Passport document.',
+        not_kitas: 'The uploaded file is not a valid KITAS document. Please upload an official KITAS document.',
+      };
+      let errorMsg = typeof result.error === 'string' && result.error.trim() ? result.error.trim() : '';
+      if (!errorMsg) {
+        if (MISMATCH_MESSAGES[mismatch]) {
+          errorMsg = MISMATCH_MESSAGES[mismatch];
+        } else {
+          // Wrong tab (e.g. a KITAS on the passport tab): it is not filed under the application and the data stays out of the tables
+          const found = mismatch === 'kitas' ? 'KITAS' : 'passport';
+          const expected = docType === 'kitas' ? 'KITAS' : 'passport';
+          const otherTab = found === 'KITAS' ? 'KITAS' : 'Passport';
+          errorMsg = `This looks like a ${found}, not a ${expected}. Please upload it in the ${otherTab} tab.`;
+        }
+      }
       res.status(422);
       return {
-        error: `This looks like a ${found}, not a ${expected}. Please upload it in the ${otherTab} tab.`,
+        error: errorMsg,
         code: 'WRONG_DOCUMENT_TYPE',
       };
     }

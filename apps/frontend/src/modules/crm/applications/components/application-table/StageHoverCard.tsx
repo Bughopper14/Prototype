@@ -91,14 +91,6 @@ export function StageHoverCard({
 }) {
 
   const status = stage.status || 'NOT_STARTED';
-  const statusLabels: Record<StageItem['status'], string> = {
-    NOT_STARTED: 'Not started',
-    IN_PROGRESS: 'In progress',
-    WAITING_APPROVAL: 'In approval',
-    NEEDS_CHANGES: 'Rejected',
-    APPROVED: 'Approved',
-  };
-
   const isNeedsChanges = status === 'NEEDS_CHANGES';
   const isProgress = status === 'IN_PROGRESS';
   const isApproved = status === 'APPROVED';
@@ -325,10 +317,6 @@ export function StageHoverCard({
       {/* Header */}
       <div className="app-stage-hover-header">
         <span className="app-stage-hover-title">{stage.name}</span>
-        <span className={`app-stage-hover-status app-stage-hover-status--${status.toLowerCase().replace(/_/g, '-')}`}>
-          <span className="app-stage-hover-status-dot" />
-          <span>{statusLabels[status] || status}</span>
-        </span>
       </div>
 
       {/* Meta: Approval for Approved; Returned by & Action for Needs changes; Filled by / Submitted / Next for In progress; or Owner / Approval / Can start */}
