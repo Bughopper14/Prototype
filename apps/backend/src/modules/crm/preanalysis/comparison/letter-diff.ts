@@ -30,9 +30,49 @@ export type PieceResult = {
   skipped: boolean;
 };
 
-export type Extra = {after: string | null; letters: number; text: string; tokens: number[]};
+export type Extra = {
+  after: string | null;
+  letters: number;
+  text: string;
+  tokens: number[];
+  /** the same words, one entry per printed line */
+  lines?: string[];
+  /** where each of those lines starts on its page (0..1 of the width): the SLIK terms print in a box, a little right of the notes */
+  lineLeft?: number[];
+  /** a signatory box only the signed document has (its number from 0): `lines` are its head, name, position and date */
+  signatory?: number;
+};
+
+/** Words further apart than this (part of the page width) are in another column, not the next word of a sentence. */
+const COLUMN_GAP = 0.05;
+
+/**
+ * Text behind a field that belongs to it: on the same printed line, or a longer sentence that goes on over the next lines of the same column.
+ * A sentence has ordinary word spacing; the columns of a table (the sign-off boxes) are far apart.
+ */
+function continues(observed: ObsToken[], field: number[], extra: number[], line: number): boolean {
+  if (extra.every(i => observed[i].l === line)) return true;
+  const lines = [...new Set(extra.map(i => observed[i].l))].sort((x, y) => x - y);
+  if (lines[0] !== line || !lines.every((l, k) => l === line + k)) return false;
+  const left = Math.min(...field.map(i => observed[i].b[0])) - 0.01;
+  const last = field[field.length - 1];
+  return lines.every(l => {
+    const row = [...(l === line ? [last] : []), ...extra.filter(i => observed[i].l === l)].sort((x, y) => observed[x].b[0] - observed[y].b[0]);
+    if (l !== line && observed[row[0]].b[0] < left) return false;
+    return row.every((i, k) => k === 0 || observed[i].b[0] - observed[row[k - 1]].b[2] < COLUMN_GAP);
+  });
+}
 
 export const letters = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The words that a printed table or the sign-off boxes repeat: text made only of these (and numbers beside them) is not a difference. */
+const HEADER_WORDS = new Set(
+  'year milestone row labels sum of plafon interest rate aspect assessment notes asset category brand qty finco effective purpose recommendation signature stamp date no propose reviewed approved by'.split(' '),
+);
+export const onlyHeaderWords = (text: string) => {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').split(/\s+/).filter(w => w && !/^\d+$/.test(w));
+  return words.length > 0 && words.every(w => HEADER_WORDS.has(w));
+};
 
 type Match = {eMatch: Int32Array; oMatch: Int32Array};
 
@@ -313,5 +353,71 @@ export function alignLetters(pieces: Piece[], observed: ObsToken[], budget: Alig
       skipped: unsearched.has(idx),
     };
   });
-  return {pieces: out, extras};
+  // A word that a field already holds is not extra text too (a word is cut when a longer value is shared out between fields), and what stands on
+  // the same printed line behind a field belongs to the value of that field ("... Finance" + "dan BCA Finance"), not to a row of its own.
+  const used = new Set<number>(out.flatMap(p => p.tokens));
+  const kept2: Extra[] = [];
+  for (const e of extras) {
+    const free = e.tokens.filter(i => !used.has(i));
+    // letters of a word a field holds that match nothing ("10.5" where the system has "10"): they are part of that field's reading, so it is not
+    // equal any more; dropping them would hide a change made inside one word
+    const held = e.tokens.filter(i => used.has(i));
+    if (held.length) {
+      const inHeld = Math.max(0, e.letters - letters(free.map(i => observed[i].t).join(' ')).length);
+      const holder = out.find(p => p.tokens.includes(held[0]));
+      if (holder && inHeld) {
+        holder.assigned += inHeld;
+        holder.similarity = (2 * holder.matched) / (holder.total + holder.assigned);
+      }
+    }
+    if (!free.length) continue;
+    if (free.length < e.tokens.length) {
+      e.tokens = free;
+      e.text = free.map(i => observed[i].t).join(' ');
+      e.letters = Math.min(e.letters, letters(e.text).length);
+    }
+    // words in the middle of a field's own text (a sentence written again with other words) are part of that value
+    const holder = out.find(p => p.total && !p.key.endsWith(':head') && p.tokens.length > 1 && e.tokens.every(i => i > p.tokens[0] && i < p.tokens[p.tokens.length - 1]));
+    if (holder) {
+      holder.tokens = [...holder.tokens, ...e.tokens].sort((a, b) => a - b);
+      holder.found = holder.tokens.map(i => observed[i].t).join(' ');
+      holder.assigned += e.letters;
+      holder.similarity = (2 * holder.matched) / (holder.total + holder.assigned);
+      continue;
+    }
+    const field = e.after && !e.after.endsWith(':head') ? out.find(p => p.key === e.after) : undefined;
+    const line = field?.tokens.length ? observed[field.tokens[field.tokens.length - 1]].l : undefined;
+    if (field && field.total && line !== undefined && e.letters >= 3 && !onlyHeaderWords(e.text) && continues(observed, field.tokens, e.tokens, line)) {
+      field.tokens.push(...e.tokens);
+      field.found = `${field.found} ${e.text}`;
+      field.assigned += e.letters;
+      field.similarity = (2 * field.matched) / (field.total + field.assigned);
+      continue;
+    }
+    // what stands on the same printed line right in front of the next field (the lender name before a changed plafond of that table row) belongs to
+    // it, when that field is the very next piece (no piece without a reading in between, whose text it could be)
+    const at = e.after === null ? 0 : out.findIndex(p => p.key === e.after) + 1;
+    const next = at > 0 || e.after === null ? out[at] : undefined;
+    const nextLine = next?.tokens.length ? observed[next.tokens[0]].l : undefined;
+    if (next && next.total && !next.key.endsWith(':head') && nextLine !== undefined && e.letters >= 3 && !onlyHeaderWords(e.text) && e.tokens.every(i => i < next.tokens[0] && observed[i].l === nextLine)) {
+      next.tokens = [...e.tokens, ...next.tokens].sort((x, y) => x - y);
+      next.found = next.tokens.map(i => observed[i].t).join(' ');
+      next.assigned += e.letters;
+      next.similarity = (2 * next.matched) / (next.total + next.assigned);
+      continue;
+    }
+    kept2.push(e);
+  }
+  for (const e of kept2) {
+    const lines = new Map<number, string[]>();
+    const left = new Map<number, number>();
+    for (const i of [...e.tokens].sort((a, b) => a - b)) {
+      const o = observed[i];
+      lines.set(o.l, [...(lines.get(o.l) || []), o.t]);
+      if (Number.isFinite(o.b?.[0])) left.set(o.l, Math.min(left.get(o.l) ?? 1, o.b[0]));
+    }
+    e.lines = [...lines.values()].map(words => words.join(' '));
+    e.lineLeft = [...lines.keys()].map(l => left.get(l) ?? NaN);
+  }
+  return {pieces: out, extras: kept2};
 }

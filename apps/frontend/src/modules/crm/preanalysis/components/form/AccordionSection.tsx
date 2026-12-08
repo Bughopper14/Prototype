@@ -2,13 +2,6 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {ChevronDown} from 'lucide-react';
 import type {CSSProperties, ReactNode} from 'react';
 
-/** "1. GENERAL INFORMATION" is shown as "General Information", the way the FAP form titles its sections. */
-const sectionTitle = (title: string) =>
-  title
-    .replace(/^\d+\.\s*/, '')
-    .toLowerCase()
-    .replace(/(^|[\s/(])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
-
 /**
  * One numbered, collapsible card of the Pre-Analysis form, built from the classes of the FAP form accordion (fap-accordion-card, fap-accordion-header, ...), so it
  * looks the same. Its content is only rendered while the card is open.
@@ -35,7 +28,7 @@ export function AccordionSection({
           <span className="fap-acc-step-badge">{step}</span>
           <div className="fap-acc-titles">
             <div className="fap-acc-title-row">
-              <h4 className="fap-acc-title">{sectionTitle(title)}</h4>
+              <h4 className="fap-acc-title">{title}</h4>
             </div>
           </div>
         </div>

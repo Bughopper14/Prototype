@@ -1,6 +1,13 @@
 /** Prints the document through a hidden frame. */
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
 
+/** The width of the document on screen (DigitalTwinDocument) and of an A4 page, in CSS pixels. */
+const DOCUMENT_WIDTH_PX = 840;
+const A4_WIDTH_PX = 794;
+/** The white edge above and below every printed page: a table header and footer repeat on each page. */
+const PAGE_EDGE = '9mm';
+const BARE = 'padding:0;border:0;';
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch] || ch);
 }
@@ -33,20 +40,28 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
       return;
     }
 
-    const titleText = escapeHtml(String(data.preAnalysisNo || 'Document'));
+    // The print is the document of the website: the same element with the same stylesheets, only scaled from its 840px to the width of A4
+    // (so every line wraps where it wraps on screen) and without the screen frame (shadow, border, zoom).
+    const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+      .map(node => node.outerHTML)
+      .join('\n');
+
+    // the app's print stylesheet sets its own page font size: the document keeps the text size it inherits on screen
+    const screen = window.getComputedStyle(docElement);
+
     frameDoc.open();
     frameDoc.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Pre-Analysis - ${titleText}</title>
+          <title>Pre-Analysis - ${escapeHtml(String(data.preAnalysisNo || 'Document'))}</title>
+          ${styles}
           <style>
             @page {
               size: A4 portrait;
-              margin: 12mm 12mm;
+              margin: 0; /* no page margin: the browser writes its own date, title and address into it */
             }
             * {
-              box-sizing: border-box;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
@@ -54,125 +69,60 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
               margin: 0 !important;
               padding: 0 !important;
               background: #ffffff !important;
-              font-family: Arial, Helvetica, sans-serif !important;
-              color: #000000 !important;
+              height: auto !important;
+              overflow: visible !important;
             }
-            /* Keep the same layout, dividers, and colors as DigitalTwinDocument without forcing black grid borders. */
-            .pre-analysis-print-wrapper,
-            .pre-analysis-print-wrapper * {
-              font-family: Arial, Helvetica, sans-serif !important;
-            }
-            .pre-analysis-print-wrapper {
-              width: 100% !important;
-              max-width: 100% !important;
-              margin: 0 auto !important;
-              padding: 0 !important;
-              border: none !important;
+            #preana-digital-twin-doc {
+              font-size: ${screen.fontSize} !important;
+              zoom: ${A4_WIDTH_PX / DOCUMENT_WIDTH_PX} !important;
+              margin: 0 !important;
+              padding-top: 0 !important;
+              padding-bottom: 0 !important;
+              border: 0 !important;
               box-shadow: none !important;
-              transform: none !important;
-              zoom: 1 !important;
-              background: #ffffff !important;
-              color: #000000 !important;
             }
-            .pre-analysis-print-wrapper h1 {
-              letter-spacing: -0.2px !important;
-            }
-            .pre-analysis-print-wrapper [id^="preana-preview-sec-"] {
-              break-after: avoid;
-              page-break-after: avoid;
-            }
-            .pre-analysis-print-wrapper table {
-              border-collapse: collapse;
-              page-break-inside: auto;
-            }
-            .pre-analysis-print-wrapper tr {
-              break-inside: avoid;
-              page-break-inside: avoid;
-              page-break-after: auto;
-            }
-            .pre-analysis-print-wrapper thead {
-              display: table-header-group;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html {
-              line-height: 1.35;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html p {
-              margin: 0 0 2px 0 !important;
-              padding: 0 !important;
-              line-height: 1.35 !important;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html p:last-child {
-              margin-bottom: 0 !important;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html ul,
-            .pre-analysis-print-wrapper .preana-rich-rendered-html ol {
-              margin: 4px 0 0 0 !important;
-              padding-left: 20px !important;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html li {
-              margin-bottom: 2px !important;
-              line-height: 1.35 !important;
-            }
-            .pre-analysis-print-wrapper .preana-brief-note-content,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html {
-              font-size: 8.5pt !important;
-              line-height: 1.35 !important;
-            }
-            .pre-analysis-print-wrapper .preana-brief-note-content p,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html p {
-              margin: 0 0 2px 0 !important;
-              padding: 0 !important;
-              line-height: 1.35 !important;
-            }
-            .pre-analysis-print-wrapper .preana-brief-note-content p:last-child,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html p:last-child {
-              margin-bottom: 0 !important;
-            }
-            .pre-analysis-print-wrapper .preana-brief-note-content ul,
-            .pre-analysis-print-wrapper .preana-brief-note-content ol,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html ul,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html ol {
-              margin: 4px 0 0 0 !important;
-              padding-left: 20px !important;
-            }
-            .pre-analysis-print-wrapper .preana-brief-note-content li,
-            .pre-analysis-print-wrapper .preana-brief-note-content .preana-rich-rendered-html li {
-              margin-bottom: 2px !important;
-              line-height: 1.35 !important;
-            }
-            .pre-analysis-print-wrapper .preana-rich-rendered-html img {
-              max-width: 100% !important;
-              height: auto !important;
-              border-radius: 4px !important;
-              display: block !important;
-              margin: 6px auto !important;
-            }
-            .pre-analysis-print-wrapper img {
-              max-width: 100% !important;
-              height: auto !important;
-              break-inside: avoid;
+            tr, img {
               page-break-inside: avoid !important;
+            }
+            /* a field that does not fit continues on the next page instead of jumping there and leaving the page half empty */
+            #preana-digital-twin-doc > table > tbody > tr {
+              page-break-inside: auto !important;
+            }
+            /* a total row is printed once, after the last row (a table footer would repeat on every page of a split table) */
+            #preana-digital-twin-doc tfoot {
+              display: table-row-group !important;
+            }
+            /* a section title bar does not stay alone at the bottom of a page */
+            #preana-digital-twin-doc > div[id^='preana-preview-sec-'] {
+              break-after: avoid;
             }
           </style>
         </head>
-        <body>
-          <div class="pre-analysis-print-wrapper pre-analysis-digital-twin-doc">
-            ${docElement.innerHTML}
-          </div>
-        </body>
+        <body><table style="${BARE}width:100%;border-collapse:collapse">
+          <thead><tr><td style="${BARE}"><div style="height:${PAGE_EDGE}"></div></td></tr></thead>
+          <tbody><tr style="page-break-inside:auto !important"><td style="${BARE}">${docElement.outerHTML}</td></tr></tbody>
+          <tfoot><tr><td style="${BARE}"><div style="height:${PAGE_EDGE}"></div></td></tr></tfoot>
+        </table></body>
       </html>
     `);
     frameDoc.close();
 
-    setTimeout(() => {
-      try {
-        printFrame.contentWindow?.focus();
-        printFrame.contentWindow?.print();
-      } catch (err) {
-        console.error('Error triggering iframe print:', err);
-        window.print();
-      }
-    }, 250);
+    // linked stylesheets (the built app) load after the write: print when they are there
+    const links = Array.from(frameDoc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+    const loaded = Promise.all(
+      links.map(link => (link.sheet ? Promise.resolve() : new Promise(done => ((link.onload = done), (link.onerror = done))))),
+    );
+    void loaded.then(() =>
+      setTimeout(() => {
+        try {
+          printFrame.contentWindow?.focus();
+          printFrame.contentWindow?.print();
+        } catch (err) {
+          console.error('Error triggering iframe print:', err);
+          window.print();
+        }
+      }, 250),
+    );
   };
 
   return {handlePrint};

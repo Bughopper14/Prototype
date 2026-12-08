@@ -4,13 +4,14 @@ import {DocumentIdentityFields, PreAnalysisDateField} from '@/modules/crm/preana
 import {LeadAndContactFields} from '@/modules/crm/preanalysis/components/form/general-info/LeadAndContactFields';
 import {FinancialStandingFields} from '@/modules/crm/preanalysis/components/form/general-info/FinancialStandingFields';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';
+import {paSectionStep, paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 export function GeneralInfoSection() {
   return (
     <AccordionSection
       id="sec1"
-      step="01"
-      title="1. GENERAL INFORMATION"
+      step={paSectionStep('1')}
+      title={paSectionTitle('1')}
       contentStyle={{padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}
     >
       {/* the order of the document: customer / project, tax ID, (FAP No in the box), lead source ... customer PIC, date, equity, paid up capital, source of repayment */}

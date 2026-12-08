@@ -3,13 +3,14 @@ import {EquipmentFitFields} from '@/modules/crm/preanalysis/components/form/equi
 import {UnitCompositionField} from '@/modules/crm/preanalysis/components/form/equipment/UnitCompositionField';
 import {ExperienceFields} from '@/modules/crm/preanalysis/components/form/equipment/ExperienceFields';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';
+import {paSectionStep, paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 export function EquipmentSection() {
   return (
     <AccordionSection
       id="sec4"
-      step="04"
-      title="4. EQUIPMENT POSSIBILITY OF SUCCESS"
+      step={paSectionStep('4')}
+      title={paSectionTitle('4')}
       contentStyle={{padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px'}}
     >
       <EquipmentFitFields />

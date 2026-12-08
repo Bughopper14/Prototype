@@ -124,9 +124,14 @@ const BOOLEAN_COLUMNS: Record<string, string> = {
   goodCustomer: 'good_customer',
 };
 
+const within = (value: unknown, min: number, max: number): number | null => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+
 const KINDS = {currentProjects: 'CURRENT', historyProjects: 'HISTORY', investmentProjectPlans: 'INVESTMENT_PLAN'} as const;
 
-export type WriteProject = {name: string | null; location: string | null; scope: string | null};
+export type WriteProject = {name: string | null; location: string | null; scope: string | null; startMonth: number | null; startYear: number | null};
 export type WriteGroup = {kind: 'CURRENT' | 'HISTORY' | 'INVESTMENT_PLAN'; head: string | null; projects: WriteProject[]};
 export type WriteLender = {lender: string | null; plafond: number | null; rate: number | null};
 export type WriteSlik = {key: string; name: string; hasRecord: number; noRecordRemarks: string | null; terms: string | null; notes: string | null; lenders: WriteLender[]};
@@ -181,8 +186,12 @@ export function toWrite(data: Json): PaWrite {
     const asGroups = list.length && !('projects' in list[0]) && !('headName' in list[0]) ? [{headName: '', projects: list}] : list;
     for (const g of asGroups) {
       const projects: WriteProject[] = (Array.isArray(g?.projects) ? g.projects : [])
-        .filter((p: Json) => p && anyFilled({a: p.projectName, b: p.location, c: p.scope}))
-        .map((p: Json) => ({name: text(p.projectName), location: text(p.location), scope: text(p.scope)}));
+        .filter((p: Json) => p && anyFilled({a: p.projectName, b: p.location, c: p.scope, d: p.startYear}))
+        .map((p: Json) => {
+          // a month means something only with its year
+          const startYear = within(p.startYear, 1900, 2200);
+          return {name: text(p.projectName), location: text(p.location), scope: text(p.scope), startMonth: startYear ? within(p.startMonth, 1, 12) : null, startYear};
+        });
       const head = text(g?.headName);
       if (head || projects.length) groups.push({kind, head, projects});
     }
@@ -296,7 +305,7 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
         projects: rows.projects
           .filter(p => p.group_id === g.id)
           .sort(byPosition)
-          .map(p => ({id: p.id, projectName: empty(p.project_name), location: empty(p.location), scope: empty(p.scope)})),
+          .map(p => ({id: p.id, projectName: empty(p.project_name), location: empty(p.location), scope: empty(p.scope), startMonth: String(p.start_month ?? ''), startYear: String(p.start_year ?? '')})),
       }));
 
   const choices = rows.choices.filter(c => Number(c.is_selected) === 1);

@@ -502,9 +502,11 @@ export class FapFreezeRepository {
           category_code: c.code,
           category_name: c.name,
         });
-      for (const s of holders)
+      // the frozen table has no order column and is read ORDER BY id: sorted ids keep the live order (created_at,id)
+      const holderIds = holders.map(() => crypto.randomUUID()).sort();
+      for (const [i, s] of holders.entries())
         await insert(conn, CRM.frozenFapLegalStakeholders, {
-          id: crypto.randomUUID(),
+          id: holderIds[i],
           fap_freeze_id: freezeId,
           frozen_deed_id: frozenDeedId,
           source_application_id: applicationId,

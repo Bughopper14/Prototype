@@ -3,7 +3,6 @@ import {useRef, useState, useEffect} from 'react';
 import {api} from '@/shared/lib/api';
 import {getTodaySignatureDate} from '@/modules/crm/preanalysis/lib/defaults';
 import {ensureProjectGroups} from '@/modules/crm/preanalysis/lib/projects';
-import {computePreAnalysisDiffs} from '@/modules/crm/preanalysis/lib/diff';
 import type {PreAnalysisFormProps} from '@/modules/crm/preanalysis/lib/types';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
 
@@ -11,7 +10,6 @@ export function usePreAnalysisPersistence(
   props: PreAnalysisFormProps,
   {setData, data}: PreAnalysisDataState,
 ) {
-  const initialDataRef = useRef<any>(null);
   // The version of the form that was loaded: the server refuses a save when someone else changed the form since
   const versionRef = useRef<string | null>(null);
 
@@ -37,7 +35,6 @@ export function usePreAnalysisPersistence(
           raw.historyProjects = ensureProjectGroups(raw.historyProjects);
           raw.investmentProjectPlans = ensureProjectGroups(raw.investmentProjectPlans);
           setData(prev => ({...prev, ...raw}));
-          initialDataRef.current = structuredClone(raw);
         }
       })
       .catch(err => {
@@ -79,10 +76,8 @@ export function usePreAnalysisPersistence(
       if (json && json.success) {
         versionRef.current = json.version ?? versionRef.current;
         setSaveStatus('saved');
-        props.notify?.('Pre-Analysis Form saved successfully!');
-        const diffs = computePreAnalysisDiffs(initialDataRef.current, data);
-        initialDataRef.current = structuredClone(data);
-        props.onSaved?.(diffs);
+        props.notify?.('Changes saved successfully');
+        props.onSaved?.();
         setTimeout(() => setSaveStatus('idle'), 3000);
       } else {
         setSaveStatus('error');
@@ -109,7 +104,6 @@ export function usePreAnalysisPersistence(
       if (json?.success) {
         versionRef.current = json.version ?? versionRef.current;
         setData(prev => ({...prev, preAnalysisNo: json.data.preAnalysisNo}));
-        initialDataRef.current = {...(initialDataRef.current || {}), preAnalysisNo: json.data.preAnalysisNo};
         props.notify?.(`Pre-Analysis number ${json.data.preAnalysisNo} generated`);
       }
     } catch (e: any) {

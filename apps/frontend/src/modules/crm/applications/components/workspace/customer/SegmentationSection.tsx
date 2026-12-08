@@ -5,6 +5,7 @@ import {Repeater} from '@/shared/ui/Repeater';
 import {projectFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function SegmentationSection() {
   const {
@@ -26,8 +27,8 @@ export function SegmentationSection() {
       dataSection="projects"
       open={!!openSections['fap-preview-sec-projects']}
       onToggle={() => toggleSection('fap-preview-sec-projects')}
-      step="06"
-      title="Industry Segmentation & Active Projects"
+      step={fapSectionStep('fap-preview-sec-projects')}
+      title={fapSectionTitle('fap-preview-sec-projects')}
       subtitle="Debtor's active project contracts and business activities"
       badge={{text: <>{draft.projects?.length || 0} Projects</>, success: !!((draft.projects?.length || 0) > 0)}}
       actions={

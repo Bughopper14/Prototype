@@ -25,6 +25,8 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
   let message: string = error?.message || 'Request failed';
   let errors = error?.errors || [];
   const missing = error?.missing;
+  // only a Problem's own code: error.code of a MySQL or file error is not meant for the screen
+  const code = error instanceof Problem && error.code ? error.code : undefined;
   if (error instanceof z.ZodError) {
     status = 422;
     message = 'Validation failed';
@@ -70,6 +72,7 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
       message,
       errors,
       ...(missing ? {missing} : {}),
+      ...(code ? {code} : {}),
       timestamp: new Date().toISOString(),
     },
   };

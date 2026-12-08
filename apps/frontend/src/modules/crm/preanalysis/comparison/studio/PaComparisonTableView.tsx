@@ -6,6 +6,7 @@ import {PaDiffActions} from '@/modules/crm/preanalysis/comparison/studio/PaDiffA
 import {PaVerificationRemarks} from '@/modules/crm/preanalysis/comparison/studio/PaVerificationRemarks';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {PA_SECTIONS, paSubsectionOf, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {paSectionHeading} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 /** Notes and comments can be long: they wrap and scroll inside their cell. */
 const longText = (value: string) =>
@@ -248,7 +249,7 @@ export function PaComparisonTableView({
                         <td colSpan={4}>
                           <button type="button" className="fap-r2-sec-toggle" aria-expanded={sectionOpen} onClick={() => toggleSection(sec.id)}>
                             {sectionOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                            <span className="fap-r2-sec-title">{sec.title}</span>
+                            <span className="fap-r2-sec-title">{paSectionHeading(sec.id)}</span>
                             <span className="fap-r2-count">
                               {total} {total === 1 ? 'field' : 'fields'}
                             </span>
@@ -317,7 +318,7 @@ export function PaComparisonTableView({
                                       ) : row.ocrValue ? (
                                         <span className="fap-r2-ocr-chip diff" style={longText(row.ocrValue)}>{row.ocrValue}</span>
                                       ) : (
-                                        <span className="fap-r2-ocr-chip missing">{row.detail === 'NOT_READ' ? 'Not read' : 'Not on document'}</span>
+                                        row.detail === 'NOT_READ' ? <span className="fap-r2-ocr-chip missing">Not read</span> : <span className="fap-r2-empty-val">Empty</span>
                                       )}
                                     </td>
                                     <td style={{textAlign: 'right'}}>

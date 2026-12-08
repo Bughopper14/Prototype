@@ -7,6 +7,7 @@ import {TermsAndConditionsCard} from '@/modules/crm/applications/components/work
 import {UnitRealizationPlanCard} from '@/modules/crm/applications/components/workspace/customer/proposal/UnitRealizationPlanCard';
 import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function FinancingProposalSection() {
   const {draft, setOpenSections, handleTriggerSync, toggleSection, openSections} = useWorkspace();
@@ -16,8 +17,8 @@ export function FinancingProposalSection() {
       dataSection="proposal"
       open={!!openSections['fap-preview-sec-proposal']}
       onToggle={() => toggleSection('fap-preview-sec-proposal')}
-      step="08"
-      title="Financing Proposal"
+      step={fapSectionStep('fap-preview-sec-proposal')}
+      title={fapSectionTitle('fap-preview-sec-proposal')}
       subtitle="Facility proposed, terms & conditions, unit realization plan, and document requirements"
       badge={{text: <>{draft.financingProposal?.facilityProposed?.units?.length || 0} Units</>}}
       actions={

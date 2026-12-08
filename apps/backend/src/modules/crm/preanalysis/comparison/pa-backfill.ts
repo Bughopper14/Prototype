@@ -159,7 +159,7 @@ export class PaBackfillService {
     const frozen = await readFrozenFormOf(this.db.pool, f.id);
     if (!frozen) throw new Error('the freeze of the file was not found');
     const {paDocumentSections: sections} = {paDocumentSections: paDocumentSections(frozen.form, frozen.names)};
-    const rows = computePaRows(sections, alignDocument(sections, read!.tokens || [], read!.sections || []));
+    const rows = computePaRows(sections, alignDocument(sections, read!.tokens || [], read!.sections || [], undefined, read!.anchors || []), {ocr: read!.source !== 'text-layer'});
     await this.ocr.saveResult(f.application_id, f.id, rows, null as any, read!.pages ?? null, true);
     line.differences = rows.filter(r => !r.matched).length;
     // 3. the newest file of an application whose Pre-analysis was handed in has its review closed, like the submit of the stage does

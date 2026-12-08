@@ -129,7 +129,7 @@ export class PreAnalysisRepository {
       const groupId = crypto.randomUUID();
       await insert(conn, CRM.preanalysisProjectGroups, {id: groupId, ...base, project_kind: g.kind, row_position: index, head_name: g.head});
       for (const [position, p] of g.projects.entries())
-        await insert(conn, CRM.preanalysisProjects, {id: crypto.randomUUID(), ...base, group_id: groupId, row_position: position, project_name: p.name, location: p.location, scope: p.scope});
+        await insert(conn, CRM.preanalysisProjects, {id: crypto.randomUUID(), ...base, group_id: groupId, row_position: position, project_name: p.name, location: p.location, scope: p.scope, start_month: p.startMonth, start_year: p.startYear});
     }
     for (const [index, u] of write.ubos.entries())
       await insert(conn, CRM.preanalysisUbos, {id: crypto.randomUUID(), ...base, row_position: index, name: u.name, date_of_birth: u.dateOfBirth});

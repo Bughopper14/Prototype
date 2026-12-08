@@ -2,6 +2,7 @@
 import {FIELD_TO_CELL_ID_MAP, resolveFieldToCellId} from '@/modules/crm/fap/lib/field-cells';
 import {SECTION_TO_CELL_IDS_MAP, SECTION_TO_SCROLL_TARGET_MAP} from '@/modules/crm/fap/lib/section-cells';
 import {useEffect, useMemo} from 'react';
+import {FAP_SECTION_NAMES, fapSectionChip} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function useFapSectionNav({
   setActiveFileUrl,
@@ -128,17 +129,7 @@ export function useFapSectionNav({
     ],
   };
 
-  const fapSectionTitles: Record<string, string> = {
-    'fap-preview-sec-header': '1. Identity',
-    'fap-preview-sec-company': '2. Domicile',
-    'fap-preview-sec-business': '3. Profile',
-    'fap-preview-sec-pic': '4. PIC',
-    'fap-preview-sec-purpose-assets': '5. Purpose & Assets',
-    'fap-preview-sec-projects': '6. Projects',
-    'fap-preview-sec-banks': '7. References',
-    'fap-preview-sec-proposal': '8. Financing Proposal',
-    'fap-preview-sec-financial': '9. Financial Statements',
-  };
+  const fapSectionTitles: Record<string, string> = Object.fromEntries(FAP_SECTION_NAMES.map(s => [s.id, fapSectionChip(s.id)]));
 
   const filteredDiffs = useMemo(() => {
     if (!fapComparison?.diffs) return [];

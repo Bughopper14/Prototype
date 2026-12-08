@@ -419,8 +419,15 @@ def _read_form(form: Form, extra_checkboxes: Optional[List[Dict[str, Any]]] = No
 
     deed_ref = label("berdasarkanakta")
     if deed_ref is not None:
-        out["fap-cell-shareholderDeedRef"] = " ".join(
-            w.text for w in sorted((w for w in form.words if abs(w.cy - deed_ref.cy) < 12 and w.x0 >= deed_ref.x0 - 4), key=lambda w: w.x0))
+        lines = [sorted((w for w in form.words if w.page == deed_ref.page and abs(w.cy - deed_ref.cy) < 12 and w.x0 >= deed_ref.x0 - 4), key=lambda w: w.x0)]
+        # a long deed number wraps the date onto the next line of the cell, which starts at the same left edge
+        while lines[-1]:
+            last, height = lines[-1][0], max(w.y1 - w.y0 for w in lines[-1])
+            nxt = sorted((w for w in form.words if w.page == deed_ref.page and height * 0.6 < w.cy - last.cy < height * 1.6 and w.x0 >= deed_ref.x0 - 4), key=lambda w: w.x0)
+            if not nxt or abs(nxt[0].x0 - deed_ref.x0) > 8 or len(lines) > 2:
+                break
+            lines.append(nxt)
+        out["fap-cell-shareholderDeedRef"] = " ".join(w.text for line in lines for w in line)
 
     for key, name in (("custNew", "customerbaru"), ("custExisting", "customerlama"), ("corporate", "corporate"),
                       ("commercial", "commercial"), ("micro", "micro"), ("liugongUser", "liugonguser")):

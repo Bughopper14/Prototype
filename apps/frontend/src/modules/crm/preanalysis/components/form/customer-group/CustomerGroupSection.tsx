@@ -4,13 +4,14 @@ import {UboInformationField} from '@/modules/crm/preanalysis/components/form/cus
 import {MilestonesField} from '@/modules/crm/preanalysis/components/form/customer-group/MilestonesField';
 import {ExistingFincoBackupField} from '@/modules/crm/preanalysis/components/form/customer-group/ExistingFincoBackupField';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';
+import {paSectionStep, paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 export function CustomerGroupSection() {
   return (
     <AccordionSection
       id="sec3"
-      step="03"
-      title="3. CUSTOMER & GROUP BACKGROUND"
+      step={paSectionStep('3')}
+      title={paSectionTitle('3')}
       contentStyle={{padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px'}}
     >
       <CompanyBackgroundFields />

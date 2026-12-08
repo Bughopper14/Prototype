@@ -2,16 +2,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {FileSpreadsheet, ZoomIn, ZoomOut, RotateCcw, Printer, ChevronLeft, ChevronRight} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {PA_SECTION_NAMES, paSectionChip} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
-const SECTION_CHIPS = [
-  {n: 1, label: '1. General Info'},
-  {n: 2, label: '2. Project'},
-  {n: 3, label: '3. Customer & Group'},
-  {n: 4, label: '4. Equipment'},
-  {n: 5, label: '5. Delivery & QA'},
-  {n: 6, label: '6. Dealer Check'},
-  {n: 7, label: '7. Assessment'},
-];
+const SECTION_CHIPS = PA_SECTION_NAMES.map(s => ({n: Number(s.id), label: paSectionChip(s.id)}));
 
 export function PreviewToolbar() {
   const {data, zoomLevel, setZoomLevel, handlePrint} = usePreAnalysisContext();

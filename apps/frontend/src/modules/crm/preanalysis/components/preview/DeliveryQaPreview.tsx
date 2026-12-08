@@ -40,7 +40,7 @@ export function DeliveryQaPreview() {
               onClick={() => handlePreviewCellClick('qaIlinkComment', 'sec5')}
               style={{padding: '4px 6px', cursor: 'pointer'}}
             >
-              <span style={{fontWeight: 600, color: '#0f172a'}}>
+              <span style={{fontWeight: 600, color: '#000000'}}>
                 {data.qaDocumentName || data.qaIlinkComment || ''}
               </span>
             </td>

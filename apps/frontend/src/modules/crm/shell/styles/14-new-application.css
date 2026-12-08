@@ -2,13 +2,6 @@
 
 /* Typography from the Figma wireframe: Outfit, Medium (500), 13.5px, #0F172A */
 .na-modal,
-.na-created-toast {
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #0f172a;
-}
-
 .na-control,
 .na-search-input-wrap input,
 .na-pop-search input,
@@ -739,95 +732,13 @@
   border-color: #001f42 !important;
 }
 
-/* Flow 1 Screen 4: Highlighted newly created row & green creation toast */
+/* Flow 1 Screen 4: Highlighted newly created row */
 .data-table tbody tr.na-row-created td {
   background: #eff6ff !important;
 }
 
 .data-table tbody tr.na-row-created td:first-child {
   box-shadow: inset 3px 0 0 #2563eb;
-}
-
-.na-created-toast {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 160;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #86efac;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
-  max-width: min(420px, calc(100vw - 32px));
-  animation: na-modal-in 0.18s ease-out;
-}
-
-.na-created-toast-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #16a34a;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.na-created-toast-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.na-created-toast-body b {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #14532d;
-}
-
-.na-created-toast-body small {
-  font-size: 11.5px;
-  color: #475569;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.na-created-toast-open {
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.na-created-toast-open:hover {
-  background: #dcfce7;
-}
-
-.na-created-toast-close {
-  border: 0;
-  background: transparent;
-  color: #94a3b8;
-  padding: 4px;
-  border-radius: 5px;
-  display: inline-flex;
-  cursor: pointer;
-}
-
-.na-created-toast-close:hover {
-  color: #475569;
-  background: #f1f5f9;
 }
 
 /* Group names above the stages of the stepper */
@@ -854,7 +765,7 @@
 /* ===== Figma-exact overrides (measured from "Module title(1).svg": 1:1 px, frame 1440 wide) ===== */
 .na-modal-scrim { background: rgba(15, 23, 42, 0.55); }
 .na-modal { width: 560px; border-radius: 12px; border: 0; }
-.na-modal, .na-created-toast { font-size: 13.5px; font-weight: 500; color: #0f172a; }
+.na-modal { font-size: 13.5px; font-weight: 500; color: #0f172a; }
 
 /* header: 64px, 24px side padding, 18px bold title */
 .na-modal-head { height: 64px; padding: 0 24px; border-bottom: 1px solid #e2e8f0; }

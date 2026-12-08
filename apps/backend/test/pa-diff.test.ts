@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {alignDocument} from '../src/modules/crm/preanalysis/comparison/align-document';
-import {computePaRows} from '../src/modules/crm/preanalysis/comparison/pa-diff';
+import {computePaRows, rejoinWords, slikEntityParts} from '../src/modules/crm/preanalysis/comparison/pa-diff';
 import {paDocumentSections} from '../src/modules/crm/preanalysis/comparison/pa-doc-fields';
 
 const base = path.resolve(__dirname, 'fixtures/pa');
@@ -42,4 +42,53 @@ test('a row the system has and the document lacks is missing', () => {
   const rows = rowsFor(f => f.milestones.push({year: '2031', milestone: 'A milestone nobody printed'}));
   const bad = rows.filter(r => !r.matched);
   assert.ok(bad.some(r => r.statusDetail === 'MISSING' && r.field.startsWith('milestones-')));
+});
+
+test('a head project is one row: projects the document has more are part of its value', () => {
+  // the printed document lists two current projects under head A; the system keeps only the first
+  const rows = rowsFor(f => {
+    f.currentProjects[0].projects.splice(1);
+  });
+  const bad = rows.filter(r => !r.matched);
+  assert.deepEqual(bad.map(r => [r.field, r.label, r.subSection, r.section]), [['currentProjects-0', 'Existing Project', 'Existing Project', '2']]);
+  assert.ok(bad[0].newValue.includes('Paket 58-151'));
+});
+
+test('a lender line only the signed table has is one row of its own', () => {
+  const rows = rowsFor(f => {
+    for (const review of Object.values(f.entitySlikReviews as Record<string, any>)) review.lenderExposures = [];
+  });
+  const added = rows.filter(r => !r.matched && /, lender$/.test(r.label));
+  assert.ok(added.length > 0);
+  assert.equal(added[0].oldValue, '');
+  assert.match(added[0].newValue, /\d/);
+});
+
+test('a SLIK entity only the signed document has is cut into the parts an entity of the system has', () => {
+  // printed lines of a scan (every table cell a line of its own) and where each starts: the terms box starts right of the notes
+  const lines = ['A. PIT SELATAN SANGATTA:', 'Kolektibilitas 1 di semua fasilitas.', 'Row Labels', 'Sum of plafon', 'Interest Rate', 'Bank Mandiri', '1.500.000.000,00', '9', 'Bank BNI', '2.250.000.000,00', '9.5', 'Grand Total', '3.750.000.000,00', 'Tidak ada tunggakan, 2 fasilitas aktif', 'Kol 1 sejak 2018'];
+  const left = [0.2925, 0.2925, 0.3, 0.6, 0.8, 0.3, 0.6, 0.85, 0.3, 0.6, 0.85, 0.3, 0.69, 0.2925, 0.298];
+  assert.deepEqual(slikEntityParts(lines, left), [
+    ['entity', 'A. PIT SELATAN SANGATTA:'],
+    ['highlight', 'Kolektibilitas 1 di semua fasilitas.'],
+    ['lender 1', 'Bank Mandiri 1.500.000.000,00 9'],
+    ['lender 2', 'Bank BNI 2.250.000.000,00 9.5'],
+    ['grand total', 'Grand Total 3.750.000.000,00'],
+    ['notes', 'Tidak ada tunggakan, 2 fasilitas aktif'],
+    ['terms', 'Kol 1 sejak 2018'],
+  ]);
+  // notes only (no terms box)
+  assert.deepEqual(slikEntityParts(lines.slice(0, 14), left.slice(0, 14)).slice(-1), [['notes', 'Tidak ada tunggakan, 2 fasilitas aktif']]);
+  assert.deepEqual(slikEntityParts(['J. JALAN HAULING KM 40 - No Records', 'Entitas baru, belum ada catatan SLIK']), [
+    ['entity', 'J. JALAN HAULING KM 40 - No Records'],
+    ['remarks', 'Entitas baru, belum ada catatan SLIK'],
+  ]);
+});
+
+test('what the screen shows of a scan: gaps inside a word closed, a lost gap between two names opened (2026-12-08)', () => {
+  assert.equal(rejoinWords('Mandiri Tu nas Fina nce', 'Mandiri Tunas Finance'), 'Mandiri Tunas Finance');
+  assert.equal(rejoinWords('PutriSimanjuntak', ''), 'Putri Simanjuntak');
+  assert.equal(rejoinWords('Karang JoangBalikpapan', 'Karang Joang - Balikpapan'), 'Karang Joang Balikpapan');
+  assert.equal(rejoinWords('Unit LiuGong 922F', 'Unit LiuGong 922F'), 'Unit LiuGong 922F');
+  assert.equal(rejoinWords('iLink GPS', ''), 'iLink GPS');
 });

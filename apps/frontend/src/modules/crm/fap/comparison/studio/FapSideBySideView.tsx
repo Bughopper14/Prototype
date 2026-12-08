@@ -39,7 +39,7 @@ export function FapSideBySideView({
   const origZoomOut = () => setOrigZoomPct(z => Math.max(50, (z === 'fit' ? 100 : z) - 25));
   const origZoomIn = () => setOrigZoomPct(z => Math.min(250, (z === 'fit' ? 100 : z) + 25));
   const origPdfSrc = activeFileUrl
-    ? `${activeFileUrl.split('#')[0]}#${origZoomPct === 'fit' ? 'view=FitH' : `zoom=${origZoomPct}`}`
+    ? `${activeFileUrl.split('#')[0]}#toolbar=0&navpanes=0&${origZoomPct === 'fit' ? 'view=FitH' : `zoom=${origZoomPct}`}`
     : pdfViewerSrc;
   const activeDiffs = activeFiles.length > 0 && fapComparison ? fapComparison.diffs || [] : [];
 
@@ -129,7 +129,7 @@ export function FapSideBySideView({
         </section>
 
         <section className="fap-r2-doc-pane fap-pane-card">
-          <div className={`fap-r2-doc-head ${rightViewMode === 'pdf' ? 'mode-original' : 'mode-ocr'}`}>
+          <div className="fap-r2-doc-head">
             <div>
               <h4>{rightViewMode === 'pdf' ? 'Original uploaded file' : 'Signed form (OCR)'}</h4>
               <p title={activeFile?.fileName || ''}>{activeFile?.fileName || 'Signed FAP'}</p>

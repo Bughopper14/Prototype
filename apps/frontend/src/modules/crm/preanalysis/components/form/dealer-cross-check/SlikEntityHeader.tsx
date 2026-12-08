@@ -34,7 +34,7 @@ export function SlikEntityHeader({
       >
         <div style={{display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
           <span style={{fontSize: '0.85rem', fontWeight: 700, color: '#1e3a8a'}}>
-            {idx + 1}. {fullEntityName.toUpperCase()}
+            {String.fromCharCode(65 + idx)}. {fullEntityName.toUpperCase()}
             {!review.hasRecord ? ' - No Records' : ' :'}
           </span>
           <span

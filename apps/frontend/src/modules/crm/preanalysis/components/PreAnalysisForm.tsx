@@ -11,12 +11,15 @@ function CompanyStrip() {
   const {data, props} = usePreAnalysisContext();
   const customer = props.application?.customer || props.customer || {};
   return (
-    <div className="customer-reference" style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-      <Building2 size={18} />
-      <span>
-        <b>{customer.companyName || props.application?.companyName || data.customerProjectName || 'New Applicant'}</b>, NIB {customer.nib || props.application?.nib || '—'}, NPWP{' '}
-        {data.taxId || customer.npwp || '—'}
-      </span>
+    <div className="customer-reference" style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px'}}>
+      <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
+        <Building2 size={18} />
+        <span>
+          <b>{customer.companyName || props.application?.companyName || data.customerProjectName || 'New Applicant'}</b>, NIB {customer.nib || props.application?.nib || '—'}, NPWP{' '}
+          {data.taxId || customer.npwp || '—'}
+        </span>
+      </div>
+      {props.headerActions && <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>{props.headerActions}</div>}
     </div>
   );
 }

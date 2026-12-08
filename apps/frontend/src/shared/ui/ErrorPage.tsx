@@ -1,18 +1,18 @@
 /**
- * One screen for every kind of error: a big icon (cross = not found, exclamation = something failed, shield = not allowed),
- * the code, a title and a message that fit the kind, and the buttons that make sense (Try again, Go back, home).
+ * One screen for every kind of error, split in two: a navy panel on the left (icon tile, orange bar, the code large and half cut off at the
+ * bottom) and the title, message and buttons on the right (Try again, home).
  * The kinds and their texts are in shared/lib/error-pages.ts.
  *
  *   <ErrorPage kind="page-not-found" />                                  a whole page (outside the app shell)
  *   <ErrorPage kind="data-not-found" subject="Application" embedded />    inside a screen
  *   <ErrorPage kind={errorKindOf(err) ?? 'server-error'} reference={errorReferenceOf(err)} onRetry={load} embedded />
  */
-import {CircleAlert, CircleX, ShieldAlert, ArrowLeft, Home, RefreshCw} from 'lucide-react';
-import {Link, useNavigate} from 'react-router';
+import {Clock, FileX, Lock, Search, TriangleAlert, WifiOff, Wrench} from 'lucide-react';
+import {Link} from 'react-router';
 import {ERROR_PAGES, type ErrorIcon, type ErrorKind} from '../lib/error-pages';
 import './error-page.css';
 
-const ICONS: Record<ErrorIcon, typeof CircleX> = {cross: CircleX, alert: CircleAlert, shield: ShieldAlert};
+const ICONS: Record<ErrorIcon, typeof Search> = {search: Search, file: FileX, lock: Lock, clock: Clock, alert: TriangleAlert, offline: WifiOff, wrench: Wrench};
 
 export function ErrorPage({
   kind,
@@ -35,35 +35,33 @@ export function ErrorPage({
   /** Inside a screen (no full-page background) instead of a whole page. */
   embedded?: boolean;
 }) {
-  const navigate = useNavigate();
   const spec = ERROR_PAGES[kind];
   const Icon = ICONS[spec.icon];
-  const canGoBack = typeof window !== 'undefined' && window.history.length > 1;
 
   return (
     <div className={`err-page${embedded ? ' embedded' : ''}`} data-tone={spec.tone} role="alert">
-      <div className="err-card">
-        <span className="err-badge" aria-hidden="true">
-          <Icon size={46} strokeWidth={1.75} />
+      <aside className="err-side" aria-hidden="true">
+        <span className="err-badge">
+          <Icon size={30} strokeWidth={1.75} />
         </span>
-        <p className="err-code">{spec.code}</p>
-        <h1 className="err-title">{spec.title.replace('{subject}', subject)}</h1>
-        <p className="err-message">{spec.message}</p>
-        {reference && <span className="err-detail">Reference: {reference}</span>}
-        <div className="err-actions">
-          {spec.retry && onRetry && (
-            <button type="button" className="err-btn primary" onClick={onRetry}>
-              <RefreshCw size={16} /> Try again
-            </button>
-          )}
-          {canGoBack && (
-            <button type="button" className="err-btn" onClick={() => navigate(-1)}>
-              <ArrowLeft size={16} /> Go back
-            </button>
-          )}
-          <Link className={`err-btn${spec.retry && onRetry ? '' : ' primary'}`} to={homeHref}>
-            <Home size={16} /> {homeLabel}
-          </Link>
+        <span className="err-bar" />
+        <span className={`err-code${spec.code.length > 3 ? ' long' : ''}`}>{spec.code}</span>
+      </aside>
+      <div className="err-main">
+        <div className="err-content">
+          <h1 className="err-title">{spec.title.replace('{subject}', subject)}</h1>
+          <p className="err-message">{spec.message}</p>
+          {reference && spec.showReference && <span className="err-detail">Reference code: {reference}</span>}
+          <div className="err-actions">
+            {spec.retry && onRetry && (
+              <button type="button" className="err-btn primary" onClick={onRetry}>
+                Try again
+              </button>
+            )}
+            <Link className={`err-btn${spec.retry && onRetry ? '' : ' primary'}`} to={homeHref}>
+              {homeLabel}
+            </Link>
+          </div>
         </div>
       </div>
     </div>

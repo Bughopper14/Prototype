@@ -40,8 +40,9 @@ export function highlightDiffCells({
         if (el) {
           el.classList.add('fap-diff-warning-cell');
           const isOcr = props.diffSide === 'ocr';
-          const bg = isOcr ? '#fff7ed' : '#fef2f2';
-          const border = isOcr ? '#f97316' : '#ef4444';
+          // signed form red, system orange (user, 2026-12-08)
+          const bg = isOcr ? '#fef2f2' : '#fff7ed';
+          const border = isOcr ? '#ef4444' : '#f97316';
           (el as HTMLElement).style.backgroundColor = bg;
           (el as HTMLElement).style.outline = `2px solid ${border}`;
           (el as HTMLElement).style.outlineOffset = '-2px';

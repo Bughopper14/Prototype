@@ -84,7 +84,7 @@ export function ExpertJudgementPreview() {
         style={{marginBottom: '14px', fontSize: '8.5pt', cursor: 'pointer'}}
       >
         <span style={{fontWeight: 700}}>Brief Note:</span>
-        <div className="preana-brief-note-content" style={{marginTop: '4px', color: '#1e293b'}}>
+        <div className="preana-brief-note-content" style={{marginTop: '4px', color: '#000000'}}>
           {renderRichHtml(data.briefNote)}
         </div>
       </div>

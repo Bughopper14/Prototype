@@ -8,6 +8,7 @@ import {Eye, Search, X} from 'lucide-react';
 import {useState} from 'react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
+import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
 export function DebtorIdentitySection() {
   const {
@@ -90,8 +91,8 @@ export function DebtorIdentitySection() {
       dataSection="header"
       open={!!openSections['fap-preview-sec-header']}
       onToggle={() => toggleSection('fap-preview-sec-header')}
-      step="01"
-      title="Debtor Identity & Classification"
+      step={fapSectionStep('fap-preview-sec-header')}
+      title={fapSectionTitle('fap-preview-sec-header')}
       subtitle="Customer category (Existing / New), FAP registration number, NIB, and NPWP"
       badge={{text: <>{customerCategory === 'EXISTING'
                   ? selectedCustomer

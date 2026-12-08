@@ -1,5 +1,5 @@
 /*
- * The Pre-Analysis document keeps its original look; only the font is Arial.
+ * The Pre-Analysis document: Arial, compact rows and black row lines (like the sheet the marketing team makes by hand).
  * The app forces its own font on every element (`*` in crm/styles/01-base.css), so the document needs this scoped override.
  * The same DOM is what is printed.
  */
@@ -16,4 +16,132 @@
 /* a row of the document goes to its field in the form when it is clicked (only the pointer) */
 .pre-analysis-digital-twin-doc tr:has([id^='preana-preview-cell-']) {
   cursor: pointer;
+}
+
+/*
+ * Table lines: black and thin. They must also survive a scan of the printed sheet (the reader finds the rows by them); screen and print look the same.
+ * The tables typed into a rich text field (.preana-rich-rendered-html) are the writer's own: they keep their size and lines.
+ */
+.pre-analysis-digital-twin-doc table,
+.pre-analysis-digital-twin-doc tr,
+.pre-analysis-digital-twin-doc th,
+.pre-analysis-digital-twin-doc td {
+  border-color: #000000 !important;
+}
+
+/*
+ * Compact sheet. The components carry their screen sizes inline, so these need !important.
+ */
+.pre-analysis-digital-twin-doc {
+  padding: 24px 32px !important;
+  line-height: 1.2 !important; /* a ratio, also in print: every font size gets its own line height */
+}
+
+.pre-analysis-digital-twin-doc table:not(.preana-rich-rendered-html table) {
+  font-size: 8pt !important;
+}
+
+.pre-analysis-digital-twin-doc th:not(.preana-rich-rendered-html th),
+.pre-analysis-digital-twin-doc td:not(.preana-rich-rendered-html td) {
+  padding: 1px 5px !important;
+  vertical-align: top;
+}
+
+.pre-analysis-digital-twin-doc > table {
+  margin-bottom: 6px !important;
+}
+
+/* title block */
+.pre-analysis-digital-twin-doc > div:first-child {
+  margin-bottom: 6px !important;
+}
+
+.pre-analysis-digital-twin-doc h1 {
+  font-size: 13pt !important;
+}
+
+.pre-analysis-digital-twin-doc > div:first-child > div {
+  font-size: 8.5pt !important;
+  margin-top: 1px !important;
+}
+
+/* section title bars */
+.pre-analysis-digital-twin-doc div[id^='preana-preview-sec-'] {
+  padding: 2px 5px !important;
+  margin: 6px 0 0 0 !important;
+  font-size: 8.5pt !important;
+}
+
+/* blocks under the tables: brief note, recommendation, suggestions, competition */
+.pre-analysis-digital-twin-doc #preana-preview-cell-briefNote,
+.pre-analysis-digital-twin-doc #preana-preview-cell-suggestions,
+.pre-analysis-digital-twin-doc .preana-brief-note-content,
+.pre-analysis-digital-twin-doc .preana-brief-note-content .preana-rich-rendered-html {
+  font-size: 8pt !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-briefNote,
+.pre-analysis-digital-twin-doc #preana-preview-cell-suggestions,
+.pre-analysis-digital-twin-doc #preana-preview-cell-recommendation {
+  margin-bottom: 6px !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-recommendation {
+  padding: 3px 8px !important;
+  font-size: 9pt !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-competitionTable {
+  margin: 6px 0 !important;
+}
+
+/* sign-off: closer to the text above; the room to sign stays */
+.pre-analysis-digital-twin-doc > div:last-child {
+  margin: 14px 0 8px 0 !important;
+  gap: 8px !important;
+}
+
+/* number, blue divider and first row sit close together */
+.pre-analysis-digital-twin-doc > div:first-child {
+  margin-bottom: 3px !important;
+}
+
+.pre-analysis-digital-twin-doc > div:nth-child(2) {
+  margin-bottom: 2px !important;
+}
+
+/* SLIK: one block per entity */
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik > div {
+  padding: 0 !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik > div + div {
+  margin-top: 5px !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik > div > div,
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik > div > table {
+  margin-bottom: 2px !important;
+}
+
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik div[id$='-terms'] {
+  padding: 1px 5px !important;
+}
+
+/* tables typed into a rich text field (UBO Information) have the line height of the other tables; no !important: a line height chosen in the editor wins */
+.pre-analysis-digital-twin-doc .preana-rich-rendered-html table,
+.pre-analysis-digital-twin-doc .preana-rich-rendered-html table p,
+.pre-analysis-digital-twin-doc .preana-rich-rendered-html table li {
+  line-height: 1.2;
+}
+
+/* SLIK: black text; a colour the writer chose in a rich text field stays */
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik,
+.pre-analysis-digital-twin-doc #preana-preview-cell-slik *:not(.preana-rich-rendered-html *) {
+  color: #000000 !important;
+}
+
+/* no line between the last row of a section and the next section bar */
+.pre-analysis-digital-twin-doc > table > tbody > tr:last-child {
+  border-bottom: none !important;
 }

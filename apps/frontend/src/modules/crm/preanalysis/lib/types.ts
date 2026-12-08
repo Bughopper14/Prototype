@@ -5,6 +5,9 @@ export interface PreAnalysisProjectItem {
   projectName: string;
   location: string;
   scope: string;
+  /** '1' to '12', may be empty */
+  startMonth?: string;
+  startYear?: string;
 }
 
 export interface PreAnalysisProjectGroup {
@@ -149,6 +152,8 @@ export interface SignatoryItem {
 export interface PreAnalysisFormProps {
   /** Only the document of the saved form, without the fields (the Document Comparison). */
   previewOnly?: boolean;
+  /** Buttons at the right end of the company bar (the FAP form has its archive and layout buttons there). */
+  headerActions?: React.ReactNode;
   applicationId: string;
   application?: any;
   customer?: any;
@@ -159,7 +164,8 @@ export interface PreAnalysisFormProps {
   assignedPreAnalysisNo?: string;
   onSaveNewApplication?: () => Promise<void>;
   onChange?: (data: PreAnalysisData) => void;
-  onSaved?: (diffs?: any[]) => void;
+  /** After a successful save (the server records the changed fields in the activity log). */
+  onSaved?: () => void;
   notify?: (msg: string) => void;
   registerSave?: (saveFn: () => Promise<void>) => void;
   onSavingChange?: (saving: boolean) => void;

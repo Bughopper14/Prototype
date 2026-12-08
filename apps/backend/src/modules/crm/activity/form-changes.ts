@@ -2,7 +2,7 @@
  * What a save of the FAP form or of the legal data changed, field by field. The audit trail is taken from the stored application before and
  * after the save, so every way of saving is recorded, not only the Save button of a screen.
  */
-import {bankFields, customerFields, financialFields, picFields, profileFields, projectFields, proposalFields, stakeholderFields} from '@liugong/shared';
+import {bankFields, customerFields, fapSectionTitle, financialFields, picFields, profileFields, projectFields, proposalFields, stakeholderFields} from '@liugong/shared';
 
 export type FieldChange = {section: string; subSection: string; field: string; label: string; oldValue: string; newValue: string};
 
@@ -87,21 +87,34 @@ function groupOf(snapshot: Snapshot, key: string, section: string, subSection: s
 
 const pick = (source: any, keys: string[]) => Object.fromEntries(keys.map(k => [k, source?.[k]]));
 
+/** The FAP section (one list with the screens, @liugong/shared) of each company field, so a change is listed under the section of the form. */
+const COMPANY_SECTION: Record<string, string> = {
+  ...Object.fromEntries(['companyName', 'customerStatus', 'companyType', 'nib', 'nibDate', 'npwp'].map(k => [k, 'fap-preview-sec-header'])),
+  ...Object.fromEntries(['branchCode', 'companyAddress', 'companyFullAddress', 'province', 'city', 'district', 'village', 'rt', 'rw', 'postalCode', 'locationStatus', 'phoneFax', 'email', 'website'].map(k => [k, 'fap-preview-sec-company'])),
+  ...Object.fromEntries(['mainBusiness', 'repaymentSource', 'experienceYears', 'experienceMonths', 'latestDeedNo', 'latestDeedDate', 'establishmentActNo', 'establishmentDate'].map(k => [k, 'fap-preview-sec-business'])),
+  ...Object.fromEntries(['assetSummaryHeLiuGong', 'assetSummaryTruckLiuGong', 'assetSummaryHeNonLiuGong', 'assetSummaryTruckNonLiuGong', 'financingPurposeDetail'].map(k => [k, 'fap-preview-sec-purpose-assets'])),
+  industrySegment: 'fap-preview-sec-projects',
+  businessRole: 'fap-preview-sec-projects',
+  referenceComments: 'fap-preview-sec-banks',
+  financialAudited: 'fap-preview-sec-financial',
+};
+
 export function formSnapshot(application: any): Snapshot {
   const snapshot: Snapshot = new Map();
-  const company = groupOf(snapshot, 'company', 'FAP Form', 'Company');
-  add(company, pick(application, COMPANY_FIELDS), []);
-  add(company, pick(application.customer, CUSTOMER_FIELDS), []);
-  add(groupOf(snapshot, 'pic', 'FAP Form', 'Primary contact'), application.pic, []);
-  const proposal = groupOf(snapshot, 'proposal', 'FAP Form', 'Financing proposal');
+  const section = (id: string) => groupOf(snapshot, id, 'FAP Form', fapSectionTitle(id));
+  const fromCompany = {...pick(application, COMPANY_FIELDS), ...pick(application.customer, CUSTOMER_FIELDS)};
+  for (const [key, value] of Object.entries(fromCompany)) add(section(COMPANY_SECTION[key] || 'fap-preview-sec-header'), {[key]: value}, []);
+  add(section('fap-preview-sec-pic'), application.pic, []);
+  const proposal = section('fap-preview-sec-proposal');
   add(proposal, application.proposal, ['units']);
   add(proposal, application.financingProposal, []);
-  const list = (key: string, rows: any[] | undefined, title: (row: any, index: number) => string, identity: (row: any, index: number) => unknown) =>
-    (rows || []).forEach((row, index) => add(groupOf(snapshot, `${key}:${identity(row, index)}`, 'FAP Form', title(row, index)), row, []));
-  list('unit', application.proposal?.units, (_, i) => `Unit ${i + 1}`, (_, i) => i);
-  list('project', application.projects, (_, i) => `Project ${i + 1}`, (_, i) => i);
-  list('bank', application.bankReferences, (_, i) => `Bank reference ${i + 1}`, (_, i) => i);
-  list('statement', application.financialStatements, row => `Financial statement ${row.fiscalYear}`, row => row.fiscalYear);
+  // one row of a list (a unit, a project ...) is named after its section: "References: Bank reference 1"
+  const list = (key: string, sectionId: string, rows: any[] | undefined, title: (row: any, index: number) => string, identity: (row: any, index: number) => unknown) =>
+    (rows || []).forEach((row, index) => add(groupOf(snapshot, `${key}:${identity(row, index)}`, 'FAP Form', `${fapSectionTitle(sectionId)}: ${title(row, index)}`), row, []));
+  list('unit', 'fap-preview-sec-proposal', application.proposal?.units, (_, i) => `Unit ${i + 1}`, (_, i) => i);
+  list('project', 'fap-preview-sec-projects', application.projects, (_, i) => `Project ${i + 1}`, (_, i) => i);
+  list('bank', 'fap-preview-sec-banks', application.bankReferences, (_, i) => `Bank reference ${i + 1}`, (_, i) => i);
+  list('statement', 'fap-preview-sec-financial', application.financialStatements, row => `Financial statement ${row.fiscalYear}`, row => row.fiscalYear);
   return snapshot;
 }
 

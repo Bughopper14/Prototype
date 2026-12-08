@@ -13,10 +13,10 @@ export type ErrorKind =
   | 'service-unavailable'
   | 'screen-crashed';
 
-/** The icon: a cross for "not there", an exclamation for "something failed", a shield for "not allowed". */
-export type ErrorIcon = 'cross' | 'alert' | 'shield';
-/** The colour family: info (blue), warning (amber), danger (red). */
-export type ErrorTone = 'info' | 'warning' | 'danger';
+/** The icon of the white tile: a magnifier (record not found), a crossed file (page not found), a lock (not allowed), a clock (too many requests), a triangle (something failed), no wifi, a wrench (not ready). */
+export type ErrorIcon = 'search' | 'file' | 'lock' | 'clock' | 'alert' | 'offline' | 'wrench';
+/** The colour of the icon: navy, info (blue), warning (orange), danger (red). */
+export type ErrorTone = 'navy' | 'info' | 'warning' | 'danger';
 
 export type ErrorPageSpec = {
   code: string;
@@ -27,20 +27,22 @@ export type ErrorPageSpec = {
   message: string;
   /** Whether a "Try again" button makes sense for this kind. */
   retry: boolean;
+  /** Whether the reference code is shown: only where IT needs it to find the failed request in the log. */
+  showReference?: boolean;
 };
 
 export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
   'page-not-found': {
     code: '404',
-    icon: 'cross',
-    tone: 'info',
+    icon: 'file',
+    tone: 'navy',
     title: 'Page not found',
     message: 'This page does not exist, or the link is wrong. Check the address, or go back to where you were.',
     retry: false,
   },
   'data-not-found': {
     code: '404',
-    icon: 'cross',
+    icon: 'search',
     tone: 'info',
     title: '{subject} not found',
     message: 'It may have been removed, or the link is out of date. Check the number in the address and try again.',
@@ -48,7 +50,7 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
   },
   'access-restricted': {
     code: '403',
-    icon: 'shield',
+    icon: 'lock',
     tone: 'warning',
     title: 'Access restricted',
     message: 'Your role does not include this screen. If you need it, ask the IT admin to add the access to your role.',
@@ -56,7 +58,7 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
   },
   'no-crm-role': {
     code: '403',
-    icon: 'shield',
+    icon: 'lock',
     tone: 'warning',
     title: 'No access to the CRM Dashboard',
     message: 'You are signed in, but your account has no role on the CRM Dashboard. Ask the IT admin to give you one.',
@@ -69,30 +71,32 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
     title: 'Something went wrong on our side',
     message: 'The server could not finish this request. Try again in a moment. If it keeps happening, tell the IT admin and give the reference below.',
     retry: true,
+    showReference: true,
   },
   'cannot-connect': {
-    code: 'Offline',
-    icon: 'alert',
-    tone: 'warning',
+    code: 'off',
+    icon: 'offline',
+    tone: 'navy',
     title: 'Cannot reach the server',
     message: 'Check your network connection. The server may also be restarting. Try again in a moment.',
     retry: true,
   },
   'too-many-requests': {
     code: '429',
-    icon: 'alert',
-    tone: 'warning',
+    icon: 'clock',
+    tone: 'navy',
     title: 'Too many requests',
     message: 'You sent more requests than allowed in a short time. Wait a minute and try again.',
     retry: true,
   },
   'service-unavailable': {
     code: '503',
-    icon: 'alert',
-    tone: 'warning',
+    icon: 'wrench',
+    tone: 'info',
     title: 'The system is not ready',
     message: 'The system is starting up or too busy to take this request. Wait a moment and try again.',
     retry: true,
+    showReference: true,
   },
   'screen-crashed': {
     code: 'Error',
@@ -101,6 +105,7 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
     title: 'This screen could not be displayed',
     message: 'An unexpected problem stopped this screen. Reload the page. If it happens again, tell the IT admin.',
     retry: true,
+    showReference: true,
   },
 };
 

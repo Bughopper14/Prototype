@@ -1,4 +1,5 @@
 /** Builds normalized comparison rows (differences + matches) and section metadata for the Documents tab. */
+import {FAP_SECTION_NAMES, fapCellSectionId, fapSectionChip, fapSectionHeading, fapSectionShort} from '@/modules/crm/fap/lib/fap-section-names';
 
 export type FapSectionDef = {
   id: string;
@@ -10,8 +11,8 @@ export type FapSectionDef = {
 export const FAP_SECTIONS: FapSectionDef[] = [
   {
     id: 'fap-preview-sec-header',
-    shortLabel: 'Identity',
-    pillLabel: '1 Identity',
+    shortLabel: fapSectionShort('fap-preview-sec-header'),
+    pillLabel: fapSectionChip('fap-preview-sec-header'),
     fields: [
       'fapNumber',
       'applicationDate',
@@ -28,8 +29,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-company',
-    shortLabel: 'Domicile',
-    pillLabel: '2 Domicile',
+    shortLabel: fapSectionShort('fap-preview-sec-company'),
+    pillLabel: fapSectionChip('fap-preview-sec-company'),
     fields: [
       'locationStatus',
       'companyAddress',
@@ -47,8 +48,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-business',
-    shortLabel: 'Profile',
-    pillLabel: '3 Profile',
+    shortLabel: fapSectionShort('fap-preview-sec-business'),
+    pillLabel: fapSectionChip('fap-preview-sec-business'),
     fields: [
       'mainBusiness',
       'establishmentActNo',
@@ -64,8 +65,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-pic',
-    shortLabel: 'PIC',
-    pillLabel: '4 PIC',
+    shortLabel: fapSectionShort('fap-preview-sec-pic'),
+    pillLabel: fapSectionChip('fap-preview-sec-pic'),
     fields: [
       'picName',
       'picPosition',
@@ -84,8 +85,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-purpose-assets',
-    shortLabel: 'Purpose',
-    pillLabel: '5 Purpose',
+    shortLabel: fapSectionShort('fap-preview-sec-purpose-assets'),
+    pillLabel: fapSectionChip('fap-preview-sec-purpose-assets'),
     fields: [
       'financingPurposeDetail',
       'assetSummaryHeLiuGong',
@@ -96,8 +97,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-projects',
-    shortLabel: 'Projects',
-    pillLabel: '6 Projects',
+    shortLabel: fapSectionShort('fap-preview-sec-projects'),
+    pillLabel: fapSectionChip('fap-preview-sec-projects'),
     fields: [
       'shareholders',
       'stakeholderType',
@@ -110,8 +111,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-banks',
-    shortLabel: 'References',
-    pillLabel: '7 References',
+    shortLabel: fapSectionShort('fap-preview-sec-banks'),
+    pillLabel: fapSectionChip('fap-preview-sec-banks'),
     fields: [
       'bankOrFinInstitution',
       'creditFacility',
@@ -126,8 +127,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-proposal',
-    shortLabel: 'Financing',
-    pillLabel: '8 Financing',
+    shortLabel: fapSectionShort('fap-preview-sec-proposal'),
+    pillLabel: fapSectionChip('fap-preview-sec-proposal'),
     fields: [
       'financingValue',
       'financingValueProp',
@@ -145,8 +146,8 @@ export const FAP_SECTIONS: FapSectionDef[] = [
   },
   {
     id: 'fap-preview-sec-financial',
-    shortLabel: 'Financials',
-    pillLabel: '9 Financials',
+    shortLabel: fapSectionShort('fap-preview-sec-financial'),
+    pillLabel: fapSectionChip('fap-preview-sec-financial'),
     fields: ['totalAssets', 'totalLiabilities', 'totalEquity', 'revenue', 'netIncome'],
   },
 ];
@@ -205,19 +206,9 @@ export type ComparisonRow = {
 };
 
 /** Cells compared one by one (key = sheet cell id): the section tab of each, by the start of the id. */
-const CELL_SECTIONS: [RegExp, string][] = [
-  [/^(fapNumber|sign-)/, 'fap-preview-sec-header'],
-  [/^(sh-|proj-)/, 'fap-preview-sec-projects'],
-  [/^(purpose-|asset-)/, 'fap-preview-sec-purpose-assets'],
-  [/^(seg-|role-)/, 'fap-preview-sec-business'],
-  [/^ref-/, 'fap-preview-sec-banks'],
-  [/^(tc-|prop-|doc-)/, 'fap-preview-sec-proposal'],
-  [/^fin-/, 'fap-preview-sec-financial'],
-];
-
 export function resolveSectionForField(field: string, rawSection?: string): FapSectionDef {
   if (field.startsWith('fap-cell-')) {
-    const id = CELL_SECTIONS.find(([start]) => start.test(field.slice('fap-cell-'.length)))?.[1];
+    const id = fapCellSectionId(field);
     return FAP_SECTIONS.find(s => s.id === id) || FAP_SECTIONS[0];
   }
   const sec = (rawSection || '').toLowerCase();
@@ -234,18 +225,8 @@ export function resolveSectionForField(field: string, rawSection?: string): FapS
   return byField || FAP_SECTIONS[0];
 }
 
-/** The heading of each section in the comparison table (the section tabs keep their short names). */
-export const FAP_SECTION_TITLES: Record<string, string> = {
-  'fap-preview-sec-header': 'Identity & signature',
-  'fap-preview-sec-company': 'Company domicile',
-  'fap-preview-sec-business': 'Business profile & background',
-  'fap-preview-sec-pic': 'Person in charge (PIC)',
-  'fap-preview-sec-purpose-assets': 'Financing purpose & fixed assets',
-  'fap-preview-sec-projects': 'Shareholders & projects',
-  'fap-preview-sec-banks': 'Bank references',
-  'fap-preview-sec-proposal': 'Financing proposal, terms & documents',
-  'fap-preview-sec-financial': 'Financial statements',
-};
+/** The heading of each section in the comparison table (numbered full name; the tabs use the short name). */
+export const FAP_SECTION_TITLES: Record<string, string> = Object.fromEntries(FAP_SECTION_NAMES.map(s => [s.id, fapSectionHeading(s.id)]));
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -295,6 +276,16 @@ const PRINTED_CELL_NAMES: [RegExp, string][] = [
   [/^fap-cell-fin-tot-liab-equity-\d$/, 'Total Liabilities & Equity'],
 ];
 
+/** Amount fields: the system keeps a plain number (9000000000), the form prints it grouped. */
+const AMOUNT_KEY = /^(financingValue|financingValueProp|downPaymentValue)$|^fap-cell-(fin-(?!.*-yr-)|ref-\d+-(credit|installment)$|ref-total-installment$|sh-\d+-shares$|tc-[a-z]+-deposit$|prop-val$|asset-(?!.*-pct$)|prop-asset-)/;
+
+/** A system value as the form shows it: an amount gets its thousand dots (9.000.000.000), anything else is unchanged. */
+function systemText(field: string, v: any): string {
+  const s = toText(v);
+  if (!AMOUNT_KEY.test(field) || !/^-?\d+(\.\d+)?$/.test(s)) return s;
+  return Number(s).toLocaleString('id-ID', {maximumFractionDigits: 2});
+}
+
 function toText(v: any): string {
   if (v === undefined || v === null) return '';
   if (typeof v === 'object') return '';
@@ -329,7 +320,7 @@ export function buildComparisonRows(
         label: def.label || diff.label || diff.field,
         sectionId: sec.id,
         sectionLabel: sec.shortLabel,
-        systemValue: toText(diff.oldValue),
+        systemValue: systemText(diff.field, diff.oldValue),
         ocrValue: toText(diff.newValue),
         status: diff.noted ? 'noted' : 'different',
       });
@@ -337,10 +328,10 @@ export function buildComparisonRows(
     } else if (matchedByField.has(def.field)) {
       // stored when it was compared: it does not follow later changes of the form
       const m = matchedByField.get(def.field);
-      const sysVal = toText(m.oldValue);
+      const sysVal = systemText(def.field, m.oldValue);
       const ocrVal = toText(m.newValue);
-      // a scan of the whole form lists every field; an older one only those with a value
-      if (sysVal || ocrVal || fapComparison?.comparedSheet) {
+      // empty on both sides: nothing to look at, not listed (the cell was still compared)
+      if (sysVal || ocrVal) {
         const sec = FAP_SECTIONS.find(s => s.id === def.sectionId) || FAP_SECTIONS[0];
         rows.push({
           field: def.field,
@@ -365,7 +356,7 @@ export function buildComparisonRows(
       label: d.label || d.field,
       sectionId: sec.id,
       sectionLabel: sec.shortLabel,
-      systemValue: toText(d.oldValue),
+      systemValue: systemText(d.field, d.oldValue),
       ocrValue: toText(d.newValue),
       status: d.noted ? 'noted' : 'different',
     });
@@ -375,14 +366,17 @@ export function buildComparisonRows(
   // 3. The cells compared one by one that match (the ones empty on both sides are not listed)
   for (const m of matchedByField.values()) {
     if (!String(m.field).startsWith('fap-cell-') || seen.has(m.field)) continue;
+    const systemValue = systemText(m.field, m.oldValue);
+    const ocrValue = toText(m.newValue);
+    if (!systemValue && !ocrValue) continue;
     const sec = resolveSectionForField(m.field);
     rows.push({
       field: m.field,
       label: m.label || m.field,
       sectionId: sec.id,
       sectionLabel: sec.shortLabel,
-      systemValue: toText(m.oldValue),
-      ocrValue: toText(m.newValue),
+      systemValue,
+      ocrValue,
       status: 'match',
     });
   }

@@ -2,6 +2,7 @@
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {PreAnalysisProjectItem} from '@/modules/crm/preanalysis/lib/types';
 import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import {MonthYearPicker} from '@/shared/ui/MonthYearPicker';
 
 export function ProjectRow({
   item,
@@ -18,11 +19,12 @@ export function ProjectRow({
   dataField?: string;
   projects: PreAnalysisProjectItem[];
   handleRemoveProject: (gIdx: number, pIdx: number) => void;
-  handleUpdateProject: (gIdx: number, pIdx: number, key: keyof PreAnalysisProjectItem, val: string) => void;
+  handleUpdateProject: (gIdx: number, pIdx: number, patch: Partial<PreAnalysisProjectItem>) => void;
   onFocus: (() => void) | undefined;
   gIdx: number;
 }) {
   const {reqMark} = usePreAnalysisContext();
+  const startLabel = {fontSize: '0.68rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '2px'} as const;
   return (
     <div
       style={{
@@ -55,7 +57,7 @@ export function ProjectRow({
           >
             Project Name{dataField ? reqMark(dataField) : null}
           </label>
-          <EntryInput size="row" value={item.projectName || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'projectName', v)} onFocus={onFocus} onClick={onFocus} />
+          <EntryInput size="row" value={item.projectName || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {projectName: v})} onFocus={onFocus} onClick={onFocus} />
         </div>
         <div>
           <label
@@ -69,7 +71,7 @@ export function ProjectRow({
           >
             Location
           </label>
-          <EntryInput size="row" value={item.location || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'location', v)} onFocus={onFocus} onClick={onFocus} />
+          <EntryInput size="row" value={item.location || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {location: v})} onFocus={onFocus} onClick={onFocus} />
         </div>
       </div>
 
@@ -85,7 +87,18 @@ export function ProjectRow({
         >
           Scope
         </label>
-        <EntryInput size="row" value={item.scope || ''} onChange={v => handleUpdateProject(gIdx, pIdx, 'scope', v)} onFocus={onFocus} onClick={onFocus} />
+        <EntryInput size="row" value={item.scope || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {scope: v})} onFocus={onFocus} onClick={onFocus} />
+      </div>
+
+      <div>
+        <span style={startLabel}>Start Date</span>
+        <MonthYearPicker
+          label="Start Date"
+          month={item.startMonth || ''}
+          year={item.startYear || ''}
+          onChange={(startMonth, startYear) => handleUpdateProject(gIdx, pIdx, {startMonth, startYear})}
+          onFocus={onFocus}
+        />
       </div>
     </div>
   );

@@ -69,18 +69,21 @@ class OCREngine:
         return cls._instance
 
     @classmethod
-    def process_image(cls, img: np.ndarray, use_cls: bool = True, use_det: bool = True, rec_batch_num: int = 6) -> List[Dict[str, Any]]:
+    def process_image(cls, img: np.ndarray, use_cls: bool = True, use_det: bool = True, word_boxes: bool = False, rec_batch_num: int = 6) -> List[Dict[str, Any]]:
         """
         Processes a numpy image array (BGR).
         Returns a list of detected bounding boxes with text and confidence scores.
         Set use_cls=False for already-aligned upright pages to avoid 180-deg misclassification.
         Set use_det=False for single-line cell crops (recognition-only, ~15ms/cell).
+        Set word_boxes=True to get "chars" on every box: [(character, x_left, x_right), ...] in image pixels (the recognizer's place of each
+        character), when the engine gives them for every character of the text.
         """
         engine = cls.get_engine()
         rec = getattr(engine, "text_recognizer", None)
         if rec is not None:
             rec.rec_batch_num = rec_batch_num or 6
-        results, elapse = engine(img, use_det=use_det, use_cls=use_cls, use_rec=True)
+        extra = {"return_word_box": True} if word_boxes and use_det else {}
+        results, elapse = engine(img, use_det=use_det, use_cls=use_cls, use_rec=True, **extra)
 
         parsed_boxes: List[Dict[str, Any]] = []
         if not results:
@@ -136,5 +139,7 @@ class OCREngine:
                 "y_max": y_max,
                 "field_mapping": None
             })
+            if extra and len(item) > 4 and item[3] is not None and item[4] is not None and len(item[3]) == len(item[4]) == len(str(item[1])):
+                parsed_boxes[-1]["chars"] = [(str(ch), float(min(pt[0] for pt in b)), float(max(pt[0] for pt in b))) for ch, b in zip(item[4], item[3])]
 
         return parsed_boxes

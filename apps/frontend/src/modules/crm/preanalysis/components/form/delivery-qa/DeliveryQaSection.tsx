@@ -3,13 +3,14 @@ import {DeliveryStatusFields} from '@/modules/crm/preanalysis/components/form/de
 import {QaIlinkCommentField} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaIlinkCommentField';
 import {QaConclusionField} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaConclusionField';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';
+import {paSectionStep, paSectionTitle} from '@/modules/crm/preanalysis/lib/pa-section-names';
 
 export function DeliveryQaSection() {
   return (
     <AccordionSection
       id="sec5"
-      step="05"
-      title="5. UNIT DELIVERY STATUS & QA CHECK"
+      step={paSectionStep('5')}
+      title={paSectionTitle('5')}
       contentStyle={{padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px'}}
     >
       <DeliveryStatusFields />

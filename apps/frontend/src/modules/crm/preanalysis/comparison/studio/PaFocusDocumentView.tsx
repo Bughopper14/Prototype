@@ -4,7 +4,7 @@ import {ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {useFitZoom} from '@/modules/crm/preanalysis/comparison/hooks/useFitZoom';
-import {PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {PA_SECTIONS, type PaRow, extraAnchorKey, extraListKey, paSystemHighlightKeys} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
 import {PaSignedFilePane} from '@/modules/crm/preanalysis/comparison/studio/PaSignedFilePane';
 
@@ -20,9 +20,8 @@ export function PaFocusDocumentView({
   onBack: () => void;
 }) {
   const {a, systemForm, systemNames} = usePaStudio();
-  const [pct, setPct] = useState(100);
+  const [pct, setPct] = useState(150);
   const {ref, fit} = useFitZoom();
-
   const currentIdx = Math.max(0, rows.findIndex(r => r.field === focusedField));
   const current = rows[currentIdx];
   if (!current) return null;
@@ -66,19 +65,17 @@ export function PaFocusDocumentView({
         <aside className="fap-r2-focus-sidebar">
           <div className="fap-r2-focus-side-head">
             <span>DIFFERENCES — {current.sectionLabel.toUpperCase()}</span>
-            <em>
-              {sectionRows.length} of {rows.length}
-            </em>
+            <em title="Differences in this section, and in the whole document">{sectionRows.length} here, {rows.length} in total</em>
           </div>
 
           <div className="fap-r2-focus-side-list">
             {sectionRows.map(item => (
               <button key={item.field} type="button" className={`fap-r2-focus-item ${item.field === current.field ? 'active' : ''}`} onClick={() => onSelectField(item.field)}>
                 <div className="fap-r2-focus-item-label">{item.label}</div>
-                <div className="fap-r2-focus-item-vals">
+                <div className="fap-r2-focus-item-vals" title={`${item.systemValue || 'Empty'} → ${item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Empty')}`}>
                   <span>{item.systemValue || 'Empty'}</span>
                   <span className="fap-r2-arrow">→</span>
-                  <span className={item.status === 'match' ? '' : 'is-diff'}>{item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Not on document')}</span>
+                  <span className={item.status === 'match' ? '' : 'is-diff'}>{item.ocrValue || (item.detail === 'NOT_READ' ? 'Not read' : 'Empty')}</span>
                 </div>
               </button>
             ))}
@@ -109,24 +106,14 @@ export function PaFocusDocumentView({
             </div>
           </div>
           <div className="fap-r2-doc-body">
-            {current.noSystemField ? (
-              <div style={{borderLeft: '3px solid #f59e0b', background: '#fffbeb', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 12.5, color: '#92400e'}}>
-                <strong>This text is on the signed document but has no field in the system form.</strong>
-                <div style={{marginTop: 2, color: '#475569'}}>Nothing is outlined on the system data.</div>
-              </div>
-            ) : (
-              <div style={{borderLeft: '3px solid #2563eb', background: '#ffffff', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 12.5, color: '#0f172a'}}>
-                <strong>{current.label}:</strong> {current.systemValue || 'Empty'}
-              </div>
-            )}
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={current.noSystemField ? [] : [current.field]} zoom={fit * (pct / 100)} tone="system" />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(rows)} focus={{key: current.field, pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraListKey(current.field) || extraAnchorKey(current.field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
             </div>
           </div>
         </section>
 
         {/* Signed file pane */}
-        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(100)} focusKey={current.field} callout={{label: current.label, value: current.ocrValue || (current.detail === 'NOT_READ' ? 'Not read' : 'Not on document')}} />
+        <PaSignedFilePane pct={pct} onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={() => setPct(150)} showPercent focusKey={current.field} />
       </div>
     </div>
   );

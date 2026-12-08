@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -199,6 +199,17 @@ export class ApplicationsService {
     for (const gcode of new Set(cfg.stages.filter(o => o.groupOrder < stage.groupOrder).map(o => o.groupCode)))
       if (!scopeApproved(templates, steps, {type: 'GROUP', groupCode: gcode})) return `${cfg.stages.find(o => o.groupCode === gcode)?.groupName} still waits for its approval.`;
     return null;
+  }
+
+  /**
+   * A stage that is not done, not submitted and cannot be submitted yet (an earlier stage or group is not approved) is shown locked on
+   * every screen (frontend StageLockedCard: the same three flags of `stageProgress`). Nothing may be uploaded to it or sent for approval
+   * then, also not by a request that skips the screen. `detail` is the result of detailOr404.
+   */
+  assertStageOpen(detail: any, stageCode: string | null | undefined) {
+    if (!stageCode) return;
+    const sp = ((detail?.stageProgress || []) as any[]).find(p => p.stage === stageCode);
+    if (sp && !sp.completed && !sp.submitted && !sp.canSubmit) throw new Problem(409, `${sp.name} is not open yet. ${sp.blockedReason ?? ''}`.trim());
   }
 
   /** Application id and company name, for activity and notification texts. */
@@ -555,7 +566,7 @@ export class ApplicationsService {
                     const deedNo = rejectedChildStep.subjectId
                       ? deedNumberById.get(String(rejectedChildStep.subjectId))
                       : '';
-                    return deedNo ? `DEED No. ${deedNo}` : 'DEED';
+                    return deedNo ? `DEED ${deedNoLabel(deedNo)}` : 'DEED';
                   }
                   return mappedCodes[0] || rejectedChildStep.sectionCode;
                 }
@@ -1122,6 +1133,7 @@ export class ApplicationsService {
     const ids = [...new Set(applicationIds)];
     const pic = (await this.mktPics.names([mktPicId])).get(mktPicId);
     ensure(pic, 'Selected Marketing PIC was not found');
+    ensure((await this.mktPics.candidates()).some(c => c.id === mktPicId), 'The selected user does not have permission to edit applications.');
 
     const idMarks = placeholders(ids.length);
     // the old PIC is read and the new one written in one transaction; the activity and the notifications follow after the commit
@@ -1316,7 +1328,7 @@ export class ApplicationsService {
     const rejectedDeedsByApp = new Map<string, any[]>();
     for (const d of rejectedDeedRows) {
       const typeLabel = String(d.deed_type || '').toUpperCase() === 'AMENDMENT' ? 'Amendment deed' : 'Establishment deed';
-      const title = d.deed_number ? `${typeLabel} No. ${d.deed_number}` : typeLabel;
+      const title = d.deed_number ? `${typeLabel} ${deedNoLabel(d.deed_number)}` : typeLabel;
       const item = {
         id: d.id,
         applicationId: d.application_id,
@@ -1621,6 +1633,8 @@ export class ApplicationsService {
     const customerId: string | null = body.customerId ? String(body.customerId) : null;
     const existing = customerId ? await this.partners.get(customerId) : null;
     ensure(!customerId || existing, 'Customer not found', 404);
+    // a company name that is not text (a number such as 1e400 became 'Infinity') is refused (BUG-011)
+    for (const v of [body.companyName, body.customer?.companyName]) ensure(v === undefined || v === null || typeof v === 'string', 'Company name must be text', 422);
     const customer = {...(existing?.customer || {}), ...(body.customer || {})};
     if (body.companyName && !customer.companyName) customer.companyName = body.companyName;
     if (customer.companyName) customer.companyName = formatCompanyName(String(customer.companyName).trim());
@@ -2602,6 +2616,7 @@ export class ApplicationsService {
     await assertCanViewApplication(this.db.pool, actor, app);
     const row = await this.documents.approvalRow(id, checklistId);
     ensure(row, 'Document not found', 404);
+    this.assertStageOpen(await this.detailOr404(id, actor), row.stageCode);
     ensure(row.fileCount > 0, 'Upload the document before asking for its approval.', 422);
     let pending: AppStep[] = [];
     await this.db.transaction(async conn => {
@@ -2651,6 +2666,7 @@ export class ApplicationsService {
       [app.workflow_freeze_id, sectionCode],
     );
     ensure(places[0], 'This section has no approval in the workflow.', 422);
+    this.assertStageOpen(await this.detailOr404(id, actor), places[0].stage_code);
     const profile = comparisonProfileOfSection(sectionCode);
     if (profile) {
       const docRow = await this.documents.checklistRow(this.db.pool, id, profile.document);
@@ -2703,6 +2719,7 @@ export class ApplicationsService {
       [app.workflow_freeze_id, sectionCode],
     );
     ensure(places[0], 'This section has no approval in the workflow.', 422);
+    this.assertStageOpen(await this.detailOr404(id, actor), places[0].stage_code);
     if (sectionCode === DEED_SECTION) await this.assertDeedComplete(this.db.pool, id, subjectId);
     let pending: AppStep[] = [];
     await this.db.transaction(async conn => {
@@ -2713,7 +2730,7 @@ export class ApplicationsService {
     const label = await this.label(id);
     const deedNum = subject[0].deed_number || '';
     const deedPrefix = subject[0].deed_type === 'ESTABLISHMENT' ? 'Establishment deed' : subject[0].deed_type === 'AMENDMENT' ? 'Amendment deed' : 'Deed';
-    const deedDisplay = sectionCode === DEED_SECTION ? `${deedPrefix}${deedNum ? ` No. ${deedNum}` : ''}`.trim() : 'Row';
+    const deedDisplay = sectionCode === DEED_SECTION ? `${deedPrefix}${deedNum ? ` ${deedNoLabel(deedNum)}` : ''}`.trim() : 'Row';
     await this.approvals.notifyPending(pending, actor, {applicationId: id, company: label.company, subjectName: deedDisplay});
     const subjectName = sectionCode === DEED_SECTION ? `Deed ${deedNum}`.trim() : 'Row';
     await recordActivity(
@@ -3024,7 +3041,7 @@ export class ApplicationsService {
       const deedNum = deed?.deedNumber || '';
       const deedPrefix = deed?.type === 'establishment' ? 'Establishment deed' : deed?.type === 'amendment' ? 'Amendment deed' : 'Deed';
       name = `Deed ${deedNum}`.trim();
-      displayName = `${deedPrefix}${deedNum ? ` No. ${deedNum}` : ''}`.trim();
+      displayName = `${deedPrefix}${deedNum ? ` ${deedNoLabel(deedNum)}` : ''}`.trim();
     }
     if (step.scope === 'DOCUMENT') {
       const [[doc]] = await this.db.pool.query<any[]>(

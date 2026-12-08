@@ -11,7 +11,7 @@ import {placeholders} from '../../../core/db/placeholders';
 export type Db = Pick<PoolConnection, 'query' | 'execute'>;
 
 export type NotificationType = 'WORKFLOW' | 'DOCUMENT' | 'DEED' | 'COMPARISON';
-export type NotificationAction = 'ACTION' | 'APPROVED' | 'REJECTED' | 'DELETED';
+export type NotificationAction = 'ACTION' | 'APPROVED' | 'REJECTED' | 'DELETED' | 'INFO' | 'ERROR';
 
 export type NewNotification = {
   applicationId: string;
@@ -19,7 +19,7 @@ export type NewNotification = {
   stageCode?: string | null;
   /** Notification target area (`WORKFLOW`, `DOCUMENT`, `DEED`, `COMPARISON`). */
   type: NotificationType | string;
-  /** Notification action (`ACTION`, `APPROVED`, `REJECTED`, `DELETED`). */
+  /** Notification action (`ACTION`, `APPROVED`, `REJECTED`, `DELETED`, `INFO`, `ERROR`). */
   action: NotificationAction | string;
   title: string;
   message: string;
@@ -311,7 +311,8 @@ async function enrichNotificationTargets(rows: any[]): Promise<Map<string, Deriv
   return out;
 }
 
-const ALLOWED_NOTIFICATION_ACTIONS = new Set(['ACTION', 'APPROVED', 'REJECTED', 'DELETED']);
+// INFO: something the user started is done (a background read); ERROR: it failed
+const ALLOWED_NOTIFICATION_ACTIONS = new Set(['ACTION', 'APPROVED', 'REJECTED', 'DELETED', 'INFO', 'ERROR']);
 
 /** In-app notifications, one row per recipient with its own `is_read` and `read_at` state. */
 export async function newNotification(

@@ -18,6 +18,8 @@ export function ensureProjectGroups(list: any): PreAnalysisProjectGroup[] {
               projectName: p.projectName || '',
               location: p.location || '',
               scope: p.scope || '',
+              startMonth: p.startMonth || '',
+              startYear: p.startYear || '',
             }))
           : [{projectName: '', location: '', scope: ''}],
     }));
@@ -32,6 +34,8 @@ export function ensureProjectGroups(list: any): PreAnalysisProjectGroup[] {
         projectName: p.projectName || '',
         location: p.location || '',
         scope: p.scope || '',
+        startMonth: p.startMonth || '',
+        startYear: p.startYear || '',
       })),
     },
   ];

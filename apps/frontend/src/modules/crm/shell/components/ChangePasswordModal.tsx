@@ -39,7 +39,7 @@ export function ChangePasswordModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) {
-        throw new Error(data.error || 'Failed to change password.');
+        throw new Error(data.message || data.error || 'Failed to change password.');
       }
       onSuccess('Password changed successfully.');
       onClose();
@@ -79,7 +79,7 @@ export function ChangePasswordModal({
             required
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
+            placeholder="Minimum 8 characters"
           />
         </label>
         <label style={{marginBottom: '18px'}}>

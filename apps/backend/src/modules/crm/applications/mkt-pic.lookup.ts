@@ -2,6 +2,13 @@ import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {USER_TABLES} from '../../../core/db/user-tables';
 import {placeholders} from '../../../core/db/placeholders';
+import {holdersOf} from '../activity/users/recipients';
+
+/** Who may change the PIC Marketing: any one of these is enough. */
+export const CHANGE_PIC_AUTHORITIES = ['CRM_APPLICATION_EDIT', 'CRM_APPLICATION_CREATE'];
+
+/** Who may be chosen as the new PIC Marketing in a bulk change. */
+export const PIC_CANDIDATE_AUTHORITIES = ['CRM_APPLICATION_EDIT'];
 
 /**
  * Read-only bridge to the users tables, which belong to the users module: the name of the PIC Marketing of an application (crm_applications.mkt_pic_id
@@ -11,10 +18,13 @@ import {placeholders} from '../../../core/db/placeholders';
 export class MktPicLookup {
   constructor(private readonly db: CrmDatabase) {}
 
-  /** Every active user, for the PIC Marketing dropdown (no role filter for now). */
+  /** Active users who may edit applications: the choices of the bulk Change PIC. */
   async candidates(): Promise<{id: number; name: string; username: string}[]> {
+    const ids = await holdersOf(PIC_CANDIDATE_AUTHORITIES, this.db.pool);
+    if (!ids.length) return [];
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE is_active = 1 ORDER BY COALESCE(NULLIF(full_name, ''), username)`,
+      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE id IN (${placeholders(ids.length)}) ORDER BY COALESCE(NULLIF(full_name, ''), username)`,
+      ids,
     );
     return rows.map(r => ({id: Number(r.id), name: String(r.full_name || r.username || ''), username: String(r.username || '')}));
   }

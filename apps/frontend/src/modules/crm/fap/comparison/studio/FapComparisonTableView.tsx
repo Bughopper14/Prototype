@@ -339,7 +339,7 @@ export function FapComparisonTableView({
                                         ) : ocrDisplay ? (
                                           <span className="fap-r2-ocr-chip diff" style={longText(ocrDisplay)}>{ocrDisplay}</span>
                                         ) : (
-                                          <span className="fap-r2-ocr-chip missing">Not on document</span>
+                                          <span className="fap-r2-empty-val">Empty</span>
                                         )}
                                       </td>
                                       <td style={{textAlign: 'right'}}>

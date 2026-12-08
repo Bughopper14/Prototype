@@ -17,8 +17,13 @@ export function previewCellIds(key: string): string[] {
     return [byPart[sig[2]], cell(info)];
   }
   const out = [cell(key)];
+  // a printed label or a table header (`currentProjects:label`, `milestones:head`): the field it belongs to
+  const base = /^(.+):(?:label|head)$/.exec(key)?.[1];
+  if (base) out.push(cell(base === 'competition' ? 'competitionTable' : base));
   if (key === 'goodProjectNote') out.push(cell('goodProject'));
   if (key === 'goodCustomerNote') out.push(cell('goodCustomer'));
+  // UBO information switched off prints no row of its own: its place is under the company background
+  if (key === 'uboInformation') out.push(cell('companyBackground'));
   // the list first: `slik-0-lender-1-name` -> `slik-0-lender-1` -> `slik-0-lender` -> `slik-0`
   let k = key;
   while (/-[^-]+$/.test(k)) {

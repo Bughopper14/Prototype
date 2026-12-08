@@ -1,5 +1,6 @@
 import {Controller, Post, Res} from '@nestjs/common';
 import {z} from 'zod';
+import {Problem} from '../../../core/domain';
 import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
 import {ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
@@ -55,11 +56,11 @@ export class AuthController {
   @Post('login')
   async login(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const isForm = (req.headers.get('content-type') || '').includes('application/x-www-form-urlencoded');
-    // Browser form post fallback answers with redirects instead of JSON.
-    const fail = (message: string, status: number) =>
-      isForm
-        ? res.redirect(303, `/login?reason=${encodeURIComponent(message)}`)
-        : res.status(status).json({error: message});
+    // Browser form post fallback answers with redirects instead of JSON; a JSON request gets the problem answer every API error has.
+    const fail = (message: string, status: number) => {
+      if (isForm) return res.redirect(303, `/login?reason=${encodeURIComponent(message)}`);
+      throw new Problem(status, message);
+    };
 
     const ip = clientIp(req);
     const ipKey = `ip:${ip || 'local'}`;
@@ -113,14 +114,15 @@ export class AuthController {
   @Post('change-password')
   async changePassword(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const actor = await currentActor(req);
-    if (!actor)
-      return res.status(401).json({success: false, error: 'Your session is not valid. Please sign in again.'});
+    if (!actor) throw new Problem(401, 'Your session is not valid. Please sign in again.');
     const {current_password = '', new_password = ''} = (req.body || {}) as {
       current_password?: string;
       new_password?: string;
     };
-    // The body keeps its { success: false, error } shape (both screens read `error`); the status now says it failed.
-    const refuse = (status: number, error: string) => res.status(status).json({success: false, error});
+    // a refusal is the problem answer every API error has (both screens read `message`)
+    const refuse = (status: number, message: string): never => {
+      throw new Problem(status, message);
+    };
     if (!current_password || !new_password) return refuse(400, 'All fields are required.');
     if (typeof current_password !== 'string' || typeof new_password !== 'string' || new_password.length > MAX_PASSWORD_LENGTH)
       return refuse(400, `The new password must be at most ${MAX_PASSWORD_LENGTH} characters.`);

@@ -132,7 +132,7 @@ export function FapFocusDocumentView({
   const gridRef = useRef<HTMLDivElement>(null);
   const isImage = !!(activeFile?.fileName && /\.(png|jpe?g|webp|gif|bmp)$/i.test(activeFile.fileName));
   const origPdfSrc = activeFileUrl
-    ? `${activeFileUrl.split('#')[0]}#${origFitWidth ? 'view=FitH' : `zoom=${focusPct}`}`
+    ? `${activeFileUrl.split('#')[0]}#toolbar=0&navpanes=0&${origFitWidth ? 'view=FitH' : `zoom=${focusPct}`}`
     : '';
 
   const currentIdx = Math.max(
@@ -151,7 +151,7 @@ export function FapFocusDocumentView({
     if (!sysCellIds.length && !ocrCellIds.length) return;
 
     const sysLabel = current.systemValue || 'Empty';
-    const ocrLabel = current.ocrValue || 'Not on document';
+    const ocrLabel = current.ocrValue || 'Empty';
 
     const run = () => {
       const container = gridRef.current;
@@ -238,16 +238,14 @@ export function FapFocusDocumentView({
         <aside className="fap-r2-focus-sidebar">
           <div className="fap-r2-focus-side-head">
             <span>DIFFERENCES — {current.sectionLabel.toUpperCase()}</span>
-            <em>
-              {sectionRows.length} of {rows.length}
-            </em>
+            <em title="Differences in this section, and in the whole document">{sectionRows.length} here, {rows.length} in total</em>
           </div>
 
           <div className="fap-r2-focus-side-list">
             {sectionRows.map(item => {
               const active = item.field === current.field;
               const sysText = item.systemValue || 'Empty';
-              const ocrText = item.ocrValue || 'Not on document';
+              const ocrText = item.ocrValue || 'Empty';
               return (
                 <button
                   key={item.field}
@@ -256,7 +254,7 @@ export function FapFocusDocumentView({
                   onClick={() => onSelectField(item.field)}
                 >
                   <div className="fap-r2-focus-item-label">{item.label}</div>
-                  <div className="fap-r2-focus-item-vals">
+                  <div className="fap-r2-focus-item-vals" title={`${sysText} → ${ocrText}`}>
                     <span>{sysText}</span>
                     <span className="fap-r2-arrow">→</span>
                     <span className={item.status === 'match' ? '' : 'is-diff'}>{ocrText}</span>
@@ -313,7 +311,7 @@ export function FapFocusDocumentView({
 
         {/* Signed form OCR / Original file pane */}
         <section className="fap-r2-doc-pane fap-pane-card">
-          <div className={`fap-r2-doc-head ${rightPaneMode === 'original' ? 'mode-original' : 'mode-ocr'}`}>
+          <div className="fap-r2-doc-head">
             <div>
               <h4>{rightPaneMode === 'original' ? 'Original file' : 'Signed form (OCR)'}</h4>
               <p title={activeFile?.fileName || ''}>{activeFile?.fileName || 'Signed FAP'}</p>
