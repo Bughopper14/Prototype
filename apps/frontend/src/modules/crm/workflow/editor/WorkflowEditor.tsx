@@ -37,7 +37,22 @@ import {StagePanel, type StageTab} from './StagePanel';
 import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {WorkflowDiagramView} from '../WorkflowDiagram';
 
-export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catalog: Catalog; onBack: () => void; notify: (m: string, tone?: 'info' | 'error') => void}) {
+const WORKFLOW_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function WorkflowEditor({
+  id,
+  catalog,
+  onBack,
+  notify,
+  onLoadError,
+}: {
+  id: string;
+  catalog: Catalog;
+  onBack: () => void;
+  notify: (m: string, tone?: 'info' | 'error') => void;
+  /** Given: a failed load goes to the page, which shows the error screen in place of everything (heading included). */
+  onLoadError?: (error: unknown) => void;
+}) {
   // Changing a workflow needs CRM_WORKFLOW_EDIT; without it the editor is a read-only view
   const {user} = useCrm();
   const canEdit = hasAuthority(user, 'CRM_WORKFLOW_EDIT');
@@ -74,16 +89,27 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     setIssues([]);
     setHistory(null);
     setLoadError(null);
+    // an id that is not a uuid can never be a workflow (the server answers 422 'Invalid uuid'): show the same not-found screen as an unknown id (BUG-013)
+    if (!WORKFLOW_ID_RE.test(id)) {
+      setLoadError({status: 404, message: 'Workflow not found'});
+      return;
+    }
     let alive = true;
     load().catch(e => {
       if (!alive) return;
-      if (errorKindOf(e)) setLoadError(e);
+      if (Number(e?.status) === 422) setLoadError({status: 404, message: 'Workflow not found'});
+      else if (errorKindOf(e)) setLoadError(e);
       else notify(e.message, 'error');
     });
     return () => {
       alive = false;
     };
-  }, [load, notify]);
+  }, [id, load, notify]);
+
+  // the page shows the error screen when it asked for the load errors; null clears it again
+  useEffect(() => {
+    onLoadError?.(loadError);
+  }, [loadError, onLoadError]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -155,6 +181,7 @@ export function WorkflowEditor({id, catalog, onBack, notify}: {id: string; catal
     }
   }
 
+  if (loadError && onLoadError) return <div className="loading-strip" />;
   if (loadError)
     return (
       <ErrorPage

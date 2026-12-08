@@ -16,6 +16,8 @@ import {WorkflowEditor} from './editor/WorkflowEditor';
 import {GROUP_COLORS} from './palette';
 import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
+import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
 
 const STATUS_LABEL = {ACTIVE: 'Active', INACTIVE: 'Not active'} as const;
 
@@ -359,7 +361,7 @@ function WorkflowList({
   );
 }
 
-function WorkflowSetup() {
+function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
   const {notify} = useCrm();
   const navigate = useNavigate();
   const {workflowId} = useParams<{workflowId?: string}>();
@@ -406,6 +408,7 @@ function WorkflowSetup() {
           catalog={catalog}
           notify={notify}
           onBack={() => navigate(workflowHref())}
+          onLoadError={onLoadError}
         />
       </div>
     );
@@ -436,11 +439,28 @@ function WorkflowSetup() {
 }
 
 export default function WorkflowRoute() {
+  const {workflowId} = useParams<{workflowId?: string}>();
+  /** A workflow that could not be opened (unknown id): the error screen replaces the whole page, heading included, like an unknown application or customer (BUG-013). */
+  const [loadError, setLoadError] = useState<{id: string; error: unknown} | null>(null);
+  const onLoadError = useCallback((error: unknown) => setLoadError(error && workflowId ? {id: workflowId, error} : null), [workflowId]);
+  const failed = loadError && loadError.id === workflowId ? loadError.error : null;
+  if (failed)
+    return (
+      <ErrorPage
+        kind={errorKindOf(failed) ?? 'server-error'}
+        subject="Workflow"
+        reference={errorReferenceOf(failed)}
+        onRetry={() => window.location.reload()}
+        homeHref={workflowHref()}
+        homeLabel="Back to workflows"
+        embedded
+      />
+    );
   return (
     <>
       <PageHeading page="Workflow" />
       <AccessGate authority="CRM_WORKFLOW_VIEW">
-        <WorkflowSetup />
+        <WorkflowSetup onLoadError={onLoadError} />
       </AccessGate>
     </>
   );
