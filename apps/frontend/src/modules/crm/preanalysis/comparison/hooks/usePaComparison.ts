@@ -162,7 +162,6 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   const inApproval = approvalStatus === 'IN_APPROVAL';
   const mayUpload =
     hasAuthority(user, 'CRM_DOCUMENT_MANAGE') ||
-    hasAuthority(user, 'CRM_DOCUMENT_UPLOAD') ||
     hasAuthority(user, 'CRM_APPLICATION_CREATE') ||
     hasAuthority(user, 'CRM_APPLICATION_EDIT');
   const canUpload = mayUpload && !inApproval && !a.paComparisonLocked;
