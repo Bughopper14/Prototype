@@ -176,7 +176,12 @@ export function toWrite(data: Json): PaWrite {
   const header: Record<string, unknown> = {};
   for (const [key, column] of Object.entries(TEXT_COLUMNS)) header[column] = (RICH_FORM_KEYS as readonly string[]).includes(key) ? richText(data[key]) : text(data[key]);
   for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label);
-  for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) header[column] = toNumber(data[key], label);
+  for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) {
+    const n = toNumber(data[key], label);
+    // equity and paid up capital of the customer are never below zero (user, 2026-12-08)
+    if (n !== null && n < 0) throw new Problem(422, `${label} cannot be negative.`, [{field: label, detail: `${label} cannot be negative.`}]);
+    header[column] = n;
+  }
   for (const [key, column] of Object.entries(BOOLEAN_COLUMNS)) header[column] = flag(data[key]);
 
   const groups: WriteGroup[] = [];

@@ -3,9 +3,13 @@ import {FileText} from 'lucide-react';
 import {QaDocumentCard} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaDocumentCard';
 import {QaUploadDropzone} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaUploadDropzone';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {formatDocumentFileTypes} from '@liugong/shared';
 
 export function QaIlinkCommentField() {
   const {data, reqMark} = usePreAnalysisContext();
+  // the file types of ALLOWED_DOCUMENT_FILE_TYPES (backend .env), the same list the upload takes
+  const typesText = formatDocumentFileTypes(useAllowedDocumentFileTypes());
   return (
     <>
       {/* QA Comment — iLink/GPS Performance Check (Document Upload Only) */}
@@ -49,7 +53,7 @@ export function QaIlinkCommentField() {
               </span>
             </label>
             <div style={{fontSize: '0.68rem', color: '#64748b', marginTop: '2px'}}>
-              Upload official QA / iLink GPS performance check document (PDF, Word, Excel, Image)
+              Upload official QA / iLink GPS performance check document ({typesText})
             </div>
           </div>
         </div>

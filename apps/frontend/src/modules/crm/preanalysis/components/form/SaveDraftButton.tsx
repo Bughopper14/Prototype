@@ -1,14 +1,19 @@
 /** The save button of the form, as the FAP form has it: a primary button in the footer under the form (see PreAnalysisForm). */
-import {CheckCircle2, Loader2, Save} from 'lucide-react';
+import {AlertCircle, CheckCircle2, Loader2, Save} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 
 export function SaveDraftButton() {
-  const {saveStatus, handleSave, saving, locked, props} = usePreAnalysisContext();
+  const {saveStatus, saveError, handleSave, saving, locked, props} = usePreAnalysisContext();
   const busy = saving || (props.isNew && props.busy);
   // a submitted or approved Pre-Analysis cannot be saved (the FAP form has no save button then either)
   if (locked) return null;
   return (
     <>
+      {saveError && (
+        <span role="alert" style={{fontSize: '0.75rem', color: '#b91c1c', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 10}}>
+          <AlertCircle size={14} /> {saveError}
+        </span>
+      )}
       {saveStatus === 'saved' && (
         <span style={{fontSize: '0.75rem', color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 10, whiteSpace: 'nowrap'}}>
           <CheckCircle2 size={14} /> Saved

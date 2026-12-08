@@ -1,4 +1,4 @@
-/** A labelled single-line text or date field bound to one key of the Pre-Analysis data; focusing it scrolls the document to the matching cell. */
+/** A labelled single-line text, date or amount field bound to one key of the Pre-Analysis data; focusing it scrolls the document to the matching cell. */
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {INPUT_BASE, LABEL_PLAIN} from '@/modules/crm/preanalysis/components/form/fields/field-styles';
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
@@ -18,7 +18,8 @@ export function TextField({
 }: {
   name: keyof PreAnalysisData & string;
   label: string;
-  type?: 'text' | 'date';
+  /** amount: digits only (an IDR amount is never negative and has no letters; the server refuses them too) */
+  type?: 'text' | 'date' | 'amount';
   labelStyle?: CSSProperties;
   inputStyle?: CSSProperties;
   wrapperStyle?: CSSProperties;
@@ -53,11 +54,12 @@ export function TextField({
         />
       ) : (
       <input
-        type={type}
+        type="text"
+        {...(type === 'amount' ? {inputMode: 'numeric' as const, pattern: '[0-9]*'} : {})}
         name={name}
         data-field={name}
         value={inputValue}
-        onChange={e => updateField(name, e.target.value)}
+        onChange={e => updateField(name, type === 'amount' ? e.target.value.replace(/\D/g, '') : e.target.value)}
         onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
         style={inputStyle}
       />

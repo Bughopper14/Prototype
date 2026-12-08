@@ -2,11 +2,12 @@
 import {FileText, CheckCircle2, Upload} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import {QaPickError} from './QaPickError';
 import {useQaFilePick} from './useQaFilePick';
 
 export function QaDocumentCard() {
   const {data, setData, scrollToPreviewElement} = usePreAnalysisContext();
-  const {accept, pick} = useQaFilePick();
+  const {accept, pick, error} = useQaFilePick();
   return (
     <div
       style={{
@@ -73,6 +74,7 @@ export function QaDocumentCard() {
           >
             <CheckCircle2 size={12} /> Document attached
           </div>
+          <QaPickError message={error} />
         </div>
       </div>
 

@@ -11,10 +11,11 @@ export function FinancialStandingFields() {
       <TextField
         name="equity"
         label="Equity"
+        type="amount"
         labelStyle={LABEL_INLINE_FLEX}
         wrapperStyle={{gridColumn: 'span 2'}}
       />
-      <TextField name="paidUpCapital" label="Paid up Capital" labelStyle={LABEL_INLINE_FLEX} />
+      <TextField name="paidUpCapital" label="Paid up Capital" type="amount" labelStyle={LABEL_INLINE_FLEX} />
       <div>
         <label
           style={{

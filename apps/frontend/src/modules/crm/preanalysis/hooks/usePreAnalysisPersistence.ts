@@ -18,6 +18,8 @@ export function usePreAnalysisPersistence(
   const [locked, setLocked] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+  /** why the last save was refused (the server's message, e.g. "Equity cannot be negative."), shown in red beside the Save button */
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (!props.applicationId || props.applicationId === 'new' || props.isNew) return;
@@ -69,6 +71,7 @@ export function usePreAnalysisPersistence(
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError('');
     props.onSavingChange?.(true);
     try {
       const version = versionRef.current ? `?version=${encodeURIComponent(versionRef.current)}` : '';
@@ -81,10 +84,11 @@ export function usePreAnalysisPersistence(
         setTimeout(() => setSaveStatus('idle'), 3000);
       } else {
         setSaveStatus('error');
+        setSaveError('Failed to save the Pre-Analysis.');
       }
     } catch (e: any) {
       setSaveStatus('error');
-      props.notify?.(e?.message || 'Failed to save the Pre-Analysis.');
+      setSaveError(e?.message || 'Failed to save the Pre-Analysis.');
     } finally {
       setSaving(false);
       props.onSavingChange?.(false);
@@ -111,6 +115,6 @@ export function usePreAnalysisPersistence(
     }
   };
 
-  return {saveStatus, handleSave, saving, generateNumber, locked};
+  return {saveStatus, saveError, handleSave, saving, generateNumber, locked};
 }
 
