@@ -1,5 +1,6 @@
 /** Date the NIB was issued. */
 import {Calendar, Check, Copy} from 'lucide-react';
+import {DateInput} from '@/shared/ui/DateInput';
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
 
 export function NibIssueDateField() {
@@ -47,10 +48,9 @@ export function NibIssueDateField() {
           </button>
         )}
       </div>
-      <input
-        type="date"
+      <DateInput
         value={formData.tanggalTerbit}
-        onChange={e => setFormData({...formData, tanggalTerbit: e.target.value})}
+        onValueChange={v => setFormData({...formData, tanggalTerbit: v})}
         style={{
           width: '100%',
           padding: '7px 10px',

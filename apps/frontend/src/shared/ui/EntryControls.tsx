@@ -1,6 +1,7 @@
 /** Small controls for list editors (add an entry, delete an entry, a row input). Each variant reproduces one look that was repeated inline in the Pre-analysis form. */
 import {Plus, Trash2} from 'lucide-react';
 import type {ChangeEvent, CSSProperties, FocusEventHandler, MouseEventHandler} from 'react';
+import {DateInput} from '@/shared/ui/DateInput';
 
 type AddVariant = 'solid' | 'light' | 'compact' | 'dashed';
 
@@ -136,6 +137,20 @@ export function EntryInput({
   style?: CSSProperties;
   title?: string;
 }) {
+  if (type === 'date') {
+    return (
+      <DateInput
+        data-field={dataField}
+        value={String(value ?? '')}
+        aria-label={ariaLabel}
+        title={title}
+        onValueChange={onChange}
+        onFocus={onFocus}
+        onClick={onClick}
+        style={{...INPUT_STYLES[size], ...(align ? {textAlign: align} : {}), ...style}}
+      />
+    );
+  }
   return (
     <input
       type={type}

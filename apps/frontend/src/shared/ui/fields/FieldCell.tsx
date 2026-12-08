@@ -12,6 +12,7 @@ import {
 } from '@liugong/shared';
 import {normalizeBirthDate} from '@/shared/lib/dates';
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
+import {DateInput} from '@/shared/ui/DateInput';
 import {ScanLine} from 'lucide-react';
 
 import {
@@ -284,6 +285,20 @@ export function FieldCell({
           />
           <span>{f.unit}</span>
         </div>
+      ) : f.type === 'date' ? (
+        <DateInput
+          aria-label={toTitleCase(f.label)}
+          required={isRequired}
+          disabled={isFieldDisabled}
+          readOnly={isAgeField}
+          style={ageStyle}
+          onFocus={() => {
+            if (onFieldFocus) onFieldFocus(f.key, section);
+          }}
+          aria-invalid={!!fieldError}
+          value={fieldValue}
+          onValueChange={update}
+        />
       ) : (
         <input
           aria-label={toTitleCase(f.label)}

@@ -3,6 +3,7 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {INPUT_BASE, LABEL_PLAIN} from '@/modules/crm/preanalysis/components/form/fields/field-styles';
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 import {normalizeBirthDate} from '@/shared/lib/dates';
+import {DateInput} from '@/shared/ui/DateInput';
 import type {CSSProperties} from 'react';
 
 export function TextField({
@@ -41,6 +42,16 @@ export function TextField({
         {/* the mark follows the workflow's mandatory rules for this field; `required` only names another key / section to look up */}
         {reqMark(required ?? name)}
       </label>
+      {type === 'date' ? (
+        <DateInput
+          name={name}
+          data-field={name}
+          value={inputValue}
+          onValueChange={v => updateField(name, v)}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
+          style={inputStyle}
+        />
+      ) : (
       <input
         type={type}
         name={name}
@@ -50,6 +61,7 @@ export function TextField({
         onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
         style={inputStyle}
       />
+      )}
     </div>
   );
 }
