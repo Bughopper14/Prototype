@@ -7,6 +7,7 @@ import {
   validateMasterCatalog,
   validateMasterGroupItems,
   type MasterCatalog,
+  type MasterItem,
 } from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
@@ -225,8 +226,8 @@ export class MasterDataService {
       // Only the list's own repository is read (it is all the save needs), not the 9 modules of the catalog.
       const previous = await this.loadOwner(owner, conn, group);
       ensure(revision === previous.revision, STALE, 409, undefined, 'STALE_DATA');
-      // the value of the item added or changed as it is stored (the validation can normalise it): the answer holds only that item
-      let onlyValue: string | undefined;
+      // the item added or changed: the answer holds only that item (the list as stored is read back, its code can be normalised on insert)
+      let only: ((x: MasterItem) => boolean) | undefined;
       if (added !== undefined) {
         // Adding only: the stored items stay exactly as they are, the new one must not exist yet (quick add never edits a list).
         ensure(added && typeof added === 'object' && !Array.isArray(added), 'The item is required.', 422);
@@ -238,7 +239,9 @@ export class MasterDataService {
         } catch (e: any) {
           throw new Problem(422, e.message);
         }
-        onlyValue = items[items.length - 1]?.value;
+        // the row that was not in the list before (an insert stores the code normalised, "ZZ new" becomes "ZZ-NEW", so it is not found by the code sent)
+        const before = new Set(existing.map(key));
+        only = x => !before.has(key(x));
       }
       if (changed !== undefined) {
         ensure(changed && typeof changed === 'object' && !Array.isArray(changed), 'The item is required.', 422);
@@ -251,14 +254,18 @@ export class MasterDataService {
         } catch (e: any) {
           throw new Problem(422, e.message);
         }
-        onlyValue = items[at >= 0 ? at : items.length - 1]?.value;
+        if (at >= 0) only = same;
+        else {
+          const before = new Set(existing.map(x => `${x.parentValue ?? ''}|${x.value}`));
+          only = x => !before.has(`${x.parentValue ?? ''}|${x.value}`);
+        }
       }
       this.keepOldValues(previous.catalog, {[group]: items}, [group]);
       const catalog = {...previous.catalog, [group]: items} as MasterCatalog;
       await this.db.transaction(async tx => {
         await owner.save(catalog, previous.catalog, by, tx);
       });
-      return this.savedGroup(owner, group, previous.revision, conn, onlyValue);
+      return this.savedGroup(owner, group, previous.revision, conn, only);
     });
     return refreshed;
   }
@@ -337,9 +344,9 @@ export class MasterDataService {
    * each other (the location lists) drops the cached catalog (its ZIP codes changed too) and tells the client to read the whole catalog again; the
    * other repositories patch the cache as before.
    */
-  private async savedGroup(owner: GroupSaver, group: string, seen: number, conn: Queryable, only?: string): Promise<SavedGroup> {
+  private async savedGroup(owner: GroupSaver, group: string, seen: number, conn: Queryable, only?: (x: MasterItem) => boolean): Promise<SavedGroup> {
     // one item added or changed: only that item goes back (a village list is 84,000 items)
-    const shown = (list: MasterCatalog[string] = []) => (only === undefined ? {catalog: {[group]: list}, merge: undefined} : {catalog: {[group]: list.filter(x => x.value === only)}, merge: true as const});
+    const shown = (list: MasterCatalog[string] = []) => (only === undefined ? {catalog: {[group]: list}, merge: undefined} : {catalog: {[group]: list.filter(only)}, merge: true as const});
     if (owner.derived) {
       this.invalidate();
       const revision = await this.revision(conn);

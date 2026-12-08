@@ -60,8 +60,10 @@ export function applySavedMasterData(result: SavedMasterData) {
   } else catalog = {...catalog, ...(result.catalog as MasterCatalog)};
   revision = result.revision;
   window.dispatchEvent(new Event('master-data-updated'));
-  // after the screen showed the save: the lists derived from the saved one (ZIP codes of a location list) are read again, not waited for
-  if (result.refresh) void refreshMasterData(true, true).catch(() => {});
+  // after the screen showed the save: the lists derived from the saved one (ZIP codes of a location list) are read again, not waited for;
+  // an answer that should hold the saved item but holds none is read again too, so the screen never waits for a reload of the page
+  const empty = result.merge && Object.values(result.catalog).every(items => !items?.length);
+  if (result.refresh || empty) void refreshMasterData(true, true).catch(() => {});
 }
 
 let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> | null = null;

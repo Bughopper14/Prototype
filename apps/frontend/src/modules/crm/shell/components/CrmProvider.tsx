@@ -11,7 +11,7 @@ import {type CreatedApplicationInfo} from '@/modules/crm/applications/NewApplica
 import {api} from '@/shared/lib/api';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
-import {refreshMasterData, setMasterData} from '@/shared/master-data';
+import {refreshMasterData} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
@@ -210,14 +210,14 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       // Only ask for what the user's role may read; the API refuses the rest.
       const can = (authority: string) => hasAuthority(user, authority);
       const canViewApps = hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW');
-      const [applications, customerList, masterData, notifications] = await Promise.all([
+      const [applications, customerList, , notifications] = await Promise.all([
         canViewApps ? api('/applications') : [],
         can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
-        api('/master-data'),
+        // through the shared loader: a page that asks for the catalog at the same time (application page, focus) waits for this one request
+        refreshMasterData(true),
         hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW') ? api('/notifications') : [],
       ]);
       applyFetchedNotifications(notifications);
-      setMasterData(masterData);
       setRows(applications);
       setCustomers(customerList);
       if (can('CRM_ACTIVITY_VIEW')) {
