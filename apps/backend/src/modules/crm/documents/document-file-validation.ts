@@ -41,6 +41,8 @@ const OLE2_BY_EXT: Record<string, DocumentFileTypeKey> = {
 
 const TEXT_TYPES = new Set(['CSV', 'TXT', 'XML', 'JSON', 'RTF']);
 
+const IMAGE_TYPES = new Set(['PNG', 'JPEG', 'WEBP', 'HEIC', 'GIF', 'BMP', 'TIFF']);
+
 const STRICT_BINARY_TYPES = new Set([
   'PDF',
   'PNG',
@@ -72,15 +74,18 @@ function isExecutableBinary(buf: Buffer): boolean {
 function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): DocumentFileTypeKey | null {
   const head = buffer.subarray(0, 12);
   const genericMime = !mime || mime === 'application/octet-stream';
+  // named or sent as some picture: the bytes decide which picture it is
+  const extKey = ext ? canonicalizeDocumentFileTypeKey(ext) : null;
+  const imageHint = genericMime || mime.startsWith('image/') || (!!extKey && IMAGE_TYPES.has(extKey));
 
   if ((mime === 'application/pdf' || ext === '.pdf' || genericMime) && head.subarray(0, 5).toString() === '%PDF-') {
     return 'PDF';
   }
-  if ((mime === 'image/png' || ext === '.png' || genericMime) && head.subarray(0, 8).equals(IMAGE_SIGNATURES.png)) {
+  if ((mime === 'image/png' || ext === '.png' || imageHint) && head.subarray(0, 8).equals(IMAGE_SIGNATURES.png)) {
     return 'PNG';
   }
   if (
-    (mime === 'image/jpeg' || mime === 'image/jpg' || ext === '.jpg' || ext === '.jpeg' || genericMime) &&
+    (mime === 'image/jpeg' || mime === 'image/jpg' || ext === '.jpg' || ext === '.jpeg' || imageHint) &&
     head.length >= 3 &&
     head[0] === 0xff &&
     head[1] === 0xd8 &&
@@ -89,14 +94,14 @@ function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): Docume
     return 'JPEG';
   }
   if (
-    (mime === 'image/webp' || ext === '.webp' || genericMime) &&
+    (mime === 'image/webp' || ext === '.webp' || imageHint) &&
     head.subarray(0, 4).toString() === 'RIFF' &&
     head.subarray(8, 12).toString() === 'WEBP'
   ) {
     return 'WEBP';
   }
   if (
-    (mime === 'image/heic' || mime === 'image/heif' || ext === '.heic' || ext === '.heif' || genericMime) &&
+    (mime === 'image/heic' || mime === 'image/heif' || ext === '.heic' || ext === '.heif' || imageHint) &&
     head.subarray(4, 8).toString() === 'ftyp' &&
     HEIC_BRANDS.has(head.subarray(8, 12).toString())
   ) {
@@ -156,7 +161,8 @@ export function detectValidUploadType(
   if (magic) {
     if (ext && !documentFileTypeExtensions(magic).includes(ext)) {
       const extKey = canonicalizeDocumentFileTypeKey(ext);
-      if (extKey && extKey !== magic) return null;
+      // a picture saved under another picture's extension (a PNG named .jpg) is still that picture: it is kept as what it really is
+      if (extKey && extKey !== magic && !(IMAGE_TYPES.has(extKey) && IMAGE_TYPES.has(magic))) return null;
     }
     return magic;
   }
