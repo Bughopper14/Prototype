@@ -643,29 +643,6 @@ export class MasterUsageRepository {
     };
   }
 
-  async deleteItemRow(conn: Queryable, groupKey: string, value: string, parentValue?: string) {
-    const spec = GROUP_SPECS[groupKey];
-    if (!spec) throw new Problem(404, `Master data list "${groupKey}" was not found.`);
-
-    const row = await this.findMasterRow(conn, spec, groupKey, value, parentValue);
-    if (!row) throw new Problem(404, `Master item "${value}" was not found.`);
-    const targetIds =
-      groupKey === 'postalCode' ? await this.findPostalIds(conn, value, parentValue) : [row.id];
-
-    try {
-      const idPlaceholders = placeholders(targetIds.length);
-      await conn.execute(`DELETE FROM ${spec.table} WHERE id IN (${idPlaceholders})`, targetIds);
-    } catch (e: any) {
-      if (e?.errno === 1451 || e?.code === 'ER_ROW_IS_REFERENCED_2' || e?.sqlState === '23000') {
-        throw new Problem(
-          409,
-          `"${row.name}" can't be deleted because it is still referenced by existing records. Deactivate it instead.`,
-        );
-      }
-      throw e;
-    }
-  }
-
   private async findPostalIds(q: Queryable, postalCode: string, cityId?: string): Promise<string[]> {
     const [rows] = cityId
       ? await q.query<any[]>(

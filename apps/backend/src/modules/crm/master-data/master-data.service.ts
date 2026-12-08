@@ -24,6 +24,11 @@ import {type UserId} from '../../../core/db/user-id';
 import {configuredAllowedDocumentFileTypes} from '../documents/document-file-validation';
 
 type Queryable = Pick<PoolConnection, 'query'>;
+type GroupSaver = {
+  groups: string[];
+  fill: (catalog: MasterCatalog) => Promise<MasterCatalog> | MasterCatalog;
+  save: (catalog: MasterCatalog, previous: MasterCatalog, by: UserId, conn: PoolConnection) => Promise<unknown>;
+};
 type CatalogData = {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes: string[]};
 
 /** Every crm_ master table the catalog is built from; a change in any of them changes the revision. */
@@ -137,6 +142,8 @@ export class MasterDataService {
       }
       this.invalidate();
     }
+    // The revision is read before the rows: a write in between leaves an older revision on newer rows, which the next check corrects.
+    const revision = await this.revision(conn);
     let catalog = await this.location.catalog(emptyMasterCatalog());
     catalog = await this.customer.catalog(catalog);
     catalog = await this.business.catalog(catalog);
@@ -148,7 +155,7 @@ export class MasterDataService {
     catalog = await this.preanalysis.catalog(catalog);
     const result = {
       catalog,
-      revision: await this.revision(conn),
+      revision,
       allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
     };
     if (!conn) {
@@ -182,8 +189,7 @@ export class MasterDataService {
         await this.preanalysis.save(catalog, by, tx);
       });
     });
-    this.invalidate();
-    return this.load(undefined, true);
+    return this.reloadAll();
   }
 
   /** Saves one group only (adding an option from a form, or one list in Master Data). */
@@ -200,8 +206,10 @@ export class MasterDataService {
         throw new Problem(422, e.message);
       }
     }
-    await this.withSaveLock(async conn => {
-      const previous = await this.load(conn, true);
+    const owner = this.groupSavers().find(x => x.groups.includes(group))!;
+    const refreshed = await this.withSaveLock(async conn => {
+      // Only the list's own repository is read (it is all the save needs), not the 9 modules of the catalog.
+      const previous = await this.loadOwner(owner, conn);
       ensure(revision === previous.revision, STALE, 409);
       if (added !== undefined) {
         // Adding only: the stored items stay exactly as they are, the new one must not exist yet (quick add never edits a list).
@@ -218,12 +226,11 @@ export class MasterDataService {
       this.keepOldValues(previous.catalog, {[group]: items}, [group]);
       const catalog = {...previous.catalog, [group]: items} as MasterCatalog;
       await this.db.transaction(async tx => {
-        const saver = this.groupSavers().find(x => x.groups.includes(group));
-        if (saver) await saver.save(catalog, previous.catalog, by, tx);
+        await owner.save(catalog, previous.catalog, by, tx);
       });
+      return this.refreshCache(owner, previous.revision, conn);
     });
-    this.invalidate();
-    return this.load(undefined, true);
+    return refreshed ?? this.reloadAll();
   }
 
   /** Creates or updates a ZIP code (allowing code edits) and syncs its linked Sub-Districts / Villages. */
@@ -242,9 +249,10 @@ export class MasterDataService {
     const villageIds = Array.isArray(input?.villageIds)
       ? input.villageIds.filter((x): x is string => typeof x === 'string')
       : [];
-    await this.withSaveLock(async conn => {
-      const previous = await this.load(conn, true);
-      ensure(input?.revision === previous.revision, STALE, 409);
+    const owner = this.groupSavers().find(x => x.groups.includes('postalCode'))!;
+    const refreshed = await this.withSaveLock(async conn => {
+      const seen = await this.revision(conn);
+      ensure(input?.revision === seen, STALE, 409);
       await this.db.transaction(async tx => {
         await this.location.savePostalCode(
           tx,
@@ -259,21 +267,43 @@ export class MasterDataService {
           by,
         );
       });
+      return this.refreshCache(owner, seen, conn);
     });
-    this.invalidate();
-    return this.load(undefined, true);
+    return refreshed ?? this.reloadAll();
   }
 
-  /** Removes an unused master row after checking every reference across applications, customers, workflows, and child masters. */
-  async deleteItem(group: string, value: string, parentValue?: string): Promise<CatalogData> {
-    await this.withSaveLock(async conn => {
-      const details = await this.usage.itemDetails(group, value, parentValue, conn);
-      if (!details.canDelete) {
-        const reason = details.blockReasons.length ? ` Used in ${details.blockReasons.join(', ')}.` : '';
-        throw new Problem(409, `"${details.name}" can't be deleted.${reason} Deactivate it instead.`);
-      }
-      await this.usage.deleteItemRow(conn, group, value, parentValue);
-    });
+  /** Only the part of the catalog a list lives in, read inside the save lock. */
+  private async loadOwner(owner: GroupSaver, conn: Queryable): Promise<CatalogData> {
+    const revision = await this.revision(conn);
+    return {
+      catalog: await owner.fill(emptyMasterCatalog()),
+      revision,
+      allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
+    };
+  }
+
+  /**
+   * After a save, still inside the save lock: refresh only what changed in the cached catalog (the repository of the list, plus the workflow stages,
+   * which the workflow screen writes without this lock) instead of dropping the cache and rebuilding the 9 modules. `seen` is the revision read in
+   * the lock before the write; when the cache is not exactly that state (empty, or older) this returns null and the caller rebuilds in full.
+   * Inside the lock so two saves cannot store their refresh in the wrong order. The revision is read BEFORE the rows: a write by someone else in
+   * between leaves the cache with an older revision than the tables, so the next revision check rebuilds it (never a new revision on old rows).
+   */
+  private async refreshCache(owner: GroupSaver, seen: number, conn: Queryable): Promise<CatalogData | null> {
+    const cached = this.cached;
+    if (!cached || cached.revision !== seen) return null;
+    const revision = await this.revision(conn);
+    let catalog = await owner.fill(cached.catalog);
+    catalog = await this.workflowMasters.catalog(catalog);
+    const next = {catalog, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes()};
+    this.cached = next;
+    this.cachedGzip = null;
+    this.validatedAt = Date.now();
+    return next;
+  }
+
+  /** Drops the cache and builds the whole catalog again (the fallback of every save, and the only way of "save all"). */
+  private reloadAll(): Promise<CatalogData> {
     this.invalidate();
     return this.load(undefined, true);
   }
@@ -285,17 +315,17 @@ export class MasterDataService {
     }
   }
 
-  /** One registry for the group routing: the master-data groups of each repository and how it saves them. */
-  private groupSavers(): {groups: string[]; save: (catalog: MasterCatalog, previous: MasterCatalog, by: UserId, conn: PoolConnection) => Promise<unknown>}[] {
+  /** One registry for the group routing: the master-data groups of each repository, how it saves them and how it fills its part of a catalog. */
+  private groupSavers(): GroupSaver[] {
     return [
-      {groups: LocationRepository.groups, save: (c, p, by, conn) => this.location.save(c, p, by, conn)},
-      {groups: CustomerMastersRepository.groups, save: (c, _p, by, conn) => this.customer.save(c, by, conn)},
-      {groups: BusinessMastersRepository.groups, save: (c, _p, by, conn) => this.business.save(c, by, conn)},
-      {groups: LegalMastersRepository.groups, save: (c, _p, by, conn) => this.legal.save(c, by, conn)},
-      {groups: FinanceMastersRepository.groups, save: (c, _p, by, conn) => this.finance.save(c, by, conn)},
-      {groups: EquipmentMastersRepository.groups, save: (c, _p, by, conn) => this.equipment.save(c, by, conn)},
-      {groups: DocumentMastersRepository.groups, save: (c, _p, by, conn) => this.documents.save(c, by, conn)},
-      {groups: PreanalysisMastersRepository.groups, save: (c, _p, by, conn) => this.preanalysis.save(c, by, conn)},
+      {groups: LocationRepository.groups, fill: c => this.location.catalog(c), save: (c, p, by, conn) => this.location.save(c, p, by, conn)},
+      {groups: CustomerMastersRepository.groups, fill: c => this.customer.catalog(c), save: (c, _p, by, conn) => this.customer.save(c, by, conn)},
+      {groups: BusinessMastersRepository.groups, fill: c => this.business.catalog(c), save: (c, _p, by, conn) => this.business.save(c, by, conn)},
+      {groups: LegalMastersRepository.groups, fill: c => this.legal.catalog(c), save: (c, _p, by, conn) => this.legal.save(c, by, conn)},
+      {groups: FinanceMastersRepository.groups, fill: c => this.finance.catalog(c), save: (c, _p, by, conn) => this.finance.save(c, by, conn)},
+      {groups: EquipmentMastersRepository.groups, fill: c => this.equipment.catalog(c), save: (c, _p, by, conn) => this.equipment.save(c, by, conn)},
+      {groups: DocumentMastersRepository.groups, fill: c => this.documents.catalog(c), save: (c, _p, by, conn) => this.documents.save(c, by, conn)},
+      {groups: PreanalysisMastersRepository.groups, fill: c => this.preanalysis.catalog(c), save: (c, _p, by, conn) => this.preanalysis.save(c, by, conn)},
     ];
   }
 

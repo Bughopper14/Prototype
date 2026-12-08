@@ -1,4 +1,4 @@
-import {Controller, Delete, Get, Post, Put, Res} from '@nestjs/common';
+import {Controller, Get, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
@@ -49,17 +49,6 @@ export class MasterDataController {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
     const parentValue = req.query?.parentValue ? String(req.query.parentValue) : undefined;
     return this.usage.itemDetails(
-      groupKeyParam(req.params.groupKey),
-      valueParam(req.params.value),
-      parentValue,
-    );
-  }
-
-  @Delete('master-data/groups/:groupKey/items/:value')
-  deleteItem(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
-    const parentValue = req.query?.parentValue ? String(req.query.parentValue) : undefined;
-    return this.masterData.deleteItem(
       groupKeyParam(req.params.groupKey),
       valueParam(req.params.value),
       parentValue,
