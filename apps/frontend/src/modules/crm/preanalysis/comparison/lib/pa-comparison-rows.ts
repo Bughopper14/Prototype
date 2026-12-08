@@ -40,6 +40,23 @@ export const isExtraKey = (field: string) => /^extra-\d+(@.+)?$/.test(field);
 /** The field a text without a field of its own follows on the document (`extra-3@slik-0-lender-1-name` -> `slik-0-lender-1-name`); null for an old key. */
 export const extraAnchorKey = (field: string): string | null => /^extra-\d+@(.+)$/.exec(field)?.[1] ?? null;
 
+/** The project lists of section 2 (Existing, History and New Project). */
+const PROJECT_LISTS = ['currentProjects', 'historyProjects', 'investmentProjectPlans'];
+
+/** The project list a text found only on the signed document belongs to (`extra-2@currentProjects-2-0` -> `currentProjects`): the system document outlines that whole list (user, 2026-12-08). */
+export function extraListKey(field: string): string | null {
+  const after = extraAnchorKey(field);
+  return (after && PROJECT_LISTS.find(l => after === l || after.startsWith(`${l}-`) || after.startsWith(`${l}:`))) || null;
+}
+
+/** The fields tinted on the system document: every open difference that has a field there, and a whole project list where the signed document has an entry the system does not (the entries of that list are then not tinted on their own). */
+export function paSystemHighlightKeys(rows: PaRow[]): string[] {
+  const diff = rows.filter(r => r.status !== 'match');
+  const lists = [...new Set(diff.map(r => extraListKey(r.field)).filter((k): k is string => !!k))];
+  const inList = (k: string) => lists.some(l => k === l || k.startsWith(`${l}-`) || k.startsWith(`${l}:`));
+  return [...diff.filter(r => !r.noSystemField && !inList(r.field)).map(r => r.field), ...lists];
+}
+
 export const PA_STATUS_TEXT: Record<PaStatus, string> = {match: 'Match', noted: 'Noted', different: 'Different'};
 
 /** What a row says in the status column and in the focus bar: Match, Different or Noted, as in the FAP comparison (user, 2026-12-07). */

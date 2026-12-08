@@ -22,11 +22,11 @@ export function sectionAnchor(root: ParentNode, sectionId: string): HTMLElement 
   return [...root.querySelectorAll<HTMLElement>('div, h2, h3')].find(el => !el.children.length && (el.textContent || '').trim().toUpperCase().startsWith(starts)) || null;
 }
 
-/** The red (system) or orange (signed form) tint of a field that differs. */
+/** The orange (system) or red (signed form) tint of a field that differs (user, 2026-12-08). */
 export function tintCell(el: HTMLElement, tone: SpotlightTone): () => void {
   const before = {bg: el.style.backgroundColor, outline: el.style.outline, offset: el.style.outlineOffset, shadow: el.style.boxShadow};
-  const border = tone === 'ocr' ? '#f97316' : '#ef4444';
-  el.style.backgroundColor = tone === 'ocr' ? '#fff7ed' : '#fef2f2';
+  const border = tone === 'ocr' ? '#ef4444' : '#f97316';
+  el.style.backgroundColor = tone === 'ocr' ? '#fef2f2' : '#fff7ed';
   el.style.outline = `2px solid ${border}`;
   el.style.outlineOffset = '-2px';
   el.style.boxShadow = `inset 0 0 0 2px ${border}`;

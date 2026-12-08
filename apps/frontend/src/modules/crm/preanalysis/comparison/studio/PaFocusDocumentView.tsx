@@ -4,7 +4,7 @@ import {ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {useFitZoom} from '@/modules/crm/preanalysis/comparison/hooks/useFitZoom';
-import {PA_SECTIONS, type PaRow, extraAnchorKey} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {PA_SECTIONS, type PaRow, extraAnchorKey, extraListKey, paSystemHighlightKeys} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
 import {PaSignedFilePane} from '@/modules/crm/preanalysis/comparison/studio/PaSignedFilePane';
 
@@ -107,7 +107,7 @@ export function PaFocusDocumentView({
           </div>
           <div className="fap-r2-doc-body">
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={rows.filter(r => r.status !== 'match' && !r.noSystemField).map(r => r.field)} focus={{key: current.field, pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraAnchorKey(current.field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(rows)} focus={{key: current.field, pill: current.systemValue || 'Empty', section: current.noSystemField ? current.sectionId : undefined, anchor: current.noSystemField ? extraListKey(current.field) || extraAnchorKey(current.field) : undefined}} zoom={fit * (pct / 100)} tone="system" />
             </div>
           </div>
         </section>

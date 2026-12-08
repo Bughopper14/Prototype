@@ -4,7 +4,7 @@ import {Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {useFitZoom} from '@/modules/crm/preanalysis/comparison/hooks/useFitZoom';
-import {PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {PA_SECTIONS, type PaRow, paSystemHighlightKeys} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaSignedFilePane} from '@/modules/crm/preanalysis/comparison/studio/PaSignedFilePane';
 
 export function PaSideBySideView({
@@ -22,7 +22,6 @@ export function PaSideBySideView({
   const {ref, fit} = useFitZoom();
   const zoomOut = () => setPct(p => Math.max(50, p - 10));
   const zoomIn = () => setPct(p => Math.min(250, p + 10));
-  const diffKeys = rows.filter(r => r.status !== 'match').map(r => r.field);
 
   // a section pill takes the system document to that section
   useEffect(() => {
@@ -80,7 +79,7 @@ export function PaSideBySideView({
           </div>
           <div className="fap-r2-doc-body">
             <div ref={ref} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={diffKeys} zoom={fit * (pct / 100)} tone="system" scroll={false} />
+              <PreAnalysisStaticDocument data={systemForm} names={systemNames} highlightKeys={paSystemHighlightKeys(rows)} zoom={fit * (pct / 100)} tone="system" scroll={false} />
             </div>
           </div>
         </section>
