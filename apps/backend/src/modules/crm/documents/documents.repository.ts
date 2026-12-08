@@ -5,7 +5,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
-import {PA_DOCUMENT} from '../applications/constants';
+import {PA_DOCUMENT, PA_QA_DOCUMENT} from '../applications/constants';
 import {comparisonState} from '../fap/comparison-state';
 import {userNames} from '../../../core/db/user-names';
 import {type UserId} from '../../../core/db/user-id';
@@ -247,11 +247,11 @@ export class DocumentsRepository {
         [o.applicationId, o.stageCode, wsdCode],
       );
       if (row[0]) {
-        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be removed', 409);
+        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be removed', 409, undefined, 'DUPLICATE');
         await conn.execute(`DELETE FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [row[0].id]);
       }
     } else if (wsdCode) {
-      ensure(!sd.is_default, 'This document is already on the checklist', 409);
+      ensure(!sd.is_default, 'This document is already on the checklist', 409, undefined, 'DUPLICATE');
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
     } else if (o.documentCode) {
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
@@ -262,7 +262,7 @@ export class DocumentsRepository {
         `SELECT id FROM ${CRM.applicationDocumentChecklists} WHERE application_id=? AND stage_code=? AND document_type_id=?`,
         [o.applicationId, o.stageCode, typeId],
       );
-      ensure(!dup.length, 'This document is already on the checklist of the stage', 409);
+      ensure(!dup.length, 'This document is already on the checklist of the stage', 409, undefined, 'DUPLICATE');
     } else {
       ensure(String(o.customName || '').trim(), 'Give the document a name', 422);
       ensure(o.departmentCode || o.systemAdded, 'Choose the department responsible for the document', 422);
@@ -272,7 +272,7 @@ export class DocumentsRepository {
          WHERE application_id=? AND stage_code=? AND action='ADD' AND is_active=1 AND LOWER(TRIM(custom_name))=LOWER(?)`,
         [o.applicationId, o.stageCode, String(o.customName).trim()],
       );
-      ensure(!same.length, 'A document with this name is already on the checklist of the stage', 409);
+      ensure(!same.length, 'A document with this name is already on the checklist of the stage', 409, undefined, 'DUPLICATE');
     }
     // one live customisation per document of a stage (the old unique key on the workflow document did this)
     const docCode = wsdCode ?? o.documentCode ?? null;
@@ -281,7 +281,7 @@ export class DocumentsRepository {
         `SELECT id FROM ${CRM.applicationDocumentOverrides} WHERE application_id=? AND stage_code=? AND document_code=? AND is_active=1 FOR UPDATE`,
         [o.applicationId, o.stageCode, docCode],
       );
-      ensure(!live.length, 'This document was already customised for this application. Undo that first.', 409);
+      ensure(!live.length, 'This document was already customised for this application. Undo that first.', 409, undefined, 'DUPLICATE');
     }
     if (wsdCode)
       await conn.execute(
@@ -329,7 +329,7 @@ export class DocumentsRepository {
         overrideId,
       ]);
       if (row[0]) {
-        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be taken off', 409);
+        ensure(await this.untouched(conn, row[0].id), 'This document already has a file or a check and cannot be taken off', 409, undefined, 'DUPLICATE');
         await conn.execute(`DELETE FROM ${CRM.applicationDocumentChecklists} WHERE id=?`, [row[0].id]);
       }
     }
@@ -364,7 +364,7 @@ export class DocumentsRepository {
     );
     const targetStage =
       (code === 'DEED' ? stages.find(s => Boolean(s.has_deed_approval)) : null) ||
-      (code === PA_DOCUMENT ? stages.find(s => screenOfForm(s.form_code) === 'PRE_ANALYSIS') : null) ||
+      ((code === PA_DOCUMENT || code === PA_QA_DOCUMENT) ? stages.find(s => screenOfForm(s.form_code) === 'PRE_ANALYSIS') : null) ||
       stages.find(s => screenOfForm(s.form_code) === 'FAP') ||
       stages[0];
     ensure(targetStage, 'No workflow stage available for document checklist', 422);
@@ -394,7 +394,7 @@ export class DocumentsRepository {
         departmentCode: targetStage.department_code || null,
         systemAdded: true,
         isMandatory: false,
-        reason: 'Attached from Legal deed',
+        reason: code === PA_QA_DOCUMENT ? 'Attached on the Pre-analysis form' : 'Attached from Legal deed',
         by,
       });
     }
@@ -549,11 +549,7 @@ export class DocumentsRepository {
       for (const old of existingRows) {
         // submitted before, also when the rejection of its stage opened it again: it is in a submitted application snapshot (the snapshot made at an upload is not a submit), or it is a
         // signed FAP whose review was closed (workflows without an approval for the deeds or the FAP leave no other trace)
-        const [[past]] = await conn.execute<any[]>(
-          `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenApplicationDocumentFiles} x JOIN ${CRM.frozenApplications} fa ON fa.id=x.application_freeze_id WHERE x.source_file_id=? AND fa.status_code_at_freeze<>'UPLOADED')
-               OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
-          [old.id, old.id],
-        );
+        const past = {submitted: (await this.wasSubmitted(conn, old.id)) ? 1 : 0};
         // never submitted: a plain replace, thrown away like a deleted file
         if (replace.plainReplace && !Number(past.submitted) && !replace.submitted?.has(old.id) && !['IN_APPROVAL', 'APPROVED', 'REJECTED'].includes(old.approval_status)) {
           await conn.execute(`UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,updated_by=? WHERE id=?`, [by, old.id]);
@@ -579,6 +575,50 @@ export class DocumentsRepository {
     await this.setFileStatus(conn, row.id, 'UPLOADED', by);
     await this.syncFapUploaded(conn, applicationId, by);
     return {id, checklistId: row.id, documentCode: row.code, removed, binMoves};
+  }
+
+  /** A file that was submitted before (see addFile): it is in a submitted application snapshot, or it is a signed FAP whose review was closed. */
+  private async wasSubmitted(conn: Conn, fileId: string) {
+    const [[past]] = await conn.execute<any[]>(
+      `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenApplicationDocumentFiles} x JOIN ${CRM.frozenApplications} fa ON fa.id=x.application_freeze_id WHERE x.source_file_id=? AND fa.status_code_at_freeze<>'UPLOADED')
+           OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
+      [fileId, fileId],
+    );
+    return Number(past.submitted) === 1;
+  }
+
+  /**
+   * The active file of a document that comes in through a form (the QA file of the Pre-analysis) when the form drops it. A file that was never submitted is
+   * deleted like any removed file (to the bin after the commit: `binMoves`); one that was submitted, or has a decision, stays as history (is_active=0, in storage).
+   * Returns what to do after the commit, like `addFile`.
+   */
+  async retireFormFile(conn: Conn, applicationId: string, fileId: string, by: UserId) {
+    const [rows] = await conn.execute<any[]>(
+      `SELECT checklist_id,storage_path,approval_status FROM ${CRM.applicationDocumentFiles} WHERE id=? AND application_id=? AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
+      [fileId, applicationId],
+    );
+    const file = rows[0];
+    if (!file) return {binMoves: [] as {id: string; storagePath: string}[]};
+    const [running] = await conn.execute<any[]>(
+      `SELECT 1 FROM ${CRM.applicationApprovalSteps} WHERE document_checklist_id=? AND status IN ('PENDING','WAITING') LIMIT 1`,
+      [file.checklist_id],
+    );
+    ensure(!running.length, 'The document is in approval, so its file cannot be removed.', 409, undefined, 'LOCKED');
+    const decided = ['APPROVED', 'REJECTED'].includes(String(file.approval_status).toUpperCase()) || (await this.wasSubmitted(conn, fileId));
+    const binMoves: {id: string; storagePath: string}[] = [];
+    if (decided) {
+      await conn.execute(`UPDATE ${CRM.applicationDocumentFiles} SET is_active=0,updated_by=? WHERE id=?`, [by, fileId]);
+    } else {
+      await conn.execute(`UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,updated_by=? WHERE id=?`, [by, fileId]);
+      binMoves.push({id: fileId, storagePath: file.storage_path});
+    }
+    const [left] = await conn.execute<any[]>(
+      `SELECT id FROM ${CRM.applicationDocumentFiles} WHERE checklist_id=? AND deleted_at IS NULL AND is_active=1 LIMIT 1`,
+      [file.checklist_id],
+    );
+    await this.setFileStatus(conn, file.checklist_id, left.length ? 'UPLOADED' : 'PENDING', by);
+    await this.restoreDecision(conn, file.checklist_id, by);
+    return {binMoves};
   }
 
   /**
@@ -618,7 +658,7 @@ export class DocumentsRepository {
       `SELECT 1 FROM ${CRM.applicationApprovalSteps} WHERE document_checklist_id=? AND status IN ('PENDING','WAITING') LIMIT 1`,
       [checklistId],
     );
-    ensure(!running.length && fileApprovalStatus !== 'APPROVED', 'The file of a document that is being verified, or is already approved, cannot be deleted', 409);
+    ensure(!running.length && fileApprovalStatus !== 'APPROVED', 'The file of a document that is being verified, or is already approved, cannot be deleted', 409, undefined, 'LOCKED');
     const binPath = moveToBin ? await moveToBin(rows[0].storage_path) : rows[0].storage_path;
     await conn.execute(
       `UPDATE ${CRM.applicationDocumentFiles} SET deleted_at=CURRENT_TIMESTAMP(3),is_active=0,storage_path=?,updated_by=? WHERE id=?`,

@@ -4,6 +4,9 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
 import {StorageService} from '../../../core/storage';
 import {ApplicationsService} from '../applications/applications.service';
+import {PA_QA_DOCUMENT} from '../applications/constants';
+import {submittedFiles} from '../applications/workflow/file-approval';
+import {FormFileChecklist} from '../documents/form-file-checklist';
 import {detectValidUploadType} from '../documents/document-file-validation';
 import type {Actor} from '../../users/auth/session';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
@@ -45,6 +48,7 @@ export class PreAnalysisService {
     private readonly applications: ApplicationsService,
     private readonly repo: PreAnalysisRepository,
     private readonly storage: StorageService,
+    private readonly checklist: FormFileChecklist,
   ) {}
 
   /** The stored form with its files as data URLs; the first time it is opened it is created from the application. */
@@ -148,7 +152,7 @@ export class PreAnalysisService {
     const app: any = await this.applications.detailOr404(id, actor);
     const data: any = {...(body as object)};
     const stored = await this.repo.load(id);
-    ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
+    ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
     // The Pre-Analysis number is never saved from a form (whatever the screen sends is ignored): it is made on request (generateNumber). The company follows the application when empty
     if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
@@ -175,7 +179,16 @@ export class PreAnalysisService {
       for (const key of files.written) await this.storage.moveToBin(key).catch(() => undefined);
       throw e;
     }
-    for (const key of files.toBin) await this.storage.moveToBin(key).catch(() => undefined);
+    // the QA file is also a file of the document checklist: it is put there, and what the checklist replaced or kept as history is not moved to the bin here
+    let handled = new Set<string>();
+    const qaKey = 'qa_document_path' in files.columns ? files.columns.qa_document_path : ((stored?.rows.header.qa_document_path as string | null | undefined) ?? null);
+    try {
+      if (files.changed || qaKey) handled = (await this.checklist.sync(id, PA_QA_DOCUMENT, qaKey, by(actor), submittedFiles(app.documentChecks || []))).handled;
+    } catch (e) {
+      // the form is saved: the checklist catches up with the next save (the step only acts when the two differ)
+      console.error(`The QA file of ${id} could not be put in the document checklist:`, e instanceof Error ? e.message : e);
+    }
+    for (const key of files.toBin) if (!handled.has(key)) await this.storage.moveToBin(key).catch(() => undefined);
     await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
     const saved = (await this.repo.load(id))!;
     await this.recordChanges(id, app, stored?.data ?? null, saved.data, actor);
@@ -231,16 +244,16 @@ export class PreAnalysisService {
   async generateNumber(id: string, actor: Actor): Promise<PreAnalysisForm> {
     const form = await this.get(id, actor);
     const stored = (await this.repo.load(id))!;
-    ensure(!stored.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
-    ensure(missing(form.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
+    ensure(!stored.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
+    ensure(missing(form.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409, undefined, 'DUPLICATE');
     const today = businessToday();
     return this.db.withNamedLock(
       `crm_preanalysis_number_${today.slice(0, 4)}`,
       async () => {
         // checked again under the lock: another request may have made the number, or the form was submitted, since the first check
         const now = (await this.repo.load(id))!;
-        ensure(!now.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
-        ensure(missing(now.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409);
+        ensure(!now.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
+        ensure(missing(now.data.preAnalysisNo), 'The Pre-Analysis number was already generated.', 409, undefined, 'DUPLICATE');
         await this.repo.setNumber(id, generatePreAnalysisNo(await this.repo.numbers(), today), by(actor));
         await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
         const saved = (await this.repo.load(id))!;

@@ -1,3 +1,4 @@
+import {SESSION_REASON_OF_CODE, type ErrorCode} from '@liugong/shared';
 
 export const API_BASE = '/api/v1';
 const LOGIN_URL = '/login';
@@ -22,11 +23,17 @@ function redirectToLogin(reason: string): Promise<never> {
   return new Promise<never>(() => {});
 }
 
-async function request(path: string, method: string, body?: unknown) {
+/**
+ * Every answer of the API has one shape: success {status:'success', statusCode, data, timestamp}, error {status:'error', statusCode, code, message, data?, timestamp}
+ * (data of an error: {errors:[{field,detail}]} or {missing:[...]}).
+ * This is the only place that reads it: callers get `data`, or a thrown Error with message, code, missing and status.
+ * `auth` is for /api/auth/*: a 401 there is an answer ("wrong password"), not an expired session.
+ */
+async function request(path: string, method: string, body?: unknown, auth = false) {
   const isForm = body instanceof FormData;
   let response: Response;
   try {
-    response = await fetch(API_BASE + path, {
+    response = await fetch((auth ? '/api/auth' : API_BASE) + path, {
       method,
       credentials: 'same-origin',
       headers: body && !isForm ? {'Content-Type': 'application/json'} : {},
@@ -36,34 +43,36 @@ async function request(path: string, method: string, body?: unknown) {
     throw new Error('Cannot connect to the server. Please try again.');
   }
 
-  if (response.status === 401) {
-    const body = await response.json().catch(() => null);
-    lastSessionReason = typeof body?.reason === 'string' ? body.reason : null;
-    if (path.startsWith('/auth/')) return null;
-    return redirectToLogin(lastSessionReason || 'expired');
-  }
-
   const text = await response.text();
   let data: any;
   try {
     data = JSON.parse(text);
   } catch {
+    if (response.status === 401 && !auth) {
+      lastSessionReason = null;
+      if (path.startsWith('/auth/')) return null;
+      return redirectToLogin('expired');
+    }
     throw Object.assign(new Error('The server is temporarily unavailable. Please try again.'), {status: response.status});
   }
 
+  if (response.status === 401 && !auth) {
+    lastSessionReason = SESSION_REASON_OF_CODE[data?.code as ErrorCode] ?? null;
+    // the session check itself (/auth/me) only reports that nobody is signed in: the session gate sends the user to the login page
+    if (path.startsWith('/auth/')) return null;
+    return redirectToLogin(lastSessionReason || 'expired');
+  }
+
   if (!response.ok) {
-    if (['SESSION_TIMEOUT', 'NO_SESSION', 'SESSION_EXPIRED'].includes(data?.code)) {
-      return redirectToLogin(data.code === 'SESSION_TIMEOUT' ? 'idle' : 'expired');
-    }
-    const fieldErrors = data.errors?.length ? readableErrors(data.errors) : '';
-    throw Object.assign(new Error(fieldErrors || data.message || data.error || 'Request failed'), {
+    const fieldErrors = data.data?.errors?.length ? readableErrors(data.data.errors) : '';
+    throw Object.assign(new Error(fieldErrors || data.message || 'Request failed'), {
       code: data?.code,
-      missing: data?.missing,
+      missing: data?.data?.missing,
       status: response.status,
       requestId: response.headers.get('x-request-id'),
     });
   }
-  return data;
+  return data?.status === 'success' ? data.data : data;
 }
 
 /**
@@ -102,4 +111,5 @@ export function api(path: string, method = 'GET', body?: unknown): Promise<any> 
   return result;
 }
 
-
+/** The sign-in, sign-out and change-password calls (/api/auth/*): the same answer shape and the same thrown Error as api(). */
+export const authApi = (path: string, method = 'POST', body?: unknown): Promise<any> => request(path, method, body, true);

@@ -264,7 +264,7 @@ export class LocationRepository {
           [cityId, postalCode, ...origIds],
         );
         if (dupRows.length) {
-          throw new Problem(409, `ZIP code "${postalCode}" already exists in the selected city or regency.`);
+          throw new Problem(409, `ZIP code "${postalCode}" already exists in the selected city or regency.`, [], undefined, 'DUPLICATE');
         }
       }
 
@@ -310,7 +310,7 @@ export class LocationRepository {
         [cityId, postalCode],
       );
       if (dupRows.length) {
-        throw new Problem(409, `ZIP code "${postalCode}" already exists in the selected city or regency.`);
+        throw new Problem(409, `ZIP code "${postalCode}" already exists in the selected city or regency.`, [], undefined, 'DUPLICATE');
       }
       for (const vid of uniqueVillageIds) {
         await upsertVillageZip(vid, postalCode);

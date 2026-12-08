@@ -120,7 +120,7 @@ export function CatalogGroupView({
       try {
         await attempt(currentMasterData());
       } catch (e: any) {
-        if (e?.status !== 409) throw e;
+        if (e?.code !== 'STALE_DATA') throw e;
         setMasterData(await api('/master-data'));
         await attempt(currentMasterData());
       }

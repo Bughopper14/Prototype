@@ -292,7 +292,7 @@ export function requireAuthority(actor: Actor, ...authorities: string[]) {
 /** Allows the action when the actor holds an active CRM Dashboard role (`crmAccess`). */
 export function requireCrmAccess(actor: Actor | null | undefined) {
   if (actor?.crmAccess) return;
-  throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.');
+  throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.', [], undefined, 'NO_CRM_ROLE');
 }
 
 // The HTTP layer in core/ knows only the port (core/http/session-port.ts); this is the implementation behind it.

@@ -171,14 +171,14 @@ export class IdentityDocumentsController {
       const open = stakeholderId
         ? ((detail.legal?.deeds || []) as any[]).some(d => !d.frozen && (d.stakeholders || []).some((s: any) => s.id === stakeholderId))
         : !!doc && !doc.addLocked;
-      ensure(open, 'The FAP form is locked, so this document cannot be added or replaced.', 409);
+      ensure(open, 'The FAP form is locked, so this document cannot be added or replaced.', 409, undefined, 'LOCKED');
     }
     const replaces = stakeholderId ? !!IDENTITY_FILE_PREFIX[docType] : docType === 'nib' || docType === 'npwp';
     if (!replaces) return;
     const old = ((doc?.files || []) as any[]).filter(f =>
       stakeholderId ? f.stakeholderId === stakeholderId && String(f.fileName).startsWith(IDENTITY_FILE_PREFIX[docType]) : !f.stakeholderId,
     );
-    ensure(!old.some(f => f.locked), 'The document is submitted or approved, so it cannot be replaced.', 409);
+    ensure(!old.some(f => f.locked), 'The document is submitted or approved, so it cannot be replaced.', 409, undefined, 'LOCKED');
   }
 
   /**

@@ -53,7 +53,7 @@ export class SessionGuard implements CanActivate {
     const check = await authenticate(readCookie(req.headers.cookie, SESSION_COOKIE), {touch: !background});
     if (!check.ok) throw new SessionRequired(check.reason, check.reasonCode);
     const isPortal = this.reflector.getAllAndOverride<boolean>(IS_PORTAL, [ctx.getHandler(), ctx.getClass()]);
-    if (!isPortal && !check.actor.crmAccess) throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.');
+    if (!isPortal && !check.actor.crmAccess) throw new Problem(403, 'This account has no role on the CRM Dashboard. Ask the IT admin for one.', [], undefined, 'NO_CRM_ROLE');
     req.actor = check.actor;
     return true;
   }

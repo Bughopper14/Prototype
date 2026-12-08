@@ -1,6 +1,6 @@
 import type {RequestHandler} from 'express';
 import {Problem} from '../domain';
-import {toProblem} from './problem';
+import {sendError, toProblem} from './problem';
 
 /** Counts hits per key in fixed windows, in memory. Old windows are dropped once more than `maxTracked` keys are held. */
 export function createWindowCounter(limit: number, windowMs = 60_000, maxTracked = 10_000, now: () => number = Date.now) {
@@ -35,6 +35,6 @@ export function rateLimiter(limit = rateLimitPerMinute(), now: () => number = Da
     const {status, body} = toProblem(new Problem(429, 'Too many requests. Wait a moment and try again.'));
     res.locals.logMessage = String(body.message);
     res.setHeader('Retry-After', '60');
-    res.status(status).type('application/problem+json').send(JSON.stringify(body));
+    sendError(res, status, body);
   };
 }

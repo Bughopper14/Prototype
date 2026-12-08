@@ -1,4 +1,6 @@
 import {HttpException} from '@nestjs/common';
+import type {Response} from 'express';
+import {ERROR_CODE_OF_STATUS, type ErrorCode} from '@liugong/shared';
 import {z} from 'zod';
 import {Problem} from '../domain';
 
@@ -19,7 +21,7 @@ const UNPROCESSABLE_MYSQL = new Set([
   'ER_DATA_OUT_OF_RANGE',
 ]);
 
-/** Maps any thrown error to the RFC 7807 problem payload the frontend expects. Server errors never expose details. */
+/** Maps any thrown error to the status and error body the frontend expects. Server errors never expose details. */
 export function toProblem(error: any): {status: number; body: Record<string, unknown>} {
   let status: number = error instanceof HttpException ? error.getStatus() : error?.status || 500;
   let message: string = error?.message || 'Request failed';
@@ -61,19 +63,47 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
     console.error('API error:', error);
     message = 'An unexpected server error occurred';
   }
+  return {status, body: errorBody({statusCode: status, message, code: code ?? (missing ? 'INCOMPLETE' : undefined), errors, missing})};
+}
+
+/**
+ * The one shape of every JSON answer of the API (the HTTP status code stays the real status):
+ *   success  {status: 'success', statusCode, data, timestamp}
+ *   error    {status: 'error', statusCode, code, message, data?, timestamp}
+ * `code` is on every error (the screen acts on it, never on the text of `message`); `data` only when there is something to show:
+ * {errors: [{field, detail}]} for a validation failure, {missing: [{target, label, detail}]} for an action that is not complete yet.
+ * `statusCode` is the HTTP status (200, 201, 404 ...), repeated in the body so a log or a copied answer still says it.
+ * Nothing else builds these bodies: handlers return data, the interceptor wraps it, the filters call errorBody.
+ */
+export const successBody = (data: unknown, statusCode = 200) => ({status: 'success' as const, statusCode, data: data ?? null, timestamp: new Date().toISOString()});
+
+export const codeForStatus = (status: number): ErrorCode => ERROR_CODE_OF_STATUS[status] ?? (status >= 500 ? 'SERVER_ERROR' : 'BAD_REQUEST');
+
+export function errorBody({statusCode, message, code, errors, missing}: {statusCode: number; message: string; code?: string; errors?: unknown[]; missing?: unknown}): Record<string, unknown> {
+  const data = {...(errors?.length ? {errors} : {}), ...(missing ? {missing} : {})};
   return {
-    status,
-    body: {
-      type: 'about:blank',
-      title: message,
-      status,
-      statusCode: status,
-      error: status === 422 ? 'Unprocessable Entity' : message,
-      message,
-      errors,
-      ...(missing ? {missing} : {}),
-      ...(code ? {code} : {}),
-      timestamp: new Date().toISOString(),
-    },
+    status: 'error',
+    statusCode,
+    code: code ?? codeForStatus(statusCode),
+    message,
+    ...(Object.keys(data).length ? {data} : {}),
+    timestamp: new Date().toISOString(),
   };
 }
+
+/** The session reason of SessionRequired (session.ts) as its error code; the login page maps the code back to its ?reason=. */
+const CODE_OF_REASON: Record<string, ErrorCode> = {
+  'no-session': 'NO_SESSION',
+  expired: 'SESSION_EXPIRED',
+  inactive: 'ACCOUNT_INACTIVE',
+  'ended-by-admin': 'ENDED_BY_ADMIN',
+  'signed-out': 'SIGNED_OUT',
+  idle: 'SESSION_IDLE',
+};
+export const sessionCode = (reasonCode?: string): ErrorCode => CODE_OF_REASON[reasonCode ?? ''] ?? 'SESSION_EXPIRED';
+
+/** The answer for a request without a valid session (the cookie is cleared by the caller). */
+export const sessionBody = (message: string, reasonCode?: string) => errorBody({statusCode: 401, message, code: sessionCode(reasonCode)});
+
+/** Sends an error body as the answer (one place for the content type). */
+export const sendError = (res: Response, status: number, body: Record<string, unknown>) => res.status(status).json(body);

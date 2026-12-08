@@ -1,3 +1,4 @@
+import {SESSION_REASON_OF_CODE, type ErrorCode} from '@liugong/shared';
 import {ACTIVITY_EVENT, fetchActivities} from '@/modules/crm/activity/lib/activity-store';
 import {
   isNotificationUnread,
@@ -232,7 +233,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       }
       setError('');
     } catch (e: any) {
-      if (!e?.message?.toLowerCase().includes('session')) {
+      if (!SESSION_REASON_OF_CODE[e?.code as ErrorCode]) {
         setError(e?.message || 'Could not load the data');
       }
     } finally {

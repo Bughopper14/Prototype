@@ -45,8 +45,8 @@ export class LegalService {
     // a new deed is added until the FAP stage is submitted (a rejection of the stage opens it again)
     const known = new Set(((previous.deeds || []) as any[]).map(d => d.id));
     const adds = (incoming.deeds || []).some((d: any) => !known.has(d.id));
-    ensure(!closed || !adds, 'The FAP stage is approved, so no new deed can be added.', 409);
-    ensure(!submitted || !adds, 'The FAP stage is submitted, so no new deed can be added.', 409);
+    ensure(!closed || !adds, 'The FAP stage is approved, so no new deed can be added.', 409, undefined, 'LOCKED');
+    ensure(!submitted || !adds, 'The FAP stage is submitted, so no new deed can be added.', 409, undefined, 'LOCKED');
     // a submitted or approved deed stays as it is (it is not written again)
     const frozen: any[] = ((previous.deeds || []) as any[]).filter(d => d.frozen);
     const text = (key: string, v: any) => {
@@ -55,13 +55,13 @@ export class LegalService {
     };
     for (const old of frozen) {
       const next = incoming.deeds?.find((d: any) => d.id === old.id);
-      ensure(incoming.deeds === undefined || next, 'A submitted or approved deed cannot be deleted.', 409);
+      ensure(incoming.deeds === undefined || next, 'A submitted or approved deed cannot be deleted.', 409, undefined, 'LOCKED');
       const changed =
         next &&
         ['type', 'deedNumber', 'deedDate', 'ministerialDecreeNumber', 'ministerialDecreeDate', 'documentId'].some(k =>
           k === 'documentId' && next[k] === undefined ? false : text(k, next[k]) !== text(k, old[k]),
         );
-      ensure(!changed, 'A submitted or approved deed cannot be changed.', 409);
+      ensure(!changed, 'A submitted or approved deed cannot be changed.', 409, undefined, 'LOCKED');
     }
     const merged = mergeLegal(previous, incoming);
     await this.db.transaction(async conn => {

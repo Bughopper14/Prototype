@@ -1,6 +1,7 @@
 import {Module} from '@nestjs/common';
 import {ApplicationsModule} from '../applications/applications.module';
 import {OcrModule} from '../ocr/ocr.module';
+import {FormFileChecklist} from '../documents/form-file-checklist';
 import {PaBackfillService} from './comparison/pa-backfill';
 import {PaComparisonController} from './comparison/pa-comparison.controller';
 import {PaComparisonService} from './comparison/pa-comparison.service';
@@ -12,7 +13,7 @@ import {PreAnalysisService} from './pre-analysis.service';
 @Module({
   imports: [ApplicationsModule, OcrModule],
   controllers: [PreAnalysisController, PaComparisonController],
-  providers: [PreAnalysisService, PreAnalysisRepository, PaComparisonService, PaBackfillService],
-  exports: [PaComparisonService, PaBackfillService],
+  providers: [PreAnalysisService, PreAnalysisRepository, FormFileChecklist, PaComparisonService, PaBackfillService],
+  exports: [PaComparisonService, PaBackfillService, FormFileChecklist],
 })
 export class PreAnalysisModule {}

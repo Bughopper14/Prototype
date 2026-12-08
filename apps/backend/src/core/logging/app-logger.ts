@@ -211,7 +211,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
     if (!failure && status >= 400 && errorBody) {
       try {
         const parsed = JSON.parse(errorBody);
-        failure = String(parsed.message ?? parsed.error ?? parsed.title ?? '') || undefined;
+        failure = String(parsed.message ?? '') || undefined;
       } catch {
         /* not JSON: no reason to show */
       }

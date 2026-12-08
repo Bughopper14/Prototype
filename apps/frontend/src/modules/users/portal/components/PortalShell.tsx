@@ -1,3 +1,4 @@
+import {authApi} from '@/shared/lib/api';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import '../portal.css';
@@ -42,7 +43,7 @@ export function PortalShell({
 
   async function logout() {
     try {
-      await fetch('/api/auth/logout', {method: 'POST'});
+      await authApi('/logout');
     } catch {
       /* the server could not be reached: the sign in page still opens */
     }
@@ -212,15 +213,14 @@ function ChangePasswordDialog({onClose, onDone}: {onClose: () => void; onDone: (
     if (next.length < 8) return setError('The new password must be at least 8 characters.');
     setBusy(true);
     setError(null);
-    const response = await fetch('/api/auth/change-password', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({current_password: form.get('current_password'), new_password: next}),
-    });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (data.success) onDone('Password changed.');
-    else setError(data.message || data.error || 'Could not change the password.');
+    try {
+      await authApi('/change-password', 'POST', {current_password: form.get('current_password'), new_password: next});
+      setBusy(false);
+      onDone('Password changed.');
+    } catch (e) {
+      setBusy(false);
+      setError(e instanceof Error ? e.message : 'Could not change the password.');
+    }
   }
 
   return (

@@ -429,7 +429,7 @@ export class WorkflowsService {
           'The workflow is not ready: ' + result.issues.filter(i => i.level === 'error').map(i => i.message).join(' '),
           result.issues.filter(i => i.level === 'error').map(i => ({field: 'workflow', detail: i.message})),
         );
-      ensure(!row.is_active, 'This workflow is already active', 409);
+      ensure(!row.is_active, 'This workflow is already active', 409, undefined, 'DUPLICATE');
       ensure(await this.freezes.latestWorkflowFreezeId(row.code, conn), 'This workflow has no freeze yet. Save it first.', 409);
       const [[was]] = await conn.query<any[]>(`SELECT name FROM ${CRM.workflows} WHERE is_active=1 LIMIT 1`);
       await conn.execute(`UPDATE ${CRM.workflows} SET is_active=0 WHERE is_active=1`);

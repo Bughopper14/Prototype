@@ -121,7 +121,7 @@ function endpointOf(url: string): string | null {
 function reasonOf(text: string) {
   try {
     const data = JSON.parse(text);
-    return String(data.message || data.error || data.title || '').slice(0, 300);
+    return String(data.message || '').slice(0, 300);
   } catch {
     return text.slice(0, 120).replace(/\s+/g, ' ');
   }

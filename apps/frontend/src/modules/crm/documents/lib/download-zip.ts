@@ -15,7 +15,7 @@ export async function downloadChecklistZip(applicationId: string) {
     let message = 'Failed to download ZIP.';
     try {
       const body = await response.json();
-      message = body.message || body.error || message;
+      message = body.message || message;
     } catch {
       /* the body was not JSON */
     }

@@ -56,28 +56,28 @@ export class DocumentUploadService {
     const rowLocked = row
       ? (current.documentChecks as any[]).some(d => d.id === row.id && d.addLocked)
       : (current.documentChecks as any[]).some(d => String(d.documentCode).toUpperCase() === code && d.addLocked);
-    ensure(!rowLocked, 'This document is locked. Nothing can be added or replaced.', 409);
+    ensure(!rowLocked, 'This document is locked. Nothing can be added or replaced.', 409, undefined, 'LOCKED');
     if (!row && code === DEED_DOCUMENT) {
       const canAddDeed = !(current.fapStageApproved || current.fapFormLocked) || ((current.legal?.deeds || []) as any[]).some((d: any) => !d.frozen);
-      ensure(canAddDeed, 'The FAP stage is submitted, so no new deed file can be uploaded.', 409);
+      ensure(canAddDeed, 'The FAP stage is submitted, so no new deed file can be uploaded.', 409, undefined, 'LOCKED');
     }
     // a signed FAP or Pre-analysis taken off the checklist comes back with its upload, but not once its stage is submitted
-    if (!row && code === FAP_DOCUMENT_CODE) ensure(!(current.fapStageApproved || current.fapFormLocked), 'The FAP stage is submitted, so no FAP file can be uploaded.', 409);
-    if (!row && code === PA_DOCUMENT) ensure(!(current as any).paComparisonLocked, 'The Pre-analysis is submitted, so no file can be uploaded.', 409);
+    if (!row && code === FAP_DOCUMENT_CODE) ensure(!(current.fapStageApproved || current.fapFormLocked), 'The FAP stage is submitted, so no FAP file can be uploaded.', 409, undefined, 'LOCKED');
+    if (!row && code === PA_DOCUMENT) ensure(!(current as any).paComparisonLocked, 'The Pre-analysis is submitted, so no file can be uploaded.', 409, undefined, 'LOCKED');
     if (row && row.approval_status === 'IN_APPROVAL') {
-      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.');
+      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.', [], undefined, 'LOCKED');
     }
     // the FAP has one signed file: it is not replaced while an approval about it runs, nor after the FAP stage is approved
     if (checklistCode === FAP_DOCUMENT_CODE && (current.documentChecks as any[]).some(d => d.documentCode === FAP_DOCUMENT_CODE && d.replaceLocked)) {
-      throw new Problem(409, 'The FAP document is in approval or the FAP stage is approved, so it cannot be replaced.');
+      throw new Problem(409, 'The FAP document is in approval or the FAP stage is approved, so it cannot be replaced.', [], undefined, 'LOCKED');
     }
     // the Document Comparison approval is about the signed FAP file: it cannot change while that approval runs
     if (checklistCode === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))) {
-      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.');
+      throw new Problem(409, 'The document is in approval, so no new file can be uploaded.', [], undefined, 'LOCKED');
     }
     // the signed Pre-analysis has one file too: it is not replaced while it is submitted, in approval or approved
     if (checklistCode === PA_DOCUMENT && ((current as any).paComparisonLocked || (current.documentChecks as any[]).some(d => d.documentCode === PA_DOCUMENT && d.replaceLocked))) {
-      throw new Problem(409, 'The Pre-analysis document is submitted or approved, so it cannot be replaced.');
+      throw new Problem(409, 'The Pre-analysis document is submitted or approved, so it cannot be replaced.', [], undefined, 'LOCKED');
     }
   }
 

@@ -69,7 +69,7 @@ export class PreAnalysisRepository {
         );
         const current = rows[0];
         // the lock is read under the row lock: a submit that came after the caller's own check still stops this save
-        if (current) ensure(!current.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409);
+        if (current) ensure(!current.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
         if (current && expectedVersion) {
           const seen = new Date(expectedVersion).getTime();
           ensure(Number.isFinite(seen), 'The Pre-Analysis version is not valid.', 422);
@@ -79,6 +79,9 @@ export class PreAnalysisRepository {
             throw new Problem(
               409,
               `This Pre-Analysis was changed by ${other} at ${time}. Your changes are not saved; copy what you need, then reload the page to see the latest data.`,
+              [],
+              undefined,
+              'STALE_DATA',
             );
           }
         }
@@ -106,7 +109,7 @@ export class PreAnalysisRepository {
       });
     } catch (e: any) {
       if (e?.errno === DUPLICATE_ENTRY && String(e.sqlMessage || '').includes('uk_prean_number'))
-        throw new Problem(409, 'This Pre-Analysis number is already used by another application.');
+        throw new Problem(409, 'This Pre-Analysis number is already used by another application.', [], undefined, 'DUPLICATE');
       throw e;
     }
   }
@@ -186,7 +189,7 @@ export class PreAnalysisRepository {
       const [rows] = await this.db.pool.query<any[]>(`SELECT pre_analysis_number FROM ${CRM.preanalysisForms} WHERE application_id=?`, [applicationId]);
       return rows[0]?.pre_analysis_number ? String(rows[0].pre_analysis_number) : number;
     } catch (e: any) {
-      if (e?.errno === DUPLICATE_ENTRY) throw new Problem(409, 'This Pre-Analysis number is already used by another application.');
+      if (e?.errno === DUPLICATE_ENTRY) throw new Problem(409, 'This Pre-Analysis number is already used by another application.', [], undefined, 'DUPLICATE');
       throw e;
     }
   }

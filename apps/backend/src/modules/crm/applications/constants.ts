@@ -4,6 +4,8 @@
 export const FAP_DOCUMENT = 'FAP';
 /** Document type code of the signed Pre-analysis (crm_master_document_types.code). */
 export const PA_DOCUMENT = 'PREANALYSIS';
+/** Document type code of the QA document attached to the Pre-analysis form (crm_master_document_types.code). */
+export const PA_QA_DOCUMENT = 'PREANALYSIS-QA';
 /** Document type code of a deed. */
 export const DEED_DOCUMENT = 'DEED';
 /** Kind of document (jenis doc) stored for a company NPWP. */
