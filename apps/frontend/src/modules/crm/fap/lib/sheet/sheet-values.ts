@@ -179,42 +179,22 @@ export function buildSheetValues(props: FapSheetPreviewProps, master: ReturnType
       '',
     ),
     facilityPurpose: pick((raw as any).facilityPurpose, (app as any).facilityPurpose),
-    assetSummaryHeLiuGong:
-      Number(
-        pick(
-          (raw as any).assetSummaryHeLiuGong,
-          (prof as any).assetSummaryHeLiuGong,
-          (app as any).assetSummaryHeLiuGong,
-          '0',
-        ),
-      ) || 0,
-    assetSummaryTruckLiuGong:
-      Number(
-        pick(
-          (raw as any).assetSummaryTruckLiuGong,
-          (prof as any).assetSummaryTruckLiuGong,
-          (app as any).assetSummaryTruckLiuGong,
-          '0',
-        ),
-      ) || 0,
-    assetSummaryHeNonLiuGong:
-      Number(
-        pick(
-          (raw as any).assetSummaryHeNonLiuGong,
-          (prof as any).assetSummaryHeNonLiuGong,
-          (app as any).assetSummaryHeNonLiuGong,
-          '0',
-        ),
-      ) || 0,
-    assetSummaryTruckNonLiuGong:
-      Number(
-        pick(
-          (raw as any).assetSummaryTruckNonLiuGong,
-          (prof as any).assetSummaryTruckNonLiuGong,
-          (app as any).assetSummaryTruckNonLiuGong,
-          '0',
-        ),
-      ) || 0,
+    assetSummaryHeLiuGong: (() => {
+      const v = pick((raw as any).assetSummaryHeLiuGong, (prof as any).assetSummaryHeLiuGong, (app as any).assetSummaryHeLiuGong);
+      return v === undefined || v === null || String(v).trim() === '' ? '' : Number(v) || 0;
+    })(),
+    assetSummaryTruckLiuGong: (() => {
+      const v = pick((raw as any).assetSummaryTruckLiuGong, (prof as any).assetSummaryTruckLiuGong, (app as any).assetSummaryTruckLiuGong);
+      return v === undefined || v === null || String(v).trim() === '' ? '' : Number(v) || 0;
+    })(),
+    assetSummaryHeNonLiuGong: (() => {
+      const v = pick((raw as any).assetSummaryHeNonLiuGong, (prof as any).assetSummaryHeNonLiuGong, (app as any).assetSummaryHeNonLiuGong);
+      return v === undefined || v === null || String(v).trim() === '' ? '' : Number(v) || 0;
+    })(),
+    assetSummaryTruckNonLiuGong: (() => {
+      const v = pick((raw as any).assetSummaryTruckNonLiuGong, (prof as any).assetSummaryTruckNonLiuGong, (app as any).assetSummaryTruckNonLiuGong);
+      return v === undefined || v === null || String(v).trim() === '' ? '' : Number(v) || 0;
+    })(),
     stakeholders: isOcrSide ? raw.stakeholders || [] : sh,
     projects: (isOcrSide ? (raw as any).projects || [] : proj).map((x: any) => ({
       ...x,

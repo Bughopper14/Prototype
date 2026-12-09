@@ -46,6 +46,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
   const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
+  const [error, setError] = useState('');
 
   const places: any[] = application?.approvalPlaces || [];
   const registered = places.some(p => p.scope === scope && p.sectionCode === code);
@@ -64,12 +65,13 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
 
   const run = async (path: string, body: any, done: string) => {
     setBusy(true);
+    setError('');
     try {
       onChange(await api(path, 'POST', body));
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(done);
     } catch (e: any) {
-      notify(e.message || 'Could not complete this', 'error');
+      setError(e.message || 'Could not complete this');
     } finally {
       setBusy(false);
     }
@@ -141,6 +143,11 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
         >
           <ShieldCheck size={14} /> Review &amp; decide
         </button>
+      )}
+      {error && (
+        <small className="input-validation-error" role="alert" style={{display: 'block'}}>
+          {error}
+        </small>
       )}
     </div>
   );

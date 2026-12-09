@@ -125,6 +125,11 @@ export function DocumentChecklistTab({
       />
 
       <section className="panel doc-checklist-panel doc-stage-panel">
+        {c.error && (
+          <div className="error" role="alert" style={{marginBottom: 12}}>
+            {c.error}
+          </div>
+        )}
         {activeStageTab?.isLocked ? (
           <StageLockedState
             activeStageTab={activeStageTab}

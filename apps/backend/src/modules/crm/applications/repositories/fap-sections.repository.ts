@@ -156,7 +156,9 @@ export class FapSectionsRepository {
               : String(Number(p.financing_value)),
         applicationSource: proposal!.applicationSource,
       };
-      financingProposal.realizationPlan = Object.fromEntries(REALIZATION.map(([k, c]) => [k, Number(p[c] ?? 0)]));
+      financingProposal.realizationPlan = Object.fromEntries(
+        REALIZATION.map(([k, c]) => [k, p[c] === null || p[c] === undefined ? '' : Number(p[c])]),
+      );
       financingProposal.notes = p.proposal_notes ?? '';
       // The Terms & Conditions of the financing method the customer asked for come from the proposal itself
       // (one column of the printed FAP; the other two do not exist for this application).
@@ -313,7 +315,10 @@ export class FapSectionsRepository {
         if (fp.facilityProposed?.financingValue !== undefined)
           values.financing_value_display = clean(fp.facilityProposed.financingValue);
         if (fp.realizationPlan)
-          for (const [k, c] of REALIZATION) values[c] = Math.max(0, Math.trunc(Number(fp.realizationPlan[k]) || 0));
+          for (const [k, c] of REALIZATION) {
+            const raw = fp.realizationPlan[k];
+            values[c] = raw === '' || raw === null || raw === undefined ? null : Math.max(0, Math.trunc(Number(raw) || 0));
+          }
         if (fp.notes !== undefined) values.proposal_notes = cleanRichText(clean(fp.notes));
         if (fp.documentRequirements) await this.saveDocRequirements(conn, applicationId, fp.documentRequirements, by);
       }

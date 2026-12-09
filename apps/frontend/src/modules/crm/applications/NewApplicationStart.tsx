@@ -11,7 +11,7 @@
 import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
 import {masterDisplayValue, masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
-import {formatCompanyName, label} from '@liugong/shared';
+import {companyNameError, formatCompanyName, label, sanitizeCompanyName} from '@liugong/shared';
 import {
   ArrowRight,
   Check,
@@ -559,6 +559,7 @@ export function NewApplicationModal({
 
   // Flow 3: Field-level validation
   const companyMissing = kind === 'NEW' && !companyName.trim();
+  const companyInvalidMsg = kind === 'NEW' && !companyMissing ? companyNameError(companyName) : '';
   const customerMissing = kind === 'EXISTING' && !customerId;
   const branchMissing = branches.length > 0 && !branchCode;
   const picMissing = !mktPicId;
@@ -568,7 +569,7 @@ export function NewApplicationModal({
     setSubmitted(true);
     setApiError('');
 
-    if (companyMissing || customerMissing || branchMissing || picMissing) {
+    if (companyMissing || companyInvalidMsg || customerMissing || branchMissing || picMissing) {
       return;
     }
 
@@ -675,14 +676,17 @@ export function NewApplicationModal({
                   type="text"
                   autoFocus
                   autoComplete="off"
-                  className={`na-control na-text-input ${submitted && companyMissing ? 'is-invalid' : ''}`}
+                  className={`na-control na-text-input ${submitted && (companyMissing || companyInvalidMsg) ? 'is-invalid' : ''}`}
                   placeholder="e.g. PT Maju Bersama"
                   value={companyName}
-                  onChange={e => setCompanyName(formatCompanyName(e.target.value))}
-                  onBlur={() => setCompanyName(prev => formatCompanyName(prev.trim()))}
+                  onChange={e => setCompanyName(formatCompanyName(sanitizeCompanyName(e.target.value)))}
+                  onBlur={() => setCompanyName(prev => formatCompanyName(sanitizeCompanyName(prev).trim()))}
                 />
                 {submitted && companyMissing && (
                   <span className="na-field-error">Company name is required</span>
+                )}
+                {!companyMissing && companyInvalidMsg && (
+                  <span className="na-field-error">{companyInvalidMsg}</span>
                 )}
 
                 {/* Flow 6: Duplicate customer name warning */}

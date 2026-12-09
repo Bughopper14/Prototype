@@ -12,7 +12,6 @@ import {
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {ensure, Problem} from '../../../../core/domain';
 import {recordActivity} from '../../activity/activity-log';
-import {notifyApplicationOwners} from '../../activity/notifications';
 import type {Actor} from '../../../users/auth/session';
 import {ApplicationsService} from '../../applications/applications.service';
 import {LegalRepository} from './legal.repository';
@@ -82,35 +81,9 @@ export class LegalService {
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
       if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
-    const incomingIds = new Set(Array.isArray(legal.deeds) ? legal.deeds.map((d: any) => d.id).filter(Boolean) : []);
-    const deletedDeeds = Array.isArray(legal.deeds)
-      ? ((existing.legal?.deeds || []) as any[]).filter((d: any) => d.id && !incomingIds.has(d.id))
-      : [];
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved, !!existing.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
-    const saved = await this.applications.recordFormChanges(id, existing, 'legal', actor);
-    const actorLabel = actor.name || actor.username || 'Team member';
-    for (const d of deletedDeeds) {
-      const deedLabel = d.deedNumber
-        ? `Deed ${d.deedNumber}`
-        : `${d.type === 'establishment' ? 'Establishment' : 'Amendment'} deed`;
-      await notifyApplicationOwners(
-        id,
-        actor,
-        {
-          applicationId: id,
-          stageCode: existing.workflowStage?.code || null,
-          type: 'DEED',
-          action: 'DELETED',
-          title: `${deedLabel} deleted`,
-          message: `${existing.companyName ? `${existing.companyName} - ` : ''}${deedLabel} deleted by ${actorLabel}`,
-        },
-        [d.createdByUserId],
-        undefined,
-        {includeActor: true},
-      );
-    }
-    return saved;
+    return this.applications.recordFormChanges(id, existing, 'legal', actor);
   }
 
   /** One deed from the approval dialog. */

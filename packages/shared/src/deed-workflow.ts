@@ -1,4 +1,4 @@
-import {validateInput} from './input-validation';
+import {validateInput, validateStakeholderNames} from './input-validation';
 import {legalDeedFields, stakeholderFields} from './fields';
 import {FORM_SECTION} from './form-rules';
 /**
@@ -203,6 +203,7 @@ export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: num
     validateInput(deedData(deed), now, false);
     for (const r of deed.stakeholders) {
       validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'}, now);
+      validateStakeholderNames(r);
       assert(
         [r.firstName, r.lastName, r.name].some(x => String(x || '').trim()),
         'The stakeholder name is required.',

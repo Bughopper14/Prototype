@@ -41,16 +41,18 @@ export function useDocumentChecklist({
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
   const canRequestApproval = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const requestApproval = async (row: ChecklistRow) => {
     if (!row.chkId) return;
     setApprovalBusy(row.chkId);
+    setError('');
     try {
       onChange(await api(`/applications/${a.id}/documents/${row.chkId}/submit-approval`, 'POST', {}));
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(`${row.name} sent for approval`);
       return true;
     } catch (e: any) {
-      notify(e.message || 'Could not ask for approval', 'error');
+      setError(e.message || 'Could not ask for approval');
       return false;
     } finally {
       setApprovalBusy(null);
@@ -74,11 +76,12 @@ export function useDocumentChecklist({
 
   const handleDownloadAll = async () => {
     setZipping(true);
+    setError('');
     try {
       const name = await downloadChecklistZip(a.id);
       notify(`${name} successfully downloaded.`);
     } catch (err: any) {
-      notify(`Failed to download ZIP: ${err.message || 'An error occurred'}`);
+      setError(`Failed to download ZIP: ${err.message || 'An error occurred'}`);
     } finally {
       setZipping(false);
     }
@@ -106,6 +109,7 @@ export function useDocumentChecklist({
 
     const targetRow = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
     setUploadingCode(chkId || docCode);
+    setError('');
     try {
       const checklistId = chkId || targetRow?.chkId || docCode;
       let done = 0;
@@ -128,9 +132,9 @@ export function useDocumentChecklist({
         }
       }
       if (done) onChange(await api(`/applications/${a.id}`));
-      if (failed.length) notify(`${done} files uploaded, ${failed.length} failed (${failed[0]})`, 'error');
+      if (failed.length) setError(`${done} files uploaded, ${failed.length} failed (${failed[0]})`);
     } catch (err: any) {
-      notify(`Failed to upload document: ${err.message || 'An error occurred'}`);
+      setError(`Failed to upload document: ${err.message || 'An error occurred'}`);
     } finally {
       setUploadingCode(null);
       setTargetUpload(null);
@@ -148,6 +152,7 @@ export function useDocumentChecklist({
     if (!ok) return;
 
     setDeletingFileId(fileId);
+    setError('');
     try {
       await api(`/applications/${a.id}/documents/files/${fileId}`, 'DELETE');
       const updatedApp = await api(`/applications/${a.id}`);
@@ -155,13 +160,14 @@ export function useDocumentChecklist({
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(`Document file ${docCode} successfully deleted.`);
     } catch (err: any) {
-      notify(`Failed to delete file: ${err.message || 'An error occurred'}`);
+      setError(`Failed to delete file: ${err.message || 'An error occurred'}`);
     } finally {
       setDeletingFileId(null);
     }
   };
 
   return {
+    error,
     canRequestApproval,
     approvalBusy,
     requestApproval,

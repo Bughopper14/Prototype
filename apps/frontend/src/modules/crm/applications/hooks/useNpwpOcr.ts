@@ -30,7 +30,7 @@ export function useNpwpOcr({
   const [npwpOcrOpen, setNpwpOcrOpen] = useState(false);
 
   const handleApplyNpwpOcr = (extracted: NpwpOcrExtract) => {
-    const npwpVal = (extracted.npwp || extracted.npwpNumber || '').trim();
+    const npwpVal = (extracted.npwp || extracted.npwpNumber || '').replace(/\D/g, '').slice(0, 16);
     if (npwpVal) {
       setCustomerDraft((prev: any) => ({
         ...prev,

@@ -381,13 +381,10 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   const startNewApplication = useCallback(
     (customerId?: string) => {
-      if (!hasAuthority(user, 'CRM_APPLICATION_CREATE')) {
-        notify('Your role is not allowed to create applications.', 'error');
-        return;
-      }
+      if (!hasAuthority(user, 'CRM_APPLICATION_CREATE')) return;
       setNewAppModal({open: true, customerId});
     },
-    [user, notify],
+    [user],
   );
 
   const closeNewApplication = useCallback(() => {

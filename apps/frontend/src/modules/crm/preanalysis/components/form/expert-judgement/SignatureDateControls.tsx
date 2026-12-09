@@ -6,11 +6,14 @@ import {
 } from '@/modules/crm/preanalysis/lib/defaults';
 import {DateInput} from '@/shared/ui/DateInput';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {businessToday} from '@liugong/shared';
 
 export function SignatureDateControls() {
   const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark} =
     usePreAnalysisContext();
   const dateInputValue = toIsoSignatureDate(signatureDateToDisplay);
+  const todayIso = businessToday();
+  const futureError = dateInputValue && dateInputValue > todayIso ? 'Signature Date cannot be future date' : '';
   const todayDisplay = formatSignatureDateDisplay(todayDateStr);
   return (
     <div
@@ -34,6 +37,7 @@ export function SignatureDateControls() {
         <DateInput
           name="signatureDate"
           data-field="signatureDate"
+          max={todayIso}
           value={dateInputValue}
           onValueChange={v => updateField('signatureDate', v)}
           onFocus={highlightAllSignatureDates}
@@ -49,6 +53,11 @@ export function SignatureDateControls() {
             background: '#ffffff',
           }}
         />
+        {futureError && (
+          <small className="input-validation-error" role="alert">
+            {futureError}
+          </small>
+        )}
       </div>
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
         <span

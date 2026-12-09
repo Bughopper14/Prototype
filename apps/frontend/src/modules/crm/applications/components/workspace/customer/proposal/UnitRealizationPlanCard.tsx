@@ -1,5 +1,6 @@
 /** Sub-section 3 of the financing proposal: units to be realized by brand and equipment type. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {onlyKeys} from '@/shared/ui/fields/field-rules';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {FileSpreadsheet} from 'lucide-react';
 import {FORM_SECTION} from '@liugong/shared';
@@ -76,7 +77,10 @@ export function UnitRealizationPlanCard() {
           }));
         };
 
-        const parseQty = (raw: string) => (raw === '' ? '' : parseInt(raw, 10) || 0);
+        const parseQty = (raw: string) => {
+          const d = raw.replace(/\D/g, '');
+          return d === '' ? '' : parseInt(d, 10) || 0;
+        };
 
         return (
           <div style={{overflowX: 'auto'}}>
@@ -146,6 +150,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.lgHe ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetLgHe', 'proposal')}
+                      onKeyDown={onlyKeys('digits')}
                       onChange={e => updatePlan({lgHe: parseQty(e.target.value)})}
                     />
                   </td>
@@ -167,6 +172,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.lgTruck ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetLgTruck', 'proposal')}
+                      onKeyDown={onlyKeys('digits')}
                       onChange={e => updatePlan({lgTruck: parseQty(e.target.value)})}
                     />
                   </td>
@@ -217,6 +223,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.nlgHe ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetNlgHe', 'proposal')}
+                      onKeyDown={onlyKeys('digits')}
                       onChange={e => updatePlan({nlgHe: parseQty(e.target.value)})}
                     />
                   </td>
@@ -238,6 +245,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.nlgTruck ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetNlgTruck', 'proposal')}
+                      onKeyDown={onlyKeys('digits')}
                       onChange={e => updatePlan({nlgTruck: parseQty(e.target.value)})}
                     />
                   </td>

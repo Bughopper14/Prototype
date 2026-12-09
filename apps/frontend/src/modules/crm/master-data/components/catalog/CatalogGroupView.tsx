@@ -72,6 +72,7 @@ export function CatalogGroupView({
     }
   }, [externalAddTrigger]);
 
+  const [error, setError] = useState('');
   const rawList = data[groupKey] || [];
   const allItems = useMemo(() => {
     if (!sortable) return rawList;
@@ -153,6 +154,7 @@ export function CatalogGroupView({
     const [moved] = order.splice(fromIndex, 1);
     order.splice(toIndex, 0, moved);
     savingOrder.current = true;
+    setError('');
     try {
       await saveGroupWithRetry(catalog => ({
         ...catalog,
@@ -161,7 +163,7 @@ export function CatalogGroupView({
       notify('Order updated');
       void loadUsage();
     } catch (e: any) {
-      notify('Failed to reorder: ' + (e?.message || 'Unknown error'), 'error');
+      setError('Failed to reorder: ' + (e?.message || 'Unknown error'));
     } finally {
       savingOrder.current = false;
     }
@@ -171,13 +173,14 @@ export function CatalogGroupView({
     if (!canManage || !hasActiveToggle || togglingValue) return false;
     const nextActive = !item.active;
     setTogglingValue(item.value);
+    setError('');
     try {
       await saveItemWithRetry({...item, active: nextActive});
       notify(`"${item.name}" ${nextActive ? 'activated' : 'deactivated'}`);
       await loadUsage();
       return true;
     } catch (e: any) {
-      notify('Failed to update status: ' + (e?.message || 'Unknown error'), 'error');
+      setError('Failed to update status: ' + (e?.message || 'Unknown error'));
       return false;
     } finally {
       setTogglingValue(null);
@@ -235,6 +238,12 @@ export function CatalogGroupView({
               Add {singular}
             </button>
           )}
+        </div>
+      )}
+
+      {error && (
+        <div className="error" role="alert" style={{marginBottom: 12}}>
+          {error}
         </div>
       )}
 

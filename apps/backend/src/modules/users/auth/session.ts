@@ -164,7 +164,7 @@ export async function endOtherSessions(userId: number, exceptSid?: string) {
 export async function endSession(sid: string) {
   if (!pool || !sid) return;
   await pool.execute(
-    `UPDATE ${USER_TABLES.session_logs} SET is_invalidated = 1, logout_time = COALESCE(logout_time, NOW()) WHERE session_id = ?`,
+    `UPDATE ${USER_TABLES.session_logs} SET logout_time = COALESCE(logout_time, NOW()) WHERE session_id = ?`,
     [sid],
   );
 }

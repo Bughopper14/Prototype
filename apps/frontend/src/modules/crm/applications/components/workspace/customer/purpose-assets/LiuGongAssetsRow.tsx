@@ -1,5 +1,6 @@
 /** Table row: LiuGong heavy equipment and trucks. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {onlyKeys} from '@/shared/ui/fields/field-rules';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {assetSummary} from '@/modules/crm/applications/lib/asset-summary';
 import {FORM_SECTION} from '@liugong/shared';
@@ -36,12 +37,14 @@ export function LiuGongAssetsRow() {
           disabled={!canEdit}
           placeholder="0"
           value={draft.assetSummaryHeLiuGong ?? ''}
-          onChange={e =>
+          onKeyDown={onlyKeys('digits')}
+          onChange={e => {
+            const d = e.target.value.replace(/\D/g, '');
             setDraft({
               ...draft,
-              assetSummaryHeLiuGong: e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
-            })
-          }
+              assetSummaryHeLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
+            });
+          }}
           onClick={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
         />
@@ -63,13 +66,14 @@ export function LiuGongAssetsRow() {
           disabled={!canEdit}
           placeholder="0"
           value={draft.assetSummaryTruckLiuGong ?? ''}
-          onChange={e =>
+          onKeyDown={onlyKeys('digits')}
+          onChange={e => {
+            const d = e.target.value.replace(/\D/g, '');
             setDraft({
               ...draft,
-              assetSummaryTruckLiuGong:
-                e.target.value === '' ? '' : parseInt(e.target.value, 10) || 0,
-            })
-          }
+              assetSummaryTruckLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
+            });
+          }}
           onClick={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
           onFocus={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
         />

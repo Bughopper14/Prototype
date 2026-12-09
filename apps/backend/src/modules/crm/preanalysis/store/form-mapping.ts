@@ -10,6 +10,7 @@
  * blank form no input uses (holdingGroup, existingProjects, newProjects, hasExistingProjects, projectNameLocation,
  * starGroupMilestonesNarrative, businessDevBackground, operationalTeamInfo, hasGroupStructure).
  */
+import {businessToday} from '@liugong/shared';
 import {Problem} from '../../../../core/domain';
 import {numText, str} from '../../../../core/domain/normalize';
 import {cleanRichText} from '../../../../core/sanitize-html';
@@ -37,7 +38,7 @@ export function toNumber(v: unknown, label: string, max = 99999999999999999): nu
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /** A date typed in a form field to YYYY-MM-DD: 2026-12-02, 02-Dec-2026, 02/12/2026. Anything else is refused. */
-export function toDate(v: unknown, label: string): string | null {
+export function toDate(v: unknown, label: string, options?: {maxToday?: boolean}): string | null {
   const raw = str(v).trim();
   if (!raw) return null;
   let y: number, m: number, d: number;
@@ -49,7 +50,11 @@ export function toDate(v: unknown, label: string): string | null {
   const date = new Date(Date.UTC(y, m - 1, d));
   if (m < 1 || date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d)
     throw new Problem(422, `${label} must be a valid date.`, [{field: label, detail: `${label} must be a valid date.`}]);
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const iso = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  if (options?.maxToday && iso > businessToday()) {
+    throw new Problem(422, `${label} cannot be future date.`, [{field: label, detail: `${label} cannot be future date.`}]);
+  }
+  return iso;
 }
 
 /**
@@ -175,7 +180,7 @@ export const roleKey = (label: string) => label.replace(/[:\s]+$/g, '').trim().t
 export function toWrite(data: Json): PaWrite {
   const header: Record<string, unknown> = {};
   for (const [key, column] of Object.entries(TEXT_COLUMNS)) header[column] = (RICH_FORM_KEYS as readonly string[]).includes(key) ? richText(data[key]) : text(data[key]);
-  for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label);
+  for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label, key === 'signatureDate' ? {maxToday: true} : undefined);
   for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) {
     const n = toNumber(data[key], label);
     // equity and paid up capital of the customer are never below zero (user, 2026-12-08)
@@ -243,7 +248,7 @@ export function toWrite(data: Json): PaWrite {
       .filter((u: Json) => u && anyFilled({a: u.name, b: u.dateOfBirth}))
       .map((u: Json) => {
         if (str(u.name).trim() === '') throw new Problem(422, 'UBO: enter the name of every UBO.', [{field: 'uboInfo', detail: 'UBO: enter the name of every UBO.'}]);
-        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth')};
+        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth', {maxToday: true})};
       }),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
       .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone}))

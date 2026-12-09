@@ -7,7 +7,10 @@ import type {
   TermsFieldConfig,
   TermsGroupKey,
 } from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
+import {onlyKeys} from '@/shared/ui/fields/field-rules';
 import {FORM_SECTION} from '@liugong/shared';
+
+const DIGITS_ONLY_TERMS_KEYS = new Set(['securityDeposit', 'interestRate', 'tenor']);
 
 const LABEL_STYLE = {
   fontSize: '11px',
@@ -58,6 +61,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
   }
 
   const normalizedValue = field.normalizeValue ? field.normalizeValue(value) : value;
+  const isDigitsOnly = DIGITS_ONLY_TERMS_KEYS.has(field.key);
   const selectOptions =
     field.key === 'paymentMethod' && (master.paymentMethod || []).length > 0
       ? (master.paymentMethod || [])
@@ -129,10 +133,27 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           data-field={field.dataField}
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
+          inputMode={isDigitsOnly ? 'numeric' : undefined}
+          pattern={isDigitsOnly ? '[0-9]*' : undefined}
           value={value}
           disabled={!canProposal}
           onFocus={() => handleTriggerFieldSync(field.dataField, 'proposal')}
-          onChange={e => handleFieldChange(e.target.value)}
+          onKeyDown={isDigitsOnly ? onlyKeys('digits') : undefined}
+          onPaste={
+            isDigitsOnly
+              ? e => {
+                  e.preventDefault();
+                  const pasted = (e.clipboardData.getData('text') || '').replace(/\D/g, '');
+                  if (!pasted) return;
+                  const input = e.currentTarget;
+                  const start = input.selectionStart ?? 0;
+                  const end = input.selectionEnd ?? 0;
+                  const nextVal = (value.slice(0, start) + pasted + value.slice(end)).replace(/\D/g, '');
+                  handleFieldChange(nextVal);
+                }
+              : undefined
+          }
+          onChange={e => handleFieldChange(isDigitsOnly ? e.target.value.replace(/\D/g, '') : e.target.value)}
         />
       )}
     </div>

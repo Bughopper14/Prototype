@@ -7,6 +7,7 @@ import {
   label,
   masterGroups,
   masterKey,
+  sanitizeCompanyName,
   toTitleCase,
   type Field,
 } from '@liugong/shared';
@@ -18,7 +19,9 @@ import {ScanLine} from 'lucide-react';
 import {
   AGE_KEYS,
   applyFieldValue,
+  COMMA_DIGITS_KEYS,
   DIGITS_ONLY_KEYS,
+  formatCommaDigits,
   LETTERS_ONLY_KEYS,
   onlyKeys,
   TITLE_CASE_KEYS,
@@ -74,10 +77,18 @@ export function FieldCell({
   // Dates typed or read by OCR as DD-MM-YYYY / "5 Juli 2001" show in the date input too
   const fieldValue =
     f.type === 'date' ? normalizeBirthDate(cleanVal) || String(cleanVal || '').slice(0, 10) : cleanVal;
-  const isDigitsOnly = DIGITS_ONLY_KEYS.includes(f.key);
+  const isCommaDigits = COMMA_DIGITS_KEYS.includes(f.key);
+  const activeIdType = String(value?.idType || (value?.citizenship === 'FOREIGN' ? 'PASSPORT_KITAS' : 'KTP_NPWP')).toUpperCase();
+  const isKtpNpwpId =
+    (f.key === 'idNumber' || f.key === 'idNumberSecondary') &&
+    (activeIdType === 'KTP_NPWP' || activeIdType === 'KTP' || activeIdType === 'NPWP');
+  const isDigitsOnly = DIGITS_ONLY_KEYS.includes(f.key) || isCommaDigits || isKtpNpwpId;
+  const maxInputLength = ['rt', 'rw'].includes(f.key) ? 3 : isKtpNpwpId || f.key === 'npwp' ? 16 : undefined;
+  const displayValue = isCommaDigits ? formatCommaDigits(fieldValue) : fieldValue;
   const isLettersOnly = LETTERS_ONLY_KEYS.includes(f.key);
   const isTitleCaseField = TITLE_CASE_KEYS.includes(f.key);
-  const formatText = (text: string) => (f.key === 'companyName' ? formatCompanyName(text) : toTitleCase(text));
+  const formatText = (text: string) =>
+    f.key === 'companyName' ? formatCompanyName(sanitizeCompanyName(text)) : toTitleCase(text);
   const isAgeField = AGE_KEYS.includes(f.key);
   const isFieldDisabled = disabled || isAgeField || !!f.locked;
   const ageStyle = isAgeField
@@ -89,12 +100,27 @@ export function FieldCell({
   };
   const fieldError = customErrors?.[f.key] || fieldInputError(f.key, fieldValue);
   const isMaster = f.master !== false && masterGroups.some(g => g.key === masterKey(f.key));
-  const handleKeyDown = isDigitsOnly ? onlyKeys('digits') : isLettersOnly ? onlyKeys('letters') : undefined;
+  const limits = isCommaDigits ? {} : inputLimits(f.key);
+  const isNonNegativeNumber = f.type === 'number' && !isCommaDigits && limits.min !== undefined && Number(limits.min) >= 0;
+  const handleKeyDown = isDigitsOnly
+    ? onlyKeys('digits')
+    : isLettersOnly
+      ? onlyKeys('letters')
+      : isNonNegativeNumber
+        ? (e: React.KeyboardEvent<HTMLInputElement>) => {
+            if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+          }
+        : undefined;
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isAgeField) return;
-    if (isDigitsOnly) {
+    if (isCommaDigits) {
+      const digits = e.target.value.replace(/\D/g, '');
+      e.target.value = formatCommaDigits(digits);
+      update(digits);
+    } else if (isDigitsOnly) {
       let v = e.target.value.replace(/\D/g, '');
       if (['rt', 'rw'].includes(f.key)) v = v.slice(0, 3);
+      else if (isKtpNpwpId || f.key === 'npwp') v = v.slice(0, 16);
       e.target.value = v;
       update(v);
     } else if (isTitleCaseField) {
@@ -106,6 +132,10 @@ export function FieldCell({
     } else if (isLettersOnly) {
       const v = e.target.value.replace(/\d/g, '');
       e.target.value = v;
+      update(v);
+    } else if (isNonNegativeNumber) {
+      const v = e.target.value.replace(/-/g, '');
+      if (v !== e.target.value) e.target.value = v;
       update(v);
     } else {
       update(e.target.value);
@@ -132,8 +162,9 @@ export function FieldCell({
           if (isDigitsOnly) nextVal = nextVal.replace(/\D/g, '');
           if (isLettersOnly) nextVal = nextVal.replace(/\d/g, '');
           if (['rt', 'rw'].includes(f.key)) nextVal = nextVal.slice(0, 3);
+          else if (isKtpNpwpId || f.key === 'npwp') nextVal = nextVal.slice(0, 16);
           if (isTitleCaseField) nextVal = formatText(nextVal);
-          input.value = nextVal;
+          input.value = isCommaDigits ? formatCommaDigits(nextVal) : nextVal;
           update(nextVal);
         }
       : undefined;
@@ -267,20 +298,20 @@ export function FieldCell({
             disabled={isFieldDisabled}
             readOnly={isAgeField}
             style={ageStyle}
-            type={f.type || 'text'}
+            type={isCommaDigits ? 'text' : f.type || 'text'}
             inputMode={isDigitsOnly ? 'numeric' : undefined}
-            pattern={isDigitsOnly ? '[0-9]*' : undefined}
-            maxLength={['rt', 'rw'].includes(f.key) ? 3 : undefined}
+            pattern={isDigitsOnly && !isCommaDigits ? '[0-9]*' : undefined}
+            maxLength={maxInputLength}
             onFocus={() => {
               if (onFieldFocus) onFieldFocus(f.key, section);
             }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             onBlur={handleBlur}
-            step={f.type === 'number' ? '0.01' : undefined}
-            {...inputLimits(f.key)}
+            step={f.type === 'number' && !isCommaDigits ? '0.01' : undefined}
+            {...limits}
             aria-invalid={!!fieldError}
-            value={fieldValue}
+            value={displayValue}
             onChange={handleInputChange}
           />
           <span>{f.unit}</span>
@@ -306,9 +337,9 @@ export function FieldCell({
           disabled={isFieldDisabled}
           readOnly={isAgeField}
           style={ageStyle}
-          type={f.type || 'text'}
+          type={isCommaDigits ? 'text' : f.type || 'text'}
           inputMode={isDigitsOnly ? 'numeric' : undefined}
-          pattern={isDigitsOnly ? '[0-9]*' : undefined}
+          pattern={isDigitsOnly && !isCommaDigits ? '[0-9]*' : undefined}
           maxLength={['rt', 'rw'].includes(f.key) ? 3 : undefined}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
@@ -316,10 +347,10 @@ export function FieldCell({
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           onBlur={handleBlur}
-          step={f.type === 'number' ? '0.01' : undefined}
-          {...inputLimits(f.key)}
+          step={f.type === 'number' && !isCommaDigits ? '0.01' : undefined}
+          {...(isCommaDigits ? {} : inputLimits(f.key))}
           aria-invalid={!!fieldError}
-          value={fieldValue}
+          value={displayValue}
           onChange={handleInputChange}
         />
       )}

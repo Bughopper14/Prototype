@@ -2,7 +2,14 @@
 import type {ReactNode} from 'react';
 import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
 
-export type EntryCardField = {key: string; label: string; type?: 'text' | 'number' | 'date'};
+export type EntryCardField = {
+  key: string;
+  label: string;
+  type?: 'text' | 'number' | 'date';
+  min?: string;
+  max?: string;
+  validate?: (value: string) => string;
+};
 
 const LABEL = {fontSize: '0.68rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '2px'} as const;
 
@@ -62,19 +69,30 @@ export function EntryCards({
               <span style={{fontSize: '0.7rem', fontWeight: 700, color: '#475569'}}>#{idx + 1}</span>
               {list.length > 1 && <DeleteEntryButton title={`Delete this ${itemName}`} onClick={() => onChange(list.filter((_, i) => i !== idx))} />}
             </div>
-            {fields.map(f => (
-              <div key={f.key}>
-                <label style={LABEL}>{f.label}</label>
-                <EntryInput
-                  size="row"
-                  type={f.type}
-                  dataField={dataField}
-                  value={valueOf ? valueOf(f, row) : row[f.key] || ''}
-                  onChange={v => set(idx, f.key, f.type === 'number' ? Number(v) || 0 : v)}
-                  onFocus={onFocus}
-                />
-              </div>
-            ))}
+            {fields.map(f => {
+              const val = valueOf ? valueOf(f, row) : row[f.key] || '';
+              const err = f.validate ? f.validate(String(val ?? '')) : '';
+              return (
+                <div key={f.key}>
+                  <label style={LABEL}>{f.label}</label>
+                  <EntryInput
+                    size="row"
+                    type={f.type}
+                    dataField={dataField}
+                    min={f.min}
+                    max={f.max}
+                    value={val}
+                    onChange={v => set(idx, f.key, f.type === 'number' ? Number(v) || 0 : v)}
+                    onFocus={onFocus}
+                  />
+                  {err && (
+                    <small className="input-validation-error" role="alert">
+                      {err}
+                    </small>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>

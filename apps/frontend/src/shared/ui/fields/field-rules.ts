@@ -4,8 +4,16 @@ import {resetMasterChildren, resolveWilayahUpwards, type useMasterData} from '@/
 import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
 import type {Field} from '@liugong/shared';
 
-export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw'];
-export const LETTERS_ONLY_KEYS = ['repaymentSource'];
+export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw', 'npwp'];
+export const COMMA_DIGITS_KEYS = ['depositedCapital', 'primaryCapital'];
+export const LETTERS_ONLY_KEYS = ['repaymentSource', 'firstName', 'middleName', 'lastName', 'placeOfBirth', 'picName'];
+
+export function formatCommaDigits(v: unknown): string {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  const digits = s.replace(/\.0+$/, '').replace(/\D/g, '');
+  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+}
 export const TITLE_CASE_KEYS = [
   'companyName',
   'mainBusiness',
@@ -70,7 +78,7 @@ export function applyFieldValue({
   raw: string;
   master: ReturnType<typeof useMasterData>;
 }) {
-  const isDigitsOnly = DIGITS_ONLY_KEYS.includes(f.key);
+  const isDigitsOnly = DIGITS_ONLY_KEYS.includes(f.key) || COMMA_DIGITS_KEYS.includes(f.key);
   const isLettersOnly = LETTERS_ONLY_KEYS.includes(f.key);
   const clean = isDigitsOnly ? raw.replace(/\D/g, '') : isLettersOnly ? raw.replace(/\d/g, '') : raw;
   const sanitized = ['rt', 'rw'].includes(f.key) ? clean.slice(0, 3) : clean;

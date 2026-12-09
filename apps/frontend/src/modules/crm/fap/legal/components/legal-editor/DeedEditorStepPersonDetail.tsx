@@ -33,6 +33,7 @@ import {
   documentAcceptAttr,
   documentFileBadgeInfo,
   FORM_SECTION,
+  stakeholderIdError,
   formatDocumentFileTypes,
   isImageDocumentFile,
   stakeholderFields,
@@ -58,7 +59,7 @@ function mergeNpwpNumberOnly(base: any, extracted: any, dataUrl: string, f: {nam
   const storedName = extracted?.fileName || f.name;
   const storedPath = extracted?.documentPath || undefined;
   const ocrId = extracted?.ocrRecordId || undefined;
-  const npwpNum = extracted?.npwpNumber || extracted?.rawNpwp || '';
+  const npwpNum = String(extracted?.npwpNumber || extracted?.rawNpwp || '').replace(/\D/g, '').slice(0, 16);
   return {
     ...base,
     idType: 'KTP_NPWP',
@@ -316,6 +317,7 @@ export function DeedEditorStepPersonDetail({
   const shareExceeded = roundedTotal > 100 || currentShare > 100;
 
   const fieldCustomErrors: Record<string, string> = {
+    ...stakeholderIdError(curVal),
     ...(shareExceeded
       ? {
           sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,

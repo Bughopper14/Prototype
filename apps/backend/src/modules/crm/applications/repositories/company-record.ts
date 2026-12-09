@@ -8,14 +8,15 @@ import {placeholders} from '../../../../core/db/placeholders';
 type Db = Pick<PoolConnection, 'query'>;
 
 /** Trims text, turns '' into NULL, keeps dates as YYYY-MM-DD and numbers as integers (0 when empty). Objects and arrays are refused (422). */
-export function clean(value: any, type: 'text' | 'date' | 'int' = 'text') {
-  if (value === undefined || value === null) return type === 'int' ? 0 : null;
+export function clean(value: any, type: 'text' | 'date' | 'int' | 'nullableInt' = 'text') {
+  if (value === undefined || value === null || (type === 'nullableInt' && String(value).trim() === ''))
+    return type === 'int' ? 0 : null;
   // An object or array is never a field value; String() would store it as "[object Object]" or "a,b".
   if (typeof value === 'object' && !(value instanceof Date))
     throw Object.assign(new Error('The value must be text or a number.'), {status: 422});
-  if (type === 'int') {
+  if (type === 'int' || type === 'nullableInt') {
     const n = Number(value);
-    return Number.isFinite(n) ? Math.trunc(n) : 0;
+    return Number.isFinite(n) ? Math.trunc(n) : type === 'int' ? 0 : null;
   }
   if (value instanceof Date) {
     const y = value.getFullYear();
@@ -55,10 +56,10 @@ const PROFILE_COLUMNS = [
   ['repaymentSource', 'repayment_source', 'text'],
   ['latestDeedNo', 'latest_deed_no', 'text'],
   ['latestDeedDate', 'latest_deed_date', 'date'],
-  ['assetSummaryHeLiuGong', 'asset_he_liugong', 'int'],
-  ['assetSummaryTruckLiuGong', 'asset_truck_liugong', 'int'],
-  ['assetSummaryHeNonLiuGong', 'asset_he_non_liugong', 'int'],
-  ['assetSummaryTruckNonLiuGong', 'asset_truck_non_liugong', 'int'],
+  ['assetSummaryHeLiuGong', 'asset_he_liugong', 'nullableInt'],
+  ['assetSummaryTruckLiuGong', 'asset_truck_liugong', 'nullableInt'],
+  ['assetSummaryHeNonLiuGong', 'asset_he_non_liugong', 'nullableInt'],
+  ['assetSummaryTruckNonLiuGong', 'asset_truck_non_liugong', 'nullableInt'],
 ] as const;
 
 /** Columns that only crm_fap_application_profiles has (the directory of customers lost them). */
@@ -111,6 +112,7 @@ export class CompanyRecordMapper {
   const experience = experienceFromEstablishmentDate(out.establishment_date);
   out.experience_years = clean(experience.experienceYears ?? profile.experienceYears, 'int');
   out.experience_months = clean(experience.experienceMonths ?? profile.experienceMonths, 'int');
+  if (out.npwp) out.npwp = String(out.npwp).replace(/\D/g, '').slice(0, 16) || null;
   // The customer directory (crm_master_business_partners) does not keep the data of one application: these columns exist only on the profile.
   if (emailColumn === 'email') for (const column of PROFILE_ONLY) delete out[column];
   return out;
@@ -123,7 +125,7 @@ export class CompanyRecordMapper {
   for (const [key, column] of CUSTOMER_COLUMNS) customer[key] = row[column] ?? null;
   customer.companyType = await ids.codeOf('businessCategory', row.business_category_id);
   const profile: Record<string, any> = {};
-  for (const [key, column, type] of PROFILE_COLUMNS) profile[key] = row[column] ?? (type === 'int' ? 0 : null);
+  for (const [key, column] of PROFILE_COLUMNS) profile[key] = row[column] ?? null;
   profile.province = row.province_id ?? null;
   profile.city = row.city_id ?? null;
   profile.district = row.district_id ?? null;

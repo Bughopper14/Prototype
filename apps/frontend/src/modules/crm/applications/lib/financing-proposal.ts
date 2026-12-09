@@ -111,15 +111,18 @@ export function mergedProposal(draft: any) {
 }
 
 /** Profile values of sections 05, 07 and 08 that are saved with the customer profile. */
+const optNonNegInt = (v: unknown) =>
+  v === '' || v === null || v === undefined ? null : Math.max(0, Math.trunc(Number(v) || 0));
+
 export function proposalProfileValues(draft: any) {
   return {
     financingProposalJson: JSON.stringify(draft.financingProposal || {}),
     referenceComments: draft.referenceComments || '',
     financialAudited: Boolean(draft.financialAudited),
     financingPurposeDetail: draft.financingPurposeDetail || '',
-    assetSummaryHeLiuGong: Number(draft.assetSummaryHeLiuGong) || 0,
-    assetSummaryTruckLiuGong: Number(draft.assetSummaryTruckLiuGong) || 0,
-    assetSummaryHeNonLiuGong: Number(draft.assetSummaryHeNonLiuGong) || 0,
-    assetSummaryTruckNonLiuGong: Number(draft.assetSummaryTruckNonLiuGong) || 0,
+    assetSummaryHeLiuGong: optNonNegInt(draft.assetSummaryHeLiuGong),
+    assetSummaryTruckLiuGong: optNonNegInt(draft.assetSummaryTruckLiuGong),
+    assetSummaryHeNonLiuGong: optNonNegInt(draft.assetSummaryHeNonLiuGong),
+    assetSummaryTruckNonLiuGong: optNonNegInt(draft.assetSummaryTruckNonLiuGong),
   };
 }

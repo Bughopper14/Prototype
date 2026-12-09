@@ -23,7 +23,13 @@ export function SessionsTab({
         s.session_id,
         s.username,
         s.app_name || 'Portal Apps',
-        s.is_invalidated ? 'Force Logged Out' : s.logout_time ? fmt(s.logout_time) : s.is_expired ? 'Expired' : 'Active',
+        s.is_invalidated
+          ? 'Force Logged Out'
+          : s.logout_time
+            ? `User Logout (${fmt(s.logout_time)})`
+            : s.is_expired
+              ? 'Expired'
+              : 'Active',
         fmt(s.login_time),
       ]),
     [data.sessions, search],
@@ -87,7 +93,10 @@ export function SessionsTab({
                     {s.is_invalidated ? (
                       <span className="um-pill solid-danger">Force Logged Out</span>
                     ) : s.logout_time ? (
-                      <small>{fmt(s.logout_time)}</small>
+                      <span style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+                        <span className="um-pill secondary">User Logout</span>
+                        <small>{fmt(s.logout_time)}</small>
+                      </span>
                     ) : s.is_expired ? (
                       <span className="um-pill secondary">Expired</span>
                     ) : (

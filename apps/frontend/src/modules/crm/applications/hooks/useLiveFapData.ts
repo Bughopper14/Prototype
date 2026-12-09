@@ -18,72 +18,95 @@ export function useLiveFapData({
   draft: any;
   a: any;
 }) {
+  const firstDefined = (...vals: any[]) => {
+    for (const v of vals) {
+      if (v !== undefined && v !== null) return v;
+    }
+    return '';
+  };
+
+  const firstOwned = (sources: Array<[any, string]>) => {
+    for (const [obj, key] of sources) {
+      if (obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
+        return obj[key] ?? '';
+      }
+    }
+    return '';
+  };
+
   const liveCompanyName = String(
-    draft.customer?.companyName ||
-      customerDraft.companyName ||
-      draft.companyName ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.companyName : '') ||
-      a.customer?.companyName ||
-      a.companyName ||
-      '',
+    firstDefined(
+      draft.customer?.companyName,
+      customerDraft.companyName,
+      draft.companyName,
+      customerCategory === 'EXISTING' ? selectedCustomer?.companyName : undefined,
+      a.customer?.companyName,
+      a.companyName,
+    ),
   ).trim();
 
   const liveCompanyType = String(
-    draft.customer?.companyType ||
-      customerDraft.companyType ||
-      draft.companyType ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.companyType : '') ||
-      a.customer?.companyType ||
-      '',
+    firstDefined(
+      draft.customer?.companyType,
+      customerDraft.companyType,
+      draft.companyType,
+      customerCategory === 'EXISTING' ? selectedCustomer?.companyType : undefined,
+      a.customer?.companyType,
+    ),
   ).trim();
 
   const liveNib = String(
-    draft.customer?.nib ||
-      customerDraft.nib ||
-      draft.nib ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.nib : '') ||
-      a.customer?.nib ||
-      '',
+    firstOwned([
+      [draft.customer, 'nib'],
+      [customerDraft, 'nib'],
+      [draft, 'nib'],
+      [customerCategory === 'EXISTING' ? selectedCustomer : null, 'nib'],
+      [a.customer, 'nib'],
+    ]),
   ).trim();
 
   const liveNpwp = (() => {
     const raw = String(
-      draft.customer?.npwp ||
-        customerDraft.npwp ||
-        draft.npwp ||
-        (customerCategory === 'EXISTING' ? selectedCustomer?.npwp : '') ||
-        a.customer?.npwp ||
-        '',
+      firstOwned([
+        [draft.customer, 'npwp'],
+        [customerDraft, 'npwp'],
+        [draft, 'npwp'],
+        [customerCategory === 'EXISTING' ? selectedCustomer : null, 'npwp'],
+        [a.customer, 'npwp'],
+      ]),
     ).trim();
     // If it contains only zeros (e.g. '000000000000000'), treat as empty
     return /^0+$/.test(raw) ? '' : raw;
   })();
 
   const liveEstablishmentActNo = String(
-    draft.customer?.establishmentActNo ||
-      customerDraft.establishmentActNo ||
-      draft.establishmentActNo ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.establishmentActNo : '') ||
-      a.customer?.establishmentActNo ||
-      '',
+    firstOwned([
+      [draft.customer, 'establishmentActNo'],
+      [customerDraft, 'establishmentActNo'],
+      [draft, 'establishmentActNo'],
+      [customerCategory === 'EXISTING' ? selectedCustomer : null, 'establishmentActNo'],
+      [a.customer, 'establishmentActNo'],
+    ]),
   ).trim();
 
   const liveEstablishmentDate = String(
-    draft.customer?.establishmentDate ||
-      customerDraft.establishmentDate ||
-      draft.establishmentDate ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.establishmentDate : '') ||
-      a.customer?.establishmentDate ||
-      '',
+    firstOwned([
+      [draft.customer, 'establishmentDate'],
+      [customerDraft, 'establishmentDate'],
+      [draft, 'establishmentDate'],
+      [customerCategory === 'EXISTING' ? selectedCustomer : null, 'establishmentDate'],
+      [a.customer, 'establishmentDate'],
+    ]),
   ).trim();
 
   const liveNibDate = String(
-    draft.customer?.nibDate ||
-      customerDraft.nibDate ||
-      draft.nibDate ||
-      (customerCategory === 'EXISTING' ? selectedCustomer?.nibDate : '') ||
-      a.customer?.nibDate ||
-      '',
+    firstOwned([
+      [draft.customer, 'nibDate'],
+      [customerDraft, 'nibDate'],
+      [draft, 'nibDate'],
+      [customerCategory === 'EXISTING' ? selectedCustomer : null, 'nibDate'],
+      [a.customer, 'nibDate'],
+    ]),
   ).trim();
 
   // Deed number/date and shareholders on the sheet follow the latest deed in Legal
