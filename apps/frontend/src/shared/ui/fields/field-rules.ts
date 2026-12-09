@@ -4,7 +4,7 @@ import {resetMasterChildren, resolveWilayahUpwards, type useMasterData} from '@/
 import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
 import type {Field} from '@liugong/shared';
 
-export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw', 'npwp'];
+export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw', 'npwp', 'establishmentActNo', 'deedNumber'];
 export const COMMA_DIGITS_KEYS = ['depositedCapital', 'primaryCapital'];
 export const LETTERS_ONLY_KEYS = ['repaymentSource', 'firstName', 'middleName', 'lastName', 'placeOfBirth', 'picName'];
 

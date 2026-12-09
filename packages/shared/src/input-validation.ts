@@ -491,7 +491,7 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
     ['email', 'companyEmail', 'picEmail'].includes(key) &&
     !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(text)
   )
-    return 'Email must be a valid company email (e.g. name@company.com).';
+    return 'Email must be a valid company email';
   if (key === 'website' && !isValidWebsite(text))
     return 'Website must be a valid URL or domain (e.g. https://company.com or www.company.com).';
   if (key === 'companyName') return companyNameError(text);
@@ -505,6 +505,7 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
   if (['rt', 'rw'].includes(key) && !/^\d{1,3}$/.test(text)) return 'Must be 1–3 digits';
   if (key === 'nib' && !/^\d{13}$/.test(text)) return 'Must be 13 digits';
   if (key === 'npwp' && !/^\d{15,16}$/.test(text)) return 'Must be 15 or 16 digits';
+  if (['establishmentActNo', 'deedNumber'].includes(key) && !/^\d+$/.test(text)) return 'Must contain digits only';
   return '';
 }
 export function validateInput(value: any, now = new Date(), requireCompleteOwnership = false): void {

@@ -8,12 +8,32 @@ import {DateInput} from '@/shared/ui/DateInput';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {businessToday} from '@liugong/shared';
 
+const toIsoDay = (raw: unknown): string | null => {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw ?? '').trim());
+  return match ? match[1] : null;
+};
+
 export function SignatureDateControls() {
-  const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark} =
+  const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark, props} =
     usePreAnalysisContext();
   const dateInputValue = toIsoSignatureDate(signatureDateToDisplay);
   const todayIso = businessToday();
-  const futureError = dateInputValue && dateInputValue > todayIso ? 'Signature Date cannot be future date' : '';
+  const companyEstablishedDate =
+    toIsoDay(props.application?.establishmentDate) ||
+    toIsoDay(props.application?.customer?.establishmentDate) ||
+    toIsoDay(props.customer?.establishmentDate) ||
+    toIsoDay(props.application?.nibDate) ||
+    toIsoDay(props.application?.customer?.nibDate) ||
+    toIsoDay(props.customer?.nibDate);
+  const minIso = companyEstablishedDate && companyEstablishedDate >= '1900-01-01' ? companyEstablishedDate : '1900-01-01';
+  const dateError =
+    dateInputValue && dateInputValue > todayIso
+      ? 'Signature Date cannot be future date'
+      : dateInputValue && dateInputValue < minIso
+        ? companyEstablishedDate
+          ? `Signature Date cannot be earlier than company establishment date (${minIso})`
+          : 'Signature Date cannot be before 1900-01-01'
+        : '';
   const todayDisplay = formatSignatureDateDisplay(todayDateStr);
   return (
     <div
@@ -37,6 +57,7 @@ export function SignatureDateControls() {
         <DateInput
           name="signatureDate"
           data-field="signatureDate"
+          min={minIso}
           max={todayIso}
           value={dateInputValue}
           onValueChange={v => updateField('signatureDate', v)}
@@ -53,9 +74,9 @@ export function SignatureDateControls() {
             background: '#ffffff',
           }}
         />
-        {futureError && (
+        {dateError && (
           <small className="input-validation-error" role="alert">
-            {futureError}
+            {dateError}
           </small>
         )}
       </div>

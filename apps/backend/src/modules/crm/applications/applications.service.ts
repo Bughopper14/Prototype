@@ -2288,9 +2288,9 @@ export class ApplicationsService {
     const name = d.deed_number ? ` ${d.deed_number}` : '';
     if (!Number(d.n)) {
       ensure(d.deed_type !== 'ESTABLISHMENT', `Deed${name} has no stakeholder in the database. Add at least one stakeholder and save, then try again.`, 422);
-      return;
+    } else {
+      ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
     }
-    ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
     const [storedLegal, legalRules] = await Promise.all([
       this.legalData.read(id),
       this.legalData.mandatoryLegalKeys(id),

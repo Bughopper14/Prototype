@@ -53,16 +53,45 @@ export function ClearableSelect({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(120, Math.min(260, (openUp ? spaceAbove : spaceBelow) - 8));
+    const inOverlay = Boolean(
+      el.closest('.modal-scrim, .modal-overlay, .modal-backdrop, .r1-modal-backdrop, .r1-drawer-backdrop, .wf-scrim, [role="dialog"]'),
+    );
+
+    let boundsTop = 0;
+    let boundsBottom = window.innerHeight;
+    if (!inOverlay) {
+      const navbar = document.querySelector('.crm-top-navbar');
+      if (navbar) boundsTop = Math.max(boundsTop, navbar.getBoundingClientRect().bottom);
+      const bottomBar = document.querySelector('.form-bottom-actions') || document.querySelector('footer');
+      if (bottomBar) boundsBottom = Math.min(boundsBottom, bottomBar.getBoundingClientRect().top);
+    }
+
+    let parent: HTMLElement | null = el.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      const oy = getComputedStyle(parent).overflowY;
+      if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
+        const pRect = parent.getBoundingClientRect();
+        boundsTop = Math.max(boundsTop, pRect.top);
+        boundsBottom = Math.min(boundsBottom, pRect.bottom);
+      }
+      parent = parent.parentElement;
+    }
+
+    const top = rect.bottom + 1;
+    const menuH = Math.min(260, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || 260);
+    const clipTop = Math.max(0, boundsTop - top);
+    const clipBottom = Math.max(0, top + menuH - boundsBottom);
+    const hidden = top >= boundsBottom || top + menuH <= boundsTop || clipTop + clipBottom >= menuH;
+
     setMenuStyle({
       position: 'fixed',
       left: rect.left,
       width: rect.width,
-      maxHeight,
-      ...(openUp ? {bottom: window.innerHeight - rect.top + 1} : {top: rect.bottom + 1}),
+      maxHeight: 260,
+      top,
+      clipPath: `inset(${clipTop}px 0px ${clipBottom}px 0px)`,
+      ...(hidden ? {opacity: 0, pointerEvents: 'none'} : {}),
+      ...(inOverlay ? {zIndex: 99999} : {}),
     });
   };
 

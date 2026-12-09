@@ -1097,6 +1097,9 @@ main {
   margin-bottom: 9px;
 }
 footer {
+  position: relative;
+  z-index: 88;
+  background: var(--bg, #f8fafc);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6257,6 +6260,8 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
 
 /* Bottom Action Bar for Detail Form */
 .form-bottom-actions {
+  position: relative;
+  z-index: 88;
   display: flex;
   align-items: center;
   justify-content: space-between;

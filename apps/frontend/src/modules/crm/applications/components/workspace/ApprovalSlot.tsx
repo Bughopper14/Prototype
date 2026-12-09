@@ -31,6 +31,7 @@ type Props = {
   onOpenApproval: () => void;
   /** When given, "Request approval" first asks this (the confirm dialog of the screen), which calls the function it receives to really send. */
   confirmSubmit?: (send: () => void) => void;
+  onError?: (message: string) => void;
 };
 
 const stateOf = (steps: Step[]) =>
@@ -42,7 +43,7 @@ const stateOf = (steps: Step[]) =>
         ? 'APPROVED'
         : 'OPEN';
 
-export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval, confirmSubmit}: Props) {
+export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval, confirmSubmit, onError}: Props) {
   const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -66,12 +67,15 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
   const run = async (path: string, body: any, done: string) => {
     setBusy(true);
     setError('');
+    onError?.('');
     try {
       onChange(await api(path, 'POST', body));
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
       notify(done);
     } catch (e: any) {
-      setError(e.message || 'Could not complete this');
+      const msg = e.message || 'Could not complete this';
+      setError(msg);
+      onError?.(msg);
     } finally {
       setBusy(false);
     }
@@ -144,7 +148,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
           <ShieldCheck size={14} /> Review &amp; decide
         </button>
       )}
-      {error && (
+      {error && !onError && (
         <small className="input-validation-error" role="alert" style={{display: 'block'}}>
           {error}
         </small>

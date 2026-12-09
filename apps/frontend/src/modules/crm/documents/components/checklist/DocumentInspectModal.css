@@ -238,8 +238,6 @@
   overflow: auto;
   padding: 12px;
   display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .doc-inspect-preview-iframe {
@@ -252,7 +250,9 @@
 }
 
 .doc-inspect-preview-img {
-  max-width: 100%;
+  max-width: none;
+  margin: auto;
+  flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background: #ffffff;

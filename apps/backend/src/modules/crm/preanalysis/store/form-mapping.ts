@@ -38,7 +38,7 @@ export function toNumber(v: unknown, label: string, max = 99999999999999999): nu
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /** A date typed in a form field to YYYY-MM-DD: 2026-12-02, 02-Dec-2026, 02/12/2026. Anything else is refused. */
-export function toDate(v: unknown, label: string, options?: {maxToday?: boolean}): string | null {
+export function toDate(v: unknown, label: string, options?: {minDate?: string; minDateMessage?: string; maxToday?: boolean}): string | null {
   const raw = str(v).trim();
   if (!raw) return null;
   let y: number, m: number, d: number;
@@ -51,6 +51,10 @@ export function toDate(v: unknown, label: string, options?: {maxToday?: boolean}
   if (m < 1 || date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d)
     throw new Problem(422, `${label} must be a valid date.`, [{field: label, detail: `${label} must be a valid date.`}]);
   const iso = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  if (options?.minDate && iso < options.minDate) {
+    const msg = options.minDateMessage || `${label} cannot be before ${options.minDate}.`;
+    throw new Problem(422, msg, [{field: label, detail: msg}]);
+  }
   if (options?.maxToday && iso > businessToday()) {
     throw new Problem(422, `${label} cannot be future date.`, [{field: label, detail: `${label} cannot be future date.`}]);
   }
@@ -177,10 +181,18 @@ export const roleFieldKey = (code: string) => code.toLowerCase().replace(/-([a-z
 /** The role text of a signature block without its trailing colon: "Propose by :" -> "propose by". */
 export const roleKey = (label: string) => label.replace(/[:\s]+$/g, '').trim().toLowerCase();
 
-export function toWrite(data: Json): PaWrite {
+export function toWrite(data: Json, options?: {companyEstablishedDate?: string | null}): PaWrite {
   const header: Record<string, unknown> = {};
+  const estDate = options?.companyEstablishedDate && options.companyEstablishedDate >= '1900-01-01' ? options.companyEstablishedDate : null;
+  const sigMinDate = estDate || '1900-01-01';
+  const sigMinMsg = estDate ? `Signature date cannot be earlier than company establishment date (${estDate}).` : 'Signature date cannot be before 1900-01-01.';
   for (const [key, column] of Object.entries(TEXT_COLUMNS)) header[column] = (RICH_FORM_KEYS as readonly string[]).includes(key) ? richText(data[key]) : text(data[key]);
-  for (const [key, [column, label]] of Object.entries(DATE_COLUMNS)) header[column] = toDate(data[key], label, key === 'signatureDate' ? {maxToday: true} : undefined);
+  for (const [key, [column, label]] of Object.entries(DATE_COLUMNS))
+    header[column] = toDate(
+      data[key],
+      label,
+      key === 'signatureDate' ? {minDate: sigMinDate, minDateMessage: sigMinMsg, maxToday: true} : undefined,
+    );
   for (const [key, [column, label]] of Object.entries(AMOUNT_COLUMNS)) {
     const n = toNumber(data[key], label);
     // equity and paid up capital of the customer are never below zero (user, 2026-12-08)
@@ -248,7 +260,7 @@ export function toWrite(data: Json): PaWrite {
       .filter((u: Json) => u && anyFilled({a: u.name, b: u.dateOfBirth}))
       .map((u: Json) => {
         if (str(u.name).trim() === '') throw new Problem(422, 'UBO: enter the name of every UBO.', [{field: 'uboInfo', detail: 'UBO: enter the name of every UBO.'}]);
-        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth', {maxToday: true})};
+        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth', {minDate: '1900-01-01', maxToday: true})};
       }),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
       .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone}))

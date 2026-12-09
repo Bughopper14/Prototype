@@ -161,7 +161,10 @@ export class PreAnalysisService {
     if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
 
-    const write = toWrite(data);
+    const estMatch = /^(\d{4}-\d{2}-\d{2})/.exec(
+      String(app.establishmentDate || app.customer?.establishmentDate || app.nibDate || app.customer?.nibDate || '').trim(),
+    );
+    const write = toWrite(data, {companyEstablishedDate: estMatch ? estMatch[1] : null});
     const files = await this.storeFiles(app.applicationNumber || app.application_number || id, data, stored);
     Object.assign(write.header, files.columns);
 

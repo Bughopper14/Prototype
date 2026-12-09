@@ -639,7 +639,7 @@ th.fap-preview-sync-highlight,
   border-radius: 2px;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
   overflow-y: auto;
-  z-index: 99999;
+  z-index: 85;
   padding: 2px 0;
 }
 

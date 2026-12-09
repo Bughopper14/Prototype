@@ -99,6 +99,43 @@ export function DocumentInspectModal({
   const [confirming, setConfirming] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [draggingCanvas, setDraggingCanvas] = useState(false);
+  const panStateRef = useRef<{el: HTMLDivElement; startX: number; startY: number; scrollLeft: number; scrollTop: number} | null>(null);
+
+  useEffect(() => {
+    if (!draggingCanvas) return;
+    const onMove = (e: MouseEvent) => {
+      const s = panStateRef.current;
+      if (!s) return;
+      s.el.scrollLeft = s.scrollLeft - (e.clientX - s.startX);
+      s.el.scrollTop = s.scrollTop - (e.clientY - s.startY);
+    };
+    const onUp = () => {
+      panStateRef.current = null;
+      setDraggingCanvas(false);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [draggingCanvas]);
+
+  const onCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget;
+    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
+    e.preventDefault();
+    panStateRef.current = {
+      el,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+    setDraggingCanvas(true);
+  };
 
   useEffect(() => {
     if (allFiles.length && (!selectedFileId || !allFiles.some(f => f.id === selectedFileId))) {
@@ -633,7 +670,7 @@ export function DocumentInspectModal({
                     className="doc-inspect-btn"
                     style={{padding: '5px 8px'}}
                     onClick={() => setRotation(r => (r + 90) % 360)}
-                    title="Rotate 90°"
+                    title="Rotate right 90°"
                   >
                     <RotateCw size={13} />
                   </button>
@@ -643,8 +680,8 @@ export function DocumentInspectModal({
                     type="button"
                     className="doc-inspect-btn"
                     style={{padding: '5px 8px'}}
-                    onClick={() => loadPreview(activeFile.id)}
-                    title="Reload preview"
+                    onClick={() => setRotation(r => (r + 270) % 360)}
+                    title="Rotate left 90°"
                   >
                     <RotateCcw size={13} />
                   </button>
@@ -652,7 +689,14 @@ export function DocumentInspectModal({
               </div>
             </div>
 
-            <div className="doc-inspect-preview-canvas">
+            <div
+              className="doc-inspect-preview-canvas"
+              onMouseDown={onCanvasMouseDown}
+              style={{
+                cursor: draggingCanvas ? 'grabbing' : (isImage || isPdf) && previewUrl && !previewError && zoom > 100 ? 'grab' : undefined,
+                userSelect: draggingCanvas ? 'none' : undefined,
+              }}
+            >
               {loadingPreview ? (
                 <div style={{color: '#64748b', fontSize: 13}}>Loading preview...</div>
               ) : isPdf && previewUrl && !previewError ? (
@@ -669,6 +713,7 @@ export function DocumentInspectModal({
                 <img
                   src={previewUrl}
                   alt={activeFile?.fileName || 'Document preview'}
+                  draggable={false}
                   className="doc-inspect-preview-img"
                   style={{width: `${zoom}%`, transform: rotation ? `rotate(${rotation}deg)` : undefined}}
                   onError={() => setPreviewError(true)}
@@ -953,7 +998,14 @@ export function DocumentInspectModal({
             </div>
           </div>
 
-          <div className="doc-inspect-fs-canvas">
+          <div
+            className="doc-inspect-fs-canvas"
+            onMouseDown={onCanvasMouseDown}
+            style={{
+              cursor: draggingCanvas ? 'grabbing' : (isImage || isPdf) && previewUrl && !previewError && zoom > 100 ? 'grab' : undefined,
+              userSelect: draggingCanvas ? 'none' : undefined,
+            }}
+          >
             {loadingPreview ? (
               <div style={{color: '#94a3b8', fontSize: 13, margin: 'auto'}}>Loading preview...</div>
             ) : isPdf && previewUrl && !previewError ? (
@@ -972,6 +1024,7 @@ export function DocumentInspectModal({
               <img
                 src={previewUrl}
                 alt={activeFile?.fileName || 'Document preview'}
+                draggable={false}
                 style={{width: zoom === 100 ? 'auto' : `${zoom}%`, maxHeight: zoom === 100 ? 'calc(100vh - 110px)' : undefined, margin: 'auto', transform: rotation ? `rotate(${rotation}deg)` : undefined}}
                 onError={() => setPreviewError(true)}
               />

@@ -11,8 +11,14 @@ const FIELDS: EntryCardField[] = [
     key: 'dateOfBirth',
     label: 'Date of Birth',
     type: 'date',
+    min: '1900-01-01',
     max: businessToday(),
-    validate: v => (v && v > businessToday() ? 'Date of Birth cannot be future date' : ''),
+    validate: v => {
+      if (!v) return '';
+      if (v < '1900-01-01') return 'Date of Birth cannot be before 1900-01-01';
+      if (v > businessToday()) return 'Date of Birth cannot be future date';
+      return '';
+    },
   },
 ];
 const asDate = (raw?: string) => normalizeBirthDate(raw || '') || (/^\d{4}-\d{2}-\d{2}$/.test(String(raw || '').trim()) ? String(raw).trim() : '');

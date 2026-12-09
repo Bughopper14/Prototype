@@ -60,6 +60,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
   } = useLegalEditorContext();
 
   const [submitBusy, setSubmitBusy] = useState(false);
+  const [slotError, setSlotError] = useState('');
   // the question before a draft is sent: holds what to run when the answer is yes
   const [submitAsk, setSubmitAsk] = useState<{send: () => void} | null>(null);
   const mandatoryRules = useMandatoryRules();
@@ -273,6 +274,25 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             <span className="legal-deed-sub">Sent {sentAtText}</span>
           )}
         </div>
+        {slotError && (
+          <div
+            role="alert"
+            style={{
+              color: '#dc2626',
+              fontSize: '11px',
+              fontWeight: 600,
+              lineHeight: 1.35,
+              marginTop: 6,
+              textAlign: 'right',
+              whiteSpace: 'normal',
+              wordBreak: 'break-word',
+              maxWidth: 230,
+              marginLeft: 'auto',
+            }}
+          >
+            {slotError}
+          </div>
+        )}
       </td>
       <td className="legal-row-action" onClick={e => e.stopPropagation()}>
         <div className="legal-row-buttons">
@@ -341,6 +361,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   hideStatusPill
                   onOpenApproval={() => onOpenApproval(x.id)}
                   confirmSubmit={send => setSubmitAsk({send})}
+                  onError={setSlotError}
                 />
               )}
               {!rowLocked && !masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && (
@@ -375,6 +396,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   subjectId={x.id}
                   hideStatusPill
                   onOpenApproval={() => onOpenApproval(x.id)}
+                  onError={setSlotError}
                 />
               )}
               {!decidesHere && (
@@ -435,6 +457,25 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             );
           })()}
         </div>
+        {slotError && (
+          <div
+            role="alert"
+            style={{
+              color: '#dc2626',
+              fontSize: '11px',
+              fontWeight: 600,
+              lineHeight: 1.35,
+              marginTop: 6,
+              textAlign: 'right',
+              whiteSpace: 'normal',
+              wordBreak: 'break-word',
+              maxWidth: 230,
+              marginLeft: 'auto',
+            }}
+          >
+            {slotError}
+          </div>
+        )}
       </td>
     </tr>
   );
