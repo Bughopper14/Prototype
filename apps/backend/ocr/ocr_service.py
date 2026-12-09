@@ -355,12 +355,27 @@ def _precheck_pdf(path: Optional[Path], data: Optional[bytes]) -> None:
         pdf.close()
 
 
-def _read_image(path: Optional[Path], doc_type: str = "", data: Optional[bytes] = None, name: Optional[str] = None) -> Tuple[Boxes, int]:
+def _read_image(
+    path: Optional[Path],
+    doc_type: str = "",
+    data: Optional[bytes] = None,
+    name: Optional[str] = None,
+    suppress_watermark: bool = False,
+) -> Tuple[Boxes, int]:
     image, page_count = DocumentPreprocessor.load_document(path, data, name)
     height, width = image.shape[:2]
     if max(height, width) > MAX_IMAGE_SIDE:
         scale = MAX_IMAGE_SIDE / max(height, width)
         image = cv2.resize(image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+
+    if suppress_watermark and len(image.shape) == 3 and image.shape[2] >= 3:
+        # Red channel suppresses pink/red watermarks and stamps while keeping dark ink crisp;
+        # normalizing width to ~1024px matches RapidOCR det's sweet spot for medium-bold card fonts.
+        red_ch = image[:, :, 2]
+        if max(height, width) > 1024:
+            s2 = 1024.0 / max(height, width)
+            red_ch = cv2.resize(red_ch, (int(width * s2), int(height * s2)), interpolation=cv2.INTER_AREA)
+        image = cv2.cvtColor(red_ch, cv2.COLOR_GRAY2BGR)
 
     boxes, work_img = _ocr_image(image, doc_type=doc_type)
     height, width = work_img.shape[:2]
@@ -410,7 +425,10 @@ def _has_company_entity(name: Optional[str]) -> bool:
     s = str(name or "").strip()
     if not s:
         return False
-    return bool(COMPANY_NPWP_ENTITY_RE.search(s))
+    if not COMPANY_NPWP_ENTITY_RE.search(s):
+        return False
+    # Entity prefix/suffix (PT, CV, etc.) must be accompanied by a company name (reduces false positives).
+    return len(re.findall(r"[A-Za-z]{2,}", s)) >= 2
 
 
 def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
@@ -484,8 +502,14 @@ def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
             nb.setdefault("y_min", float(idx))
             norm_boxes.append(nb)
         parsed_npwp, _ = extract_npwp(norm_boxes)
-        if is_company_target and (parsed_npwp.nik or not _has_company_entity(parsed_npwp.nama)):
-            return "personal_npwp"
+        if is_company_target:
+            if parsed_npwp.nik:
+                return "personal_npwp"
+            nama_val = (parsed_npwp.nama or "").strip()
+            if not nama_val or re.match(r"^(?:NPWP|NITKU|\d)", nama_val, re.IGNORECASE):
+                return "unreadable_npwp_name"
+            if not _has_company_entity(nama_val):
+                return "personal_npwp"
         if is_personal_target and _has_company_entity(parsed_npwp.nama):
             return "company_npwp"
         return ""
@@ -648,11 +672,25 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
 
     sub_type = str((options or {}).get("sub_type") or "").strip().upper()
     wrong = _wrong_document(doc_type, boxes, sub_type=sub_type)
+    if (
+        wrong in ("unreadable_npwp_name", "personal_npwp")
+        and doc_type == "npwp"
+        and Path(filename).suffix.lower() != ".pdf"
+    ):
+        try:
+            retry_boxes, _ = _read_image(path, doc_type, data, filename, suppress_watermark=True)
+            retry_wrong = _wrong_document(doc_type, retry_boxes, sub_type=sub_type)
+            if not retry_wrong:
+                boxes = retry_boxes
+                wrong = ""
+        except Exception as error:
+            _log(f"NPWP watermark-suppress retry note: {scrub_paths(error)}")
     if wrong:
         err_map = {
             "not_nib": "The uploaded file is not a valid NIB document. Please upload an official NIB document.",
             "not_npwp_usaha": "The uploaded file is not a valid Company NPWP document. Please upload the company NPWP document.",
             "personal_npwp": "This looks like a personal NPWP. Please upload the Company NPWP document.",
+            "unreadable_npwp_name": "Could not read the taxpayer / company name clearly from the NPWP document. Please upload a clearer Company NPWP document.",
             "not_npwp_stakeholder": "The uploaded file is not a valid Personal NPWP document. Please upload a Personal NPWP document.",
             "not_npwp": "The uploaded file is not a valid NPWP document. Please upload an official NPWP document.",
             "company_npwp": "This looks like a Company NPWP. Please upload a Personal NPWP document.",

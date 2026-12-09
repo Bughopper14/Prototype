@@ -116,37 +116,87 @@ def extract_npwp(
             break
 
     # 3. Name and Address between npwp_idx and tgl_idx
+    # First loop downward from npwp_idx to see if any line has a company entity (PT, CV, etc.) + company name;
+    # this avoids picking noise/NPWP16/NITKU lines above the company name and reduces false positives/negatives.
     address_lines = []
     name_found = False
+
+    company_line_re = re.compile(
+        r'(?:^|[\s.,/\-(])(?:'
+        r'P\.?\s*T\.?\s+[A-Z0-9]{2,}|'
+        r'C\.?\s*V\.?\s+[A-Z0-9]{2,}|'
+        r'U\.?\s*D\.?\s+[A-Z0-9]{2,}|'
+        r'F\.?\s*A\.?\s+[A-Z0-9]{2,}|'
+        r'P\.?\s*D\.?\s+[A-Z0-9]{2,}|'
+        r'P\.?\s*J\.?\s+[A-Z0-9]{2,}|'
+        r'[A-Z0-9]{2,}.*\b(?:TBK|PERSERO|PERSERODA|PERUMDA|PERUM|YAYASAN|KOPERASI|FIRMA|PERSEKUTUAN|BUMD|BUMN|BUMDES|CORP(?:ORATION)?|INC(?:ORPORATED)?|LTD|LIMITED|LLC|LLP|PLC|GMBH|PTE|SDN|BHD|HOLDINGS?|GROUP)\b|'
+        r'\b(?:YAYASAN|KOPERASI|PERUM|PERUMDA)\s+[A-Z0-9]{2,}'
+        r')',
+        re.IGNORECASE,
+    )
+
+    def _is_npwp_meta_noise(line: str) -> bool:
+        low = line.lower()
+        if any(junk in low for junk in ["wisit", "sadar", "1,280", "1280", "pajak.go.id"]):
+            return True
+        if re.search(r'^\s*NIK\b|\bNIK\b[\s:\uff1a?.\-=]*\d{12,}', line, re.IGNORECASE):
+            return True
+        if re.match(r'^\s*(?:NPWP(?:\s*16|\s*DIGIT)?|NITKU|KARTU\s+NPWP)\b', line, re.IGNORECASE):
+            return True
+        if re.search(r'(?:TGL|TANGGAL)?\s*TERDAFTAR\b', line, re.IGNORECASE):
+            return True
+        if re.search(r'^(?:[KO]PP|PRATAMA|MADYA|KANWIL|KANTOR\s+PELAYANAN|DIREKTORAT|KEMENTERIAN)\b|(?:[KO]PP)\s*PRATAMA', line, re.IGNORECASE):
+            return True
+        return False
 
     if npwp_idx != -1:
         end_bound = tgl_idx if tgl_idx != -1 else len(boxes)
         intermediate = boxes[npwp_idx + 1:end_bound]
+        filtered_boxes = []
         for b in intermediate:
             txt = b.get("text", "").strip()
-            if not txt or any(junk in txt.lower() for junk in ["wisit", "sadar", "1,280", "1280", "pajak.go.id"]):
+            if not txt:
                 continue
             if re.search(r'^\s*NIK\b|\bNIK\b[\s:\uff1a?.\-=]*\d{12,}', txt, re.IGNORECASE):
                 m_nik_line = re.search(r'(\d{15,16})', txt)
                 if m_nik_line and not npwp.nik:
                     npwp.nik = m_nik_line.group(1)
+            if _is_npwp_meta_noise(txt):
                 continue
-            if re.match(r'^\s*NPWP\s*16\b', txt, re.IGNORECASE):
-                continue
-            if re.search(r'(?:TGL|TANGGAL)?\s*TERDAFTAR\b', txt, re.IGNORECASE):
-                continue
-            if re.search(r'^(?:[KO]PP|PRATAMA|MADYA|KANWIL|KANTOR\s+PELAYANAN|DIREKTORAT|KEMENTERIAN)\b|(?:[KO]PP)\s*PRATAMA', txt, re.IGNORECASE):
-                continue
-            if not name_found:
-                cleaned_name = re.sub(r'\b(PT|CV|UD|FA|PD)\.(?=[A-Za-z])', r'\1. ', txt)
-                npwp.nama = segment_name(cleaned_name)
-                b["field_mapping"] = "nama"
-                name_found = True
-            else:
-                norm_line = normalize_alamat(txt)
+            filtered_boxes.append(b)
+
+        company_idx = -1
+        for k, b in enumerate(filtered_boxes):
+            cand = re.sub(r'^(PT|CV|UD|FA|PD)(?=[A-Z]{4,})', r'\1 ', b.get("text", "").strip(), flags=re.IGNORECASE)
+            if company_line_re.search(cand):
+                company_idx = k
+                break
+
+        if company_idx != -1:
+            b = filtered_boxes[company_idx]
+            txt = re.sub(r'^(PT|CV|UD|FA|PD)(?=[A-Z]{4,})', r'\1 ', b.get("text", "").strip(), flags=re.IGNORECASE)
+            cleaned_name = re.sub(r'\b(PT|CV|UD|FA|PD)\.(?=[A-Za-z])', r'\1. ', txt)
+            npwp.nama = segment_name(cleaned_name)
+            b["field_mapping"] = "nama"
+            name_found = True
+            for ab in filtered_boxes[company_idx + 1:]:
+                norm_line = normalize_alamat(ab.get("text", "").strip())
                 norm_line = re.sub(r'([A-Za-z]+)-([A-Za-z]+)', r'\1 - \2', norm_line)
                 address_lines.append(norm_line)
-                b["field_mapping"] = "alamat"
+                ab["field_mapping"] = "alamat"
+        else:
+            for b in filtered_boxes:
+                txt = b.get("text", "").strip()
+                if not name_found:
+                    cleaned_name = re.sub(r'\b(PT|CV|UD|FA|PD)\.(?=[A-Za-z])', r'\1. ', txt)
+                    npwp.nama = segment_name(cleaned_name)
+                    b["field_mapping"] = "nama"
+                    name_found = True
+                else:
+                    norm_line = normalize_alamat(txt)
+                    norm_line = re.sub(r'([A-Za-z]+)-([A-Za-z]+)', r'\1 - \2', norm_line)
+                    address_lines.append(norm_line)
+                    b["field_mapping"] = "alamat"
 
     if address_lines:
         npwp.alamat = ", ".join(address_lines)
