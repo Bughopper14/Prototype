@@ -1,7 +1,7 @@
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanManageMasterData';
 import {api} from '@/shared/lib/api';
-import {MasterItemDialog, currentMasterData, locationGroups, saveCatalog, setMasterData} from '@/shared/master-data';
+import {MasterItemDialog, currentMasterData, locationGroups, saveCatalog, saveMasterItem, setMasterData} from '@/shared/master-data';
 import {
   masterGroups,
   sortableMasterGroups,
@@ -128,6 +128,20 @@ export function CatalogGroupView({
     [groupKey],
   );
 
+  /** One item changed (switched on or off): only that item is sent, with the same retry as a whole list when the master data changed meanwhile. */
+  const saveItemWithRetry = useCallback(
+    async (item: MasterItem) => {
+      try {
+        await saveMasterItem(groupKey, item);
+      } catch (e: any) {
+        if (e?.code !== 'STALE_DATA') throw e;
+        setMasterData(await api('/master-data'));
+        await saveMasterItem(groupKey, item);
+      }
+    },
+    [groupKey],
+  );
+
   async function reorder(from: string, to: string) {
     setDragValue(null);
     setOverValue(null);
@@ -158,12 +172,7 @@ export function CatalogGroupView({
     const nextActive = !item.active;
     setTogglingValue(item.value);
     try {
-      await saveGroupWithRetry(catalog => ({
-        ...catalog,
-        [groupKey]: (catalog[groupKey as keyof MasterCatalog] || []).map(x =>
-          x.value === item.value ? {...x, active: nextActive} : x,
-        ),
-      }));
+      await saveItemWithRetry({...item, active: nextActive});
       notify(`"${item.name}" ${nextActive ? 'activated' : 'deactivated'}`);
       await loadUsage();
       return true;

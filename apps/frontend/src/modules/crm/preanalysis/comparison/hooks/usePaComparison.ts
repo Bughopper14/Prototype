@@ -7,7 +7,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {useAllowedDocumentFileTypes} from '@/shared/master-data';
-import {buildPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {buildPaRows, groupPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 
 /** The checklist item of the Pre-analysis document of an application. */
 export function findPreAnalysisDocument(a: any): any {
@@ -156,7 +156,9 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   const sectionApproval = a.paComparisonApproval || null;
   const plainSubmit = a.paSubmit || null;
 
-  const rows = useMemo(() => buildPaRows(comparison), [comparison]);
+  // one row per piece (the two document panes paint from them) and one item per label for the table, the focus list and the counts
+  const pieceRows = useMemo(() => buildPaRows(comparison), [comparison]);
+  const rows = useMemo(() => groupPaRows(pieceRows), [pieceRows]);
   // the form frozen when the file was uploaded (`{data, names}`), which the system pane prints
   const systemForm = useMemo(() => comparison?.systemForm?.data ?? comparison?.systemForm ?? null, [comparison]);
   const systemNames = comparison?.systemForm?.names;
@@ -224,7 +226,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
           c.status === 'processing'
             ? 'The scan is running.'
             : c.hasDifferences
-              ? `Scan complete: ${(c.diffs || []).length} differences found.`
+              ? `Scan complete: ${groupPaRows(buildPaRows(c)).filter(r => r.status === 'different').length} differences found.`
               : 'Scan complete: the signed document matches the system data.',
         );
       }
@@ -293,6 +295,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     acceptLabel,
     comparison,
     rows,
+    pieceRows,
     systemForm,
     systemNames,
     remarks,

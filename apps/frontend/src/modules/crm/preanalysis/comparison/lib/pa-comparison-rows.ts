@@ -32,6 +32,8 @@ export type PaRow = {
   subSection?: string;
   /** Text found on the signed document that the system form has no field for (`extra-N`): nothing to outline on the system document. */
   noSystemField: boolean;
+  /** A grouped item (one per label of a list): the rows of the pieces it holds, in print order. Painters of the document panes use these. */
+  members?: PaRow[];
 };
 
 /** A row for text with no field in the system form. */
@@ -165,3 +167,5 @@ export function buildPaRows(comparison: any): PaRow[] {
   const index = new Map(rows.map((r, i) => [r.field, i]));
   return rows.sort((a, b) => Number(a.sectionId) - Number(b.sectionId) || at(a) - at(b) || index.get(a.field)! - index.get(b.field)!);
 }
+
+export {groupPaRows, paListOf} from '@/modules/crm/preanalysis/comparison/lib/pa-group-rows';

@@ -36,6 +36,7 @@ export function PaComparisonTableView({
   const {comparison, scanning: scanningNow, stillReading, reload, activeFile} = usePaStudio();
   const scanning = scanningNow || stillReading;
 
+  const notReadCount = rows.filter(r => r.status !== 'match' && r.detail === 'NOT_READ').length;
   const matchRows = rows.filter(r => r.status === 'match');
   const totalDiffCount = rows.length - matchRows.length;
   const visibleRows = rows.filter(r => {
@@ -190,12 +191,12 @@ export function PaComparisonTableView({
         </div>
       )}
 
-      {!scanning && comparison && (comparison.notReadCount || 0) > 0 && (
+      {!scanning && comparison && notReadCount > 0 && (
         <div className="fap-r2-banner info">
           <div className="fap-r2-banner-left">
             <HelpCircle size={16} />
             <span>
-              <strong>{comparison.notReadCount} {comparison.notReadCount === 1 ? 'field' : 'fields'} could not be read</strong> from the signed document. They are listed as Not read and are not counted as matches.
+              <strong>{notReadCount} {notReadCount === 1 ? 'field' : 'fields'} could not be read</strong> from the signed document. They are listed as Not read and are not counted as matches.
             </span>
           </div>
         </div>

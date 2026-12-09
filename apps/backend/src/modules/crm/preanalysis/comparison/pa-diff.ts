@@ -4,6 +4,7 @@
  *
  * The limits are constants of this file only (plan 2026-12-04, PA-D9: provisional, they can change without a redesign).
  */
+import {PA_SIGN_OFF_LABEL, paSignatoryExtraLabel} from '@liugong/shared';
 import type {DocSection, DocPiece} from './pa-doc-fields';
 import type {DocumentAlignment} from './align-document';
 import {letters, onlyHeaderWords, type PieceResult} from './letter-diff';
@@ -413,7 +414,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
     // behind a table header ("milestones:head"): the label of that table
     // a signatory box only the signed document has: head, name, position and date one per line, so the screen draws it as one more box
     if (e.signatory !== undefined && e.lines?.length === 4) {
-      extra(`Signatory ${e.signatory + 1}`, e.lines.join('\n'));
+      extra(paSignatoryExtraLabel(e.signatory + 1),e.lines.join('\n'));
       continue;
     }
     const label = (e.after && printedName.get(e.after.replace(/:head$/, ':label'))) || 'Text on the document that is not in the system';
@@ -425,7 +426,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
     // under the competition table comes the sign-off block ("Propose by", "Reviewed by" ...): a row of its own when the system has no signatory
     const sign = e.after === 'competition:head' ? e.lines.findIndex(l => SIGN_OFF_LINE.test(l)) : -1;
     if (sign > 0) extra(label, e.lines.slice(0, sign).join('\n'));
-    if (sign >= 0) extra('Sign-off', e.lines.slice(sign).join(' '));
+    if (sign >= 0) extra(PA_SIGN_OFF_LABEL,e.lines.slice(sign).join(' '));
     else extra(label, e.lines.join('\n'));
   }
   return rows;

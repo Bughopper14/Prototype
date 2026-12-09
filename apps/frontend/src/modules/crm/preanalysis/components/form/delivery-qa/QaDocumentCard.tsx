@@ -2,9 +2,12 @@
 import {FileText, CheckCircle2, Upload} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import {QaPickError} from './QaPickError';
+import {useQaFilePick} from './useQaFilePick';
 
 export function QaDocumentCard() {
   const {data, setData, scrollToPreviewElement} = usePreAnalysisContext();
+  const {accept, pick, error} = useQaFilePick();
   return (
     <div
       style={{
@@ -71,6 +74,7 @@ export function QaDocumentCard() {
           >
             <CheckCircle2 size={12} /> Document attached
           </div>
+          <QaPickError message={error} />
         </div>
       </div>
 
@@ -95,24 +99,12 @@ export function QaDocumentCard() {
           <input
             type="file"
             id="input-upload-qa-doc"
-            accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+            accept={accept}
             style={{display: 'none'}}
             onChange={e => {
               const file = e.target.files?.[0];
-              if (file) {
-                const reader = new FileReader();
-                reader.onload = uploadEvt => {
-                  const base64 = uploadEvt.target?.result as string;
-                  setData(prev => ({
-                    ...prev,
-                    qaDocumentName: file.name,
-                    qaIlinkComment: file.name,
-                    qaDocumentFile: base64,
-                  }));
-                  scrollToPreviewElement('preana-preview-cell-qaIlinkComment');
-                };
-                reader.readAsDataURL(file);
-              }
+              pick(file);
+              e.target.value = '';
             }}
           />
         </label>

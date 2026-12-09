@@ -39,7 +39,155 @@ def _format_mrz_date(yymmdd: str, is_dob: bool = False) -> str:
     year = (1900 + yy) if (is_dob and yy > 25) else (2000 + yy)
     return f"{dd:02d} {m_str} {year}"
 
+# OCR slips between look-alike characters, fixed by what the MRZ position must hold (ICAO 9303)
+_MRZ_TO_DIGIT = str.maketrans({"O": "0", "Q": "0", "D": "0", "U": "0", "I": "1", "L": "1", "T": "1", "Z": "2", "S": "5", "B": "8", "G": "6"})
+_MRZ_TO_ALPHA = str.maketrans({"0": "O", "1": "I", "2": "Z", "5": "S", "8": "B", "6": "G"})
+
+
+_KNOWN_NATIONALITIES = {
+    "IDN", "JPN", "TWN", "CHN", "USA", "GBR", "MYS", "SGP", "THA", "PHL", "VNM", "AUS", "KOR", "DEU", "D", "FRA", "NLD", "CAN",
+    "SAU", "ARE", "IND", "EGY", "IRQ", "SYR", "JOR", "PAK", "BGD", "LKA", "NPL", "MMR", "KHM", "LAO", "BRN", "TLS", "HKG", "MAC",
+    "RUS", "UKR", "TUR", "IRN", "ITA", "ESP", "PRT", "BEL", "CHE", "AUT", "SWE", "NOR", "DNK", "FIN", "POL", "NZL", "BRA", "MEX",
+    "ZAF", "NGA", "KEN", "QAT", "KWT", "OMN", "BHR", "YEM", "LBN", "ISR", "AFG", "UZB", "KAZ",
+}
+
+
+def _mrz_check_digit(s: str) -> str:
+    total = 0
+    for i, ch in enumerate(s):
+        v = int(ch) if ch.isdigit() else (ord(ch) - 55 if "A" <= ch <= "Z" else 0)
+        total += v * (7, 3, 1)[i % 3]
+    return str(total % 10)
+
+
+def _mrz_date_ok(yymmdd: str) -> bool:
+    return len(yymmdd) == 6 and yymmdd.isdigit() and 1 <= int(yymmdd[2:4]) <= 12 and 1 <= int(yymmdd[4:6]) <= 31
+
+
+def _mrz_clean(t: str) -> str:
+    t = (t or "").upper().replace("人", "<").replace("«", "<<").replace("く", "<")
+    t = re.sub(r"E{2,}", "<<", t)
+    return re.sub(r"[^A-Z0-9<]", "", t)
+
+
+def _parse_td3_line2(raw: str) -> Optional[Dict[str, Any]]:
+    """Reads MRZ line 2 by position: number(9) check nationality(3) birth(6) check sex expiry(6) check. Each place is fixed to
+    the kind of character it must hold, and the check digits pick the right alignment when the line carries stray characters."""
+    t = _mrz_clean(raw)
+    best = None
+    for s in range(0, max(0, len(t) - 27)):
+        seg = t[s:s + 28]
+        num, num_cd = seg[0:9], seg[9].translate(_MRZ_TO_DIGIT)
+        nat = seg[10:13].translate(_MRZ_TO_ALPHA)
+        dob, dob_cd = seg[13:19].translate(_MRZ_TO_DIGIT), seg[19].translate(_MRZ_TO_DIGIT)
+        sex = seg[20]
+        exp, exp_cd = seg[21:27].translate(_MRZ_TO_DIGIT), seg[27].translate(_MRZ_TO_DIGIT)
+        if not (re.fullmatch(r"[A-Z<]{3}", nat) and re.search(r"[A-Z]", nat) and dob.isdigit() and exp.isdigit()):
+            continue
+        if sex not in "MFKSPH<":
+            continue
+        if not (_mrz_date_ok(dob) and _mrz_date_ok(exp)):
+            continue
+        score = sum(1 for v, cd in ((num, num_cd), (dob, dob_cd), (exp, exp_cd)) if cd.isdigit() and _mrz_check_digit(v) == cd)
+        if best is None or score > best[0]:
+            best = (score, s, num, nat, dob, sex, exp)
+    # a reading no check digit agrees with is a guess: better an empty field than a wrong one
+    if not best or best[0] < 1:
+        return None
+    score, s, num, nat, dob, sex, exp = best
+    number = num.replace("<", "")
+    if len(number) < 5:
+        return None
+    # a nationality that needed digits turned into letters ("12O" -> "IZO") is kept only when it is a known code
+    raw_nat = t[s + 10:s + 13]
+    if raw_nat != nat and nat.replace("<", "") not in _KNOWN_NATIONALITIES:
+        nat = ""
+    return {
+        "_checked": score == 3,
+        "passport_number": number,
+        "nationality": nat.replace("<", ""),
+        "dob": _format_mrz_date(dob, is_dob=True),
+        "sex": "Laki-laki (M)" if sex in ("M", "K", "H") else ("Perempuan (F)" if sex in ("F", "S", "P") else None),
+        "expiry": _format_mrz_date(exp, is_dob=False),
+    }
+
+
+def _parse_td3_line1(raw: str) -> Dict[str, Any]:
+    """MRZ line 1 when its first characters were misread ("R.<USA..." for "P<USA..."): country and names after the first '<'."""
+    t = _mrz_clean(raw)
+    info: Dict[str, Any] = {}
+    m = re.match(r"^[A-Z0-9]{0,2}<([A-Z]{3})([A-Z<]+)$", t)
+    if m and "<" in m.group(2):
+        info["country_code"] = m.group(1)
+        raw_names = m.group(2)
+    else:
+        m = re.match(r"^[A-Z0-9]{0,2}<+([A-Z<]+)$", t)
+        if not m:
+            return info
+        raw_names = m.group(1)
+    parts = [p.replace("<", " ").strip() for p in raw_names.split("<<")]
+    parts = [p for p in parts if p]
+    if not info.get("country_code"):
+        # no country found: the line is damaged; a short piece in front is what is left of the country, and too few letters is no name
+        if parts and len(parts[0]) <= 2:
+            parts = parts[1:]
+        if sum(len(re.sub(r"[^A-Z]", "", p)) for p in parts) < 6:
+            return info
+        info["nama"] = " ".join(parts)
+        return info
+    if len(parts) >= 2 and not raw_names.startswith("<"):
+        info["surname"] = parts[0]
+        info["given_names"] = parts[1]
+        info["nama"] = f"{parts[0]} {parts[1]}".strip()
+    elif parts:
+        info["nama"] = " ".join(parts)
+    return info
+
+
+def _parse_mrz_tolerant(boxes: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str], float, Dict[str, Any]]:
+    """Second reading of the MRZ for photos where the strict one missed: line 2 found by position and check digits,
+    line 1 is the nearest line above it that carries '<' fillers."""
+    sorted_y = sorted(boxes, key=lambda b: b.get("y_min", 0.0))
+    bottom = sorted_y[-8:]
+    line2 = None
+    for b in bottom:
+        parsed = _parse_td3_line2(b.get("text", ""))
+        if parsed:
+            line2 = (b, parsed)
+    if not line2:
+        return None, None, 99999.0, {}
+    b2, info = line2
+    info = dict(info)
+    above = [
+        b for b in bottom
+        if b.get("y_min", 0.0) < b2.get("y_min", 0.0) and _mrz_clean(b.get("text", "")).count("<") >= 2 and len(_mrz_clean(b.get("text", ""))) >= 10
+    ]
+    line1_txt = None
+    b1 = None
+    if above:
+        b1 = max(above, key=lambda b: (b.get("y_min", 0.0), len(b.get("text", ""))))
+        line1_txt = _mrz_clean(b1.get("text", ""))
+        info.update({k: v for k, v in _parse_td3_line1(line1_txt).items() if v})
+    if not info.get("country_code") and info.get("nationality"):
+        info["country_code"] = info["nationality"]
+    start_y = min(b.get("y_min", 99999.0) for b in (b1, b2) if b) - 5.0
+    return line1_txt, _mrz_clean(b2.get("text", "")), start_y, info
+
+
 def _parse_mrz(boxes: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str], float, Dict[str, Any]]:
+    line1, line2, start_y, info = _parse_mrz_strict(boxes)
+    t1, t2, t_start, t_info = _parse_mrz_tolerant(boxes)
+    if not t_info:
+        return line1, line2, start_y, info
+    merged = dict(t_info)
+    merged.update({k: v for k, v in info.items() if v})  # what the strict reading found stays...
+    if t_info.get("_checked"):  # ...unless every check digit of the positional reading agrees with it
+        merged.update({k: t_info[k] for k in ("passport_number", "nationality", "dob", "sex", "expiry") if t_info.get(k)})
+    merged.pop("_checked", None)
+    return line1 or t1, line2 or t2, min(start_y, t_start), merged
+
+
+def _parse_mrz_strict(boxes: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str], float, Dict[str, Any]]:
     sorted_y = sorted(boxes, key=lambda b: b.get("y_min", 0.0))
     if len(sorted_y) < 2:
         return None, None, 99999.0, {}
@@ -236,7 +384,7 @@ def extract_passport(
 
     # 1. Parse MRZ at the bottom of the passport
     line1, line2, mrz_start_y, mrz_info = _parse_mrz(boxes_sorted)
-    if line1 and line2:
+    if (line1 and line2) or mrz_info.get("passport_number"):
         passport.mrz_line1 = line1
         passport.mrz_line2 = line2
         passport.country_code = mrz_info.get("country_code")

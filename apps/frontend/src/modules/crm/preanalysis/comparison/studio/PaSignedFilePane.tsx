@@ -13,7 +13,7 @@ export function PaSignedFilePane({
   onFit,
   showPercent = false,
   callout,
-  focusKey,
+  focusKeys,
 }: {
   /** Zoom in percent; 100 fits the width. */
   pct: number;
@@ -26,7 +26,7 @@ export function PaSignedFilePane({
   /** The value the signed form shows for the focused field. */
   callout?: {label: string; value: string};
   /** The field of the focus view. */
-  focusKey?: string;
+  focusKeys?: string[];
 }) {
   const {activeFile, fileUrl} = usePaStudio();
   const [fitWidth, setFitWidth] = useState(true);
@@ -90,7 +90,7 @@ export function PaSignedFilePane({
         )}
         <div ref={ocrRef} data-pa-scroll style={{flex: 1, minHeight: 0, overflow: 'auto', background: '#fff', borderRadius: 8, position: 'relative'}}>
           {mode === 'ocr' ? (
-            <PaOcrDocument zoom={fit * (pct / 100)} focusKey={focusKey} />
+            <PaOcrDocument zoom={fit * (pct / 100)} focusKeys={focusKeys} />
           ) : !src ? (
             <div style={{padding: 24, color: '#64748b', fontSize: 13}}>Loading the signed file…</div>
           ) : isPdf ? (

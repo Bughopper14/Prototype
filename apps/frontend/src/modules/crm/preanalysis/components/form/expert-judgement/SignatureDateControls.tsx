@@ -4,6 +4,7 @@ import {
   getTodaySignatureDate,
   toIsoSignatureDate,
 } from '@/modules/crm/preanalysis/lib/defaults';
+import {DateInput} from '@/shared/ui/DateInput';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 
 export function SignatureDateControls() {
@@ -30,12 +31,11 @@ export function SignatureDateControls() {
         <label style={{fontSize: '0.78rem', fontWeight: 700, color: '#1e3a8a'}}>
           Default Signature Date{reqMark('signatureDate')}:
         </label>
-        <input
-          type="date"
+        <DateInput
           name="signatureDate"
           data-field="signatureDate"
           value={dateInputValue}
-          onChange={e => updateField('signatureDate', e.target.value)}
+          onValueChange={v => updateField('signatureDate', v)}
           onFocus={highlightAllSignatureDates}
           onClick={highlightAllSignatureDates}
           style={{

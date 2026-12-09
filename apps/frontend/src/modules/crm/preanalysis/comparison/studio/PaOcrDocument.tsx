@@ -148,8 +148,8 @@ function writeUboInformation(copy: HTMLElement, text: string) {
   cell.replaceChildren(...(title ? [title] : []), value);
 }
 
-export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of the focus view: outlined harder and brought to the middle of the pane. */ focusKey?: string}) {
-  const {rows, systemForm, systemNames} = usePaStudio();
+export function PaOcrDocument({zoom, focusKeys}: {zoom: number; /** The fields of the focus view (the entries of a list, or one field): outlined harder and brought to the middle of the pane. */ focusKeys?: string[]}) {
+  const {pieceRows: rows, systemForm, systemNames} = usePaStudio();
   const sourceRef = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState('');
   const shownRef = useRef<HTMLDivElement>(null);
@@ -306,16 +306,17 @@ export function PaOcrDocument({zoom, focusKey}: {zoom: number; /** The field of 
     const diff = rows.filter(r => r.status !== 'match');
     const undo = leafCells(shown, diff.map(r => r.field)).map(el => tintCell(el, 'ocr'));
     let clean: (() => void) | null = null;
-    if (focusKey) {
-      const el = findPreviewCell(shown, focusKey);
-      const row = rows.find(r => r.field === focusKey);
-      if (el) clean = spotlight(shown, el, row?.ocrValue || (row?.detail === 'NOT_READ' ? 'Not read' : 'Empty'), 'ocr');
+    if (focusKeys?.length) {
+      const els = focusKeys.map(k => findPreviewCell(shown, k)).filter((e): e is HTMLElement => !!e);
+      const picked = rows.filter(r => focusKeys.includes(r.field));
+      const text = picked.map(r => r.ocrValue).filter(Boolean).join(' ');
+      if (els.length) clean = spotlight(shown, els, text || (picked.some(r => r.detail === 'NOT_READ') ? 'Not read' : 'Empty'), 'ocr');
     }
     return () => {
       undo.forEach(f => f());
       clean?.();
     };
-  }, [html, rows, focusKey]);
+  }, [html, rows, focusKeys?.join('|')]);
 
   return (
     <>

@@ -1,4 +1,4 @@
-import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension, screenOfForm} from '@liugong/shared';
+import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension, formatDocumentFileTypes, screenOfForm} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
@@ -7,7 +7,7 @@ import {ApplicationsService} from '../applications/applications.service';
 import {PA_QA_DOCUMENT} from '../applications/constants';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FormFileChecklist} from '../documents/form-file-checklist';
-import {detectValidUploadType} from '../documents/document-file-validation';
+import {configuredAllowedDocumentFileTypes, detectValidUploadType} from '../documents/document-file-validation';
 import type {Actor} from '../../users/auth/session';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
@@ -24,14 +24,17 @@ const by = (actor: Actor) => userId(actor);
 /** The form and its version (the time of its last change, to be sent back when saving). */
 export type PreAnalysisForm = {data: any; version: string; /** the stage was submitted or approved: the form cannot be changed */ locked?: boolean};
 
-/** What the QA document may be (the types of the shared document file types; no SVG: it can carry script). */
-const ALLOWED_FILE_TYPES = ['PDF', 'PNG', 'JPEG', 'GIF', 'WEBP'];
+/**
+ * What the QA document may be: ALLOWED_DOCUMENT_FILE_TYPES of the backend .env, like every other upload (SVG, HTML and scripts are never on it).
+ * A file stored before the list was cut down is still sent back with its own type (the types the QA document took before).
+ */
+const STORED_FILE_TYPES = ['PDF', 'PNG', 'JPEG', 'GIF', 'WEBP'];
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 /** The MIME type to send a stored file back with, from its extension. */
 const mimeOfExtension = (ext: string) => {
   const type = detectDocumentFileType(`file${ext}`);
-  return (type && ALLOWED_FILE_TYPES.includes(type) ? documentFileTypeMime(type) : undefined) ?? 'application/octet-stream';
+  return (type && (STORED_FILE_TYPES.includes(type) || configuredAllowedDocumentFileTypes().includes(type)) ? documentFileTypeMime(type) : undefined) ?? 'application/octet-stream';
 };
 
 /** A file of the form (the QA document): the screens send and read it as a data URL, the table keeps its path in the storage. */
@@ -127,14 +130,15 @@ export class PreAnalysisService {
       const match = /^data:([^;,]+);base64,(.*)$/s.exec(incoming);
       if (!match) continue; // not a file payload: leave what is stored
       const declared = detectDocumentFileType(null, match[1]);
-      const typeError = 'This file type is not accepted here. Use an image (PNG, JPG, GIF, WEBP) or a PDF.';
-      ensure(declared && ALLOWED_FILE_TYPES.includes(declared), typeError, 422);
+      const allowed = configuredAllowedDocumentFileTypes();
+      const typeError = `This file type is not accepted here. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
+      ensure(declared && allowed.includes(declared), typeError, 422);
       ensure(Math.floor((match[2].length * 3) / 4) <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
       const body = Buffer.from(match[2], 'base64');
       ensure(body.length <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
       // the content decides, not the type the screen declared: the first bytes must be the file type that was declared
       const ext = documentFileTypePrimaryExtension(declared!);
-      const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, ALLOWED_FILE_TYPES);
+      const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, allowed);
       ensure(real === declared, typeError, 422);
       if (current && (await this.storage.read(current).then(old => old.equals(body), () => false))) continue;
       const saved = await this.storage.saveDocument(applicationNumber, field.jenis, ext, body);

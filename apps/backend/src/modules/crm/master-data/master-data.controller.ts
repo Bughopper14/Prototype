@@ -77,6 +77,8 @@ export class MasterDataController {
     const by = userId(req.actor);
     if (req.body.group && Array.isArray(req.body.items))
       return this.masterData.saveGroup(String(req.body.group), req.body.items, req.body.revision, by);
+    // one item of a list added or replaced (edit, switch off), so the screen does not send a list of 84,000 villages for one change
+    if (req.body.group && req.body.item) return this.masterData.saveGroup(String(req.body.group), [], req.body.revision, by, undefined, req.body.item);
     return this.masterData.saveCatalog(req.body.catalog, req.body.revision, by);
   }
 

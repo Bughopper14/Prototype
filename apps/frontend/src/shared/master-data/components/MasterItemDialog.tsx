@@ -13,7 +13,7 @@ import {
   addMasterItem,
   equipmentChildren,
   locationGroups,
-  saveCatalog,
+  saveMasterItem,
   savePostalCodeItem,
   setMasterData,
   useMasterData,
@@ -440,7 +440,7 @@ export function MasterItemDialog({
               )
             : [...data[groupKey], row],
         };
-        if (item) await saveCatalog(next, groupKey);
+        if (item) await saveMasterItem(groupKey, row);
         else await addMasterItem(groupKey, row);
       }
       onSaved?.(row);
