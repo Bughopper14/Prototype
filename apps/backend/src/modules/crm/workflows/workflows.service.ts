@@ -31,7 +31,8 @@ const uuid = () => crypto.randomUUID();
  *
  * A workflow can be edited at any time. Every create or save makes a new freeze (see WorkflowFreezeRepository): an application connects to
  * the freeze that was newest when it started and keeps it. One workflow is "active": new applications start in its newest freeze, and it
- * stays active until another one is set active. Only a workflow that no application ever used can be deleted; its freezes stay.
+ * stays active until another one is set active. Only a workflow that no application ever used can be deleted, and only softly: deleted_at is
+ * set and everything else stays (definition, freezes, log). A deleted workflow is left out of every read.
  */
 @Injectable()
 export class WorkflowsService {
@@ -47,7 +48,7 @@ export class WorkflowsService {
   async list() {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT w.*,${this.freezeColumns},${this.applicationsColumn},${this.usedColumn}
-       FROM ${CRM.workflows} w
+       FROM ${CRM.workflows} w WHERE w.deleted_at IS NULL
        ORDER BY w.is_active DESC,w.name`,
     );
     // The groups of every workflow in running order, with their stages, for the flow shown on each card.
@@ -92,7 +93,7 @@ export class WorkflowsService {
   async get(id: string) {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT w.*,${this.freezeColumns},${this.applicationsColumn},${this.usedColumn}
-       FROM ${CRM.workflows} w WHERE w.id=?`,
+       FROM ${CRM.workflows} w WHERE w.id=? AND w.deleted_at IS NULL`,
       [id],
     );
     ensure(rows[0], 'Workflow not found', 404);
@@ -204,7 +205,7 @@ export class WorkflowsService {
   /* ---------- edit ---------- */
 
   private async lockWorkflow(conn: Conn, id: string) {
-    const [rows] = await conn.query<any[]>(`SELECT * FROM ${CRM.workflows} WHERE id=? FOR UPDATE`, [id]);
+    const [rows] = await conn.query<any[]>(`SELECT * FROM ${CRM.workflows} WHERE id=? AND deleted_at IS NULL FOR UPDATE`, [id]);
     ensure(rows[0], 'Workflow not found', 404);
     return rows[0];
   }
@@ -439,15 +440,14 @@ export class WorkflowsService {
     return this.get(id);
   }
 
-  /** Deletes a workflow no application ever used. Its freezes and log stay (frozen tables have no foreign keys). */
+  /** Soft deletes a workflow no application ever used: sets deleted_at (updated_by = who). Its definition, freezes and log stay. */
   async remove(id: string, by: UserId = null) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
       ensure(!row.is_active, 'The active workflow cannot be deleted. Set another workflow active first.', 409);
       const [used] = await conn.query<any[]>(`SELECT 1 FROM ${CRM.applications} a JOIN ${CRM.frozenWorkflows} f ON f.id=a.workflow_freeze_id WHERE f.source_workflow_code=? LIMIT 1`, [row.code]);
       ensure(!used.length, 'This workflow was used by applications, so it cannot be deleted. It is kept as Not active.', 409);
-      await this.clear(conn, row.code);
-      await conn.execute(`DELETE FROM ${CRM.workflows} WHERE id=?`, [id]);
+      await conn.execute(`UPDATE ${CRM.workflows} SET deleted_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`, [by, id]);
       await this.freezes.logWorkflow(conn, row.code, row.name, 'DELETE', `Deleted the workflow ${row.name} (its versions and the applications on them stay)`, by);
     });
     return {removed: id};

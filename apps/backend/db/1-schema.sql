@@ -2654,6 +2654,7 @@ CREATE TABLE IF NOT EXISTS `crm_workflows` (
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
+  `deleted_at` timestamp(3) NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_wf_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

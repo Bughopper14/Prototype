@@ -73,7 +73,7 @@ export class MasterApprovalsService implements OnModuleInit {
   }
 
   /** Places of the master workflows that point at the approval, and applications running on a workflow freeze that uses it. */
-  private readonly usageColumns = `(SELECT COUNT(*) FROM ${CRM.workflowApprovalAssignments} x WHERE x.approval_code=a.code) AS used_in,
+  private readonly usageColumns = `(SELECT COUNT(*) FROM ${CRM.workflowApprovalAssignments} x JOIN ${CRM.workflows} xw ON xw.code=x.workflow_code AND xw.deleted_at IS NULL WHERE x.approval_code=a.code) AS used_in,
               (SELECT COUNT(*) FROM ${CRM.applications} ap WHERE ap.deleted_at IS NULL AND ap.workflow_freeze_id IN
                 (SELECT DISTINCT x.workflow_freeze_id FROM ${CRM.frozenWorkflowApprovalAssignments} x WHERE x.approval_code=a.code)) AS apps`;
 
@@ -87,7 +87,7 @@ export class MasterApprovalsService implements OnModuleInit {
     );
     // the workflows that use each approval (to open them from the card)
     const [uses] = await this.db.pool.query<any[]>(
-      `SELECT DISTINCT a.approval_code,w.id,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code ORDER BY w.name, w.id`,
+      `SELECT DISTINCT a.approval_code,w.id,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code AND w.deleted_at IS NULL ORDER BY w.name, w.id`,
     );
     return approvals.map(a => ({
       ...this.shape(a, levels.filter(l => l.approval_code === a.code)),
@@ -128,7 +128,7 @@ export class MasterApprovalsService implements OnModuleInit {
       `SELECT a.workflow_code,w.name AS workflow_name,a.scope_type,a.group_code,g.name AS group_name,a.stage_code,s.name AS stage_name,
               a.section_code,ms.name AS section_name,a.document_code,dt.name AS document_name
        FROM ${CRM.workflowApprovalAssignments} a
-       LEFT JOIN ${CRM.workflows} w ON w.code=a.workflow_code
+       JOIN ${CRM.workflows} w ON w.code=a.workflow_code AND w.deleted_at IS NULL
        LEFT JOIN ${CRM.workflowStageGroups} g ON g.workflow_code=a.workflow_code AND g.code=a.group_code
        LEFT JOIN ${CRM.workflowStages} s ON s.workflow_code=a.workflow_code AND s.code=a.stage_code
        LEFT JOIN ${CRM.masterFormSections} ms ON ms.code=a.section_code

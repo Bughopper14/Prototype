@@ -103,7 +103,7 @@ export class WorkflowFreezeRepository {
   }
 
   async refreezeWorkflowsUsing(conn: Conn, approvalCode: string, by: UserId) {
-    const [rows] = await conn.query<any[]>(`SELECT DISTINCT a.workflow_code,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code WHERE a.approval_code=?`, [approvalCode]);
+    const [rows] = await conn.query<any[]>(`SELECT DISTINCT a.workflow_code,w.name FROM ${CRM.workflowApprovalAssignments} a JOIN ${CRM.workflows} w ON w.code=a.workflow_code AND w.deleted_at IS NULL WHERE a.approval_code=?`, [approvalCode]);
     for (const r of rows) {
       await this.freezeWorkflow(conn, r.workflow_code, by);
       await this.logWorkflow(conn, r.workflow_code, r.name, 'EDIT', `Saved again because the approval ${approvalCode} was edited`, by);

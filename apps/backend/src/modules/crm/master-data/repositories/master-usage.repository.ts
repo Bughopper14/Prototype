@@ -634,7 +634,8 @@ export class MasterUsageRepository {
     let workflowDocsCount = 0;
     if (groupKey === 'documents') {
       const [[wfRow]] = await q.query<any[]>(
-        `SELECT COUNT(*) AS n FROM ${CRM.workflowStageDocuments} WHERE document_type_id = ? OR document_code = ?`,
+        `SELECT COUNT(*) AS n FROM ${CRM.workflowStageDocuments} sd JOIN ${CRM.workflows} w ON w.code = sd.workflow_code AND w.deleted_at IS NULL
+         WHERE sd.document_type_id = ? OR sd.document_code = ?`,
         [masterId, value],
       );
       workflowDocsCount = Number(wfRow?.n || 0);

@@ -334,7 +334,13 @@ function WorkflowList({
                   <History size={15} /> History
                 </button>
                 {canEdit && !w.isActive && (
-                  <button type="button" className="wf-btn small" onClick={() => remove(w)} title="Delete this workflow (its versions stay)">
+                  <button
+                    type="button"
+                    className="wf-btn small"
+                    onClick={() => remove(w)}
+                    disabled={!!w.used}
+                    title={w.used ? 'This workflow was used by applications, so it cannot be deleted. It stays Not active.' : 'Delete this workflow (its versions stay)'}
+                  >
                     <Trash2 size={15} /> Delete
                   </button>
                 )}
