@@ -50,30 +50,7 @@ export const AUTHORITY_CATALOG = [
   {name: 'CRM_MASTER-APPROVAL_EDIT', description: 'Create, change, clone, activate, deactivate and delete Master Approval drafts'},
   {name: 'CRM_WORKFLOW_SUBMIT', description: 'Submit a financing application draft to the file verification stage (Submit)'},
   {name: 'CRM_WORKFLOW_START-REVIEW', description: 'Start the credit analysis and legal review (Start Review)'},
-  {
-    name: 'CRM_ADMIN_VIEW_ALL',
-    description: 'Admin wildcard: view all CRM menus, applications, customers, notifications, and sections without exception',
-  },
-  {
-    name: 'CRM_ADMIN_EDIT_ALL',
-    description: 'Admin wildcard: create, edit, manage, upload, delete, and submit any CRM data freely',
-  },
 ] as const satisfies readonly AuthorityDef[];
-
-const VIEW_ALL_SUFFIXES = ['_view', '_view_all', '_admin_view'];
-const EDIT_ALL_SUFFIXES = ['_edit', '_manage', '_create', '_quick-add', '_upload', '_delete', '_submit', '_start-review'];
-
-/** Checks exact authority match plus CRM_ADMIN_VIEW_ALL / CRM_ADMIN_EDIT_ALL wildcard grants. */
-export function grantsAuthority(held: readonly string[] | undefined | null, authorityName: string): boolean {
-  if (!Array.isArray(held) || !authorityName) return false;
-  const target = authorityName.toLowerCase().trim();
-  const normalized = held.map(a => String(a || '').toLowerCase().trim()).filter(Boolean);
-  if (normalized.includes(target)) return true;
-  if (!target.startsWith('crm_')) return false;
-  if (normalized.includes('crm_admin_view_all') && VIEW_ALL_SUFFIXES.some(s => target.endsWith(s))) return true;
-  if (normalized.includes('crm_admin_edit_all') && EDIT_ALL_SUFFIXES.some(s => target.endsWith(s))) return true;
-  return false;
-}
 
 /** The name of any authority in the catalog, for typed checks. */
 export type CrmAuthorityName = (typeof AUTHORITY_CATALOG)[number]['name'];

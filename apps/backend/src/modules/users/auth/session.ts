@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import {grantsAuthority} from '@liugong/shared';
 import jwt from 'jsonwebtoken';
 import {
   SESSION_COOKIE,
@@ -274,7 +273,7 @@ export async function authenticate(token: string | null, options: AuthenticateOp
 /** True when the actor holds any of the listed authorities from their DB roles. */
 export function actorHasAuthority(actor: Actor | null | undefined, ...authorities: string[]) {
   if (!actor) return false;
-  return authorities.some(a => grantsAuthority(actor.authorities, a));
+  return authorities.some(a => (actor.authorities || []).includes(a));
 }
 
 /** Allows the action when the actor's DB roles grant any of the authorities. */

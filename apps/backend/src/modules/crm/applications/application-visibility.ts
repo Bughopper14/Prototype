@@ -1,5 +1,4 @@
 import type {Pool} from 'mysql2/promise';
-import {grantsAuthority} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {placeholders} from '../../../core/db/placeholders';
 import {Problem} from '../../../core/domain';
@@ -9,7 +8,7 @@ export const APPLICATION_ADMIN_VIEW_AUTHORITY = 'CRM_APPLICATION_VIEW_ALL';
 export const APPLICATION_VIEW_AUTHORITIES = ['CRM_APPLICATION_VIEW', APPLICATION_ADMIN_VIEW_AUTHORITY] as const;
 
 export function actorHasAuthority(actor: Actor | undefined | null, authorityName: string): boolean {
-  return grantsAuthority(actor?.authorities, authorityName);
+  return Boolean(actor?.authorities?.includes(authorityName));
 }
 
 export type VisibleApplicationRow = {

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {grantsAuthority} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem} from '../../../core/domain';
@@ -24,7 +23,7 @@ export class BusinessPartnersRepository {
 
   /** The customer directory with the date of each customer's first application (filtered to creator unless CRM_CUSTOMER_VIEW_ALL). */
   async list(actor?: Actor | null) {
-    const canViewAll = !actor || grantsAuthority(actor.authorities, 'CRM_CUSTOMER_VIEW_ALL');
+    const canViewAll = !actor || Boolean(actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL'));
     const uid = Number.isInteger(actor?.portalUserId) && Number(actor?.portalUserId) > 0 ? Number(actor!.portalUserId) : null;
     const whereClause = canViewAll ? 'b.deleted_at IS NULL' : uid !== null ? 'b.deleted_at IS NULL AND b.created_by = ?' : '1 = 0';
     const params = !canViewAll && uid !== null ? [uid] : [];
