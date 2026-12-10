@@ -47,6 +47,3 @@ export const AUTHORITY_CATALOG = [
   {name: 'CRM_WORKFLOW_SUBMIT', description: 'Submit a financing application draft to the file verification stage (Submit)'},
   {name: 'CRM_WORKFLOW_START-REVIEW', description: 'Start the credit analysis and legal review (Start Review)'},
 ] as const satisfies readonly AuthorityDef[];
-
-/** The name of any authority in the catalog, for typed checks. */
-export type CrmAuthorityName = (typeof AUTHORITY_CATALOG)[number]['name'];

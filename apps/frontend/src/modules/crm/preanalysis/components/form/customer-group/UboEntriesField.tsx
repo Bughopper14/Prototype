@@ -6,7 +6,7 @@ import {normalizeBirthDate} from '@/shared/lib/dates';
 import {businessToday} from '@liugong/shared';
 
 const FIELDS: EntryCardField[] = [
-  {key: 'name', label: 'Name'},
+  {key: 'name', label: 'Name', textKind: 'PERSON_NAME'},
   {
     key: 'dateOfBirth',
     label: 'Date of Birth',

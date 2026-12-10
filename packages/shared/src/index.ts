@@ -13,6 +13,7 @@ export * from './fap-template';
 export * from './fields';
 export * from './form-rules';
 export * from './input-validation';
+export * from './field-types';
 export * from './master-catalog';
 export * from './pa-lists';
 export * from './project-start';

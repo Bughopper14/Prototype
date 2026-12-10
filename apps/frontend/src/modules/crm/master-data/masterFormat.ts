@@ -1,5 +1,3 @@
-import type {MasterItem} from '@liugong/shared';
-
 export interface MasterItemUsageInfo {
   usedIn: number;
   updatedAt: string | null;
@@ -24,21 +22,6 @@ export interface MasterItemUsageApplication {
   applicationNumber: string;
   companyName: string;
   status: 'Approved' | 'In progress';
-}
-
-export interface MasterItemUsageDetailsPayload {
-  groupKey: string;
-  value: string;
-  name: string;
-  usedIn: number;
-  inProgressCount: number;
-  applications: MasterItemUsageApplication[];
-  businessPartnersCount: number;
-  childItemsCount: number;
-  childLabel: string | null;
-  workflowDocsCount: number;
-  canDelete: boolean;
-  blockReasons: string[];
 }
 
 const DATE_FMT = new Intl.DateTimeFormat('en-GB', {

@@ -1,4 +1,5 @@
 /** Header of the active fiscal year: year, previous / next and delete. */
+import {NumberInput} from '@/shared/ui/NumberInput';
 import {Trash2} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION} from '@liugong/shared';
@@ -36,8 +37,8 @@ export function FiscalYearHeader({
         </span>
         <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
           <span style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>Fiscal Year:<RequiredStar field="fiscalYear" section={FORM_SECTION.FINANCIAL} /></span>
-          <input
-            type="number"
+          <NumberInput
+            fieldKey="fiscalYear"
             data-field="fiscalYear"
             className="input-field"
             style={{
@@ -49,8 +50,8 @@ export function FiscalYearHeader({
             }}
             disabled={!canFinance}
             value={r.fiscalYear ?? ''}
-            onChange={e => {
-              updateField(currentIndex, 'fiscalYear', e.target.value);
+            onValueChange={v => {
+              updateField(currentIndex, 'fiscalYear', v);
               handleTriggerFieldSync('fiscalYear', 'fap-preview-sec-financial', {
                 targetFinYear: currentIndex,
               });

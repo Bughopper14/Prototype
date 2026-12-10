@@ -1,9 +1,11 @@
 /** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person, and 100% shares bar. */
+import {NumberInput} from '@/shared/ui/NumberInput';
+import {TextInput} from '@/shared/ui/TextInput';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {MasterSelect} from '@/shared/master-data';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
-import {stakeholderNameError, toTitleCase} from '@liugong/shared';
+import {cleanTextInput, stakeholderNameError, toTitleCase} from '@liugong/shared';
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
@@ -109,17 +111,17 @@ export function DeedEditorStepPeople({
               return (
                 <div className="deed-people-row" key={row.id || i}>
                   <div>
-                    <input
-                      type="text"
+                    <TextInput
+                      kind="PERSON_NAME"
                       placeholder="Full name"
                       disabled={editorLocked}
                       value={nameVal}
-                      onChange={e => {
-                        const typed = toTitleCase(e.target.value.replace(/\d/g, ''));
+                      onValueChange={v => {
+                        const typed = toTitleCase(v);
                         updatePerson(i, {name: typed, ...splitNameParts(typed)});
                       }}
                       onBlur={() => {
-                        const formatted = toTitleCase(nameVal.replace(/\d/g, ''));
+                        const formatted = toTitleCase(cleanTextInput('PERSON_NAME', nameVal));
                         if (formatted !== nameVal) updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
                       }}
                     />
@@ -139,18 +141,12 @@ export function DeedEditorStepPeople({
                     />
                   </div>
                   <div className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded ? ' is-over' : ''}`}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.01"
+                    <NumberInput
+                      fieldKey="sharePercentage"
                       disabled={editorLocked}
                       value={row.sharePercentage === '' || row.sharePercentage === undefined ? '' : row.sharePercentage}
-                      onChange={e => {
-                        const raw = e.target.value;
-                        const num = raw === '' ? '' : Math.max(0, Math.min(100, Number(raw)));
-                        updatePerson(i, {sharePercentage: raw === '' ? 0 : Number.isNaN(num as number) ? 0 : num});
-                      }}
+                      // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat, above 100 becomes 100
+                      onValueChange={v => updatePerson(i, {sharePercentage: v === '' ? 0 : Number(v) > 100 ? 100 : v})}
                     />
                     <span>%</span>
                   </div>

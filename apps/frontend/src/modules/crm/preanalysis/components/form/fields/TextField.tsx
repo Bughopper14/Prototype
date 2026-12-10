@@ -4,7 +4,13 @@ import {INPUT_BASE, LABEL_PLAIN} from '@/modules/crm/preanalysis/components/form
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 import {normalizeBirthDate} from '@/shared/lib/dates';
 import {DateInput} from '@/shared/ui/DateInput';
+import {NumberInput} from '@/shared/ui/NumberInput';
+import {TextInput} from '@/shared/ui/TextInput';
+import type {NumberField} from '@liugong/shared';
 import type {CSSProperties} from 'react';
+
+/** Pre-Analysis amounts (equity, paid-up capital) are whole IDR, shown with thousand separators; the stored value stays plain digits. */
+const WHOLE_AMOUNT: NumberField = {kind: 'AMOUNT', min: 0};
 
 export function TextField({
   name,
@@ -52,14 +58,23 @@ export function TextField({
           onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
           style={inputStyle}
         />
+      ) : type === 'amount' ? (
+        <NumberInput
+          field={WHOLE_AMOUNT}
+          name={name}
+          data-field={name}
+          value={inputValue}
+          onValueChange={v => updateField(name, v)}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
+          style={inputStyle}
+        />
       ) : (
-      <input
-        type="text"
-        {...(type === 'amount' ? {inputMode: 'numeric' as const, pattern: '[0-9]*'} : {})}
+      <TextInput
+        fieldKey={name}
         name={name}
         data-field={name}
         value={inputValue}
-        onChange={e => updateField(name, type === 'amount' ? e.target.value.replace(/\D/g, '') : e.target.value)}
+        onValueChange={v => updateField(name, v)}
         onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
         style={inputStyle}
       />

@@ -1,6 +1,5 @@
 import {validateInput, validateStakeholderNames} from './input-validation';
 import {legalDeedFields, stakeholderFields} from './fields';
-import {FORM_SECTION} from './form-rules';
 /**
  * Deed approval states, the values of crm_fap_legal_deeds.approval_status. NOT_STARTED means the deed was never
  * submitted. REJECTED covers a deed rejected by a level, and a deed opened again by the rejection of its stage or group: it is
@@ -13,12 +12,6 @@ export const deedApprovalLabels: Record<string, string> = {
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };
-/** The authority that edits deeds (managed in user management, stored in the DB). */
-/**
- * RETIRED: the authority CRM_DEED_APPROVE no longer exists (a deed is approved by the approval of its section in the workflow). The name is kept only
- * because modules/users/users.repository.ts (another developer's) still imports it; nothing in the CRM uses it.
- */
-export const DEED_APPROVE_AUTHORITY = 'CRM_DEED_APPROVE';
 export const DEED_EDIT_AUTHORITY = 'CRM_LEGAL_EDIT';
 type DeedActor = {
   id?: string;
@@ -405,5 +398,3 @@ export function formatDeedMandatoryError(deed: any, gaps: DeedMandatoryGaps): st
   if (!parts.length) return '';
   return `${prefix} ${parts.join(' and ')}. Fill all mandatory fields first.`;
 }
-
-export const STAKEHOLDER_SECTION_CODE = FORM_SECTION.STAKEHOLDERS;

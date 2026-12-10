@@ -1,3 +1,4 @@
+import {cleanTextInput, numberField, numberKindError, numberKeysOf} from './field-types';
 export function businessToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Bangkok',
@@ -16,45 +17,10 @@ const historicalDateKeys = new Set([
   'applicationDate',
   'nibDate',
 ]);
-const yearKeys = new Set(['yearStarted', 'years', 'fiscalYear']);
-const integerKeys = new Set([
-  'quantity',
-  'tenorMonths',
-  'experienceYears',
-  'experienceMonths',
-  'ageYears',
-  'ageMonths',
-  'assetSummaryHeLiuGong',
-  'assetSummaryTruckLiuGong',
-  'assetSummaryHeNonLiuGong',
-  'assetSummaryTruckNonLiuGong',
-]);
-const moneyKeys = new Set([
-  'creditFacility',
-  'monthlyInstallment',
-  'financingValue',
-  'downPaymentValue',
-  'securityDeposit',
-  'depositedCapital',
-  'primaryCapital',
-  'shareAmount',
-  'unitPrice',
-  'totalPrice',
-  'currentAssets',
-  'nonCurrentAssets',
-  'totalAssets',
-  'currentLiabilities',
-  'nonCurrentLiabilities',
-  'totalLiabilities',
-  'equity',
-  'totalLiabAndEquity',
-  'revenue',
-  'grossMargin',
-  'operatingMargin',
-  'tax',
-  'netIncome',
-]);
-const signedMoney = new Set(['equity', 'grossMargin', 'operatingMargin', 'netIncome', 'tax']);
+// which keys are years, whole numbers or money comes from the one list in field-types.ts
+const yearKeys = new Set(numberKeysOf('YEAR'));
+const integerKeys = new Set(numberKeysOf('INTEGER'));
+const moneyKeys = new Set(numberKeysOf('AMOUNT'));
 const names: Record<string, string> = {
   deedDate: 'Deed Date',
   ministerialDecreeDate: 'Ministerial Decree Date',
@@ -83,6 +49,13 @@ const names: Record<string, string> = {
   rw: 'RW',
   financingValue: 'Total Equipment Value',
   downPaymentValue: 'Down Payment',
+  downPayment: 'Down Payment',
+  tenor: 'Tenor',
+  nib: 'NIB',
+  npwp: 'NPWP',
+  establishmentActNo: 'Establishment Deed Number',
+  deedNumber: 'Deed Number',
+  paidUpCapital: 'Paid up Capital',
   securityDeposit: 'Security Deposit',
   creditFacility: 'Credit Facility',
   monthlyInstallment: 'Monthly Installment',
@@ -118,15 +91,11 @@ export function inputLimits(
     year = Number(today.slice(0, 4));
   if (key === 'dateOfBirth') return {min: '1900-01-01', max: today};
   if (historicalDateKeys.has(key)) return {min: '1900-01-01', max: today};
-  if (yearKeys.has(key)) return {min: 1900, max: year, step: 1};
-  if (['sharePercentage', 'interestRate'].includes(key)) return {min: 0, max: 100, step: '0.01'};
-  if (['experienceMonths', 'ageMonths'].includes(key)) return {min: 0, max: 11, step: 1};
-  if (key === 'tenorMonths') return {min: 0, max: 120, step: 1};
-  if (key === 'quantity') return {min: 1, max: 1000000, step: 1};
-  if (integerKeys.has(key)) return {min: 0, max: 1000000, step: 1};
-  if (key === 'classTon') return {min: '0.01', max: 1000000, step: '0.01'};
-  if (moneyKeys.has(key)) return {...(!signedMoney.has(key) ? {min: 0} : {}), step: '0.01'};
-  return {};
+  const nf = numberField(key);
+  if (!nf || nf.kind === 'DIGITS') return {};
+  if (nf.kind === 'YEAR') return {min: 1900, max: year, step: 1};
+  const step = nf.kind === 'DECIMAL' ? '0.01' : 1;
+  return {...(nf.min !== undefined ? {min: nf.min} : {}), ...(nf.max !== undefined ? {max: nf.max} : {}), step};
 }
 function dateInputError(key: string, value: any, now = new Date()): string {
   if (!historicalDateKeys.has(key) && key !== 'expiredDate') return '';
@@ -269,25 +238,22 @@ export function validateStakeholderIds(value: any): void {
   if (first) throw Error(first);
 }
 
-const PROPOSAL_DIGITS_KEYS: Record<string, string> = {
+const PROPOSAL_NUMBER_KEYS: Record<string, string> = {
   securityDeposit: 'Security Deposit',
+  downPayment: 'Down Payment',
   interestRate: 'Interest Rate',
   tenor: 'Tenor',
   tenorMonths: 'Tenor',
 };
 
+/** The numbers of the financing terms (deposit, down payment, rate, tenor), checked against their kind in field-types.ts. */
 export function validateProposalTermsDigits(value: any): void {
   if (!value || typeof value !== 'object') return;
   const checkRecord = (rec: any) => {
     if (!rec || typeof rec !== 'object') return;
-    for (const [key, label] of Object.entries(PROPOSAL_DIGITS_KEYS)) {
-      const raw = rec[key];
-      if (raw === undefined || raw === null) continue;
-      const str = String(raw).trim();
-      if (!str || str === '-') continue;
-      if (!/^\d+$/.test(str)) {
-        throw Error(`${label}: digits only (0-9).`);
-      }
+    for (const [key, label] of Object.entries(PROPOSAL_NUMBER_KEYS)) {
+      const err = fieldInputError(key, rec[key]);
+      if (err) throw Error(`${label}: ${err}`);
     }
   };
 
@@ -338,59 +304,6 @@ export function bankYearStartedError(yearStarted: unknown, nibDate?: unknown, no
   return '';
 }
 
-export function validateBankReferenceNumbers(value: any, nibDate?: unknown, now = new Date()): void {
-  if (!value || typeof value !== 'object') return;
-  const resolvedNibDate =
-    nibDate ?? value.customer?.nibDate ?? value.profile?.nibDate ?? value.nibDate;
-  const rows = Array.isArray(value) ? value : Array.isArray(value.bankReferences) ? value.bankReferences : [];
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    if (!r || typeof r !== 'object') continue;
-    for (const key of ['creditFacility', 'monthlyInstallment', 'interestRate']) {
-      const err = fieldInputError(key, r[key], now);
-      if (err) throw Error(`Bank facility #${i + 1}: ${names[key] || key}: ${err}`);
-    }
-    const yearErr = bankYearStartedError(r.yearStarted, resolvedNibDate, now);
-    if (yearErr) throw Error(`Bank facility #${i + 1}: Year Started: ${yearErr}`);
-  }
-}
-
-const ASSET_SUMMARY_LABELS: Record<string, string> = {
-  assetSummaryHeLiuGong: 'Fixed Assets LiuGong HE',
-  assetSummaryTruckLiuGong: 'Fixed Assets LiuGong Truck',
-  assetSummaryHeNonLiuGong: 'Fixed Assets Non LiuGong HE',
-  assetSummaryTruckNonLiuGong: 'Fixed Assets Non LiuGong Truck',
-};
-
-const REALIZATION_LABELS: Record<string, string> = {
-  lgHe: 'Unit Realization Plan LiuGong HE',
-  lgTruck: 'Unit Realization Plan LiuGong Truck',
-  nlgHe: 'Unit Realization Plan Non LiuGong HE',
-  nlgTruck: 'Unit Realization Plan Non LiuGong Truck',
-};
-
-export function validateNonNegativeUnitCounts(value: any): void {
-  if (!value || typeof value !== 'object') return;
-  for (const container of [value, value.profile, value.customer]) {
-    if (!container || typeof container !== 'object') continue;
-    for (const [key, label] of Object.entries(ASSET_SUMMARY_LABELS)) {
-      const err = fieldInputError(key, container[key]);
-      if (err) throw Error(`${label}: ${err}`);
-    }
-  }
-  for (const plan of [value.financingProposal?.realizationPlan, value.proposal?.realizationPlan, value.realizationPlan]) {
-    if (!plan || typeof plan !== 'object') continue;
-    for (const [key, label] of Object.entries(REALIZATION_LABELS)) {
-      const raw = plan[key];
-      if (raw === undefined || raw === null || String(raw).trim() === '') continue;
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 1000000) {
-        throw Error(`${label}: must be a non-negative whole number (min 0).`);
-      }
-    }
-  }
-}
-
 export function isValidWebsite(raw: string): boolean {
   const text = raw.trim();
   if (!text || /\s/.test(text)) return false;
@@ -411,7 +324,7 @@ export function isValidWebsite(raw: string): boolean {
 }
 
 export function sanitizeCompanyName(raw: string): string {
-  return String(raw ?? '').replace(/[^A-Za-z0-9\s.,&'()-]/g, '');
+  return cleanTextInput('COMPANY_NAME', raw);
 }
 
 export function companyNameError(raw: unknown): string {
@@ -451,8 +364,7 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
     String(value).trim().toUpperCase() === 'OTHERS'
   )
     return '';
-  const name = names[key] || key,
-    text = String(value).trim();
+  const text = String(value).trim();
   if (key === 'repaymentSource' && /\d/.test(text)) return 'Letters only (no numbers)';
   if (['firstName', 'middleName', 'lastName', 'placeOfBirth'].includes(key) && /\d/.test(text))
     return 'Letters only (no numbers)';
@@ -470,12 +382,8 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
   }
   const dateError = dateInputError(key, value, now);
   if (dateError) return dateError;
-  if (
-    yearKeys.has(key) ||
-    integerKeys.has(key) ||
-    moneyKeys.has(key) ||
-    ['interestRate', 'sharePercentage', 'classTon'].includes(key)
-  ) {
+  const nf = numberField(key);
+  if (nf && nf.kind !== 'DIGITS') {
     const number = Number(text),
       limits = inputLimits(key, now);
     if (!Number.isFinite(number) || Math.abs(number) >= 1e16) return 'Invalid number';
@@ -505,8 +413,43 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
   if (['rt', 'rw'].includes(key) && !/^\d{1,3}$/.test(text)) return 'Must be 1–3 digits';
   if (key === 'nib' && !/^\d{13}$/.test(text)) return 'Must be 13 digits';
   if (key === 'npwp' && !/^\d{15,16}$/.test(text)) return 'Must be 15 or 16 digits';
-  if (['establishmentActNo', 'deedNumber'].includes(key) && !/^\d+$/.test(text)) return 'Must contain digits only';
+  if (nf?.kind === 'DIGITS' && !['phone', 'mobilePhone', 'phoneFax'].includes(key) && !/^\d+$/.test(text))
+    return 'Must contain digits only';
   return '';
+}
+const PART_NAMES: Record<string, string> = {
+  termsFinancialLease: 'Financial Lease',
+  termsSaleAndLeaseBack: 'Sale and Lease Back',
+  termsInstallmentFinancing: 'Installment Financing',
+  termsUnassigned: 'Terms',
+  facilityProposed: 'Facility Proposed',
+  realizationPlan: 'Unit Realization Plan',
+  units: 'Equipment units',
+};
+/**
+ * Server check of every number field (the keys of field-types.ts) anywhere in a saved body: throws "<where>: <Field>: <problem>"
+ * for the first value that is not a number of its kind (letters, too many decimals, a minus where none is allowed). Empty values
+ * and "-" pass; min/max limits are shown under the field and do not stop a draft from saving.
+ */
+export function validateNumberInputs(value: any): void {
+  function walk(node: any, path: string) {
+    if (!node || typeof node !== 'object' || node instanceof Date) return;
+    if (Array.isArray(node)) {
+      node.forEach((x, i) => walk(x, `${path} row ${i + 1}`));
+      return;
+    }
+    for (const [key, item] of Object.entries(node)) {
+      if (item && typeof item === 'object') {
+        // the screen's words for the parts of the financing proposal, not the API keys
+        const part = PART_NAMES[key] ?? key;
+        walk(item, path ? `${path} / ${part}` : part);
+        continue;
+      }
+      const error = numberKindError(key, item);
+      if (error) throw Error(`${path ? path + ': ' : ''}${names[key] || key}: ${error}`);
+    }
+  }
+  walk(value, '');
 }
 export function validateInput(value: any, now = new Date(), requireCompleteOwnership = false): void {
   function walk(node: any, path: string) {

@@ -56,8 +56,6 @@ const paById = new Map<string, (typeof PA_SECTION_NAMES)[number]>(PA_SECTION_NAM
 
 /** Full name, e.g. "Project Information". */
 export const paSectionTitle = (id: string) => paById.get(id)?.title ?? '';
-/** Chip name, e.g. "Project". */
-export const paSectionShort = (id: string) => paById.get(id)?.short ?? '';
 /** Numbered chip name, e.g. "2. Project". */
 export const paSectionChip = (id: string) => (paById.has(id) ? `${id}. ${paById.get(id)!.short}` : '');
 /** Numbered full name, e.g. "2. Project Information". */

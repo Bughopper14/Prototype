@@ -89,6 +89,7 @@ export class ApplicationsController {
     for (const any of needs.length ? needs : [[...APPLICATION_VIEW_AUTHORITIES]]) requireAuthority(req.actor, ...any);
     const before = await this.applications.detailOr404(id, req.actor);
     if (!needs.length) return before; // nothing to write
+    this.applications.assertNumberInputs(b);
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
     try {

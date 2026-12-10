@@ -1,6 +1,6 @@
 /** Table row: LiuGong heavy equipment and trucks. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {onlyKeys} from '@/shared/ui/fields/field-rules';
+import {NumberInput} from '@/shared/ui/NumberInput';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {assetSummary} from '@/modules/crm/applications/lib/asset-summary';
 import {FORM_SECTION} from '@liugong/shared';
@@ -22,9 +22,8 @@ export function LiuGongAssetsRow() {
       </td>
       <td style={{padding: '4px'}}>
         <RequiredStar field="assetSummaryHeLiuGong" section={FORM_SECTION.PURPOSE} />
-        <input
-          type="number"
-          min="0"
+        <NumberInput
+          fieldKey="assetSummaryHeLiuGong"
           id="fap-form-assetSummaryHeLiuGong"
           data-field="assetSummaryHeLiuGong"
           className="input-field"
@@ -37,9 +36,8 @@ export function LiuGongAssetsRow() {
           disabled={!canEdit}
           placeholder="0"
           value={draft.assetSummaryHeLiuGong ?? ''}
-          onKeyDown={onlyKeys('digits')}
-          onChange={e => {
-            const d = e.target.value.replace(/\D/g, '');
+          onValueChange={v => {
+            const d = v.replace(/\D/g, '');
             setDraft({
               ...draft,
               assetSummaryHeLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
@@ -51,9 +49,8 @@ export function LiuGongAssetsRow() {
       </td>
       <td style={{padding: '4px'}}>
         <RequiredStar field="assetSummaryTruckLiuGong" section={FORM_SECTION.PURPOSE} />
-        <input
-          type="number"
-          min="0"
+        <NumberInput
+          fieldKey="assetSummaryTruckLiuGong"
           id="fap-form-assetSummaryTruckLiuGong"
           data-field="assetSummaryTruckLiuGong"
           className="input-field"
@@ -66,9 +63,8 @@ export function LiuGongAssetsRow() {
           disabled={!canEdit}
           placeholder="0"
           value={draft.assetSummaryTruckLiuGong ?? ''}
-          onKeyDown={onlyKeys('digits')}
-          onChange={e => {
-            const d = e.target.value.replace(/\D/g, '');
+          onValueChange={v => {
+            const d = v.replace(/\D/g, '');
             setDraft({
               ...draft,
               assetSummaryTruckLiuGong: d === '' ? '' : parseInt(d, 10) || 0,

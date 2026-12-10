@@ -1,6 +1,6 @@
 /** Sub-section 3 of the financing proposal: units to be realized by brand and equipment type. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {onlyKeys} from '@/shared/ui/fields/field-rules';
+import {NumberInput} from '@/shared/ui/NumberInput';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {FileSpreadsheet} from 'lucide-react';
 import {FORM_SECTION} from '@liugong/shared';
@@ -134,9 +134,8 @@ export function UnitRealizationPlanCard() {
                   </td>
                   <td style={{padding: '4px'}} data-field="propAssetLgHe">
                     <RequiredStar field="propAssetLgHe" section={FORM_SECTION.PROPOSAL} />
-                    <input
-                      type="number"
-                      min="0"
+                    <NumberInput
+                      fieldKey="lgHe"
                       id="fap-form-propAssetLgHe"
                       data-field="propAssetLgHe"
                       className="input-field"
@@ -150,15 +149,13 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.lgHe ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetLgHe', 'proposal')}
-                      onKeyDown={onlyKeys('digits')}
-                      onChange={e => updatePlan({lgHe: parseQty(e.target.value)})}
+                      onValueChange={v => updatePlan({lgHe: parseQty(v)})}
                     />
                   </td>
                   <td style={{padding: '4px'}} data-field="propAssetLgTruck">
                     <RequiredStar field="propAssetLgTruck" section={FORM_SECTION.PROPOSAL} />
-                    <input
-                      type="number"
-                      min="0"
+                    <NumberInput
+                      fieldKey="lgTruck"
                       id="fap-form-propAssetLgTruck"
                       data-field="propAssetLgTruck"
                       className="input-field"
@@ -172,8 +169,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.lgTruck ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetLgTruck', 'proposal')}
-                      onKeyDown={onlyKeys('digits')}
-                      onChange={e => updatePlan({lgTruck: parseQty(e.target.value)})}
+                      onValueChange={v => updatePlan({lgTruck: parseQty(v)})}
                     />
                   </td>
                   <td
@@ -207,9 +203,8 @@ export function UnitRealizationPlanCard() {
                   </td>
                   <td style={{padding: '4px'}} data-field="propAssetNlgHe">
                     <RequiredStar field="propAssetNlgHe" section={FORM_SECTION.PROPOSAL} />
-                    <input
-                      type="number"
-                      min="0"
+                    <NumberInput
+                      fieldKey="nlgHe"
                       id="fap-form-propAssetNlgHe"
                       data-field="propAssetNlgHe"
                       className="input-field"
@@ -223,15 +218,13 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.nlgHe ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetNlgHe', 'proposal')}
-                      onKeyDown={onlyKeys('digits')}
-                      onChange={e => updatePlan({nlgHe: parseQty(e.target.value)})}
+                      onValueChange={v => updatePlan({nlgHe: parseQty(v)})}
                     />
                   </td>
                   <td style={{padding: '4px'}} data-field="propAssetNlgTruck">
                     <RequiredStar field="propAssetNlgTruck" section={FORM_SECTION.PROPOSAL} />
-                    <input
-                      type="number"
-                      min="0"
+                    <NumberInput
+                      fieldKey="nlgTruck"
                       id="fap-form-propAssetNlgTruck"
                       data-field="propAssetNlgTruck"
                       className="input-field"
@@ -245,8 +238,7 @@ export function UnitRealizationPlanCard() {
                       placeholder="0"
                       value={rPlan.nlgTruck ?? ''}
                       onFocus={() => handleTriggerFieldSync('propAssetNlgTruck', 'proposal')}
-                      onKeyDown={onlyKeys('digits')}
-                      onChange={e => updatePlan({nlgTruck: parseQty(e.target.value)})}
+                      onValueChange={v => updatePlan({nlgTruck: parseQty(v)})}
                     />
                   </td>
                   <td

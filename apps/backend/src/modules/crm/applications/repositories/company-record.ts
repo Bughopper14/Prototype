@@ -1,6 +1,6 @@
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {experienceFromEstablishmentDate} from '@liugong/shared';
+import {experienceFromEstablishmentDate, numberKindError} from '@liugong/shared';
 import {MasterIdLookup} from './master-ids';
 import {type UserId} from '../../../../core/db/user-id';
 import {placeholders} from '../../../../core/db/placeholders';
@@ -92,6 +92,9 @@ export class CompanyRecordMapper {
     const ids = this.ids;
   const out: Record<string, any> = {};
   for (const [key, column, type] of CUSTOMER_COLUMNS) out[column] = clean(customer[key], type);
+  // NIB is a number field of field-types.ts: digits only, also when the screen is bypassed
+  const nibError = numberKindError('nib', out.nib);
+  if (nibError) throw Object.assign(new Error(`NIB: ${nibError}`), {status: 422});
   for (const [key, column, type] of PROFILE_COLUMNS) out[column] = clean(profile[key], type);
   out[emailColumn] = clean(profile.email);
   out.business_category_id = await ids.idOf('businessCategory', customer.companyType, db);

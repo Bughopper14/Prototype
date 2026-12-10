@@ -34,6 +34,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
           Full Name :{roleKey ? reqMark(roleKey) : null}
         </label>
         <EntryInput
+          textKind="PERSON_NAME"
           value={sig.name}
           onChange={v => handleUpdateSignatory(idx, {name: v})}
           onFocus={() => triggerSignatorySync(idx)}

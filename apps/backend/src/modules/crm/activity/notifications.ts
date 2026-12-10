@@ -362,13 +362,6 @@ export async function notifyAuthority(authorityName: string, n: NewNotification,
   }
 }
 
-/** Notifies every active user holding each listed authority (one row per recipient per authority). Never fails the triggering action. */
-export async function notifyHolders(authorities: string[], _except: ActivityActor, n: NewNotification, db: Db = pool) {
-  for (const auth of new Set(authorities.map(a => String(a || '').trim()).filter(Boolean))) {
-    await notifyAuthority(auth, n, db);
-  }
-}
-
 /** Notifies the given users (by id) who are still active; excludes the actor unless `includeActor` is true. Never fails the triggering action. */
 export async function notifyUsers(
   userIds: number[],

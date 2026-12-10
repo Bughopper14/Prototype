@@ -1,6 +1,7 @@
 /** A list of entries as a panel of numbered boxes (#1, #2 ...), the fields of an entry stacked inside its box. For one record with several labelled fields (UBO). */
 import type {ReactNode} from 'react';
 import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import type {TextKind} from '@liugong/shared';
 
 export type EntryCardField = {
   key: string;
@@ -8,6 +9,8 @@ export type EntryCardField = {
   type?: 'text' | 'number' | 'date';
   min?: string;
   max?: string;
+  /** A text field that only takes the characters of this kind. */
+  textKind?: TextKind;
   validate?: (value: string) => string;
 };
 
@@ -82,6 +85,7 @@ export function EntryCards({
                     dataField={dataField}
                     min={f.min}
                     max={f.max}
+                    textKind={f.textKind}
                     value={val}
                     onChange={v => set(idx, f.key, f.type === 'number' ? Number(v) || 0 : v)}
                     onFocus={onFocus}

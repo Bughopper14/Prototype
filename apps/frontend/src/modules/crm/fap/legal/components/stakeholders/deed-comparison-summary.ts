@@ -17,13 +17,6 @@ export function stakeholderFullName(person: any, fallback = 'Stakeholder'): stri
   );
 }
 
-export function stakeholderKey(person: any): string {
-  if (person?.idNumber) {
-    return `${String(person.idType || '').toUpperCase()}:${String(person.idNumber).replace(/[.\-\s]/g, '')}`;
-  }
-  return stakeholderFullName(person, '').toLowerCase();
-}
-
 export function isSameStakeholder(a: any, b: any): boolean {
   if (!a || !b) return false;
   if (a.id && b.id && a.id === b.id) return true;

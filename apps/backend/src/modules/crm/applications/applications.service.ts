@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -1969,6 +1969,31 @@ export class ApplicationsService {
         await this.apps.touch(conn, id, by(actor));
       }
     });
+  }
+
+  /**
+   * Every number field (field-types.ts) of a page-1 save must hold a number of its kind (no letters, no extra decimals, no minus
+   * where none is allowed). Called before anything of the request is written, so a refused save changes nothing.
+   */
+  assertNumberInputs(body: Record<string, any>) {
+    let terms = body.financingProposal;
+    if (terms === undefined && typeof body.profile?.financingProposalJson === 'string') {
+      try {
+        terms = JSON.parse(body.profile.financingProposalJson || '{}');
+      } catch {
+        terms = undefined; // refused as invalid JSON by saveFapSections
+      }
+    }
+    try {
+      validateNumberInputs({
+        'Bank facilities': body.bankReferences,
+        'Financing proposal': body.proposal,
+        'Proposal terms': terms,
+        'Financial statements': body.financialStatements,
+      });
+    } catch (err: any) {
+      throw new Problem(422, err?.message || 'A number field holds a value that is not a number.');
+    }
   }
 
   /**

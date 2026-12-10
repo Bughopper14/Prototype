@@ -1,7 +1,7 @@
 /** Sub-section 1 of the financing proposal: the facility proposed (method, value, currency choice). */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
-import {onlyKeys} from '@/shared/ui/fields/field-rules';
+import {NumberInput} from '@/shared/ui/NumberInput';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
 import {resolveFinancingMethodGroup} from '@liugong/shared';
@@ -178,10 +178,8 @@ export function FacilityProposedCard() {
               })()}
             </div>
             <RequiredStar field="currencyChoice" section={FORM_SECTION.PROPOSAL} />
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
+            <NumberInput
+              fieldKey="financingValue"
               id="fap-form-financingValueProp"
               data-field="financingValueProp"
               className="field-input"
@@ -189,16 +187,7 @@ export function FacilityProposedCard() {
               value={draft.financingProposal?.facilityProposed?.financingValue || ''}
               disabled={!canProposal}
               onFocus={() => handleTriggerFieldSync('financingValueProp', 'proposal')}
-              onKeyDown={onlyKeys('digits')}
-              onPaste={e => {
-                e.preventDefault();
-                const pasted = (e.clipboardData.getData('text') || '').replace(/\D/g, '');
-                if (!pasted) return;
-                const input = e.currentTarget;
-                const start = input.selectionStart ?? 0;
-                const end = input.selectionEnd ?? 0;
-                const curr = String(draft.financingProposal?.facilityProposed?.financingValue || '');
-                const val = (curr.slice(0, start) + pasted + curr.slice(end)).replace(/\D/g, '');
+              onValueChange={val =>
                 setDraft((prev: any) => ({
                   ...prev,
                   financingProposal: {
@@ -208,21 +197,8 @@ export function FacilityProposedCard() {
                       financingValue: val,
                     },
                   },
-                }));
-              }}
-              onChange={e => {
-                const val = e.target.value.replace(/\D/g, '');
-                setDraft((prev: any) => ({
-                  ...prev,
-                  financingProposal: {
-                    ...(prev.financingProposal || {}),
-                    facilityProposed: {
-                      ...(prev.financingProposal?.facilityProposed || {}),
-                      financingValue: val,
-                    },
-                  },
-                }));
-              }}
+                }))
+              }
             />
           </div>
         </div>

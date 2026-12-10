@@ -1,4 +1,5 @@
 /** Income statement (Laba Rugi) inputs of the active year. */
+import {NumberInput} from '@/shared/ui/NumberInput';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION} from '@liugong/shared';
 
@@ -57,8 +58,8 @@ export function IncomeStatementFields({
               {item.label}
               <RequiredStar field={item.key} section={FORM_SECTION.FINANCIAL} />
             </label>
-            <input
-              type="number"
+            <NumberInput
+              fieldKey={item.key}
               data-field={item.key}
               className="input-field"
               style={{
@@ -73,8 +74,8 @@ export function IncomeStatementFields({
               disabled={!canFinance}
               value={r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00' ? '' : (r[item.key] ?? '')}
               placeholder="0"
-              onChange={e => {
-                updateField(currentIndex, item.key, e.target.value);
+              onValueChange={v => {
+                updateField(currentIndex, item.key, v);
                 handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {
                   targetFinYear: currentIndex,
                 });

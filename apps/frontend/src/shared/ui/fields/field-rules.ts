@@ -2,18 +2,11 @@
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {resetMasterChildren, resolveWilayahUpwards, type useMasterData} from '@/shared/master-data';
 import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
-import type {Field} from '@liugong/shared';
+import {cleanNumberInput, cleanTextInput, numberField, textField, type Field} from '@liugong/shared';
 
-export const DIGITS_ONLY_KEYS = ['phone', 'mobilePhone', 'phoneFax', 'rt', 'rw', 'npwp', 'establishmentActNo', 'deedNumber'];
-export const COMMA_DIGITS_KEYS = ['depositedCapital', 'primaryCapital'];
-export const LETTERS_ONLY_KEYS = ['repaymentSource', 'firstName', 'middleName', 'lastName', 'placeOfBirth', 'picName'];
+// Which fields take numbers only (NUMBER_FIELDS) and which characters a text field may hold (TEXT_FIELDS)
+// is in packages/shared/src/field-types.ts.
 
-export function formatCommaDigits(v: unknown): string {
-  const s = String(v ?? '').trim();
-  if (!s) return '';
-  const digits = s.replace(/\.0+$/, '').replace(/\D/g, '');
-  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
-}
 export const TITLE_CASE_KEYS = [
   'companyName',
   'mainBusiness',
@@ -57,12 +50,23 @@ const NAVIGATION_KEYS = [
   'End',
 ];
 
-/** onKeyDown that lets only digits (or only non-digits) through; navigation and shortcuts always pass. */
-export const onlyKeys = (kind: 'digits' | 'letters') => (e: React.KeyboardEvent<HTMLInputElement>) => {
-  if (e.ctrlKey || e.metaKey || NAVIGATION_KEYS.includes(e.key)) return;
-  const isDigit = /^\d$/.test(e.key);
-  if (kind === 'digits' ? !isDigit : isDigit) e.preventDefault();
-};
+/** Whether the field filters what is typed into it (it is in TEXT_FIELDS). */
+export const filtersText = (key: string) => !!textField(key);
+
+/** The typed text with the characters the field does not take removed. */
+export function cleanTypedText(key: string, raw: string): string {
+  const kind = textField(key);
+  return kind ? cleanTextInput(kind, raw) : raw;
+}
+
+/** onKeyDown that ignores a key the field does not take; navigation and shortcuts always pass. */
+export function textKeyFilter(key: string) {
+  if (!filtersText(key)) return undefined;
+  return (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey || e.metaKey || NAVIGATION_KEYS.includes(e.key)) return;
+    if (e.key.length === 1 && cleanTypedText(key, e.key) === '') e.preventDefault();
+  };
+}
 
 /** The record after one field changed: sanitised, master children reset, village → ZIP, age and wilayah recalculated. */
 export function applyFieldValue({
@@ -78,10 +82,8 @@ export function applyFieldValue({
   raw: string;
   master: ReturnType<typeof useMasterData>;
 }) {
-  const isDigitsOnly = DIGITS_ONLY_KEYS.includes(f.key) || COMMA_DIGITS_KEYS.includes(f.key);
-  const isLettersOnly = LETTERS_ONLY_KEYS.includes(f.key);
-  const clean = isDigitsOnly ? raw.replace(/\D/g, '') : isLettersOnly ? raw.replace(/\d/g, '') : raw;
-  const sanitized = ['rt', 'rw'].includes(f.key) ? clean.slice(0, 3) : clean;
+  const nf = numberField(f.key);
+  const sanitized = nf ? cleanNumberInput(nf, raw) : cleanTypedText(f.key, raw);
   // master: false = free text (e.g. a foreign address): no cascading reset or wilayah lookup
   const masterLinked = f.master !== false;
   const changed = {

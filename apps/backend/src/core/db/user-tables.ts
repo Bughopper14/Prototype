@@ -21,8 +21,3 @@ export const USER_TABLES = {
   vapid_keys: `${USER_MANAGEMENT}vapid_keys`,
   web_push_subscriptions: `${USER_MANAGEMENT}web_push_subscriptions`,
 } as const;
-
-export function userTable(baseName: string): string {
-  return `${USER_MANAGEMENT}${baseName}`;
-}
-

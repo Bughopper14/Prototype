@@ -443,24 +443,3 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
   };
   return out;
 }
-
-/** What a stored form has in it that counts as the user's own text: used to compare a form with its stored version (blank values and key order do not count). */
-export function comparable(data: Json): string {
-  const prune = (v: unknown): unknown => {
-    if (v === undefined || v === null || v === '' || v === false) return undefined;
-    if (Array.isArray(v)) {
-      const items = v.map(prune).filter(x => x !== undefined);
-      return items.length ? items : undefined;
-    }
-    if (typeof v === 'object') {
-      const o: Json = {};
-      for (const k of Object.keys(v as object).sort()) {
-        const p = prune((v as Json)[k]);
-        if (p !== undefined) o[k] = p;
-      }
-      return Object.keys(o).length ? o : undefined;
-    }
-    return v;
-  };
-  return JSON.stringify(prune(data) ?? {});
-}
