@@ -182,7 +182,7 @@ export function DocumentDesk({
   open: (id: string, tab?: number, stage?: string) => void;
 }) {
   const {user, reload, refreshInboxCount} = useCrm();
-  const isDeskAdmin = hasAuthority(user, 'CRM_APPLICATION_ADMIN_VIEW');
+  const isDeskAdmin = hasAuthority(user, 'CRM_APPLICATION_VIEW_ALL');
   const [items, setItems] = useState<any[]>([]);
   const [statusCard, setStatusCard] = useState<StatusCardKey>('ALL');
   const [search, setSearch] = useState('');

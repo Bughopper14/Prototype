@@ -40,10 +40,15 @@ export const CRM_PAGES: CrmPageDef[] = [
     name: 'Applications',
     href: `${CRM_BASE}/applications`,
     authority: 'CRM_APPLICATION_VIEW',
-    anyOf: ['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW'],
+    anyOf: ['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL'],
   },
   {name: 'Document desk', href: `${CRM_BASE}/document-desk`, authority: 'CRM_DOCUMENT-DESK_VIEW'},
-  {name: 'Customers', href: `${CRM_BASE}/customers`, authority: 'CRM_CUSTOMER_VIEW'},
+  {
+    name: 'Customers',
+    href: `${CRM_BASE}/customers`,
+    authority: 'CRM_CUSTOMER_VIEW',
+    anyOf: ['CRM_CUSTOMER_VIEW', 'CRM_CUSTOMER_VIEW_ALL'],
+  },
   {name: 'Customize master data', href: `${CRM_BASE}/master-data`, authority: 'CRM_MASTER-DATA_VIEW'},
   // Only administrators: no role holds this authority, so the page is for the Super Admin.
   {name: 'Workflow', href: `${CRM_BASE}/workflows`, authority: 'CRM_WORKFLOW_VIEW'},

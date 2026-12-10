@@ -102,7 +102,7 @@ export function CrmShell({children}: {children: ReactNode}) {
           {hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW') && (
             <NotificationBellPopover />
           )}
-          {hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW') && (
+          {hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL') && (
             <Link
               to="/crm-dashboard/inbox"
               className={`btn-nav-inbox ${pathname.startsWith('/crm-dashboard/inbox') ? 'is-active' : ''}`}

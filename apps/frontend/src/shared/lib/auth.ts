@@ -1,12 +1,10 @@
 
 
+import {grantsAuthority} from '@liugong/shared';
+
 export function hasAuthority(u: any, authorityName: string): boolean {
   if (!u || !authorityName) return false;
-  const target = authorityName.toLowerCase().trim();
-  if (Array.isArray(u.authorities)) {
-    return u.authorities.some((a: string) => String(a).toLowerCase().trim() === target);
-  }
-  return false;
+  return grantsAuthority(u.authorities, authorityName);
 }
 
 export function hasAnyAuthority(u: any, ...authorities: string[]): boolean {

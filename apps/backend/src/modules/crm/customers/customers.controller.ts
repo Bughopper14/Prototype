@@ -12,8 +12,8 @@ export class CustomersController {
 
   @Get('customers')
   list(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_CUSTOMER_VIEW', 'CRM_APPLICATION_CREATE');
-    return this.partners.list();
+    requireAuthority(req.actor, 'CRM_CUSTOMER_VIEW', 'CRM_CUSTOMER_VIEW_ALL', 'CRM_APPLICATION_CREATE');
+    return this.partners.list(req.actor);
   }
 
   /** New debtor from the "new application" form; returns the existing customer when the NPWP is already known. */
