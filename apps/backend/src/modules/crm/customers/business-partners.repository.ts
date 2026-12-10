@@ -5,6 +5,7 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem} from '../../../core/domain';
 import {uniqueCode} from '../../../core/domain/code';
 import {CRM} from '../../../core/db/crm-tables';
+import {actorHasApplicationAdminView, visibleApplicationSql} from '../applications/application-visibility';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
 import {MasterIdLookup} from '../applications/repositories/master-ids';
 import {type UserId} from '../../../core/db/user-id';
@@ -21,12 +22,19 @@ export class BusinessPartnersRepository {
     private readonly companies: CompanyRecordMapper,
   ) {}
 
-  /** The customer directory with the date of each customer's first application (filtered to creator unless CRM_CUSTOMER_VIEW_ALL). */
+  /**
+   * The customer directory with the date of each customer's first application. A customer is visible with
+   * CRM_CUSTOMER_VIEW_ALL or CRM_APPLICATION_VIEW_ALL, to the user who created it, or when the actor can see at least one of
+   * its applications (the same rule as every application screen: visibleApplicationSql).
+   */
   async list(actor?: Actor | null) {
-    const canViewAll = !actor || Boolean(actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL'));
+    const canViewAll = !actor || actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL') || actorHasApplicationAdminView(actor);
     const uid = Number.isInteger(actor?.portalUserId) && Number(actor?.portalUserId) > 0 ? Number(actor!.portalUserId) : null;
-    const whereClause = canViewAll ? 'b.deleted_at IS NULL' : uid !== null ? 'b.deleted_at IS NULL AND b.created_by = ?' : '1 = 0';
-    const params = !canViewAll && uid !== null ? [uid] : [];
+    const rule = canViewAll ? null : visibleApplicationSql(actor, 'v');
+    const whereClause = canViewAll
+      ? 'b.deleted_at IS NULL'
+      : `b.deleted_at IS NULL AND (${uid !== null ? 'b.created_by = ? OR ' : ''}EXISTS (SELECT 1 FROM ${CRM.applications} v WHERE v.business_partner_id = b.id AND v.deleted_at IS NULL AND ${rule!.sql}))`;
+    const params = canViewAll ? [] : [...(uid !== null ? [uid] : []), ...rule!.params];
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT b.id,b.customer_no,b.company_name,b.business_category_id,
               COALESCE(b.branch_id,MAX(a.branch_id)) AS branch_id,

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sys
 from difflib import SequenceMatcher
@@ -27,7 +28,8 @@ import numpy as np
 
 from limits import DocumentTooLarge, check_pixels
 
-MAX_BYTES = 20 * 1024 * 1024
+# the upload size limit of the server (MAX_UPLOAD_FILE_MB of apps/backend/.env, passed by ocr-worker.service.ts), default 20 MB
+MAX_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES") or 20 * 1024 * 1024)
 MAX_PAGES = 30
 
 # ---------------------------------------------------------------------------------------------------------------------------------------

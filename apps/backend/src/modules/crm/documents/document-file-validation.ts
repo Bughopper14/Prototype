@@ -1,13 +1,12 @@
 import path from 'node:path';
 import {
   BLOCKED_CUSTOM_FILE_TYPES,
-  DEFAULT_DOCUMENT_FILE_TYPES,
   canonicalizeDocumentFileTypeKey,
+  documentFileTypeLabel,
   documentFileTypeExtensions,
   documentFileTypeMime,
   documentFileTypePrimaryExtension,
   formatDocumentFileTypes,
-  normalizeDocumentFileTypes,
   type DocumentFileTypeKey,
 } from '@liugong/shared';
 import {Problem} from '../../../core/domain';
@@ -138,14 +137,7 @@ function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): Docume
   return null;
 }
 
-/** Global allowed upload file types read from backend .env (ALLOWED_DOCUMENT_FILE_TYPES). */
-export function configuredAllowedDocumentFileTypes(): string[] {
-  const raw = process.env.ALLOWED_DOCUMENT_FILE_TYPES;
-  if (!raw || !raw.trim()) return [...DEFAULT_DOCUMENT_FILE_TYPES];
-  return normalizeDocumentFileTypes(raw);
-}
-
-/** Validates file signature & extension against allowed global document file types. */
+/** Validates file signature & extension against the file types the upload takes. */
 export function detectValidUploadType(
   file: {buffer: Buffer; mimetype: string; originalname: string},
   allowedTypes: readonly string[],
@@ -179,26 +171,32 @@ export function detectValidUploadType(
   return null;
 }
 
-/** Validates an uploaded file against global ALLOWED_DOCUMENT_FILE_TYPES from .env and returns canonical storage metadata. */
-export function validateUploadedDocumentFile(file: {
-  buffer: Buffer;
-  mimetype: string;
-  originalname: string;
-}): {
+/**
+ * Validates an uploaded file against the file types the upload takes (allowedUploadTypes in upload-file-types.ts: a FILE business rule)
+ * and returns canonical storage metadata.
+ */
+export function validateUploadedDocumentFile(
+  file: {
+    buffer: Buffer;
+    mimetype: string;
+    originalname: string;
+  },
+  allowedTypes: string[],
+): {
   allowedTypes: string[];
   detectedType: DocumentFileTypeKey;
   extension: string;
   mimeType: string;
 } {
-  const allowedTypes = configuredAllowedDocumentFileTypes();
+  const name = file.originalname || 'The file';
   const detectedType = detectValidUploadType(file, allowedTypes);
   if (!detectedType) {
-    throw new Problem(422, `Upload a valid ${formatDocumentFileTypes(allowedTypes)} file`);
+    throw new Problem(422, `${name} is not a valid ${formatDocumentFileTypes(allowedTypes)} file.`);
   }
   if (!allowedTypes.includes(detectedType)) {
     throw new Problem(
       422,
-      `File type ${detectedType} is not allowed. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
+      `${name}: file type ${documentFileTypeLabel(detectedType)} is not allowed. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
     );
   }
   return {

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, COMPARISON_PROFILES, COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SECTION, screenOfForm} from '@liugong/shared';
+import {COMPARISON_PROFILES, COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';

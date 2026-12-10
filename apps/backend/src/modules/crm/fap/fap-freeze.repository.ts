@@ -559,7 +559,7 @@ export class FapFreezeRepository {
     const base = {fap_freeze_id: freezeId, source_application_id: applicationId};
     if (comparison) {
       const [diffs] = await conn.query<any[]>(
-        `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key<>'${SHEET_MARKER}' ORDER BY created_at,id`,
+        `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND cell_key<>'${SHEET_MARKER}' ORDER BY created_at,id`,
         [comparison.id],
       );
       for (const x of diffs)
@@ -567,7 +567,7 @@ export class FapFreezeRepository {
           id: crypto.randomUUID(),
           ...base,
           section_name: x.section_name,
-          field_key: x.field_key,
+          cell_key: x.cell_key,
           field_label: x.field_label,
           system_value: x.system_value,
           ocr_value: x.ocr_value,
@@ -746,7 +746,7 @@ export class FapFreezeRepository {
     ]);
     // The snapshot made at the upload is taken before the file is scanned, so its own copy of the differences is always empty:
     // the differences of that file's stored comparison are its result (the file was compared with exactly this snapshot).
-    let shown = discrepancies.map((x: any) => ({section: x.section_name, field: x.field_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
+    let shown = discrepancies.map((x: any) => ({section: x.section_name, field: x.cell_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
     let remarks = head.comparison_remarks;
     let compared = false;
     if (head.uploaded_fap_file_id) {
@@ -757,10 +757,10 @@ export class FapFreezeRepository {
       compared = !!stored || shown.length > 0;
       if (stored && head.status_code_at_freeze === 'UPLOADED') {
         const [live] = await this.db.pool.query<any[]>(
-          `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key<>? ORDER BY created_at,id`,
+          `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND cell_key<>? ORDER BY created_at,id`,
           [stored.id, SHEET_MARKER],
         );
-        shown = live.map((x: any) => ({section: x.section_name, field: x.field_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
+        shown = live.map((x: any) => ({section: x.section_name, field: x.cell_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
         remarks = stored.remarks || remarks;
       }
     }

@@ -5,10 +5,10 @@ import {sendError, sessionBody, toProblem} from './problem';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
 import {SESSION_COOKIE, authenticate, readCookie, sessionCookie} from './session-port';
 import {ready} from '../ready';
+import {MAX_UPLOAD_BYTES} from '../upload-limit';
+import {formatMegabytes} from '@liugong/shared';
 
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-
-/** Multipart: text fields go to req.body, the (last) file to req.uploadedFile. Files stay in memory, max 20 MB each, few parts. */
+/** Multipart: text fields go to req.body, the (last) file to req.uploadedFile. Files stay in memory, max MAX_UPLOAD_FILE_MB each, few parts. */
 const multipart = multer({
   storage: multer.memoryStorage(),
   // browsers send the file name as UTF-8: without this a name with an accent or a special character is stored as garbage
@@ -40,7 +40,8 @@ export const isLargeJsonRoute = (method: string, path: string) =>
   method === 'PUT' && /^\/v1\/applications\/[^/]+\/pre-analysis\/?$/.test(path);
 
 const JSON_LIMIT = '1mb';
-const LARGE_JSON_LIMIT = '30mb';
+// the Pre-Analysis form carries its file as base64 (4/3 of the file), plus room for the rest of the form
+const LARGE_JSON_LIMIT = `${Math.ceil((MAX_UPLOAD_BYTES * 4) / 3 / (1024 * 1024)) + 4}mb`;
 const smallJson = express.json({limit: JSON_LIMIT});
 const largeJson = express.json({limit: LARGE_JSON_LIMIT});
 
@@ -87,7 +88,7 @@ export const bodyParserErrors: ErrorRequestHandler = (error, _req, res, next) =>
   let problem = error;
   if (error?.type === 'entity.parse.failed') problem = new Problem(400, 'Request body is not valid JSON');
   else if (error?.type === 'entity.too.large') problem = new Problem(413, 'Request body is too large');
-  else if (error?.code === 'LIMIT_FILE_SIZE') problem = new Problem(422, 'File exceeds the 20 MB limit');
+  else if (error?.code === 'LIMIT_FILE_SIZE') problem = new Problem(422, `The file is larger than the ${formatMegabytes(MAX_UPLOAD_BYTES)} limit.`);
   else if (['LIMIT_FILE_COUNT', 'LIMIT_FIELD_COUNT', 'LIMIT_PART_COUNT', 'LIMIT_FIELD_VALUE'].includes(error?.code)) problem = new Problem(413, 'The upload has too many parts or fields');
   else if (error instanceof multer.MulterError) problem = new Problem(400, error.message);
   // a multipart body the parser cannot read (broken headers, cut off, no boundary) is the client's fault

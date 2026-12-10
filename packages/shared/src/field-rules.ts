@@ -5,15 +5,27 @@
  * The value types and the operators are listed here, with what each operator checks; CHECK constraints keep the table equal to this list.
  * A rule checks INPUT only: what the user types or changes. A value saved earlier stays valid when a rule changes later (there is no
  * frozen copy), and the stage submit does not check rules.
+ *
+ * FILE rules ("Is one of PDF, PNG, JPG/JPEG") say which file types an upload takes. A file field uses its own FILE rules; every other
+ * upload uses the one active rule switched on as "Default for all uploads" (is_upload_default), else DEFAULT_DOCUMENT_FILE_TYPES.
  */
+import {
+  DEFAULT_DOCUMENT_FILE_TYPES,
+  documentFileTypeLabel,
+  formatDocumentFileTypes,
+  parseDocumentFileTypes,
+} from './document-file-types';
 import {cleanPastedNumber, numberField, type NumberField} from './field-types';
+import {fieldKeyOfCode, splitFieldCode} from './form-field-code';
+import {FORM_SECTION} from './form-rules';
 
-export type RuleValueType = 'NUMBER' | 'DATE' | 'TEXT';
+export type RuleValueType = 'NUMBER' | 'DATE' | 'TEXT' | 'FILE';
 
 export const RULE_VALUE_TYPES: {code: RuleValueType; label: string}[] = [
   {code: 'NUMBER', label: 'Number'},
   {code: 'DATE', label: 'Date'},
   {code: 'TEXT', label: 'Text'},
+  {code: 'FILE', label: 'File type'},
 ];
 
 type Compared = number | string;
@@ -59,6 +71,14 @@ export const RULE_OPERATORS: RuleOperator[] = [
     types: ['TEXT'],
     check: (a, b) => String(a).includes(String(b)),
   },
+  {
+    code: 'IN',
+    symbol: 'IN',
+    label: 'Is one of',
+    types: ['FILE'],
+    // the file's type key (PDF) is one of the rule's list (PDF,PNG,JPEG)
+    check: (a, b) => String(b).split(',').includes(String(a)),
+  },
 ];
 
 const OPERATOR_BY_CODE = new Map(RULE_OPERATORS.map(o => [o.code, o]));
@@ -75,14 +95,16 @@ export type BusinessRule = {
   operatorCode: string;
   value: string;
   isActive: boolean;
+  /** FILE rules only: the rule every upload without its own field rule uses (one active at a time). */
+  isUploadDefault: boolean;
 };
 
 /** A rule attached to a form field, as the application screens load it. */
 export type AttachedRule = Pick<BusinessRule, 'code' | 'valueType' | 'operatorCode' | 'value'> & {
+  /** The form field the rule is on (crm_master_form_fields.code), with its form and section. */
   formFieldCode: string;
   formCode: string;
   sectionCode: string;
-  fieldKey: string;
   /** The field label and section name, for messages. */
   label?: string;
   sectionName?: string;
@@ -101,35 +123,13 @@ export const DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
   'signatureDate',
 ]);
 
-/** Master field keys (crm_master_form_fields.field_key) that name an input by another key: Financing Value and the unit realization plan. */
-const MASTER_KEY_INPUT: Record<string, string> = {
-  financingValueProp: 'financingValue',
-  propAssetLgHe: 'lgHe',
-  propAssetLgTruck: 'lgTruck',
-  propAssetNlgHe: 'nlgHe',
-  propAssetNlgTruck: 'nlgTruck',
-};
-/** The terms columns of the financing proposal: fl (Financial Lease), slb (Sale and Lease Back), if (Installment Financing) + the field. */
-const TERMS_INPUT: Record<string, string> = {
-  Deposit: 'securityDeposit',
-  Rate: 'interestRate',
-  Tenor: 'tenor',
-  DownPayment: 'downPayment',
-};
-
-/** The input key a master field key stands for (flRate is the interest rate of the Financial Lease terms); most keys are the same. */
-export function inputKeyOf(fieldKey: string): string {
-  if (MASTER_KEY_INPUT[fieldKey]) return MASTER_KEY_INPUT[fieldKey];
-  const m = /^(fl|slb|if)([A-Z]\w*)$/.exec(fieldKey);
-  return m && TERMS_INPUT[m[2]] ? TERMS_INPUT[m[2]] : fieldKey;
-}
-
-/** The value type of a form field: numbers (NUMBER_FIELDS; codes kept as digits such as phone or NPWP are text), dates, or text. */
-export function ruleValueType(fieldKey: string): RuleValueType {
-  fieldKey = inputKeyOf(fieldKey);
-  const nf = numberField(fieldKey);
+/** The value type of a form field (by its code): numbers (NUMBER_FIELDS; codes kept as digits such as phone or NPWP are text), dates, or text. */
+export function ruleValueType(code: string): RuleValueType {
+  const key = fieldKeyOfCode(code);
+  if (OTHER_KINDS[key] === 'FILE') return 'FILE';
+  const nf = numberField(key);
   if (nf && nf.kind !== 'DIGITS') return 'NUMBER';
-  return DATE_FIELD_KEYS.has(fieldKey) ? 'DATE' : 'TEXT';
+  return DATE_FIELD_KEYS.has(key) ? 'DATE' : 'TEXT';
 }
 
 /**
@@ -148,7 +148,7 @@ export const FIELD_KINDS: Record<FieldKind, {label: string; noRule?: string}> = 
     label: 'Rich text notes',
     noRule: 'Formatted notes are free writing: they are not checked by rules.',
   },
-  FILE: {label: 'File upload', noRule: 'A file has no typed value to compare.'},
+  FILE: {label: 'File upload'},
   AUTO: {label: 'Filled in by the system', noRule: 'Users do not type this value: the system fills it in.'},
 };
 
@@ -175,12 +175,8 @@ const CHOICE_KEYS = [
   'financingMethod',
   'currencyChoice',
   'applicationSource',
-  'flInvestment',
-  'slbPurpose',
-  'ifPurpose',
-  'flPayment',
-  'slbPayment',
-  'ifPayment',
+  'workingCapitalInvestment',
+  'paymentMethod',
   'type',
   'representativeType',
   'stakeholderType',
@@ -228,29 +224,25 @@ const OTHER_KINDS: Record<string, FieldKind> = {
   ageMonths: 'AUTO',
   experienceYears: 'AUTO',
   experienceMonths: 'AUTO',
-  flCurrency: 'AUTO',
-  slbCurrency: 'AUTO',
-  ifCurrency: 'AUTO',
 };
-/** The same key in another section is filled in differently (section code + '.' + field key). */
-const SECTION_KINDS: Record<string, FieldKind> = {
-  'PROJECT-INFORMATION.projectOwner': 'NOTES',
+/** Fields filled in differently from other fields with the same key, by field code. */
+const CODE_KINDS: Record<string, FieldKind> = {
+  'PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-OWNER': 'NOTES',
+  // the currency of the terms follows the currency chosen for the facility
+  'FAP-FORM.TERMS-AND-CONDITIONS.CURRENCY': 'AUTO',
 };
-/** The documents required by the financing proposal: one tick each (their field key is the document code, e.g. COMPANY-PROFILE). */
-const isDocumentTick = (sectionCode: string, fieldKey: string) =>
-  sectionCode === 'FINANCING-PROPOSAL' && /^[A-Z][A-Z-]+$/.test(fieldKey);
-
-export function fieldKind(sectionCode: string, fieldKey: string): FieldKind {
-  const kind = SECTION_KINDS[`${sectionCode}.${fieldKey}`] ?? OTHER_KINDS[fieldKey];
+export function fieldKind(code: string): FieldKind {
+  const key = fieldKeyOfCode(code);
+  const kind = CODE_KINDS[code] ?? OTHER_KINDS[key];
   if (kind) return kind;
-  if (isDocumentTick(sectionCode, fieldKey)) return 'TICK';
-  if (CHOICE_KEYS.includes(fieldKey)) return 'CHOICE';
-  const type = ruleValueType(fieldKey);
+  // the documents required by the financing proposal: one tick each
+  if (splitFieldCode(code).sectionCode === FORM_SECTION.FAP_DOCUMENTS) return 'TICK';
+  if (CHOICE_KEYS.includes(key)) return 'CHOICE';
+  const type = ruleValueType(code);
   return type === 'NUMBER' ? 'NUMBER' : type === 'DATE' ? 'DATE' : 'TEXT';
 }
 /** Why a field cannot take business rules, or '' when it can. */
-export const noRuleReason = (sectionCode: string, fieldKey: string) =>
-  FIELD_KINDS[fieldKind(sectionCode, fieldKey)].noRule ?? '';
+export const noRuleReason = (code: string) => FIELD_KINDS[fieldKind(code)].noRule ?? '';
 
 /** A rule value may be negative and have decimals (e.g. Net Income > -100,5). */
 const RULE_NUMBER: NumberField = {kind: 'DECIMAL', signed: true};
@@ -287,6 +279,7 @@ export function normalizeRuleValue(type: RuleValueType, raw: unknown): string {
     return cleaned && cleaned !== '-' && Number.isFinite(Number(cleaned)) ? String(Number(cleaned)) : '';
   }
   if (type === 'DATE') return isoDate(text) ?? '';
+  if (type === 'FILE') return parseDocumentFileTypes(text).join(',');
   for (const [open, close] of QUOTES) {
     if (text.length >= 2 && text.startsWith(open) && text.endsWith(close)) return text.slice(1, -1).trim();
   }
@@ -302,14 +295,20 @@ export function businessRuleError(type: unknown, operatorCode: unknown, raw: unk
   if (String(raw ?? '').trim() === '') return 'Enter a value';
   const value = normalizeRuleValue(type, raw);
   if (!value)
-    return type === 'NUMBER' ? 'Enter a number' : type === 'DATE' ? 'Enter a valid date' : 'Enter a value';
+    return type === 'NUMBER'
+      ? 'Enter a number'
+      : type === 'DATE'
+        ? 'Enter a valid date'
+        : type === 'FILE'
+          ? 'Choose at least one file type'
+          : 'Enter a value';
   if (value.length > 255) return 'The value is too long (max 255 characters)';
   return '';
 }
 
-/** The code of a rule, made from the rule itself: NUMBER_GTE_100000000, DATE_LTE_2026-12-31, TEXT_LIKE_PT. */
+/** The code of a rule, made from the rule itself: NUMBER_GTE_100000000, DATE_LTE_2026-12-31, TEXT_LIKE_PT, FILE_IN_PDF-PNG-JPEG. */
 export const businessRuleCode = (type: RuleValueType, operatorCode: string, value: string) =>
-  `${type}_${operatorCode}_${value}`;
+  `${type}_${operatorCode}_${type === 'FILE' ? value.split(',').join('-') : value}`;
 
 /**
  * A value read for its type: a number, a YYYY-MM-DD date, or text without HTML tags, trimmed and in lower case (text compares ignore case).
@@ -324,6 +323,7 @@ export function readRuleValue(type: RuleValueType, raw: unknown): Compared | nul
     return Number.isFinite(n) ? n : null;
   }
   if (type === 'DATE') return isoDate(raw);
+  if (type === 'FILE') return String(raw).trim().toUpperCase() || null;
   const text = String(raw)
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
@@ -339,7 +339,8 @@ export function passesRule(
   value: unknown,
 ): boolean {
   const op = ruleOperator(rule.operatorCode);
-  if (!op) return true;
+  // FILE rules are checked when a file is uploaded (uploadFileTypes), not on the saved form value
+  if (!op || rule.valueType === 'FILE') return true;
   const a = readRuleValue(rule.valueType, value);
   const b = readRuleValue(rule.valueType, rule.value);
   if (a === null || b === null) return true;
@@ -360,6 +361,7 @@ export function shownRuleValue(type: RuleValueType, value: string): string {
     const [y, m, day] = d.split('-').map(Number);
     return `${day} ${MONTHS[m - 1]} ${y}`;
   }
+  if (type === 'FILE') return value.split(',').filter(Boolean).map(documentFileTypeLabel).join(', ');
   return `"${value}"`;
 }
 
@@ -368,6 +370,7 @@ export function describeRule(rule: Pick<BusinessRule, 'valueType' | 'operatorCod
   const op = ruleOperator(rule.operatorCode);
   const v = shownRuleValue(rule.valueType, rule.value);
   if (!op) return `${rule.operatorCode} ${v}`;
+  if (op.code === 'IN') return `Is one of ${v}`;
   return op.code === 'LIKE' ? `Contains ${v}` : `${op.symbol} ${v}`;
 }
 
@@ -390,6 +393,8 @@ export function ruleMessage(rule: Pick<BusinessRule, 'valueType' | 'operatorCode
       return `Cannot be ${v}`;
     case 'LIKE':
       return `Must contain ${v}`;
+    case 'IN':
+      return `Accepted files: ${formatDocumentFileTypes(rule.value)}`;
     default:
       return 'Does not meet the business rule';
   }
@@ -400,15 +405,42 @@ export function ruleMessage(rule: Pick<BusinessRule, 'valueType' | 'operatorCode
  * value type does not match the field is skipped (the link screen never allows it).
  */
 export function fieldRuleError(
-  fieldKey: string,
+  code: string,
   rules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
   value: unknown,
 ): string {
   if (!rules.length) return '';
-  const type = ruleValueType(fieldKey);
+  const type = ruleValueType(code);
   for (const r of rules) {
     if (r.valueType !== type) continue;
     if (!passesRule(r, value)) return ruleMessage(r);
   }
   return '';
 }
+
+/**
+ * The file types an upload takes. `fieldRules` are the active FILE rules of the upload's form field (none for an upload that is not a
+ * form field); with several, a file must pass all of them. Without field rules: the default list (the active "Default for all uploads"
+ * rule, sent by the server), else DEFAULT_DOCUMENT_FILE_TYPES.
+ */
+export function uploadFileTypes(
+  fieldRules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
+  defaultTypes?: readonly string[] | null,
+): string[] {
+  const lists = fieldRules
+    .filter(r => r.valueType === 'FILE' && r.operatorCode === 'IN')
+    .map(r => parseDocumentFileTypes(r.value));
+  if (lists.length) {
+    const both = lists.reduce((a, b) => a.filter(t => b.includes(t)));
+    if (both.length) return both;
+  }
+  const fallback = parseDocumentFileTypes(defaultTypes ?? []);
+  return fallback.length ? fallback : [...DEFAULT_DOCUMENT_FILE_TYPES];
+}
+
+/** The form fields that are a file upload: each can have its own FILE rules (Form Field Rules); other uploads use the default. */
+export const UPLOAD_FIELD = {
+  SIGNED_FAP: 'FAP-FORM.DOCUMENT-COMPARISON.SIGNED-FAP-DOCUMENT',
+  SIGNED_PRE_ANALYSIS: 'PRE-ANALYSIS-FORM.PA-DOCUMENT-COMPARISON.SIGNED-PRE-ANALYSIS-DOCUMENT',
+  QA_DOCUMENT: 'PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT',
+} as const;

@@ -1,10 +1,11 @@
 /**
- * Global allowed upload formats configured in backend .env (`ALLOWED_DOCUMENT_FILE_TYPES`).
+ * The file types an upload can be. Which ones are allowed is a business rule (value type FILE, Master Data > Business Rules): the rule of
+ * the upload's form field, else the rule switched on as "Default for all uploads", else DEFAULT_DOCUMENT_FILE_TYPES below.
  */
 export const DOCUMENT_FILE_TYPE_OPTIONS = [
   {key: 'PDF', label: 'PDF', exts: ['.pdf'], mimes: ['application/pdf']},
   {key: 'PNG', label: 'PNG', exts: ['.png'], mimes: ['image/png']},
-  {key: 'JPEG', label: 'JPEG', exts: ['.jpg', '.jpeg'], mimes: ['image/jpeg', 'image/jpg']},
+  {key: 'JPEG', label: 'JPG/JPEG', exts: ['.jpg', '.jpeg'], mimes: ['image/jpeg', 'image/jpg']},
   {key: 'WEBP', label: 'WEBP', exts: ['.webp'], mimes: ['image/webp']},
   {key: 'HEIC', label: 'HEIC', exts: ['.heic', '.heif'], mimes: ['image/heic', 'image/heif']},
 ] as const;
@@ -61,7 +62,11 @@ export const KNOWN_DOCUMENT_FILE_TYPES: readonly FileTypeOption[] = [
 
 export type DocumentFileTypeKey = string;
 
+/** The file types allowed when no default file-type business rule is switched on. */
 export const DEFAULT_DOCUMENT_FILE_TYPES: string[] = ['PDF', 'PNG', 'JPEG'];
+
+/** The largest file an upload may be when the backend .env has no MAX_UPLOAD_FILE_MB. */
+export const DEFAULT_MAX_UPLOAD_MB = 20;
 
 const CORE_ORDER = new Map<string, number>(DOCUMENT_FILE_TYPE_OPTIONS.map((o, i) => [o.key, i]));
 
@@ -137,27 +142,6 @@ export function identityDocumentChecklistCodes(docType?: string | null, isStakeh
   return table[key] ?? [];
 }
 
-/** Resolves the single target master document code for an identity/OCR upload (matching the application checklist first). */
-function resolveIdentityDocumentCode(
-  docType?: string | null,
-  isStakeholder = false,
-  checklistDocs?: ReadonlyArray<{documentCode?: string; code?: string}>,
-): string | null {
-  const codes = identityDocumentChecklistCodes(docType, isStakeholder);
-  if (!codes.length) return null;
-  if (checklistDocs?.length) {
-    const present = new Set(
-      checklistDocs
-        .map(d => String(d.documentCode || d.code || '').trim().toUpperCase())
-        .filter(Boolean),
-    );
-    for (const c of codes) {
-      if (present.has(c)) return c;
-    }
-  }
-  return codes[0];
-}
-
 function cleanRawTypeToken(raw: string): string {
   return String(raw || '')
     .trim()
@@ -175,8 +159,8 @@ export function canonicalizeDocumentFileTypeKey(raw: string): string | null {
   return token;
 }
 
-/** Parses comma-separated config string or array into canonical unique keys, keeping core types ordered first and extras sorted alphabetically. */
-export function normalizeDocumentFileTypes(input?: string | readonly string[] | null): string[] {
+/** Parses a comma-separated list or an array into canonical unique keys (core types first, extras sorted); [] when none is readable. */
+export function parseDocumentFileTypes(input?: string | readonly string[] | null): string[] {
   const rawList = Array.isArray(input)
     ? input
     : typeof input === 'string'
@@ -187,7 +171,6 @@ export function normalizeDocumentFileTypes(input?: string | readonly string[] | 
     const mapped = canonicalizeDocumentFileTypeKey(String(raw || ''));
     if (mapped) chosen.add(mapped);
   }
-  if (!chosen.size) return [...DEFAULT_DOCUMENT_FILE_TYPES];
   return [...chosen].sort((a, b) => {
     const coreA = CORE_ORDER.get(a);
     const coreB = CORE_ORDER.get(b);
@@ -198,9 +181,18 @@ export function normalizeDocumentFileTypes(input?: string | readonly string[] | 
   });
 }
 
-/** Human-readable list, e.g. "PDF, PNG, JPEG or DOCX". */
+/** Like parseDocumentFileTypes, but DEFAULT_DOCUMENT_FILE_TYPES when the list is empty. */
+export function normalizeDocumentFileTypes(input?: string | readonly string[] | null): string[] {
+  const keys = parseDocumentFileTypes(input);
+  return keys.length ? keys : [...DEFAULT_DOCUMENT_FILE_TYPES];
+}
+
+/** The name people read for a type key: JPEG is "JPG/JPEG". */
+export const documentFileTypeLabel = (key: string) => OPTION_BY_KEY.get(key)?.label ?? key;
+
+/** Human-readable list, e.g. "PDF, PNG, JPG/JPEG or DOCX". */
 export function formatDocumentFileTypes(input?: string | readonly string[] | null): string {
-  const keys = normalizeDocumentFileTypes(input);
+  const keys = normalizeDocumentFileTypes(input).map(documentFileTypeLabel);
   if (keys.length === 1) return keys[0];
   if (keys.length === 2) return `${keys[0]} or ${keys[1]}`;
   return `${keys.slice(0, -1).join(', ')} or ${keys[keys.length - 1]}`;
@@ -290,4 +282,29 @@ export function documentFileBadgeInfo(
   if (ext && ext.length <= 5) return {label: ext, kind: 'doc'};
   const detected = detectDocumentFileType(fileName, mimeType);
   return {label: detected ? detected.slice(0, 5) : 'FILE', kind: 'doc'};
+}
+
+/** A size in MB as people read it: 25.3 MB, 20 MB. */
+export const formatMegabytes = (bytes: number) => `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
+
+/**
+ * Why a chosen file cannot be uploaded ('' when it can): larger than the limit, or a type the upload does not take.
+ * The browser checks this before sending; the server checks the real file content again.
+ */
+export function uploadFileError(
+  file: {name?: string | null; size?: number | null; type?: string | null},
+  allowedTypes: readonly string[],
+  maxBytes: number,
+): string {
+  const name = String(file.name || 'The file');
+  if (maxBytes > 0 && Number(file.size || 0) > maxBytes) {
+    return `${name} is ${formatMegabytes(Number(file.size))}. The limit is ${formatMegabytes(maxBytes)}.`;
+  }
+  const allowed = normalizeDocumentFileTypes(allowedTypes);
+  const detected = detectDocumentFileType(file.name, file.type);
+  if (!detected || !allowed.includes(detected)) {
+    const shown = detected ? documentFileTypeLabel(detected) : String(file.name || '').match(/\.([a-z0-9]+)$/i)?.[1]?.toUpperCase();
+    return `${name}: ${shown ? `file type ${shown} is` : 'this file type is'} not allowed. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
+  }
+  return '';
 }

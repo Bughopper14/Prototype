@@ -148,7 +148,7 @@ export class PreAnalysisFreezeRepository {
         preanalysis_freeze_id: freezeId,
         source_application_id: applicationId,
         section_name: x.section_name,
-        field_key: x.field_key,
+        cell_key: x.cell_key,
         field_label: x.field_label,
         system_value: x.system_value,
         ocr_value: x.ocr_value,
@@ -265,7 +265,7 @@ export class PreAnalysisFreezeRepository {
       rows = await q(`SELECT * FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`, [stored.id]);
     const discrepancies = rows.map(x => ({
       section: x.section_name,
-      field: x.field_key,
+      field: x.cell_key,
       label: x.field_label,
       systemValue: x.system_value,
       ocrValue: x.ocr_value,

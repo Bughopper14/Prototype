@@ -7,8 +7,8 @@ export type FapDiff = {field: string; label: string; oldValue: string; newValue:
 
 /** Where the master form fields (crm_master_form_fields) name a field: its label and section. */
 export type FieldRule = {label: string; section: string};
-/** Finds the master rule of a field; `anchor` is a field that only exists in the wanted section (so a repeated key such as city picks the right one). */
-export type RuleLookup = (key: string, anchor?: string) => FieldRule | undefined;
+/** Finds the master field (label and section) of a field code. */
+export type RuleLookup = (code: string) => FieldRule | undefined;
 
 /** Sheet cell of a field whose key differs from the cell name (to know that its cell was not read). */
 const SHEET_CELL: Record<string, string> = {picPosition: 'position', picPhone: 'phone', picAddress: 'currentAddress', financingValue: 'prop-val', financingMethod: 'prop-method', applicationSource: 'prop-app-source'};
@@ -136,59 +136,59 @@ function experience(app: any) {
 
 /**
  * The FAP fields printed on the signed document (RT / RW are not on the form): key, system value and whether the value is
- * a number. Province and city are compared by name. The label and section come from the master rule named by `rule`
- * (`anchor` picks the section when a key repeats); `label` is only used for a field the master has no rule for.
+ * a number. Province and city are compared by name. The label and section come from the master field named by `code`; `label` is only
+ * used for a field the master does not have.
  */
-const FIELDS: {key: string; label: string; rule?: string; anchor?: string; section?: string; system: (app: any) => any; number?: boolean}[] = [
+const FIELDS: {key: string; label: string; code?: string; section?: string; system: (app: any) => any; number?: boolean}[] = [
   {key: 'applicationDate', label: 'Tanggal / Application Date', system: a => a.applicationDate},
-  {key: 'branchCode', rule: 'branchCode', anchor: 'companyAddress', label: 'Cabang / Branch', system: a => a.branchCode},
-  {key: 'customerStatus', rule: 'customerCategory', label: 'Status Debitur (New / Existing)', system: a => a.customerStatus || a.customerCategory},
-  {key: 'companyType', rule: 'companyType', label: 'Tipe Perusahaan / Segmen', system: a => a.customer?.companyType || a.companyType},
-  {key: 'companyName', rule: 'companyName', label: 'Nama Perusahaan', system: a => a.customer?.companyName || a.companyName},
-  {key: 'nib', rule: 'nib', label: 'Nomor Induk Berusaha (NIB)', system: a => a.customer?.nib || a.nib},
-  {key: 'npwp', rule: 'npwp', label: 'NPWP Perusahaan', system: a => a.customer?.npwp || a.npwp},
-  {key: 'companyAddress', rule: 'companyAddress', anchor: 'companyAddress', label: 'Alamat Perusahaan', system: a => a.companyAddress || a.customer?.companyAddress},
-  {key: 'city', rule: 'city', anchor: 'companyAddress', label: 'Kota / Kabupaten', system: a => a.city || a.customer?.city},
-  {key: 'province', rule: 'province', anchor: 'companyAddress', label: 'Provinsi', system: a => a.province || a.customer?.province},
-  {key: 'postalCode', rule: 'postalCode', anchor: 'companyAddress', label: 'Kode Pos', system: a => a.postalCode || a.customer?.postalCode},
-  {key: 'phoneFax', rule: 'phoneFax', label: 'Telepon / Fax', system: a => a.phoneFax},
-  {key: 'email', rule: 'email', anchor: 'companyAddress', label: 'Email Perusahaan', system: a => a.email},
-  {key: 'website', rule: 'website', label: 'Website Perusahaan', system: a => a.website},
-  {key: 'mainBusiness', rule: 'mainBusiness', label: 'Bidang Usaha Utama', system: a => a.mainBusiness},
+  {key: 'branchCode', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.BRANCH-CODE', label: 'Cabang / Branch', system: a => a.branchCode},
+  {key: 'customerStatus', code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.CUSTOMER-CATEGORY', label: 'Status Debitur (New / Existing)', system: a => a.customerStatus || a.customerCategory},
+  {key: 'companyType', code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-TYPE', label: 'Tipe Perusahaan / Segmen', system: a => a.customer?.companyType || a.companyType},
+  {key: 'companyName', code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME', label: 'Nama Perusahaan', system: a => a.customer?.companyName || a.companyName},
+  {key: 'nib', code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB', label: 'Nomor Induk Berusaha (NIB)', system: a => a.customer?.nib || a.nib},
+  {key: 'npwp', code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NPWP', label: 'NPWP Perusahaan', system: a => a.customer?.npwp || a.npwp},
+  {key: 'companyAddress', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.COMPANY-ADDRESS', label: 'Alamat Perusahaan', system: a => a.companyAddress || a.customer?.companyAddress},
+  {key: 'city', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.CITY', label: 'Kota / Kabupaten', system: a => a.city || a.customer?.city},
+  {key: 'province', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.PROVINCE', label: 'Provinsi', system: a => a.province || a.customer?.province},
+  {key: 'postalCode', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.POSTAL-CODE', label: 'Kode Pos', system: a => a.postalCode || a.customer?.postalCode},
+  {key: 'phoneFax', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.PHONE-FAX', label: 'Telepon / Fax', system: a => a.phoneFax},
+  {key: 'email', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.EMAIL', label: 'Email Perusahaan', system: a => a.email},
+  {key: 'website', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.WEBSITE', label: 'Website Perusahaan', system: a => a.website},
+  {key: 'mainBusiness', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.MAIN-BUSINESS', label: 'Bidang Usaha Utama', system: a => a.mainBusiness},
   {
     key: 'establishmentActNo',
-    rule: 'establishmentActNo', label: 'Nomor Akta Pendirian',
+    code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.ESTABLISHMENT-ACT-NO', label: 'Nomor Akta Pendirian',
     system: a => a.establishmentActNo || a.legal?.establishmentActNo,
   },
   {
     key: 'establishmentDate',
-    rule: 'establishmentDate', label: 'Tanggal Akta Pendirian',
+    code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.ESTABLISHMENT-DATE', label: 'Tanggal Akta Pendirian',
     system: a => a.establishmentDate || a.legal?.establishmentDate,
   },
-  {key: 'experienceYears', rule: 'experienceYears', label: 'Pengalaman Usaha (Tahun)', system: a => experience(a).years, number: true},
-  {key: 'experienceMonths', rule: 'experienceMonths', label: 'Pengalaman Usaha (Bulan)', system: a => experience(a).months, number: true},
-  {key: 'latestDeedNo', rule: 'latestDeedNo', label: 'Nomor Akta Perubahan Terakhir', system: a => a.latestDeedNo || a.legal?.latestDeedNo},
+  {key: 'experienceYears', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.EXPERIENCE-YEARS', label: 'Pengalaman Usaha (Tahun)', system: a => experience(a).years, number: true},
+  {key: 'experienceMonths', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.EXPERIENCE-MONTHS', label: 'Pengalaman Usaha (Bulan)', system: a => experience(a).months, number: true},
+  {key: 'latestDeedNo', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.LATEST-DEED-NO', label: 'Nomor Akta Perubahan Terakhir', system: a => a.latestDeedNo || a.legal?.latestDeedNo},
   {
     key: 'latestDeedDate',
-    rule: 'latestDeedDate', label: 'Tanggal Akta Perubahan Terakhir',
+    code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.LATEST-DEED-DATE', label: 'Tanggal Akta Perubahan Terakhir',
     system: a => a.latestDeedDate || a.legal?.latestDeedDate,
   },
-  {key: 'repaymentSource', rule: 'repaymentSource', label: 'Sumber Pengembalian', system: a => a.repaymentSource},
-  {key: 'locationStatus', rule: 'locationStatus', label: 'Status Lokasi Usaha', system: a => a.locationStatus},
-  {key: 'picName', rule: 'picName', label: 'Nama PIC', system: a => a.pic?.picName || a.pic?.name},
-  {key: 'picPosition', rule: 'position', anchor: 'picName', label: 'Jabatan PIC', system: a => a.pic?.position},
-  {key: 'picPhone', rule: 'phone', anchor: 'picName', label: 'No. HP / Telepon PIC', system: a => a.pic?.phone || a.pic?.mobilePhone},
-  {key: 'picEmail', rule: 'email', anchor: 'picName', label: 'Email PIC', system: a => a.pic?.email},
-  {key: 'picAddress', rule: 'currentAddress', anchor: 'picName', label: 'Alamat Domisili PIC', system: a => a.pic?.currentAddress || a.pic?.address},
-  {key: 'picCity', rule: 'city', anchor: 'picName', label: 'Kota PIC', system: a => a.pic?.city},
-  {key: 'picProvince', rule: 'province', anchor: 'picName', label: 'Provinsi PIC', system: a => a.pic?.province},
-  {key: 'picPostalCode', rule: 'postalCode', anchor: 'picName', label: 'Kode Pos PIC', system: a => a.pic?.postalCode},
-  {key: 'financingValue', rule: 'financingValueProp', section: 'Financing Proposal', label: 'Nilai Pembiayaan', system: a => a.proposal?.financingValue, number: true},
+  {key: 'repaymentSource', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.REPAYMENT-SOURCE', label: 'Sumber Pengembalian', system: a => a.repaymentSource},
+  {key: 'locationStatus', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.LOCATION-STATUS', label: 'Status Lokasi Usaha', system: a => a.locationStatus},
+  {key: 'picName', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.PIC-NAME', label: 'Nama PIC', system: a => a.pic?.picName || a.pic?.name},
+  {key: 'picPosition', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.POSITION', label: 'Jabatan PIC', system: a => a.pic?.position},
+  {key: 'picPhone', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.PHONE', label: 'No. HP / Telepon PIC', system: a => a.pic?.phone || a.pic?.mobilePhone},
+  {key: 'picEmail', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.EMAIL', label: 'Email PIC', system: a => a.pic?.email},
+  {key: 'picAddress', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.CURRENT-ADDRESS', label: 'Alamat Domisili PIC', system: a => a.pic?.currentAddress || a.pic?.address},
+  {key: 'picCity', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.CITY', label: 'Kota PIC', system: a => a.pic?.city},
+  {key: 'picProvince', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.PROVINCE', label: 'Provinsi PIC', system: a => a.pic?.province},
+  {key: 'picPostalCode', code: 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.POSTAL-CODE', label: 'Kode Pos PIC', system: a => a.pic?.postalCode},
+  {key: 'financingValue', code: 'FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE', section: 'Financing Proposal', label: 'Nilai Pembiayaan', system: a => a.proposal?.financingValue, number: true},
   {key: 'downPaymentValue', section: 'Financing Proposal', label: 'Uang Muka (DP)', system: a => a.proposal?.downPaymentValue, number: true},
   {key: 'tenorMonths', section: 'Financing Proposal', label: 'Tenor (Bulan)', system: a => a.proposal?.tenorMonths, number: true},
   {key: 'interestRate', section: 'Financing Proposal', label: 'Suku Bunga (%)', system: a => a.proposal?.interestRate, number: true},
   {key: 'facilityPurpose', section: 'Financing Proposal', label: 'Tujuan Pembiayaan', system: a => a.proposal?.facilityPurpose || a.facilityPurpose},
-  {key: 'financingMethod', rule: 'financingMethod', section: 'Financing Proposal', label: 'Metode Pembayaran', system: a => a.proposal?.financingMethod},
+  {key: 'financingMethod', code: 'FAP-FORM.FACILITY-PROPOSED.FINANCING-METHOD', section: 'Financing Proposal', label: 'Metode Pembayaran', system: a => a.proposal?.financingMethod},
   {key: 'paymentMethod', section: 'Financing Proposal', label: 'Cara Pembayaran', system: a => a.proposal?.paymentMethod},
   {key: 'currency', section: 'Financing Proposal', label: 'Mata Uang', system: a => a.proposal?.currency},
   {key: 'applicationSource', section: 'Financing Proposal', label: 'Application Source', system: a => a.proposal?.applicationSource || a.applicationSource},
@@ -207,7 +207,7 @@ const FIELDS: {key: string; label: string; rule?: string; anchor?: string; secti
  * the OCR could not read (null / missing) is skipped; a field read as empty ('') is a difference.
  */
 const withRule = (f: (typeof FIELDS)[number], rule: RuleLookup, diff: FapDiff): FapDiff => {
-  const found = f.rule ? rule(f.rule, f.anchor) : undefined;
+  const found = f.code ? rule(f.code) : undefined;
   const label = found?.label || f.label;
   const section = found?.section || f.section;
   return {...diff, label, section: section || diff.section};
@@ -248,6 +248,6 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
 }
 
 /** The system value of every compared field (for comparisons made before the matching fields were stored). */
-export function systemValues(app: any): {key: string; label: string; rule?: string; anchor?: string; section?: string; value: string}[] {
+export function systemValues(app: any): {key: string; label: string; code?: string; section?: string; value: string}[] {
   return FIELDS.map(f => ({...f, value: f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app))}));
 }

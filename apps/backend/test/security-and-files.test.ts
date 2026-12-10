@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 import {cleanRichText} from '../src/core/sanitize-html';
-import {assertDocumentFile, sniffDocument} from '../src/core/http/upload-check';
+import {validateUploadedDocumentFile} from '../src/modules/crm/documents/document-file-validation';
 import {deedFrozen, lockDocument} from '../src/modules/crm/applications/workflow/file-locks';
 
 describe('cleanRichText (stored XSS)', () => {
@@ -21,22 +21,21 @@ describe('cleanRichText (stored XSS)', () => {
   });
 });
 
-describe('sniffDocument (what a file really is)', () => {
+describe('validateUploadedDocumentFile (what an uploaded file really is)', () => {
   const b = (...bytes: number[]) => Buffer.from([...bytes, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-  it('accepts a PDF, common images and Word documents', () => {
-    assert.equal(sniffDocument(Buffer.from('%PDF-1.7 ...')), 'pdf');
-    assert.equal(sniffDocument(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0])), 'image'); // PNG
-    assert.equal(sniffDocument(b(255, 216, 255)), 'image'); // JPEG
-    assert.equal(sniffDocument(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(8)])), 'image'); // HEIC
-    assert.equal(sniffDocument(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')])), 'image');
-    assert.equal(sniffDocument(b(0xd0, 0xcf, 0x11, 0xe0)), 'word'); // .doc
-    assert.equal(sniffDocument(Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.from('....word/document.xml')])), 'word'); // .docx
+  const check = (buffer: Buffer, originalname: string, mimetype: string) => {
+    return validateUploadedDocumentFile({buffer, originalname, mimetype}, ['PDF', 'PNG', 'JPEG']).detectedType;
+  };
+  it('accepts a PDF and the allowed images by their bytes', () => {
+    assert.equal(check(Buffer.from('%PDF-1.7 ...'), 'a.pdf', 'application/pdf'), 'PDF');
+    assert.equal(check(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]), 'a.png', 'image/png'), 'PNG');
+    assert.equal(check(b(255, 216, 255), 'a.jpg', 'image/jpeg'), 'JPEG');
   });
-  it('refuses scripts, executables and other archives', () => {
-    assert.equal(sniffDocument(Buffer.from('<script>alert(1)</script>')), null);
-    assert.equal(sniffDocument(Buffer.from('MZ\u0090\u0000\u0003')), null);
-    assert.equal(sniffDocument(Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.from('....xl/workbook.xml')])), null);
-    assert.throws(() => assertDocumentFile({buffer: Buffer.from('hello world')}), /valid PDF/);
+  it('refuses scripts, executables and text named as a PDF, and types that are not allowed', () => {
+    assert.throws(() => check(Buffer.from('<script>alert(1)</script>'), 'a.pdf', 'application/pdf'), /is not a valid/);
+    assert.throws(() => check(Buffer.from('MZ\u0090\u0000\u0003'), 'a.pdf', 'application/pdf'), /is not a valid/);
+    assert.throws(() => check(Buffer.from('hello world'), 'a.pdf', 'application/pdf'), /is not a valid/);
+    assert.throws(() => check(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(8)]), 'a.heic', 'image/heic'), /not allowed/);
   });
 });
 

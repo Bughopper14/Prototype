@@ -15,6 +15,7 @@ export * from './form-rules';
 export * from './input-validation';
 export * from './field-types';
 export * from './field-rules';
+export * from './form-field-code';
 export * from './master-catalog';
 export * from './pa-lists';
 export * from './project-start';

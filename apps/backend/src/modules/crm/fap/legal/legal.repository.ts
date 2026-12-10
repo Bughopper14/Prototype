@@ -10,7 +10,7 @@ import {MasterIdLookup, type CodeMaster} from '../../applications/repositories/m
 import {numOrNull, parseAmount} from '../../../../core/domain/normalize';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../../../core/db/user-names';
-import {DEED_SECTION, FORM_SECTION} from '@liugong/shared';
+import {DEED_SECTION, fieldKeyOfCode, FORM_SECTION} from '@liugong/shared';
 import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
 
@@ -86,24 +86,25 @@ export class LegalRepository {
     stakeholderLabels: Record<string, string>;
   }> {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT DISTINCT ff.section_code, ff.field_key, ff.label
+      `SELECT DISTINCT ff.section_code, ff.code, ff.label
        FROM ${CRM.applications} a
        JOIN ${CRM.frozenWorkflowStageFields} sf ON sf.workflow_freeze_id=a.workflow_freeze_id AND sf.is_mandatory=1
        JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code AND ff.is_enforceable=1 AND ff.section_code IN (?,?)
        WHERE a.id=?`,
-      [DEED_SECTION, FORM_SECTION.STAKEHOLDERS, applicationId],
+      [DEED_SECTION, FORM_SECTION.FAP_STAKEHOLDERS, applicationId],
     );
     const deedKeys: string[] = [];
     const stakeholderKeys: string[] = [];
     const deedLabels: Record<string, string> = {};
     const stakeholderLabels: Record<string, string> = {};
     for (const r of rows) {
+      const key = fieldKeyOfCode(r.code);
       if (r.section_code === DEED_SECTION) {
-        deedKeys.push(r.field_key);
-        if (r.label) deedLabels[r.field_key] = r.label;
-      } else if (r.section_code === FORM_SECTION.STAKEHOLDERS) {
-        stakeholderKeys.push(r.field_key);
-        if (r.label) stakeholderLabels[r.field_key] = r.label;
+        deedKeys.push(key);
+        if (r.label) deedLabels[key] = r.label;
+      } else if (r.section_code === FORM_SECTION.FAP_STAKEHOLDERS) {
+        stakeholderKeys.push(key);
+        if (r.label) stakeholderLabels[key] = r.label;
       }
     }
     return {deedKeys, stakeholderKeys, deedLabels, stakeholderLabels};

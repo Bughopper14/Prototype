@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Injectable, type OnModuleDestroy} from '@nestjs/common';
+import {MAX_UPLOAD_BYTES} from '../../../core/upload-limit';
 import {CRM_PREFIX} from '../../../core/db/crm-tables';
 import {Problem} from '../../../core/domain';
 import {appLog, describeOcrTiming, logOcrWorkerLine, OCR_SLOW_MS, parseOcrTiming, type OcrTiming} from '../../../core/logging/app-logger';
@@ -156,6 +157,8 @@ class OcrWorker {
         env: {
           ...workerEnv(),
           CRM_TABLE_PREFIX: CRM_PREFIX,
+          // the same upload size limit as the server (MAX_UPLOAD_FILE_MB of .env)
+          MAX_UPLOAD_BYTES: String(MAX_UPLOAD_BYTES),
           OCR_THREADS: String(OCR_THREADS),
           OMP_THREAD_LIMIT: String(OCR_THREADS),
           PYTHONIOENCODING: 'utf-8',

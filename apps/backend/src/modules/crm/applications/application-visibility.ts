@@ -1,6 +1,5 @@
 import type {Pool} from 'mysql2/promise';
 import {CRM} from '../../../core/db/crm-tables';
-import {placeholders} from '../../../core/db/placeholders';
 import {Problem} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
 
@@ -105,6 +104,47 @@ export async function filterVisibleApplications<T extends VisibleApplicationRow>
   }
 
   return apps.filter(a => visibleIds.has(a.id));
+}
+
+/**
+ * The same rule as filterVisibleApplications, as one SQL condition on crm_applications (table alias `alias`, which must
+ * not be deleted-filtered here: add `alias.deleted_at IS NULL` yourself). Use it in a WHERE or an EXISTS so no list of
+ * applications has to be loaded first. Placeholders are filled from `params`; run it with pool.query (not execute).
+ */
+export function visibleApplicationSql(actor: Actor | undefined | null, alias = 'a'): {sql: string; params: any[]} {
+  if (!actor || actorHasApplicationAdminView(actor)) return {sql: '1=1', params: []};
+  const uid = Number.isInteger(actor.portalUserId) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
+  const auths = [...new Set((actor.authorities || []).map(a => String(a || '').trim()).filter(Boolean))];
+  const any: string[] = [];
+  const params: any[] = [];
+  if (uid !== null) {
+    any.push(`${alias}.created_by = ? OR ${alias}.mkt_pic_id = ?`);
+    params.push(uid, uid);
+  }
+  if (auths.length) {
+    any.push(
+      `${alias}.workflow_freeze_id IN (SELECT w.workflow_freeze_id FROM ${CRM.frozenWorkflowApprovalAssignments} w
+         JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = w.approval_freeze_id
+         WHERE l.is_pic_marketing = 0 AND l.authority_name IN (?))`,
+    );
+    params.push(auths);
+  }
+  const stepClauses: string[] = [];
+  if (uid !== null) {
+    stepClauses.push('s.approver_user_id = ? OR s.decided_by_user_id = ?');
+    params.push(uid, uid);
+  }
+  if (auths.length) {
+    stepClauses.push("(s.status <> 'CANCELLED' AND s.is_pic_marketing = 0 AND s.authority_name IN (?))");
+    params.push(auths);
+  }
+  if (stepClauses.length) {
+    any.push(
+      `${alias}.id IN (SELECT s.application_id FROM ${CRM.applicationApprovalSteps} s WHERE ${stepClauses.join(' OR ')})`,
+    );
+  }
+  if (!any.length) return {sql: '1=0', params: []};
+  return {sql: `(${any.join(' OR ')})`, params};
 }
 
 export async function visibleApplicationIdsForActor<T extends VisibleApplicationRow>(
