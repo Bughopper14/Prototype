@@ -176,7 +176,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   }, [user, applyFetchedNotifications]);
 
   const refreshInboxCount = useCallback(async () => {
-    if (hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW')) {
+    if (hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL')) {
       try {
         const res = await api('/inbox');
         setInboxCount(Number(res?.counts?.total || 0));
@@ -209,10 +209,10 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     try {
       // Only ask for what the user's role may read; the API refuses the rest.
       const can = (authority: string) => hasAuthority(user, authority);
-      const canViewApps = hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW');
+      const canViewApps = hasAnyAuthority(user, 'CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL');
       const [applications, customerList, , notifications] = await Promise.all([
         canViewApps ? api('/applications') : [],
-        can('CRM_CUSTOMER_VIEW') || can('CRM_APPLICATION_CREATE') ? api('/customers') : [],
+        hasAnyAuthority(user, 'CRM_CUSTOMER_VIEW', 'CRM_CUSTOMER_VIEW_ALL', 'CRM_APPLICATION_CREATE') ? api('/customers') : [],
         // through the shared loader: a page that asks for the catalog at the same time (application page, focus) waits for this one request
         refreshMasterData(true),
         hasAnyAuthority(user, 'CRM_NOTIFICATION_VIEW', 'CRM_NOTIFICATION_ADMIN_VIEW') ? api('/notifications') : [],

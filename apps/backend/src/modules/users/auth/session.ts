@@ -119,14 +119,7 @@ export async function resolveCrmRole(userId: number): Promise<CrmRole> {
   return {role: code, displayRole: row.role_name, isAdmin, hasAccess: true};
 }
 
-export async function userTimeoutMinutes(userId: number, admin: boolean) {
-  const row = await one<{session_timeout_minutes: number | null}>(
-    `SELECT session_timeout_minutes FROM ${USER_TABLES.users} WHERE id = ?`,
-    [userId],
-  );
-  if (row?.session_timeout_minutes !== undefined && row?.session_timeout_minutes !== null) {
-    return Number(row.session_timeout_minutes);
-  }
+export async function userTimeoutMinutes(_userId: number, admin: boolean) {
   return admin ? 0 : INACTIVITY_MINUTES();
 }
 

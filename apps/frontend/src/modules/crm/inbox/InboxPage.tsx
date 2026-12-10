@@ -531,7 +531,7 @@ export default function InboxPage() {
   }
 
   return (
-    <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW']}>
+    <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL']}>
       <div className="inbox-page">
         <input
           ref={fileInputRef}

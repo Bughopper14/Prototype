@@ -8,6 +8,7 @@ import {CRM} from '../../../core/db/crm-tables';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
 import {MasterIdLookup} from '../applications/repositories/master-ids';
 import {type UserId} from '../../../core/db/user-id';
+import type {Actor} from '../../../core/http/session-port';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -20,8 +21,12 @@ export class BusinessPartnersRepository {
     private readonly companies: CompanyRecordMapper,
   ) {}
 
-  /** The customer directory with the date of each customer's first application. */
-  async list() {
+  /** The customer directory with the date of each customer's first application (filtered to creator unless CRM_CUSTOMER_VIEW_ALL). */
+  async list(actor?: Actor | null) {
+    const canViewAll = !actor || Boolean(actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL'));
+    const uid = Number.isInteger(actor?.portalUserId) && Number(actor?.portalUserId) > 0 ? Number(actor!.portalUserId) : null;
+    const whereClause = canViewAll ? 'b.deleted_at IS NULL' : uid !== null ? 'b.deleted_at IS NULL AND b.created_by = ?' : '1 = 0';
+    const params = !canViewAll && uid !== null ? [uid] : [];
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT b.id,b.customer_no,b.company_name,b.business_category_id,
               COALESCE(b.branch_id,MAX(a.branch_id)) AS branch_id,
@@ -29,8 +34,9 @@ export class BusinessPartnersRepository {
               b.created_at,b.updated_at,MIN(a.application_date) AS first_application_date
        FROM ${CRM.masterBusinessPartners} b
        LEFT JOIN ${CRM.applications} a ON a.business_partner_id=b.id AND a.deleted_at IS NULL
-       WHERE b.deleted_at IS NULL
+       WHERE ${whereClause}
        GROUP BY b.id ORDER BY b.company_name`,
+      params,
     );
     const [categories, branches] = await Promise.all([
       this.ids.codes('businessCategory'),

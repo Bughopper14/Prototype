@@ -6588,7 +6588,7 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) 88px 86px;
   gap: 8px;
-  align-items: center;
+  align-items: start;
   padding: 8px 12px;
   border-bottom: 1px solid #f1f5f9;
 }
@@ -6641,6 +6641,7 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+  min-height: 34px;
 }
 .deed-more-link {
   border: 0;

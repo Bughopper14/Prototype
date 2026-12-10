@@ -1,12 +1,10 @@
 /** Users: list, create, edit, permissions, session timeout and force logout. */
 import {PermissionsDialog} from '@/modules/users/user-management/components/forms/PermissionsDialog';
-import {SessionTimeoutForm} from '@/modules/users/user-management/components/forms/SessionTimeoutForm';
 import {UserForm} from '@/modules/users/user-management/components/forms/UserForm';
 import {AssignDepartmentDialog} from '@/modules/users/user-management/components/forms/AssignDepartmentDialog';
 import {call} from '@/modules/users/user-management/lib/um-api';
 import {SectionHead} from '@/modules/users/user-management/components/ui/SectionHead';
 import {AddButton} from '@/modules/users/user-management/components/ui/AddButton';
-import {SessionExpiry} from '@/modules/users/user-management/components/ui/SessionExpiry';
 import {usePortalConfirm} from '@/modules/users/user-management/components/ui/ConfirmDialog';
 import {filterRows} from '@/modules/users/user-management/lib/search';
 import {useMemo, useState, type ReactNode} from 'react';
@@ -99,13 +97,12 @@ export function UsersTab({
               <th>Position</th>
               <th>Department</th>
               <th>Role (Portal)</th>
-              <th>Session Expiry</th>
               <th style={{minWidth: 250}}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {filteredUsers.length === 0 &&
-              empty(8, search.trim() ? `No users matching "${search.trim()}".` : undefined)}
+              empty(7, search.trim() ? `No users matching "${search.trim()}".` : undefined)}
             {filteredUsers.map(u => (
               <tr key={u.id}>
                 <td>
@@ -207,9 +204,6 @@ export function UsersTab({
                   )}
                 </td>
                 <td>
-                  <SessionExpiry minutes={u.session_timeout_minutes} />
-                </td>
-                <td>
                   <div className="um-actions">
                     <button
                       type="button"
@@ -227,29 +221,6 @@ export function UsersTab({
                     >
                       <i className="fas fa-edit" />
                       Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="um-btn ghost"
-                      title="Set Session Timeout"
-                      onClick={() =>
-                        setDialog(
-                          <SessionTimeoutForm
-                            user={u}
-                            onSave={minutes =>
-                              act(() =>
-                                call(`/users/${u.id}/session-timeout`, 'PUT', {
-                                  timeout_minutes: minutes,
-                                }),
-                              )
-                            }
-                            onClose={() => setDialog(null)}
-                          />,
-                        )
-                      }
-                    >
-                      <i className="fas fa-stopwatch" />
-                      Session
                     </button>
                     <button
                       type="button"

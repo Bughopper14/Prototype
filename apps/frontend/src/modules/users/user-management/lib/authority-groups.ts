@@ -4,6 +4,7 @@ import type {Row} from '@/modules/users/user-management/lib/types';
 const ACTION_PRIORITY = [
   'ACCESS',
   'VIEW',
+  'ALL',
   'CREATE',
   'QUICK-ADD',
   'EDIT',

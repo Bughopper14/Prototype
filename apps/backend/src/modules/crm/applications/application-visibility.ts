@@ -4,7 +4,7 @@ import {placeholders} from '../../../core/db/placeholders';
 import {Problem} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
 
-export const APPLICATION_ADMIN_VIEW_AUTHORITY = 'CRM_APPLICATION_ADMIN_VIEW';
+export const APPLICATION_ADMIN_VIEW_AUTHORITY = 'CRM_APPLICATION_VIEW_ALL';
 export const APPLICATION_VIEW_AUTHORITIES = ['CRM_APPLICATION_VIEW', APPLICATION_ADMIN_VIEW_AUTHORITY] as const;
 
 export function actorHasAuthority(actor: Actor | undefined | null, authorityName: string): boolean {
@@ -24,7 +24,7 @@ export function actorHasApplicationAdminView(actor?: Actor | null): boolean {
 
 /**
  * Filters applications visible to `actor`:
- * 1. Actors holding `CRM_APPLICATION_ADMIN_VIEW` see all applications.
+ * 1. Actors holding `CRM_APPLICATION_VIEW_ALL` see all applications.
  * 2. Otherwise the actor sees an application if they are:
  *    - its creator (`created_by`),
  *    - its assigned Marketing PIC (`mkt_pic_id`), or

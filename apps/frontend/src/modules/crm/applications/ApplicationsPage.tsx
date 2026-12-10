@@ -16,7 +16,7 @@ export default function ApplicationsPage() {
         exportButton
         onExport={() => tableRef.current?.exportApplicationToExcel()}
       />
-      <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_ADMIN_VIEW']}>
+      <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL']}>
         <ApplicationTable ref={tableRef} rows={rows} open={openApplication} highlightId={recentlyCreatedAppId} />
       </AccessGate>
     </>
