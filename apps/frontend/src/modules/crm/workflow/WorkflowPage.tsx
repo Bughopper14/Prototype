@@ -309,7 +309,7 @@ function WorkflowListSkeleton({
           <span>STEPS &amp; STAGES</span>
           <span>APPLICATIONS</span>
           <span>LAST SAVED</span>
-          <span />
+          <span className="wf-th-actions">ACTIONS</span>
         </div>
         {[1, 2, 3].map(i => (
           <div key={i} className="wf-table-row wf-skel-row">
@@ -494,7 +494,7 @@ function WorkflowList({
           <span>STEPS &amp; STAGES</span>
           <span>APPLICATIONS</span>
           <span>LAST SAVED</span>
-          <span />
+          <span className="wf-th-actions">ACTIONS</span>
         </div>
 
         {shown.length === 0 ? (
@@ -537,35 +537,37 @@ function WorkflowList({
                 </div>
 
                 <div className="wf-col-actions">
-                  <button type="button" className="wf-link-btn navy" onClick={() => setHistory(w)}>
-                    History
-                  </button>
-                  {canEdit && w.isActive && (
-                    <button type="button" className="wf-link-btn danger" onClick={() => deactivate(w)}>
-                      Switch off
+                  <div className="wf-action-row">
+                    <button type="button" className="wf-action-btn navy" onClick={() => setHistory(w)}>
+                      History
                     </button>
-                  )}
-                  {canEdit && !w.isActive && (
-                    <>
-                      <button
-                        type="button"
-                        className="wf-link-btn danger"
-                        onClick={() => remove(w)}
-                        title="Delete this workflow (its versions stay)"
-                      >
-                        Delete
+                    {canEdit && w.isActive && (
+                      <button type="button" className="wf-action-btn danger" onClick={() => deactivate(w)}>
+                        Switch off
                       </button>
-                      <button
-                        type="button"
-                        className="wf-link-btn green"
-                        onClick={() => activate(w)}
-                        disabled={stageCount === 0}
-                        title={stageCount === 0 ? 'Add at least one stage first' : undefined}
-                      >
-                        Set active
-                      </button>
-                    </>
-                  )}
+                    )}
+                    {canEdit && !w.isActive && (
+                      <>
+                        <button
+                          type="button"
+                          className="wf-action-btn danger"
+                          onClick={() => remove(w)}
+                          title="Delete this workflow (its versions stay)"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="wf-action-btn green"
+                          onClick={() => activate(w)}
+                          disabled={stageCount === 0}
+                          title={stageCount === 0 ? 'Add at least one stage first' : undefined}
+                        >
+                          Set active
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <button type="button" className="wf-manage-btn" onClick={() => onOpen(w.id)}>
                     {canEdit ? 'Manage steps & stages' : 'See details'} ({stageCount})
                   </button>

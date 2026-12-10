@@ -327,7 +327,7 @@ export function CatalogGroupView({
                 <th>USED IN</th>
                 {hasActiveToggle && <th>ACTIVE</th>}
                 <th>LAST CHANGED</th>
-                {canManage && <th className="master-col-menu" aria-label="Actions" />}
+                {canManage && <th className="master-col-menu">ACTION</th>}
               </tr>
             </thead>
             <tbody>

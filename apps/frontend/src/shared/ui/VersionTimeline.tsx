@@ -98,9 +98,18 @@ export function VersionTimeline<T extends TimelineVersion>({
                 </details>
               )}
 
-              <Applications v={v} onViewAll={onViewApplications} />
+              <Applications v={v} />
 
-              {extra && <div className="vt-extra">{extra(v)}</div>}
+              {((v.applications > Math.min(3, v.applicationList.length) && onViewApplications) || extra) && (
+                <div className="vt-foot">
+                  {v.applications > Math.min(3, v.applicationList.length) && onViewApplications && (
+                    <button type="button" className="vt-viewall" onClick={() => onViewApplications(v)}>
+                      View all {v.applications} applications
+                    </button>
+                  )}
+                  {extra && <div className="vt-extra">{extra(v)}</div>}
+                </div>
+              )}
             </article>
           </li>
         );
@@ -110,7 +119,7 @@ export function VersionTimeline<T extends TimelineVersion>({
 }
 
 /** The applications on a version: at most 3 are named here, the rest are behind "View all". */
-function Applications<T extends TimelineVersion>({v, onViewAll}: {v: T; onViewAll?: (v: T) => void}) {
+function Applications<T extends TimelineVersion>({v}: {v: T}) {
   const shown = v.applicationList.slice(0, 3);
   return (
     <div className="vt-apps">
@@ -130,11 +139,6 @@ function Applications<T extends TimelineVersion>({v, onViewAll}: {v: T; onViewAl
             </li>
           ))}
         </ul>
-      )}
-      {v.applications > shown.length && onViewAll && (
-        <button type="button" className="vt-viewall" onClick={() => onViewAll(v)}>
-          View all {v.applications} applications
-        </button>
       )}
     </div>
   );
