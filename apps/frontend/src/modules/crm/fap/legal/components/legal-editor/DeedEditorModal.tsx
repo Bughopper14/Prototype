@@ -5,6 +5,7 @@ import {DeedEditorStepPersonDetail} from '@/modules/crm/fap/legal/components/leg
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {date} from '@/shared/lib/format';
+import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {Check, ChevronRight, Send, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -33,6 +34,11 @@ export function DeedEditorModal() {
   const [saving, setSaving] = useState(false);
   const [personFooterNode, setPersonFooterNode] = useState<HTMLElement | null>(null);
   const openedIdRef = useRef<string | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (formError) scrollToSaveError(formError, errorRef.current);
+  }, [formError]);
 
   useEffect(() => {
     if (!editing) {
@@ -251,13 +257,8 @@ export function DeedEditorModal() {
             </div>
           )}
 
-          {step === 1 && formError && (
-            <div className="error" role="alert">
-              {formError}
-            </div>
-          )}
-          {step === 2 && editingPersonIndex === null && formError && (
-            <div className="error" role="alert">
+          {formError && (
+            <div ref={errorRef} className="error" role="alert">
               {formError}
             </div>
           )}

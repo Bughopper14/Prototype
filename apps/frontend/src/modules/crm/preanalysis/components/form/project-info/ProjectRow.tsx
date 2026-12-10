@@ -24,7 +24,13 @@ export function ProjectRow({
   gIdx: number;
 }) {
   const {reqMark} = usePreAnalysisContext();
-  const startLabel = {fontSize: '0.68rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '2px'} as const;
+  const startLabel = {
+    fontSize: '0.68rem',
+    fontWeight: 700,
+    color: '#64748b',
+    display: 'block',
+    marginBottom: '2px',
+  } as const;
   return (
     <div
       style={{
@@ -40,7 +46,10 @@ export function ProjectRow({
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
         <span style={{fontSize: '0.7rem', fontWeight: 700, color: '#475569'}}>#{pIdx + 1}</span>
         {projects.length > 1 && (
-          <DeleteEntryButton onClick={() => handleRemoveProject(gIdx, pIdx)} title="Delete this project item" />
+          <DeleteEntryButton
+            onClick={() => handleRemoveProject(gIdx, pIdx)}
+            title="Delete this project item"
+          />
         )}
       </div>
 
@@ -57,7 +66,13 @@ export function ProjectRow({
           >
             Project Name{dataField ? reqMark(dataField) : null}
           </label>
-          <EntryInput size="row" value={item.projectName || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {projectName: v})} onFocus={onFocus} onClick={onFocus} />
+          <EntryInput
+            size="row"
+            value={item.projectName || ''}
+            onChange={v => handleUpdateProject(gIdx, pIdx, {projectName: v})}
+            onFocus={onFocus}
+            onClick={onFocus}
+          />
         </div>
         <div>
           <label
@@ -71,7 +86,13 @@ export function ProjectRow({
           >
             Location
           </label>
-          <EntryInput size="row" value={item.location || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {location: v})} onFocus={onFocus} onClick={onFocus} />
+          <EntryInput
+            size="row"
+            value={item.location || ''}
+            onChange={v => handleUpdateProject(gIdx, pIdx, {location: v})}
+            onFocus={onFocus}
+            onClick={onFocus}
+          />
         </div>
       </div>
 
@@ -87,7 +108,13 @@ export function ProjectRow({
         >
           Scope
         </label>
-        <EntryInput size="row" value={item.scope || ''} onChange={v => handleUpdateProject(gIdx, pIdx, {scope: v})} onFocus={onFocus} onClick={onFocus} />
+        <EntryInput
+          size="row"
+          value={item.scope || ''}
+          onChange={v => handleUpdateProject(gIdx, pIdx, {scope: v})}
+          onFocus={onFocus}
+          onClick={onFocus}
+        />
       </div>
 
       <div>

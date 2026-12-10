@@ -6,6 +6,7 @@ import {normalizeBirthDate} from '@/shared/lib/dates';
 import {DateInput} from '@/shared/ui/DateInput';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {TextInput} from '@/shared/ui/TextInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import type {NumberField} from '@liugong/shared';
 import type {CSSProperties} from 'react';
 
@@ -38,7 +39,8 @@ export function TextField({
   const value = data[name] as string;
   const inputValue =
     type === 'date'
-      ? normalizeBirthDate(value) || (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim()) ? String(value).trim() : '')
+      ? normalizeBirthDate(value) ||
+        (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim()) ? String(value).trim() : '')
       : emptyIfMissing
         ? value || ''
         : value;
@@ -69,16 +71,18 @@ export function TextField({
           style={inputStyle}
         />
       ) : (
-      <TextInput
-        fieldKey={name}
-        name={name}
-        data-field={name}
-        value={inputValue}
-        onValueChange={v => updateField(name, v)}
-        onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
-        style={inputStyle}
-      />
+        <TextInput
+          fieldKey={name}
+          name={name}
+          data-field={name}
+          value={inputValue}
+          onValueChange={v => updateField(name, v)}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
+          style={inputStyle}
+        />
       )}
+      {/* business rule of this Pre-analysis field (Master Data > Business Rules), once the value changed */}
+      <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={name} value={inputValue} />
     </div>
   );
 }

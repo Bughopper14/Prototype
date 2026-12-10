@@ -1,5 +1,6 @@
 /** Balance sheet (Neraca) inputs of the active year. */
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION} from '@liugong/shared';
 
@@ -61,34 +62,50 @@ export function BalanceSheetFields({
               {item.label}
               <RequiredStar field={item.key} section={FORM_SECTION.FINANCIAL} />
             </label>
-            <NumberInput
-              fieldKey={item.key}
-              data-field={item.key}
-              className="input-field"
-              style={{
-                width: 150,
-                textAlign: 'right',
-                padding: '5px 8px',
-                fontSize: '0.82rem',
-                fontWeight: item.isTotal ? 700 : 400,
-                background: item.isTotal ? '#ffffff' : '#ffffff',
-                borderColor: item.isTotal ? '#93c5fd' : '#cbd5e1',
-              }}
-              disabled={!canFinance}
-              value={r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00' ? '' : (r[item.key] ?? '')}
-              placeholder="0"
-              onValueChange={v => {
-                updateField(currentIndex, item.key, v);
-                handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {
-                  targetFinYear: currentIndex,
-                });
-              }}
-              onFocus={() =>
-                handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {
-                  targetFinYear: currentIndex,
-                })
-              }
-            />
+            <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
+              <NumberInput
+                fieldKey={item.key}
+                data-field={item.key}
+                className="input-field"
+                style={{
+                  width: 150,
+                  textAlign: 'right',
+                  padding: '5px 8px',
+                  fontSize: '0.82rem',
+                  fontWeight: item.isTotal ? 700 : 400,
+                  background: item.isTotal ? '#ffffff' : '#ffffff',
+                  borderColor: item.isTotal ? '#93c5fd' : '#cbd5e1',
+                }}
+                disabled={!canFinance}
+                value={
+                  r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
+                    ? ''
+                    : (r[item.key] ?? '')
+                }
+                placeholder="0"
+                onValueChange={v => {
+                  updateField(currentIndex, item.key, v);
+                  handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {
+                    targetFinYear: currentIndex,
+                  });
+                }}
+                onFocus={() =>
+                  handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {
+                    targetFinYear: currentIndex,
+                  })
+                }
+              />
+              <FieldRuleNote
+                key={`rule-${currentIndex}`}
+                sectionCode={FORM_SECTION.FINANCIAL}
+                fieldKey={item.key}
+                value={
+                  r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
+                    ? ''
+                    : (r[item.key] ?? '')
+                }
+              />
+            </div>
           </div>
         ))}
       </div>

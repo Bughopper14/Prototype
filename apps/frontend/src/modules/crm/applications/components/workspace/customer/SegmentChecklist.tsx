@@ -2,6 +2,7 @@
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
 import type {MasterItem} from '@liugong/shared';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION} from '@liugong/shared';
 
@@ -18,7 +19,9 @@ function OptionList({
   const current = String(draft[field] || '');
   return (
     <div data-field={field}>
-      <label style={{display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', marginBottom: 8}}>
+      <label
+        style={{display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', marginBottom: 8}}
+      >
         {title}
         <RequiredStar field={field} section={FORM_SECTION.SEGMENTATION} />
       </label>
@@ -63,7 +66,14 @@ function OptionList({
                     setDraft({...draft, [field]: opt.value});
                     handleTriggerFieldSync(field, 'projects', {[field]: opt.value});
                   }}
-                  style={{width: 16, height: 16, margin: 0, accentColor: '#2563eb', flexShrink: 0, cursor: 'inherit'}}
+                  style={{
+                    width: 16,
+                    height: 16,
+                    margin: 0,
+                    accentColor: '#2563eb',
+                    flexShrink: 0,
+                    cursor: 'inherit',
+                  }}
                 />
                 <span>
                   {opt.name}
@@ -73,6 +83,7 @@ function OptionList({
             );
           })}
       </div>
+      <FieldRuleNote sectionCode={FORM_SECTION.SEGMENTATION} fieldKey={field} value={current} />
     </div>
   );
 }
@@ -92,8 +103,16 @@ export function SegmentChecklist() {
         border: '1px solid #e2e8f0',
       }}
     >
-      <OptionList field="industrySegment" title="Segmentasi / Segmentation :" options={master.industrySegment || []} />
-      <OptionList field="businessRole" title="Bisnis Utama / Main Business :" options={master.businessRole || []} />
+      <OptionList
+        field="industrySegment"
+        title="Segmentasi / Segmentation :"
+        options={master.industrySegment || []}
+      />
+      <OptionList
+        field="businessRole"
+        title="Bisnis Utama / Main Business :"
+        options={master.businessRole || []}
+      />
     </div>
   );
 }

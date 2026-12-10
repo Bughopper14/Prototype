@@ -25,6 +25,9 @@ export interface MasterOverviewMeta {
   lastChangedAt: string | null;
   lastChangedBy: string | null;
   approvalsCount: number;
+  businessRulesCount: number;
+  /** Form fields that have at least one business rule. */
+  ruleFieldsCount: number;
 }
 
 export interface MasterItemUsageApplication {
@@ -98,6 +101,8 @@ const OVERVIEW_CHANGE_TABLES = [
   CRM.masterFinancingMethods,
   CRM.masterCurrencies,
   CRM.masterPaymentTimings,
+  CRM.masterBusinessRules,
+  CRM.masterFormFieldBusinessRules,
   CRM.masterFapDocumentRequirements,
   CRM.masterLegalRemarkCategories,
   CRM.masterLegalRepresentativeTypes,
@@ -173,7 +178,13 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterApplicationSources,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapFinancingProposals, fkColumn: 'application_source_id', extraWhere: ACTIVE_PROPOSAL_WHERE}],
+    refs: [
+      {
+        table: CRM.fapFinancingProposals,
+        fkColumn: 'application_source_id',
+        extraWhere: ACTIVE_PROPOSAL_WHERE,
+      },
+    ],
   },
   unitCategory: {
     table: CRM.masterEquipmentCategories,
@@ -257,13 +268,21 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterLegalRepresentativeTypes,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapLegalStakeholders, fkColumn: 'representative_type_id', extraWhere: ACTIVE_STAKEHOLDER_WHERE}],
+    refs: [
+      {
+        table: CRM.fapLegalStakeholders,
+        fkColumn: 'representative_type_id',
+        extraWhere: ACTIVE_STAKEHOLDER_WHERE,
+      },
+    ],
   },
   designation: {
     table: CRM.masterLegalDesignations,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapLegalStakeholders, fkColumn: 'designation_id', extraWhere: ACTIVE_STAKEHOLDER_WHERE}],
+    refs: [
+      {table: CRM.fapLegalStakeholders, fkColumn: 'designation_id', extraWhere: ACTIVE_STAKEHOLDER_WHERE},
+    ],
   },
   positions: {
     table: CRM.masterStakeholderPositions,
@@ -275,7 +294,9 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterFinancingMethods,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapFinancingProposals, fkColumn: 'financing_method_id', extraWhere: ACTIVE_PROPOSAL_WHERE}],
+    refs: [
+      {table: CRM.fapFinancingProposals, fkColumn: 'financing_method_id', extraWhere: ACTIVE_PROPOSAL_WHERE},
+    ],
   },
   currency: {
     table: CRM.masterCurrencies,
@@ -290,7 +311,9 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterPaymentTimings,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapFinancingProposals, fkColumn: 'payment_timing_id', extraWhere: ACTIVE_PROPOSAL_WHERE}],
+    refs: [
+      {table: CRM.fapFinancingProposals, fkColumn: 'payment_timing_id', extraWhere: ACTIVE_PROPOSAL_WHERE},
+    ],
   },
   preanInvestmentPlanOptions: {
     table: CRM.masterPreanalysisInvestmentOptions,
@@ -338,9 +361,7 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     hasActiveToggle: true,
     partnerFkColumn: 'city_id',
     refs: locationRefs('city_id'),
-    childChecks: [
-      {table: CRM.masterDistricts, fkColumn: 'city_id', label: 'districts'},
-    ],
+    childChecks: [{table: CRM.masterDistricts, fkColumn: 'city_id', label: 'districts'}],
   },
   district: {
     table: CRM.masterDistricts,
@@ -369,7 +390,13 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     table: CRM.masterFinancialInstitutions,
     keyColumn: 'code',
     hasActiveToggle: true,
-    refs: [{table: CRM.fapBankFacilities, fkColumn: 'financial_institution_id', extraWhere: 'r.deleted_at IS NULL'}],
+    refs: [
+      {
+        table: CRM.fapBankFacilities,
+        fkColumn: 'financial_institution_id',
+        extraWhere: 'r.deleted_at IS NULL',
+      },
+    ],
   },
   documents: {
     table: CRM.masterDocumentTypes,
@@ -498,12 +525,20 @@ export class MasterUsageRepository {
           LIMIT 1)`,
     ).join(' UNION ALL ');
     const [latestRows] = await this.db.pool.query<any[]>(`${unionSql} ORDER BY changed_at DESC LIMIT 1`);
-    const [[approvalCountRow]] = await this.db.pool.query<any[]>(`SELECT COUNT(*) AS n FROM ${CRM.masterApprovals}`);
+    const [[approvalCountRow]] = await this.db.pool.query<any[]>(
+      `SELECT COUNT(*) AS n FROM ${CRM.masterApprovals}`,
+    );
+    const [[ruleCountRow]] = await this.db.pool.query<any[]>(
+      `SELECT (SELECT COUNT(*) FROM ${CRM.masterBusinessRules}) AS rules,
+              (SELECT COUNT(DISTINCT form_field_code) FROM ${CRM.masterFormFieldBusinessRules}) AS fields`,
+    );
     const latest = latestRows[0];
     return {
       lastChangedAt: toIso(latest?.changed_at),
       lastChangedBy: latest?.changed_by ? await userName(latest.changed_by, this.db.pool) : null,
       approvalsCount: Number(approvalCountRow?.n || 0),
+      businessRulesCount: Number(ruleCountRow?.rules || 0),
+      ruleFieldsCount: Number(ruleCountRow?.fields || 0),
     };
   }
 
@@ -560,9 +595,7 @@ export class MasterUsageRepository {
     }
 
     const masterIds =
-      groupKey === 'postalCode'
-        ? await this.findPostalIds(q, value, parentValue)
-        : [String(row.id)];
+      groupKey === 'postalCode' ? await this.findPostalIds(q, value, parentValue) : [String(row.id)];
     const masterId = masterIds[0] || String(row.id);
     const name = String(row.name || value);
 
@@ -607,7 +640,8 @@ export class MasterUsageRepository {
       workflowDocsCount = Number(wfRow?.n || 0);
     }
 
-    const isProtectedSystemDoc = groupKey === 'documents' && (value === 'NPWP-EKITAS' || value === 'LEGAL-OPINION');
+    const isProtectedSystemDoc =
+      groupKey === 'documents' && (value === 'NPWP-EKITAS' || value === 'LEGAL-OPINION');
 
     const blockReasons: string[] = [];
     if (usedIn > 0) blockReasons.push(usedIn === 1 ? '1 application' : `${usedIn} applications`);
@@ -618,7 +652,9 @@ export class MasterUsageRepository {
     }
     if (childItemsCount > 0 && childLabels.length) blockReasons.push(...childLabels);
     if (workflowDocsCount > 0) {
-      blockReasons.push(workflowDocsCount === 1 ? '1 workflow stage' : `${workflowDocsCount} workflow stages`);
+      blockReasons.push(
+        workflowDocsCount === 1 ? '1 workflow stage' : `${workflowDocsCount} workflow stages`,
+      );
     }
     if (isProtectedSystemDoc) blockReasons.push('required by review workflow');
 
@@ -704,7 +740,11 @@ export class MasterUsageRepository {
     return rowsToUsageMap(rows);
   }
 
-  private async findRefAppIds(q: Queryable, masterIds: string | string[], refs: RefQuerySpec[]): Promise<string[]> {
+  private async findRefAppIds(
+    q: Queryable,
+    masterIds: string | string[],
+    refs: RefQuerySpec[],
+  ): Promise<string[]> {
     const ids = Array.isArray(masterIds) ? masterIds : [masterIds];
     if (!refs.length || !ids.length) return [];
     const idPlaceholders = placeholders(ids.length);

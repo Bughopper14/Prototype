@@ -1,6 +1,7 @@
 /** Recommendation. */
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function RecommendationField() {
   const {
@@ -57,10 +58,19 @@ export function RecommendationField() {
             borderRadius: '6px',
             boxSizing: 'border-box',
             transition: 'all 0.15s ease',
-            border: isNotRecommended ? '2px solid #ef4444' : isRecommended ? '2px solid #16a34a' : '1px solid #cbd5e1',
+            border: isNotRecommended
+              ? '2px solid #ef4444'
+              : isRecommended
+                ? '2px solid #16a34a'
+                : '1px solid #cbd5e1',
             background: isNotRecommended ? '#fef2f2' : isRecommended ? '#f0fdf4' : '#ffffff',
             color: isNotRecommended ? '#991b1b' : isRecommended ? '#166534' : '#1e293b',
           }}
+        />
+        <FieldRuleNote
+          formCode="PRE-ANALYSIS-FORM"
+          fieldKey={'recommendation'}
+          value={data.recommendation || ''}
         />
       </div>
     </div>

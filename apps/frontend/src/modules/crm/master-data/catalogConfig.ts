@@ -7,7 +7,7 @@ export interface MasterCategoryDef {
   sectionTitle: string;
   subtitle: string;
   groupKey?: string;
-  special?: 'equipment' | 'location' | 'master-approval';
+  special?: 'equipment' | 'location' | 'master-approval' | 'business-rules' | 'form-field-rules';
   levelCount?: number;
   requiresAuthority?: string;
   searchKeywords?: string;
@@ -135,7 +135,8 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             singular: 'unit & asset item',
             sectionId: 'project-asset',
             sectionTitle: 'Project & Asset',
-            subtitle: 'Unit Category → Brand → Type → Model → Asset Name. Used in the financing proposal of the FAP form.',
+            subtitle:
+              'Unit Category → Brand → Type → Model → Asset Name. Used in the financing proposal of the FAP form.',
             searchKeywords: 'unit category brand type model asset equipment',
           },
           {
@@ -305,7 +306,8 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             singular: 'region',
             sectionId: 'address',
             sectionTitle: 'Address',
-            subtitle: 'Province → City / Regency → District → Sub-District / Village → ZIP code. Used in every address field.',
+            subtitle:
+              'Province → City / Regency → District → Sub-District / Village → ZIP code. Used in every address field.',
             searchKeywords: 'province city regency district village sub-district postal zip region',
           },
         ],
@@ -335,6 +337,36 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             subtitle: 'Approval flows: who approves, in which order. Documents and stages use these flows.',
             requiresAuthority: 'CRM_MASTER-APPROVAL_VIEW',
             searchKeywords: 'approval workflow authority level matrix',
+          },
+        ],
+      },
+      {
+        id: 'business-rules',
+        title: 'Business Rules',
+        items: [
+          {
+            id: 'business-rules',
+            slug: 'business-rules',
+            special: 'business-rules',
+            title: 'Business Rules',
+            singular: 'business rule',
+            sectionId: 'business-rules',
+            sectionTitle: 'Business Rules',
+            subtitle:
+              'Checks on what users type: a value type, an operator and a value, such as >= 100,000,000.',
+            searchKeywords: 'business rule validation operator minimum maximum contains',
+          },
+          {
+            id: 'form-field-rules',
+            slug: 'form-field-rules',
+            special: 'form-field-rules',
+            title: 'Form Field Rules',
+            singular: 'form field rule',
+            sectionId: 'business-rules',
+            sectionTitle: 'Business Rules',
+            subtitle:
+              'Which business rules each form field checks. A field can have several rules and a value must pass all of them; only rules of the same value type as the field can be added.',
+            searchKeywords: 'form field business rule validation attach',
           },
         ],
       },
@@ -380,7 +412,8 @@ export function resolveCategoryParam(
   if (direct) {
     return {
       categoryId: direct.id,
-      equipmentLevel: direct.id === 'equipment' ? resolveEquipmentLevelParam(levelParam) : EQUIPMENT_LEVELS[0].key,
+      equipmentLevel:
+        direct.id === 'equipment' ? resolveEquipmentLevelParam(levelParam) : EQUIPMENT_LEVELS[0].key,
     };
   }
 

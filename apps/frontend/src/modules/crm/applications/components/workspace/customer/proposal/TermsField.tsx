@@ -8,6 +8,7 @@ import type {
   TermsGroupKey,
 } from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {FORM_SECTION, numberField} from '@liugong/shared';
 
 const LABEL_STYLE = {
@@ -52,10 +53,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
 
   // Fallback for currency: if empty in terms, fall back to facilityProposed currencyChoice
   if (!value && field.key === 'currency') {
-    value =
-      draft.financingProposal?.facilityProposed?.currencyChoice ||
-      draft.proposal?.currency ||
-      '';
+    value = draft.financingProposal?.facilityProposed?.currencyChoice || draft.proposal?.currency || '';
   }
 
   const normalizedValue = field.normalizeValue ? field.normalizeValue(value) : value;
@@ -104,7 +102,11 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
   };
 
   return (
-    <div className="field-group" data-field={field.dataField} style={{display: 'flex', flexDirection: 'column', width: '100%'}}>
+    <div
+      className="field-group"
+      data-field={field.dataField}
+      style={{display: 'flex', flexDirection: 'column', width: '100%'}}
+    >
       <label className="field-label" style={LABEL_STYLE}>
         {field.label}
         <RequiredStar field={field.dataField} section={FORM_SECTION.PROPOSAL} />
@@ -150,6 +152,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onChange={e => handleFieldChange(e.target.value)}
         />
       )}
+      <FieldRuleNote sectionCode={FORM_SECTION.PROPOSAL} fieldKey={field.dataField} value={value} />
     </div>
   );
 }

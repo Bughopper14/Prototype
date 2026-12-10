@@ -22,6 +22,8 @@ import {MasterDataSidebar} from './MasterDataSidebar';
 import {CatalogGroupView} from './catalog/CatalogGroupView';
 import {EquipmentConfiguration} from './equipment/EquipmentConfiguration';
 import {LocationConfiguration} from './location/LocationConfiguration';
+import {BusinessRulesView} from './rules/BusinessRulesView';
+import {FormFieldRulesView} from './rules/FormFieldRulesView';
 
 export function MasterDataWorkspace() {
   const {user} = useCrm();
@@ -51,7 +53,8 @@ export function MasterDataWorkspace() {
 
   useEffect(() => loadOverview(), [data, categoryId, loadOverview]);
 
-  const canSee = (cat: MasterCategoryDef) => !cat.requiresAuthority || hasAuthority(user, cat.requiresAuthority);
+  const canSee = (cat: MasterCategoryDef) =>
+    !cat.requiresAuthority || hasAuthority(user, cat.requiresAuthority);
   const requestedCategory = categoryId ? findCategoryById(categoryId) : undefined;
   const visibleCategory = requestedCategory && canSee(requestedCategory) ? requestedCategory : undefined;
   const defaultCategory = findCategoryById(DEFAULT_MASTER_CATEGORY_ID);
@@ -70,7 +73,10 @@ export function MasterDataWorkspace() {
   if (!activeCategory) return null;
 
   const isApprovalView = activeCategory.special === 'master-approval';
-  const canHeaderAdd = isApprovalView ? canEditApprovals : canManage && !activeCategory.special;
+  const isBusinessRules = activeCategory.special === 'business-rules';
+  const canHeaderAdd = isApprovalView
+    ? canEditApprovals
+    : canManage && (!activeCategory.special || isBusinessRules);
   const addButtonLabel = isApprovalView ? 'New approval' : `Add ${activeCategory.singular}`;
 
   return (
@@ -96,12 +102,12 @@ export function MasterDataWorkspace() {
           </div>
         ) : isApprovalView ? (
           <div className="master-detail-approval-body">
-            <MasterApprovals
-              hideHeaderActions
-              externalAddTrigger={addTrigger}
-              onChanged={loadOverview}
-            />
+            <MasterApprovals hideHeaderActions externalAddTrigger={addTrigger} onChanged={loadOverview} />
           </div>
+        ) : isBusinessRules ? (
+          <BusinessRulesView externalAddTrigger={addTrigger} onChanged={loadOverview} />
+        ) : activeCategory.special === 'form-field-rules' ? (
+          <FormFieldRulesView onChanged={loadOverview} />
         ) : activeCategory.special === 'equipment' ? (
           <div className="master-detail-body">
             <EquipmentConfiguration embedded />

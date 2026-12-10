@@ -1,5 +1,6 @@
 /** Sub-section 4 of the financing proposal: free-text notes (rich text). */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {highlightFormElement} from '@/modules/crm/applications/hooks/useFapPreviewSync';
 import {FapRichTextEditor} from '@/modules/crm/fap/components/FapRichTextEditor';
@@ -77,6 +78,11 @@ export function ProposalNotesCard() {
               },
             }));
           }}
+        />
+        <FieldRuleNote
+          sectionCode={FORM_SECTION.PROPOSAL}
+          fieldKey="proposalNotes"
+          value={draft.financingProposal?.notes || ''}
         />
       </div>
     </div>

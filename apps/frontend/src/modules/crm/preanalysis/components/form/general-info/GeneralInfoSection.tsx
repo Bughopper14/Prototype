@@ -1,6 +1,9 @@
 /** Section 1: general information. */
 import {ApplicationIdentityBox} from '@/modules/crm/preanalysis/components/form/general-info/ApplicationIdentityBox';
-import {DocumentIdentityFields, PreAnalysisDateField} from '@/modules/crm/preanalysis/components/form/general-info/DocumentIdentityFields';
+import {
+  DocumentIdentityFields,
+  PreAnalysisDateField,
+} from '@/modules/crm/preanalysis/components/form/general-info/DocumentIdentityFields';
 import {LeadAndContactFields} from '@/modules/crm/preanalysis/components/form/general-info/LeadAndContactFields';
 import {FinancialStandingFields} from '@/modules/crm/preanalysis/components/form/general-info/FinancialStandingFields';
 import {AccordionSection} from '@/modules/crm/preanalysis/components/form/AccordionSection';

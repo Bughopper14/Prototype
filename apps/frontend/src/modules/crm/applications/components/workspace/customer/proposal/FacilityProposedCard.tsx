@@ -2,6 +2,7 @@
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
 import {resolveFinancingMethodGroup} from '@liugong/shared';
@@ -43,7 +44,11 @@ export function FacilityProposedCard() {
           gap: '14px',
         }}
       >
-        <div className="field-group" data-field="financingMethod" style={{display: 'flex', flexDirection: 'column'}}>
+        <div
+          className="field-group"
+          data-field="financingMethod"
+          style={{display: 'flex', flexDirection: 'column'}}
+        >
           <label className="field-label">
             Cara Pembiayaan / Financing Method
             <RequiredStar field="financingMethod" section={FORM_SECTION.PROPOSAL} />
@@ -90,6 +95,11 @@ export function FacilityProposedCard() {
                 };
               });
             }}
+          />
+          <FieldRuleNote
+            sectionCode={FORM_SECTION.PROPOSAL}
+            fieldKey="financingMethod"
+            value={draft.financingProposal?.facilityProposed?.financingMethod || ''}
           />
         </div>
 
@@ -178,32 +188,48 @@ export function FacilityProposedCard() {
               })()}
             </div>
             <RequiredStar field="currencyChoice" section={FORM_SECTION.PROPOSAL} />
-            <NumberInput
-              fieldKey="financingValue"
-              id="fap-form-financingValueProp"
-              data-field="financingValueProp"
-              className="field-input"
-              style={{flex: 1}}
-              value={draft.financingProposal?.facilityProposed?.financingValue || ''}
-              disabled={!canProposal}
-              onFocus={() => handleTriggerFieldSync('financingValueProp', 'proposal')}
-              onValueChange={val =>
-                setDraft((prev: any) => ({
-                  ...prev,
-                  financingProposal: {
-                    ...(prev.financingProposal || {}),
-                    facilityProposed: {
-                      ...(prev.financingProposal?.facilityProposed || {}),
-                      financingValue: val,
+            <div style={{flex: 1, display: 'flex', flexDirection: 'column'}}>
+              <NumberInput
+                fieldKey="financingValue"
+                id="fap-form-financingValueProp"
+                data-field="financingValueProp"
+                className="field-input"
+                style={{flex: 1}}
+                value={draft.financingProposal?.facilityProposed?.financingValue || ''}
+                disabled={!canProposal}
+                onFocus={() => handleTriggerFieldSync('financingValueProp', 'proposal')}
+                onValueChange={val =>
+                  setDraft((prev: any) => ({
+                    ...prev,
+                    financingProposal: {
+                      ...(prev.financingProposal || {}),
+                      facilityProposed: {
+                        ...(prev.financingProposal?.facilityProposed || {}),
+                        financingValue: val,
+                      },
                     },
-                  },
-                }))
-              }
-            />
+                  }))
+                }
+              />
+              <FieldRuleNote
+                sectionCode={FORM_SECTION.PROPOSAL}
+                fieldKey="financingValueProp"
+                value={draft.financingProposal?.facilityProposed?.financingValue || ''}
+              />
+            </div>
           </div>
+          <FieldRuleNote
+            sectionCode={FORM_SECTION.PROPOSAL}
+            fieldKey="currencyChoice"
+            value={draft.financingProposal?.facilityProposed?.currencyChoice || ''}
+          />
         </div>
 
-        <div className="field-group" data-field="applicationSource" style={{display: 'flex', flexDirection: 'column'}}>
+        <div
+          className="field-group"
+          data-field="applicationSource"
+          style={{display: 'flex', flexDirection: 'column'}}
+        >
           <label className="field-label">
             Application Source
             <RequiredStar field="applicationSource" section={FORM_SECTION.PROPOSAL} />
@@ -213,11 +239,19 @@ export function FacilityProposedCard() {
             dataField="applicationSource"
             className="field-input"
             style={{width: '100%', maxWidth: '280px', boxSizing: 'border-box'}}
-            value={draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource || ''}
+            value={
+              draft.financingProposal?.facilityProposed?.applicationSource ||
+              draft.proposal?.applicationSource ||
+              ''
+            }
             disabled={!canProposal}
-            options={((master.applicationSource && master.applicationSource.length > 0)
+            options={(master.applicationSource && master.applicationSource.length > 0
               ? master.applicationSource.filter(
-                  x => x.active || x.value === (draft.financingProposal?.facilityProposed?.applicationSource || draft.proposal?.applicationSource),
+                  x =>
+                    x.active ||
+                    x.value ===
+                      (draft.financingProposal?.facilityProposed?.applicationSource ||
+                        draft.proposal?.applicationSource),
                 )
               : [
                   {value: 'DIRECT', name: 'Direct', active: true},
@@ -246,6 +280,15 @@ export function FacilityProposedCard() {
                 },
               }));
             }}
+          />
+          <FieldRuleNote
+            sectionCode={FORM_SECTION.PROPOSAL}
+            fieldKey="applicationSource"
+            value={
+              draft.financingProposal?.facilityProposed?.applicationSource ||
+              draft.proposal?.applicationSource ||
+              ''
+            }
           />
         </div>
       </div>

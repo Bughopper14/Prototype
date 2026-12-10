@@ -1,14 +1,17 @@
-import {Controller, Get, Post, Put, Res} from '@nestjs/common';
+import {Controller, Delete, Get, Patch, Post, Put, Res} from '@nestjs/common';
 import {z} from 'zod';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
 import {MasterDataService} from './master-data.service';
+import {BusinessRulesRepository} from './repositories/business-rules.repository';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
 import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {userId} from '../../../core/db/user-id';
 
 const groupKeyParam = (v: string) => z.string().trim().min(1).max(60).parse(v);
 const valueParam = (v: string) => z.string().trim().min(1).max(150).parse(v);
+const idParam = (v: string) => z.string().trim().uuid().parse(v);
+const fieldCodeParam = (v: string) => z.string().trim().min(1).max(100).parse(v);
 
 @Controller(API_PREFIX)
 export class MasterDataController {
@@ -16,6 +19,7 @@ export class MasterDataController {
     private readonly masterData: MasterDataService,
     private readonly mandatoryRules: MandatoryRulesRepository,
     private readonly usage: MasterUsageRepository,
+    private readonly businessRules: BusinessRulesRepository,
   ) {}
 
   @Get('master-data')
@@ -80,6 +84,55 @@ export class MasterDataController {
     // one item of a list added or replaced (edit, switch off), so the screen does not send a list of 84,000 villages for one change
     if (req.body.group && req.body.item) return this.masterData.saveGroup(String(req.body.group), [], req.body.revision, by, undefined, req.body.item);
     return this.masterData.saveCatalog(req.body.catalog, req.body.revision, by);
+  }
+
+  /** Business rules (Master Data > Business Rules): every rule with how many fields use it. */
+  @Get('master-data/business-rules')
+  businessRuleList(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.businessRules.list();
+  }
+
+  @Post('master-data/business-rules')
+  addBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    res.status(201);
+    return this.businessRules.create(req.body || {}, userId(req.actor));
+  }
+
+  /** Edits a rule (type, operator, value, name, active). Values saved before stay valid: rules check input only. */
+  @Patch('master-data/business-rules/:id')
+  editBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    return this.businessRules.update(idParam(req.params.id), req.body || {}, userId(req.actor));
+  }
+
+  @Delete('master-data/business-rules/:id')
+  async deleteBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    await this.businessRules.remove(idParam(req.params.id));
+    return {ok: true};
+  }
+
+  /** Every form field with its value type and its rules (Master Data > Form Field Rules). */
+  @Get('master-data/form-field-rules')
+  formFieldRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.businessRules.fields();
+  }
+
+  /** Replaces the rules of one form field: {ruleIds: [...]}. */
+  @Put('master-data/form-field-rules/:fieldCode')
+  setFormFieldRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    return this.businessRules.setFieldRules(fieldCodeParam(req.params.fieldCode), req.body?.ruleIds, userId(req.actor));
+  }
+
+  /** The active rules of every form field, for the red message under a field on the application screens. */
+  @Get('field-rules')
+  attachedFieldRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireCrmAccess(req.actor);
+    return this.businessRules.attached();
   }
 
   /** Mandatory rules of a workflow (?workflowId=), default the active one. They are edited in Workflow setup. */

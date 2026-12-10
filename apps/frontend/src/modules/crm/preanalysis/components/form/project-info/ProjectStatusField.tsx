@@ -1,9 +1,17 @@
 /** Project status and its remarks. */
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function ProjectStatusField() {
-  const {data, updateField, scrollToPreviewElement, reqMark, projectStatusOptions, projectStatusNeedsRemarks} = usePreAnalysisContext();
+  const {
+    data,
+    updateField,
+    scrollToPreviewElement,
+    reqMark,
+    projectStatusOptions,
+    projectStatusNeedsRemarks,
+  } = usePreAnalysisContext();
   return (
     <>
       {/* PROJECT STATUS: DROPDOWN + REMARKS */}
@@ -27,7 +35,19 @@ export function ProjectStatusField() {
           options={projectStatusOptions.map(item => ({value: item.value, label: item.name}))}
           onChange={val => updateField('projectStatus', val)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-projectStatus')}
-          style={{width: '100%', padding: '7px 10px', fontSize: '0.8rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff'}}
+          style={{
+            width: '100%',
+            padding: '7px 10px',
+            fontSize: '0.8rem',
+            borderRadius: '6px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+          }}
+        />
+        <FieldRuleNote
+          formCode="PRE-ANALYSIS-FORM"
+          fieldKey={'projectStatus'}
+          value={data.projectStatus === 'None' ? '' : data.projectStatus || ''}
         />
 
         <div>
@@ -41,7 +61,9 @@ export function ProjectStatusField() {
             }}
           >
             Project Status Remarks{reqMark('projectStatusRemarks')}
-            {projectStatusNeedsRemarks && <span style={{color: '#b91c1c'}}> * (required for this status)</span>}
+            {projectStatusNeedsRemarks && (
+              <span style={{color: '#b91c1c'}}> * (required for this status)</span>
+            )}
           </label>
           <input
             type="text"
@@ -58,6 +80,11 @@ export function ProjectStatusField() {
               border: '1px solid #cbd5e1',
               background: '#ffffff',
             }}
+          />
+          <FieldRuleNote
+            formCode="PRE-ANALYSIS-FORM"
+            fieldKey={'projectStatusRemarks'}
+            value={data.projectStatusRemarks || ''}
           />
         </div>
       </div>

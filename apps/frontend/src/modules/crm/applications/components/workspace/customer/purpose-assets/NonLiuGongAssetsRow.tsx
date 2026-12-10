@@ -1,6 +1,7 @@
 /** Table row: non-LiuGong heavy equipment and trucks. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {assetSummary} from '@/modules/crm/applications/lib/asset-summary';
 import {FORM_SECTION} from '@liugong/shared';
@@ -22,57 +23,71 @@ export function NonLiuGongAssetsRow() {
       </td>
       <td style={{padding: '4px'}}>
         <RequiredStar field="assetSummaryHeNonLiuGong" section={FORM_SECTION.PURPOSE} />
-        <NumberInput
-          fieldKey="assetSummaryHeNonLiuGong"
-          id="fap-form-assetSummaryHeNonLiuGong"
-          data-field="assetSummaryHeNonLiuGong"
-          className="input-field"
-          style={{
-            width: '100%',
-            textAlign: 'center',
-            padding: '4px 2px',
-            fontSize: '0.8rem',
-          }}
-          disabled={!canEdit}
-          placeholder="0"
-          value={draft.assetSummaryHeNonLiuGong ?? ''}
-          onValueChange={v => {
-            const d = v.replace(/\D/g, '');
-            setDraft({
-              ...draft,
-              assetSummaryHeNonLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
-            });
-          }}
-          onClick={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
-          onFocus={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
-        />
+        <>
+          <NumberInput
+            fieldKey="assetSummaryHeNonLiuGong"
+            id="fap-form-assetSummaryHeNonLiuGong"
+            data-field="assetSummaryHeNonLiuGong"
+            className="input-field"
+            style={{
+              width: '100%',
+              textAlign: 'center',
+              padding: '4px 2px',
+              fontSize: '0.8rem',
+            }}
+            disabled={!canEdit}
+            placeholder="0"
+            value={draft.assetSummaryHeNonLiuGong ?? ''}
+            onValueChange={v => {
+              const d = v.replace(/\D/g, '');
+              setDraft({
+                ...draft,
+                assetSummaryHeNonLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
+              });
+            }}
+            onClick={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
+            onFocus={() => handleTriggerFieldSync('assetSummaryHeNonLiuGong', 'purpose-assets')}
+          />
+          <FieldRuleNote
+            sectionCode={FORM_SECTION.PURPOSE}
+            fieldKey="assetSummaryHeNonLiuGong"
+            value={draft.assetSummaryHeNonLiuGong ?? ''}
+          />
+        </>
       </td>
       <td style={{padding: '4px'}}>
         <RequiredStar field="assetSummaryTruckNonLiuGong" section={FORM_SECTION.PURPOSE} />
-        <NumberInput
-          fieldKey="assetSummaryTruckNonLiuGong"
-          id="fap-form-assetSummaryTruckNonLiuGong"
-          data-field="assetSummaryTruckNonLiuGong"
-          className="input-field"
-          style={{
-            width: '100%',
-            textAlign: 'center',
-            padding: '4px 2px',
-            fontSize: '0.8rem',
-          }}
-          disabled={!canEdit}
-          placeholder="0"
-          value={draft.assetSummaryTruckNonLiuGong ?? ''}
-          onValueChange={v => {
-            const d = v.replace(/\D/g, '');
-            setDraft({
-              ...draft,
-              assetSummaryTruckNonLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
-            });
-          }}
-          onClick={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
-          onFocus={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
-        />
+        <>
+          <NumberInput
+            fieldKey="assetSummaryTruckNonLiuGong"
+            id="fap-form-assetSummaryTruckNonLiuGong"
+            data-field="assetSummaryTruckNonLiuGong"
+            className="input-field"
+            style={{
+              width: '100%',
+              textAlign: 'center',
+              padding: '4px 2px',
+              fontSize: '0.8rem',
+            }}
+            disabled={!canEdit}
+            placeholder="0"
+            value={draft.assetSummaryTruckNonLiuGong ?? ''}
+            onValueChange={v => {
+              const d = v.replace(/\D/g, '');
+              setDraft({
+                ...draft,
+                assetSummaryTruckNonLiuGong: d === '' ? '' : parseInt(d, 10) || 0,
+              });
+            }}
+            onClick={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
+            onFocus={() => handleTriggerFieldSync('assetSummaryTruckNonLiuGong', 'purpose-assets')}
+          />
+          <FieldRuleNote
+            sectionCode={FORM_SECTION.PURPOSE}
+            fieldKey="assetSummaryTruckNonLiuGong"
+            value={draft.assetSummaryTruckNonLiuGong ?? ''}
+          />
+        </>
       </td>
       <td
         id="fap-form-assetSummaryNlgUnit"

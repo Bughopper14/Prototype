@@ -81,6 +81,7 @@ export class LegalService {
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
       if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
+    await this.applications.assertBusinessRules(existing, {...existing, legal}, 'LEGAL');
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved, !!existing.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
     return this.applications.recordFormChanges(id, existing, 'legal', actor);
@@ -91,7 +92,9 @@ export class LegalService {
     const a = await this.applications.detailOr404(id, actor);
     const legal = a.legal || {deeds: []};
     ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
-    await this.store(id, legal, saveSingleDeed(legal, deedId, deed), actor, !!a.fapStageApproved, !!a.fapFormLocked);
+    const next = saveSingleDeed(legal, deedId, deed);
+    await this.applications.assertBusinessRules(a, {...a, legal: next}, 'LEGAL');
+    await this.store(id, legal, next, actor, !!a.fapStageApproved, !!a.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
     return this.applications.recordFormChanges(id, a, 'legal', actor, `Deed ${deed?.deedNumber || ''} saved for review`);
   }

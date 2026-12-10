@@ -26,7 +26,11 @@ export function ApplicationIdentityBox() {
       <div className="intake-fap-number">
         <span style={LABEL}>Application date</span>
         <b style={VALUE}>
-          {applicationDate ? new Date(applicationDate).toLocaleDateString('en-GB') : props.isNew ? new Date().toLocaleDateString('en-GB') : '-'}
+          {applicationDate
+            ? new Date(applicationDate).toLocaleDateString('en-GB')
+            : props.isNew
+              ? new Date().toLocaleDateString('en-GB')
+              : '-'}
         </b>
       </div>
       <div
@@ -41,7 +45,12 @@ export function ApplicationIdentityBox() {
         <b style={VALUE}>{data.preAnalysisNo || 'Not generated yet'}</b>
         {!data.preAnalysisNo && !props.isNew && (
           <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
-            <button type="button" className="button small" onClick={generateNumber} title="The Pre-Analysis number is made only when it is needed">
+            <button
+              type="button"
+              className="button small"
+              onClick={generateNumber}
+              title="The Pre-Analysis number is made only when it is needed"
+            >
               <Hash size={13} /> Generate Pre-Analysis number
             </button>
           </span>
@@ -59,7 +68,11 @@ export function ApplicationIdentityBox() {
         <b style={VALUE}>{fapNumber || 'Not generated yet'}</b>
         {!fapNumber && !props.isNew && props.onApplicationChange && (
           <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
-            <GenerateFapNumberButton applicationId={props.applicationId} onGenerated={props.onApplicationChange} notify={props.notify ?? (() => undefined)} />
+            <GenerateFapNumberButton
+              applicationId={props.applicationId}
+              onGenerated={props.onApplicationChange}
+              notify={props.notify ?? (() => undefined)}
+            />
           </span>
         )}
       </div>

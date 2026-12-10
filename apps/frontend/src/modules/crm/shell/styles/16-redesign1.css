@@ -6294,3 +6294,127 @@ main:has(.master-split-layout) {
     grid-column: 1 / -1;
   }
 }
+
+/* Master Data > Business Rules and Form Field Rules */
+.master-rules-filter {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 13px;
+  max-width: 260px;
+}
+.master-rules-filter:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+.master-rules-key,
+.master-rules-form {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+.master-rules-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.master-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.master-rule-chip.is-off {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+}
+.master-rule-chip em {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.master-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.master-kind-badge.is-none {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+.master-rules-none {
+  display: block;
+  max-width: 340px;
+  color: #64748b;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.master-rule-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.master-rule-option {
+  display: flex;
+  flex-direction: row; /* the global label rule stacks label content in a column */
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+.master-rule-option.is-picked {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+.master-rule-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.master-rule-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #1e293b;
+}
+.master-rule-option-text span {
+  color: #64748b;
+  font-size: 12px;
+}
+.master-rule-option-off {
+  font-style: normal;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.master-rules-filter.master-rules-scope {
+  max-width: 340px;
+}

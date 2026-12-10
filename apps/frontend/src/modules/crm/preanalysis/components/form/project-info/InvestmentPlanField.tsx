@@ -3,7 +3,8 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {EntryInput} from '@/shared/ui/EntryControls';
 
 export function InvestmentPlanField() {
-  const {investmentPlanMasterItems, data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
+  const {investmentPlanMasterItems, data, updateField, scrollToPreviewElement, reqMark} =
+    usePreAnalysisContext();
   return (
     <>
       {/* INVESTMENT PLAN: CHECKBOXES FROM MASTER TABLE + REMARKS */}

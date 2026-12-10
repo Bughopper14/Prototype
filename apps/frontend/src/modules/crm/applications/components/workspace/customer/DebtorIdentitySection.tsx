@@ -2,6 +2,7 @@
 import {GenerateFapNumberButton} from '@/modules/crm/applications/components/GenerateFapNumberButton';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {Fields} from '@/shared/ui/Fields';
 import {blank, customerFields, FORM_SECTION} from '@liugong/shared';
 import {Eye, Search, X} from 'lucide-react';
@@ -51,7 +52,9 @@ export function DebtorIdentitySection() {
           const q = query.trim().toLowerCase();
           const d = digits(query);
           return (
-            String(c.companyName || '').toLowerCase().includes(q) ||
+            String(c.companyName || '')
+              .toLowerCase()
+              .includes(q) ||
             (d.length >= 3 && (digits(c.nib).includes(d) || digits(c.npwp).includes(d)))
           );
         })
@@ -70,7 +73,10 @@ export function DebtorIdentitySection() {
       customer: c,
       // If no establishment deed in legal yet, use the registered one as latest
       ...(!hasLegalAmendment && !hasLegalEstablishment
-        ? {latestDeedNo: c.establishmentActNo || prev.latestDeedNo || '', latestDeedDate: estDate || prev.latestDeedDate || ''}
+        ? {
+            latestDeedNo: c.establishmentActNo || prev.latestDeedNo || '',
+            latestDeedDate: estDate || prev.latestDeedDate || '',
+          }
         : {}),
       // Experience always calculated from establishmentDate
       ...(estDate ? {experienceYears: exp.years, experienceMonths: exp.months} : {}),
@@ -94,11 +100,18 @@ export function DebtorIdentitySection() {
       step={fapSectionStep('fap-preview-sec-header')}
       title={fapSectionTitle('fap-preview-sec-header')}
       subtitle="Customer category (Existing / New), FAP registration number, NIB, and NPWP"
-      badge={{text: <>{customerCategory === 'EXISTING'
-                  ? selectedCustomer
-                    ? selectedCustomer.companyName
-                    : 'Select Debtor'
-                  : liveCompanyName || 'New Debtor'}</>, success: !!(liveCompanyName)}}
+      badge={{
+        text: (
+          <>
+            {customerCategory === 'EXISTING'
+              ? selectedCustomer
+                ? selectedCustomer.companyName
+                : 'Select Debtor'
+              : liveCompanyName || 'New Debtor'}
+          </>
+        ),
+        success: !!liveCompanyName,
+      }}
       actions={
         <button
           type="button"
@@ -136,7 +149,10 @@ export function DebtorIdentitySection() {
               fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
             }}
           >
-            {a.applicationNumber || a.application_number || draft.applicationNumber || (draft.isNew ? 'Generated on save' : '-')}
+            {a.applicationNumber ||
+              a.application_number ||
+              draft.applicationNumber ||
+              (draft.isNew ? 'Generated on save' : '-')}
           </b>
         </div>
         <div
@@ -179,7 +195,11 @@ export function DebtorIdentitySection() {
           )}
         </div>
       </div>
-      <div className="customer-category-selector-box" style={{marginBottom: 16, width: '100%'}}>
+      <div
+        className="customer-category-selector-box"
+        data-field="customerCategory"
+        style={{marginBottom: 16, width: '100%'}}
+      >
         <label
           className="customer-category-label"
           style={{
@@ -224,6 +244,11 @@ export function DebtorIdentitySection() {
           <option value="EXISTING">Existing Customer</option>
           <option value="NEW">New Customer</option>
         </select>
+        <FieldRuleNote
+          sectionCode={FORM_SECTION.DEBTOR}
+          fieldKey="customerCategory"
+          value={customerCategory}
+        />
         {choosing && canEditCustomerPic && (
           <div style={{marginTop: 10}} data-field="existingCustomer">
             {chosen ? (

@@ -164,6 +164,8 @@ export class PreAnalysisService {
     const estMatch = /^(\d{4}-\d{2}-\d{2})/.exec(
       String(app.establishmentDate || app.customer?.establishmentDate || app.nibDate || app.customer?.nibDate || '').trim(),
     );
+    // business rules: only values changed by this save are checked (a stored value stays valid)
+    await this.applications.assertBusinessRules({preAnalysis: stored?.data ?? {}}, {preAnalysis: {...(stored?.data ?? {}), ...data}}, 'PRE_ANALYSIS');
     const write = toWrite(data, {companyEstablishedDate: estMatch ? estMatch[1] : null});
     const files = await this.storeFiles(app.applicationNumber || app.application_number || id, data, stored);
     Object.assign(write.header, files.columns);

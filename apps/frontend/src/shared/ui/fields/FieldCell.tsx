@@ -1,5 +1,14 @@
 /** One field of a Fields grid: label with required star, and the right input for its type. */
-import {compareLabels, isFieldMandatory, MasterSelect, useMandatoryRules, useMasterData} from '@/shared/master-data';
+import {
+  compareLabels,
+  isFieldMandatory,
+  MasterSelect,
+  rulesOf,
+  useAttachedRules,
+  useMandatoryRules,
+  useMasterData,
+  useRuleError,
+} from '@/shared/master-data';
 import {
   fieldInputError,
   formatCompanyName,
@@ -100,11 +109,15 @@ export function FieldCell({
   const ageStyle = isAgeField
     ? {backgroundColor: '#f1f5f9', cursor: 'not-allowed', color: '#64748b'}
     : undefined;
+  // business rules of this field (Master Data > Business Rules): a message once the user changed the value
+  const businessRules = rulesOf(useAttachedRules(), {sectionCode: ruleSection}, f.key);
+  const ruleCheck = useRuleError(businessRules, f.key, fieldValue);
   const update = (raw: string) => {
     if (isAgeField) return;
+    ruleCheck.markChanged();
     onChange(applyFieldValue({f, fields, value, raw, master}));
   };
-  const fieldError = customErrors?.[f.key] || fieldInputError(f.key, fieldValue);
+  const fieldError = customErrors?.[f.key] || fieldInputError(f.key, fieldValue) || ruleCheck.error;
   const isMaster = f.master !== false && masterGroups.some(g => g.key === masterKey(f.key));
   const handleKeyDown = textKeyFilter(f.key);
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {

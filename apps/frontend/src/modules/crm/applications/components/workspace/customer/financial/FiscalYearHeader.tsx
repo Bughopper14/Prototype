@@ -1,5 +1,6 @@
 /** Header of the active fiscal year: year, previous / next and delete. */
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {Trash2} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION} from '@liugong/shared';
@@ -36,32 +37,43 @@ export function FiscalYearHeader({
           Financial Statement / {String(currentIndex + 1).padStart(2, '0')}
         </span>
         <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
-          <span style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>Fiscal Year:<RequiredStar field="fiscalYear" section={FORM_SECTION.FINANCIAL} /></span>
-          <NumberInput
-            fieldKey="fiscalYear"
-            data-field="fiscalYear"
-            className="input-field"
-            style={{
-              width: 85,
-              padding: '4px 8px',
-              fontSize: '0.85rem',
-              fontWeight: 700,
-              textAlign: 'center',
-            }}
-            disabled={!canFinance}
-            value={r.fiscalYear ?? ''}
-            onValueChange={v => {
-              updateField(currentIndex, 'fiscalYear', v);
-              handleTriggerFieldSync('fiscalYear', 'fap-preview-sec-financial', {
-                targetFinYear: currentIndex,
-              });
-            }}
-            onFocus={() =>
-              handleTriggerFieldSync('fiscalYear', 'fap-preview-sec-financial', {
-                targetFinYear: currentIndex,
-              })
-            }
-          />
+          <span style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>
+            Fiscal Year:
+            <RequiredStar field="fiscalYear" section={FORM_SECTION.FINANCIAL} />
+          </span>
+          <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
+            <NumberInput
+              fieldKey="fiscalYear"
+              data-field="fiscalYear"
+              className="input-field"
+              style={{
+                width: 85,
+                padding: '4px 8px',
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                textAlign: 'center',
+              }}
+              disabled={!canFinance}
+              value={r.fiscalYear ?? ''}
+              onValueChange={v => {
+                updateField(currentIndex, 'fiscalYear', v);
+                handleTriggerFieldSync('fiscalYear', 'fap-preview-sec-financial', {
+                  targetFinYear: currentIndex,
+                });
+              }}
+              onFocus={() =>
+                handleTriggerFieldSync('fiscalYear', 'fap-preview-sec-financial', {
+                  targetFinYear: currentIndex,
+                })
+              }
+            />
+            <FieldRuleNote
+              key={`rule-${currentIndex}`}
+              sectionCode={FORM_SECTION.FINANCIAL}
+              fieldKey="fiscalYear"
+              value={r.fiscalYear ?? ''}
+            />
+          </div>
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import {
   ChevronsRight,
   FileCheck,
   FileText,
+  ListChecks,
   MapPin,
   Search,
   User,
@@ -26,6 +27,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   financing: Banknote,
   address: MapPin,
   'documents-approval': FileCheck,
+  'business-rules': ListChecks,
 };
 
 function readInitialCollapsed(): boolean {
@@ -60,7 +62,9 @@ export function MasterDataSidebar({
     () =>
       ALL_MASTER_SECTIONS.map(sec => ({
         ...sec,
-        items: sec.items.filter(item => !item.requiresAuthority || hasAuthority(user, item.requiresAuthority)),
+        items: sec.items.filter(
+          item => !item.requiresAuthority || hasAuthority(user, item.requiresAuthority),
+        ),
       })).filter(sec => sec.items.length > 0),
     [user],
   );
@@ -123,6 +127,8 @@ export function MasterDataSidebar({
   function itemCount(item: MasterCategoryDef): string {
     if (item.levelCount) return String(item.levelCount);
     if (item.special === 'master-approval') return meta ? String(meta.approvalsCount) : '—';
+    if (item.special === 'business-rules') return meta ? String(meta.businessRulesCount) : '—';
+    if (item.special === 'form-field-rules') return meta ? String(meta.ruleFieldsCount) : '—';
     return String(item.groupKey ? data[item.groupKey]?.length || 0 : 0);
   }
 

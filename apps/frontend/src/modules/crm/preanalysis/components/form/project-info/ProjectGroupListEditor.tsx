@@ -25,11 +25,7 @@ export const ProjectGroupListEditor: React.FC<{
     onChange(updated);
   };
 
-  const handleUpdateProject = (
-    gIdx: number,
-    pIdx: number,
-    patch: Partial<PreAnalysisProjectItem>,
-  ) => {
+  const handleUpdateProject = (gIdx: number, pIdx: number, patch: Partial<PreAnalysisProjectItem>) => {
     const updated = [...currentGroups];
     const projects = [...(updated[gIdx].projects || [])];
     projects[pIdx] = {...projects[pIdx], ...patch};

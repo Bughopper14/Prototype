@@ -43,6 +43,8 @@ import {groupsOf, stagesOf, WorkflowConfigRepository, type WorkflowConfig} from 
 import {ApprovalsService, latestRounds, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
 import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repository';
 import {userId} from '../../../core/db/user-id';
+import {changedRuleBreaks} from './workflow/business-rule-check';
+import {loadAttachedRules} from '../master-data/repositories/business-rules.repository';
 import {userName, userNames} from '../../../core/db/user-names';
 
 const by = (actor: Actor) => userId(actor);
@@ -1994,6 +1996,46 @@ export class ApplicationsService {
     } catch (err: any) {
       throw new Problem(422, err?.message || 'A number field holds a value that is not a number.');
     }
+  }
+
+  /** The application detail as it will look after a page-1 save: only the parts the body writes are replaced. */
+  pageOneAfter(before: any, body: Record<string, any>) {
+    let terms = body.financingProposal;
+    if (terms === undefined && typeof body.profile?.financingProposalJson === 'string') {
+      try {
+        terms = JSON.parse(body.profile.financingProposalJson || '{}');
+      } catch {
+        terms = undefined;
+      }
+    }
+    const profile = body.profile && typeof body.profile === 'object' ? body.profile : {};
+    return {
+      ...before,
+      ...profile,
+      customer: {...(before.customer || {}), ...(body.customer || {})},
+      pic: body.pic ? {...(before.pic || {}), ...body.pic} : before.pic,
+      projects: Array.isArray(body.projects) ? body.projects : before.projects,
+      bankReferences: Array.isArray(body.bankReferences) ? body.bankReferences : before.bankReferences,
+      financialStatements: Array.isArray(body.financialStatements) ? body.financialStatements : before.financialStatements,
+      financingProposal: terms && typeof terms === 'object' ? terms : before.financingProposal,
+      financingPurposeDetail: body.financingPurposeDetail ?? profile.financingPurposeDetail ?? before.financingPurposeDetail,
+    };
+  }
+
+  /**
+   * Refuses a save when a value the user changed breaks a business rule (Master Data > Business Rules). Values already stored stay valid.
+   * `target` is the screen the save is from (FAP_FORM, LEGAL or PRE_ANALYSIS): only the rules of fields on that screen are checked.
+   */
+  async assertBusinessRules(before: any, after: any, target: 'FAP_FORM' | 'LEGAL' | 'PRE_ANALYSIS') {
+    const rules = await loadAttachedRules(this.db.pool);
+    if (!rules.length) return;
+    const breaks = changedRuleBreaks(before, after, rules, target);
+    if (!breaks.length) return;
+    throw new Problem(
+      422,
+      breaks.length === 1 ? breaks[0] : `${breaks.length} values break a business rule: ${breaks.join('; ')}`,
+      breaks.map(detail => ({field: 'businessRule', detail})),
+    );
   }
 
   /**

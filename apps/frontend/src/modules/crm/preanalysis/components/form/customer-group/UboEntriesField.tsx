@@ -21,8 +21,14 @@ const FIELDS: EntryCardField[] = [
     },
   },
 ];
-const asDate = (raw?: string) => normalizeBirthDate(raw || '') || (/^\d{4}-\d{2}-\d{2}$/.test(String(raw || '').trim()) ? String(raw).trim() : '');
-const blank = (): UboItem => ({id: `ubo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: '', dateOfBirth: ''});
+const asDate = (raw?: string) =>
+  normalizeBirthDate(raw || '') ||
+  (/^\d{4}-\d{2}-\d{2}$/.test(String(raw || '').trim()) ? String(raw).trim() : '');
+const blank = (): UboItem => ({
+  id: `ubo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  name: '',
+  dateOfBirth: '',
+});
 
 export function UboEntriesField() {
   const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();

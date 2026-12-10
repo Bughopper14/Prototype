@@ -58,7 +58,14 @@ export function QaDocumentCard() {
               }));
             }}
             onFocus={() => scrollToPreviewElement('preana-preview-cell-qaIlinkComment')}
-            style={{fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', padding: '3px 6px', background: '#ffffff', borderRadius: '4px'}}
+            style={{
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              color: '#0f172a',
+              padding: '3px 6px',
+              background: '#ffffff',
+              borderRadius: '4px',
+            }}
             title="Edit document name"
           />
           <div

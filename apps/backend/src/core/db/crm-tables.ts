@@ -58,6 +58,8 @@ export const CRM = {
   masterMappingDocuments: crmTable('master_mapping_documents'),
   masterForms: crmTable('master_forms'),
   masterFormFields: crmTable('master_form_fields'),
+  masterBusinessRules: crmTable('master_business_rules'),
+  masterFormFieldBusinessRules: crmTable('master_form_field_business_rules'),
   masterPreanalysisInvestmentOptions: crmTable('master_preanalysis_investment_options'),
   masterPreanalysisRecommendations: crmTable('master_preanalysis_recommendations'),
   masterPreanalysisProjectStatuses: crmTable('master_preanalysis_project_statuses'),

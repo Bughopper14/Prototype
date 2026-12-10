@@ -90,6 +90,7 @@ export class ApplicationsController {
     const before = await this.applications.detailOr404(id, req.actor);
     if (!needs.length) return before; // nothing to write
     this.applications.assertNumberInputs(b);
+    await this.applications.assertBusinessRules(before, this.applications.pageOneAfter(before, b), 'FAP_FORM');
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
     try {

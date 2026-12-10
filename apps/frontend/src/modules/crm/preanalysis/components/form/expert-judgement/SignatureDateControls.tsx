@@ -7,6 +7,7 @@ import {
 import {DateInput} from '@/shared/ui/DateInput';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {businessToday} from '@liugong/shared';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 const toIsoDay = (raw: unknown): string | null => {
   const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw ?? '').trim());
@@ -25,7 +26,8 @@ export function SignatureDateControls() {
     toIsoDay(props.application?.nibDate) ||
     toIsoDay(props.application?.customer?.nibDate) ||
     toIsoDay(props.customer?.nibDate);
-  const minIso = companyEstablishedDate && companyEstablishedDate >= '1900-01-01' ? companyEstablishedDate : '1900-01-01';
+  const minIso =
+    companyEstablishedDate && companyEstablishedDate >= '1900-01-01' ? companyEstablishedDate : '1900-01-01';
   const dateError =
     dateInputValue && dateInputValue > todayIso
       ? 'Signature Date cannot be future date'
@@ -73,6 +75,11 @@ export function SignatureDateControls() {
             color: '#0f172a',
             background: '#ffffff',
           }}
+        />
+        <FieldRuleNote
+          formCode="PRE-ANALYSIS-FORM"
+          fieldKey={'signatureDate'}
+          value={dateInputValue}
         />
         {dateError && (
           <small className="input-validation-error" role="alert">

@@ -1,5 +1,7 @@
+import {FORM_SECTION} from '@liugong/shared';
 /** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person, and 100% shares bar. */
 import {NumberInput} from '@/shared/ui/NumberInput';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {TextInput} from '@/shared/ui/TextInput';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {MasterSelect} from '@/shared/master-data';
@@ -21,11 +23,7 @@ function splitNameParts(raw: string) {
   };
 }
 
-export function DeedEditorStepPeople({
-  onOpenMore,
-}: {
-  onOpenMore: (index: number) => void;
-}) {
+export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) => void}) {
   const {editing, setEditing, editorLocked, safeUUID, activeAmendmentDeed, primaryEstablishmentDeed} =
     useLegalEditorContext();
   if (!editing) return null;
@@ -35,7 +33,9 @@ export function DeedEditorStepPeople({
     editing.type === 'amendment'
       ? String(
           editing.copiedFromDeedNumber ||
-            (editing.isNew ? activeAmendmentDeed?.deedNumber || primaryEstablishmentDeed?.deedNumber || '' : ''),
+            (editing.isNew
+              ? activeAmendmentDeed?.deedNumber || primaryEstablishmentDeed?.deedNumber || ''
+              : ''),
         ).trim()
       : '';
 
@@ -64,7 +64,9 @@ export function DeedEditorStepPeople({
       idType: 'KTP_NPWP',
     };
     setEditing((prev: any) =>
-      prev ? {...prev, stakeholders: [...(Array.isArray(prev.stakeholders) ? prev.stakeholders : []), blankRow]} : prev,
+      prev
+        ? {...prev, stakeholders: [...(Array.isArray(prev.stakeholders) ? prev.stakeholders : []), blankRow]}
+        : prev,
     );
   };
 
@@ -102,7 +104,9 @@ export function DeedEditorStepPeople({
           <span aria-label="Actions" />
         </div>
         {people.length === 0 ? (
-          <div className="deed-people-empty">No people added yet. Click below to add owners or directors.</div>
+          <div className="deed-people-empty">
+            No people added yet. Click below to add owners or directors.
+          </div>
         ) : (
           <div className="deed-people-rows">
             {people.map((row, i) => {
@@ -122,7 +126,8 @@ export function DeedEditorStepPeople({
                       }}
                       onBlur={() => {
                         const formatted = toTitleCase(cleanTextInput('PERSON_NAME', nameVal));
-                        if (formatted !== nameVal) updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
+                        if (formatted !== nameVal)
+                          updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
                       }}
                     />
                     {nameErr && (
@@ -130,6 +135,24 @@ export function DeedEditorStepPeople({
                         {nameErr}
                       </small>
                     )}
+                    <FieldRuleNote
+                      key={`rule-fn-${i}`}
+                      sectionCode={FORM_SECTION.STAKEHOLDERS}
+                      fieldKey="firstName"
+                      value={row.firstName || ''}
+                    />
+                    <FieldRuleNote
+                      key={`rule-mn-${i}`}
+                      sectionCode={FORM_SECTION.STAKEHOLDERS}
+                      fieldKey="middleName"
+                      value={row.middleName || ''}
+                    />
+                    <FieldRuleNote
+                      key={`rule-ln-${i}`}
+                      sectionCode={FORM_SECTION.STAKEHOLDERS}
+                      fieldKey="lastName"
+                      value={row.lastName || ''}
+                    />
                   </div>
                   <div className="deed-people-role-cell">
                     <MasterSelect
@@ -140,14 +163,34 @@ export function DeedEditorStepPeople({
                       onChange={val => updatePerson(i, {positions: val})}
                     />
                   </div>
-                  <div className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded ? ' is-over' : ''}`}>
-                    <NumberInput
-                      fieldKey="sharePercentage"
-                      disabled={editorLocked}
-                      value={row.sharePercentage === '' || row.sharePercentage === undefined ? '' : row.sharePercentage}
-                      // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat, above 100 becomes 100
-                      onValueChange={v => updatePerson(i, {sharePercentage: v === '' ? 0 : Number(v) > 100 ? 100 : v})}
-                    />
+                  <div
+                    className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded ? ' is-over' : ''}`}
+                  >
+                    <>
+                      <NumberInput
+                        fieldKey="sharePercentage"
+                        disabled={editorLocked}
+                        value={
+                          row.sharePercentage === '' || row.sharePercentage === undefined
+                            ? ''
+                            : row.sharePercentage
+                        }
+                        // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat, above 100 becomes 100
+                        onValueChange={v =>
+                          updatePerson(i, {sharePercentage: v === '' ? 0 : Number(v) > 100 ? 100 : v})
+                        }
+                      />
+                      <FieldRuleNote
+                        key={`rule-${i}`}
+                        sectionCode={FORM_SECTION.STAKEHOLDERS}
+                        fieldKey="sharePercentage"
+                        value={
+                          row.sharePercentage === '' || row.sharePercentage === undefined
+                            ? ''
+                            : row.sharePercentage
+                        }
+                      />
+                    </>
                     <span>%</span>
                   </div>
                   <div className="deed-people-row-actions">
@@ -193,11 +236,16 @@ export function DeedEditorStepPeople({
           </span>
         </div>
         <div className="deed-shares-bar-track">
-          <div className="deed-shares-bar-fill" style={{width: `${Math.min(100, Math.max(0, totalShares))}%`}} />
+          <div
+            className="deed-shares-bar-fill"
+            style={{width: `${Math.min(100, Math.max(0, totalShares))}%`}}
+          />
         </div>
       </div>
 
-      <p className="deed-people-hint">ID numbers, KTP files and signing rights can be added with &quot;More&quot;, now or later.</p>
+      <p className="deed-people-hint">
+        ID numbers, KTP files and signing rights can be added with &quot;More&quot;, now or later.
+      </p>
     </div>
   );
 }

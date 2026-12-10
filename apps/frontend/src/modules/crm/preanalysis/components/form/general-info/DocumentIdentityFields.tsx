@@ -2,6 +2,7 @@
 import {TextField} from '@/modules/crm/preanalysis/components/form/fields/TextField';
 import {INPUT_BASE_WHITE, LABEL_BLOCK} from '@/modules/crm/preanalysis/components/form/fields/field-styles';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function DocumentIdentityFields() {
   const {data, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
@@ -17,7 +18,15 @@ export function DocumentIdentityFields() {
       />
       {/* the NPWP is the one of the application (it is not stored in the Pre-Analysis), so it is only shown */}
       <div style={{gridColumn: 'span 2'}}>
-        <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px'}}>
+        <label
+          style={{
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            color: '#475569',
+            display: 'block',
+            marginBottom: '4px',
+          }}
+        >
           Tax ID (NPWP){reqMark('taxId')}
         </label>
         <input
@@ -42,6 +51,7 @@ export function DocumentIdentityFields() {
             fontWeight: 500,
           }}
         />
+        <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={'taxId'} value={data.taxId || ''} />
       </div>
     </>
   );

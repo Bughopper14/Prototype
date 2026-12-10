@@ -9,11 +9,7 @@ import {
 export function LeadAndContactFields() {
   return (
     <>
-      <TextField
-        name="leadSource"
-        label="Lead Source"
-        labelStyle={LABEL_BLOCK}
-      />
+      <TextField name="leadSource" label="Lead Source" labelStyle={LABEL_BLOCK} />
       <TextField
         name="customerArea"
         label="Customer Area"
@@ -21,26 +17,10 @@ export function LeadAndContactFields() {
         inputStyle={INPUT_BASE_WHITE}
         emptyIfMissing
       />
-      <TextField
-        name="dealerPic"
-        label="Dealer PIC"
-        labelStyle={LABEL_INLINE_FLEX}
-      />
-      <TextField
-        name="lmiPic"
-        label="LMI PIC"
-        labelStyle={LABEL_INLINE_FLEX}
-      />
-      <TextField
-        name="lfiPic"
-        label="LFI PIC"
-        labelStyle={LABEL_INLINE_FLEX}
-      />
-      <TextField
-        name="customerPic"
-        label="Customer PIC"
-        labelStyle={LABEL_INLINE_FLEX}
-      />
+      <TextField name="dealerPic" label="Dealer PIC" labelStyle={LABEL_INLINE_FLEX} />
+      <TextField name="lmiPic" label="LMI PIC" labelStyle={LABEL_INLINE_FLEX} />
+      <TextField name="lfiPic" label="LFI PIC" labelStyle={LABEL_INLINE_FLEX} />
+      <TextField name="customerPic" label="Customer PIC" labelStyle={LABEL_INLINE_FLEX} />
     </>
   );
 }

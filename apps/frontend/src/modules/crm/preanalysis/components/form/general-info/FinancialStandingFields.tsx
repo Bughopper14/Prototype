@@ -3,6 +3,7 @@ import {TextField} from '@/modules/crm/preanalysis/components/form/fields/TextFi
 import {LABEL_INLINE_FLEX} from '@/modules/crm/preanalysis/components/form/fields/field-styles';
 import {stripHtmlTags} from '@/modules/crm/preanalysis/lib/text';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function FinancialStandingFields() {
   const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
@@ -43,6 +44,11 @@ export function FinancialStandingFields() {
             borderRadius: '4px',
             border: '1px solid #cbd5e1',
           }}
+        />
+        <FieldRuleNote
+          formCode="PRE-ANALYSIS-FORM"
+          fieldKey={'sourceOfRepayment'}
+          value={data.sourceOfRepayment || ''}
         />
       </div>
     </>

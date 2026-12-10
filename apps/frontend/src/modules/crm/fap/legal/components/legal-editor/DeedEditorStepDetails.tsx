@@ -7,6 +7,7 @@ import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
 import {useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {
   detectDocumentFileType,
@@ -148,7 +149,7 @@ export function DeedEditorStepDetails() {
   return (
     <div className="deed-editor-step">
       {/* Deed Type Segmented Selector */}
-      <div className="deed-editor-block">
+      <div className="deed-editor-block" data-field="type">
         <span className="field-label">
           Deed type{isTypeMandatory && <span className="field-required">*</span>}
         </span>
@@ -175,6 +176,11 @@ export function DeedEditorStepDetails() {
             <span>Amendment deed</span>
           </button>
         </div>
+        <FieldRuleNote
+          sectionCode={FORM_SECTION.DEEDS}
+          fieldKey="type"
+          value={editing.type || ''}
+        />
       </div>
 
       {/* Core Deed Fields (No Notary) */}
@@ -371,7 +377,7 @@ export function DeedEditorStepDetails() {
       </div>
 
       {/* Notes */}
-      <div className="deed-editor-block legal-unified-remarks-box">
+      <div className="deed-editor-block legal-unified-remarks-box" data-field="remarks">
         <span className="field-label">
           {editing.fixAndSend ? 'Note to reviewer' : 'Notes'}{' '}
           {isRemarksMandatory ? <span className="field-required">*</span> : <small className="muted">(optional)</small>}
@@ -383,6 +389,11 @@ export function DeedEditorStepDetails() {
           onChange={newContent => {
             setEditing((prev: any) => (prev ? {...prev, remarks: newContent} : prev));
           }}
+        />
+        <FieldRuleNote
+          sectionCode={FORM_SECTION.DEEDS}
+          fieldKey="remarks"
+          value={editing.remarks || ''}
         />
       </div>
     </div>

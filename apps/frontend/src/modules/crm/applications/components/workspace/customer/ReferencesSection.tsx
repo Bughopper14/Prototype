@@ -6,6 +6,7 @@ import {money} from '@/shared/lib/format';
 import {bankFields, bankYearStartedError, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
 import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
@@ -105,7 +106,7 @@ export function ReferencesSection() {
       })()}
 
       {/* Comments Field */}
-      <div style={{marginTop: 14}}>
+      <div style={{marginTop: 14}} data-field="referenceComments">
         <label
           style={{
             display: 'block',
@@ -139,6 +140,11 @@ export function ReferencesSection() {
           onChange={val => {
             setDraft((prev: any) => ({...prev, referenceComments: val}));
           }}
+        />
+        <FieldRuleNote
+          sectionCode={FORM_SECTION.BANKS}
+          fieldKey="referenceComments"
+          value={draft.referenceComments || ''}
         />
       </div>
     </AccordionSection>

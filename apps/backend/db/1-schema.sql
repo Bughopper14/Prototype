@@ -1656,6 +1656,25 @@ CREATE TABLE IF NOT EXISTS `crm_master_business_partners` (
   CONSTRAINT `fk_mbp_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_master_business_rules` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `value_type` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `operator_code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `value` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_master_business_rule_code` (`code`),
+  CONSTRAINT `chk_business_rule_operator` CHECK ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT',_utf8mb4'EQ',_utf8mb4'NEQ',_utf8mb4'LIKE'))),
+  CONSTRAINT `chk_business_rule_operator_type` CHECK (((`operator_code` in (_utf8mb4'EQ',_utf8mb4'NEQ')) or ((`operator_code` = _utf8mb4'LIKE') and (`value_type` = _utf8mb4'TEXT')) or ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT')) and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE'))))),
+  CONSTRAINT `chk_business_rule_type` CHECK ((`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE',_utf8mb4'TEXT'))),
+  CONSTRAINT `chk_business_rule_value` CHECK ((trim(`value`) <> _utf8mb4''))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_cities` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `province_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1874,6 +1893,20 @@ CREATE TABLE IF NOT EXISTS `crm_master_financing_purpose_options` (
   UNIQUE KEY `uk_master_purp_opt_param` (`param_key`),
   KEY `idx_master_purp_opt_parent` (`facility_purpose_id`),
   CONSTRAINT `fk_master_purp_opt_parent` FOREIGN KEY (`facility_purpose_id`) REFERENCES `crm_master_facility_purposes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_master_form_field_business_rules` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `form_field_code` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `business_rule_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_form_field_business_rule` (`form_field_code`,`business_rule_id`),
+  KEY `idx_form_field_business_rule_rule` (`business_rule_id`),
+  CONSTRAINT `fk_form_field_business_rule_field` FOREIGN KEY (`form_field_code`) REFERENCES `crm_master_form_fields` (`code`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_form_field_business_rule_rule` FOREIGN KEY (`business_rule_id`) REFERENCES `crm_master_business_rules` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_form_fields` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

@@ -15,6 +15,8 @@ export interface MasterOverviewMetaPayload {
   lastChangedAt: string | null;
   lastChangedBy: string | null;
   approvalsCount: number;
+  businessRulesCount: number;
+  ruleFieldsCount: number;
 }
 
 export interface MasterItemUsageApplication {

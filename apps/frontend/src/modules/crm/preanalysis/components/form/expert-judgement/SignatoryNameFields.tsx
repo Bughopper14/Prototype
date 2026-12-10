@@ -2,6 +2,7 @@
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 import {EntryInput} from '@/shared/ui/EntryControls';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number}) {
   const {handleUpdateSignatory, triggerSignatorySync, reqMark} = usePreAnalysisContext();
@@ -42,8 +43,15 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             e.stopPropagation();
             triggerSignatorySync(idx);
           }}
-          style={{padding: '6px 10px', fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', borderRadius: '4px'}}
+          style={{
+            padding: '6px 10px',
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            color: '#0f172a',
+            borderRadius: '4px',
+          }}
         />
+        {roleKey && <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={roleKey} value={sig.name || ''} />}
       </div>
       <div>
         <label

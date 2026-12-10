@@ -1,7 +1,10 @@
 import {ActivityPage, NibOcrModal, NpwpOcrModal} from '@/modules/crm/shell/components/lazy';
 import {Documents} from '@/modules/crm/documents/components/Documents';
 import {DocumentChecklistTab} from '@/modules/crm/documents/components/checklist/DocumentChecklistTab';
-import {StageLockedPanel, useLockedStageState} from '@/modules/crm/documents/components/checklist/StageLockedCard';
+import {
+  StageLockedPanel,
+  useLockedStageState,
+} from '@/modules/crm/documents/components/checklist/StageLockedCard';
 import {FapArchiveModal} from '@/modules/crm/fap/components/FapArchiveModal';
 import {DeedApprovalDialog} from '@/modules/crm/fap/legal/components/DeedApprovalDialog';
 import {ArrowLeft, ShieldCheck} from 'lucide-react';
@@ -11,7 +14,10 @@ import {ApprovalPanel} from '@/modules/crm/applications/components/workspace/App
 import {ApproverView} from '@/modules/crm/applications/components/workspace/ApproverView';
 import {WorkspaceContext} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {SaveLegalConfirmDialog} from '@/modules/crm/applications/components/workspace/dialogs/SaveLegalConfirmDialog';
-import {ApprovalDecisionDialog, SubmitStageDialog} from '@/modules/crm/applications/components/workspace/dialogs/ApprovalDialogs';
+import {
+  ApprovalDecisionDialog,
+  SubmitStageDialog,
+} from '@/modules/crm/applications/components/workspace/dialogs/ApprovalDialogs';
 import {ChevronStepper} from '@/modules/crm/applications/components/workspace/header/ChevronStepper';
 import {DetailHeading} from '@/modules/crm/applications/components/workspace/header/DetailHeading';
 import {DetailTabs} from '@/modules/crm/applications/components/workspace/header/DetailTabs';
@@ -24,7 +30,9 @@ import {
   type ApplicationWorkspaceProps,
 } from '@/modules/crm/applications/hooks/useApplicationWorkspace';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
+import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {SCREEN} from '@/shared/master-data';
+import {useEffect, useRef} from 'react';
 
 export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   const state = useApplicationWorkspace(props);
@@ -70,6 +78,9 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     activeStageCode: state.activeStageCode,
   });
   const stageIsBlocked = Boolean(lockedStage.isLocked && lockedStage.activeStageTab);
+  // a refused save: go to the field whose message the error names, else to this banner (Save sits at the bottom of a long form)
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => scrollToSaveError(error, errorRef.current), [error]);
   return (
     <WorkspaceContext.Provider value={state}>
       <>
@@ -80,7 +91,11 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         <DetailHeading />
         <ChevronStepper />
         <DetailTabs />
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="error" role="alert" ref={errorRef}>
+            {error}
+          </div>
+        )}
         {/* a locked stage still shows what can only be read: the document checklist, activity, approvals and the submit page (no actions there) */}
         {stageIsBlocked && ![7, 9, 10, 11].includes(tab) ? (
           <StageLockedPanel
@@ -195,7 +210,9 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           applicationId={a?.isNew ? undefined : a?.id}
           current={{...state.draft, customer: {...(state.draft?.customer || {}), ...state.customerDraft}}}
           onDocumentUploaded={refreshDocuments}
-          isApproved={a?.documentChecks?.some((d: any) => d.documentCode === 'NIB' && d.approvalStatus === 'APPROVED')}
+          isApproved={a?.documentChecks?.some(
+            (d: any) => d.documentCode === 'NIB' && d.approvalStatus === 'APPROVED',
+          )}
         />
         <NpwpOcrModal
           open={npwpOcrOpen}
@@ -205,7 +222,11 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           applicationId={a?.isNew ? undefined : a?.id}
           current={{...state.draft, customer: {...(state.draft?.customer || {}), ...state.customerDraft}}}
           onDocumentUploaded={refreshDocuments}
-          isApproved={a?.documentChecks?.some((d: any) => (d.documentCode === 'NPWPUSAHA' || d.documentCode === 'NPWP') && d.approvalStatus === 'APPROVED')}
+          isApproved={a?.documentChecks?.some(
+            (d: any) =>
+              (d.documentCode === 'NPWPUSAHA' || d.documentCode === 'NPWP') &&
+              d.approvalStatus === 'APPROVED',
+          )}
         />
         {archiveModalOpen && (
           <FapArchiveModal

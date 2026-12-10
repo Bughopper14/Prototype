@@ -5,13 +5,7 @@ import {roleFieldKey, roleLabel} from '@/modules/crm/preanalysis/lib/signatory-r
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 
-export function SignatoryCardHeader({
-  sig,
-  idx,
-}: {
-  sig: SignatoryItem;
-  idx: number;
-}) {
+export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number}) {
   const {handleUpdateSignatory, triggerSignatorySync, currentSignatories, handleRemoveSignatory, reqMark} =
     usePreAnalysisContext();
   // the roles that can be picked with one click come from Master Data (Signatory Roles); the header can still be typed
@@ -86,25 +80,25 @@ export function SignatoryCardHeader({
             {roles.map(role => {
               const r = roleLabel(role);
               return (
-              <button
-                key={role.value}
-                type="button"
-                onClick={() => handleUpdateSignatory(idx, {role: r})}
-                style={{
-                  fontSize: '0.65rem',
-                  padding: '2px 5px',
-                  borderRadius: '3px',
-                  border: '1px solid',
-                  borderColor: sig.role === r ? '#3b82f6' : '#e2e8f0',
-                  background: sig.role === r ? '#eff6ff' : '#ffffff',
-                  color: sig.role === r ? '#1d4ed8' : '#64748b',
-                  cursor: 'pointer',
-                  fontWeight: sig.role === r ? 700 : 500,
-                }}
-              >
-                {role.name.replace(/ by$/i, '')}
-                {reqMark(roleFieldKey(role.value))}
-              </button>
+                <button
+                  key={role.value}
+                  type="button"
+                  onClick={() => handleUpdateSignatory(idx, {role: r})}
+                  style={{
+                    fontSize: '0.65rem',
+                    padding: '2px 5px',
+                    borderRadius: '3px',
+                    border: '1px solid',
+                    borderColor: sig.role === r ? '#3b82f6' : '#e2e8f0',
+                    background: sig.role === r ? '#eff6ff' : '#ffffff',
+                    color: sig.role === r ? '#1d4ed8' : '#64748b',
+                    cursor: 'pointer',
+                    fontWeight: sig.role === r ? 700 : 500,
+                  }}
+                >
+                  {role.name.replace(/ by$/i, '')}
+                  {reqMark(roleFieldKey(role.value))}
+                </button>
               );
             })}
           </div>
@@ -113,7 +107,11 @@ export function SignatoryCardHeader({
 
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
         {currentSignatories.length > 1 && (
-          <DeleteEntryButton variant="bordered" onClick={() => handleRemoveSignatory(idx)} title="Delete this signatory" />
+          <DeleteEntryButton
+            variant="bordered"
+            onClick={() => handleRemoveSignatory(idx)}
+            title="Delete this signatory"
+          />
         )}
       </div>
     </div>

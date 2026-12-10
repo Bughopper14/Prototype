@@ -3,6 +3,7 @@ import {ApplicationsModule} from '../applications/applications.module';
 import {MasterDataController} from './master-data.controller';
 import {MasterDataService} from './master-data.service';
 import {BusinessMastersRepository} from './repositories/business-masters.repository';
+import {BusinessRulesRepository} from './repositories/business-rules.repository';
 import {CustomerMastersRepository} from './repositories/customer-masters.repository';
 import {DocumentMastersRepository} from './repositories/document-masters.repository';
 import {EquipmentMastersRepository} from './repositories/equipment-masters.repository';
@@ -31,6 +32,7 @@ import {WorkflowMastersRepository} from './repositories/workflow-masters.reposit
     LocationRepository,
     DocumentMastersRepository,
     MandatoryRulesRepository,
+    BusinessRulesRepository,
     WorkflowMastersRepository,
     PreanalysisMastersRepository,
   ],

@@ -61,31 +61,49 @@ export function SlikRecordDetails({
             {(review.lenderExposures || []).map((lex, lIdx) => (
               <tr key={lIdx} style={{borderBottom: '1px solid #f1f5f9'}}>
                 <td style={{padding: '4px 6px'}}>
-                  <EntryInput value={lex.lender || ''} onChange={v => {
+                  <EntryInput
+                    value={lex.lender || ''}
+                    onChange={v => {
                       const copy = [...review.lenderExposures];
                       copy[lIdx] = {...copy[lIdx], lender: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} />
+                    }}
+                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
+                  />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
-                  <EntryInput value={lex.plafond || ''} onChange={v => {
+                  <EntryInput
+                    value={lex.plafond || ''}
+                    onChange={v => {
                       const copy = [...review.lenderExposures];
                       copy[lIdx] = {...copy[lIdx], plafond: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} align="right" style={{fontFamily: 'monospace'}} />
+                    }}
+                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
+                    align="right"
+                    style={{fontFamily: 'monospace'}}
+                  />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
-                  <EntryInput value={lex.rate || ''} onChange={v => {
+                  <EntryInput
+                    value={lex.rate || ''}
+                    onChange={v => {
                       const copy = [...review.lenderExposures];
                       copy[lIdx] = {...copy[lIdx], rate: v};
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }} onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)} align="right" />
+                    }}
+                    onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
+                    align="right"
+                  />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'center'}}>
-                  <DeleteEntryButton variant="icon" onClick={() => {
+                  <DeleteEntryButton
+                    variant="icon"
+                    onClick={() => {
                       const copy = review.lenderExposures.filter((_, i) => i !== lIdx);
                       updateEntityReview(idx, {lenderExposures: copy});
-                    }} />
+                    }}
+                  />
                 </td>
               </tr>
             ))}

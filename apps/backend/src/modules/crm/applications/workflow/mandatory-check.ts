@@ -16,7 +16,7 @@ import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, re
 export type FieldRule = {stageCode: string; formCode: string; sectionCode: string; section: string; fieldKey: string; fieldLabel: string; enforceable: boolean};
 export type Gap = {target: 'FAP_FORM' | 'PRE_ANALYSIS' | 'LEGAL' | 'DOCUMENTS'; label: string; detail?: string};
 
-type Entry = {item: string | null; value: unknown};
+export type Entry = {item: string | null; value: unknown};
 type Section = {
   /** Where the screen should send the user. */
   target: Gap['target'];
@@ -192,7 +192,21 @@ const PRE_ANALYSIS: Section = {
 };
 
 /** The reader of a section: by the section code, and for a form that has no reader of its own the reader of its screen (so a new Pre-Analysis section needs no code). */
-const sectionFor = (r: FieldRule): Section | undefined => SECTIONS[r.sectionCode] ?? (screenOfForm(r.formCode) === 'PRE_ANALYSIS' ? PRE_ANALYSIS : undefined);
+const sectionFor = (r: Pick<FieldRule, 'sectionCode' | 'formCode'>): Section | undefined => SECTIONS[r.sectionCode] ?? (screenOfForm(r.formCode) === 'PRE_ANALYSIS' ? PRE_ANALYSIS : undefined);
+
+/**
+ * The values of one form field in the detail, one entry per row for a section of repeating rows, with the screen the section is on.
+ * null when no section reader can read the field (the business rule check then skips it).
+ */
+export function readFieldValues(
+  detail: any,
+  field: {formCode: string; sectionCode: string; fieldKey: string},
+): {target: Gap['target']; entries: Entry[]} | null {
+  const section = sectionFor(field);
+  if (!section || (section.has && !section.has(field.fieldKey))) return null;
+  const entries = section.appKeys?.has(field.fieldKey) ? [{item: null, value: get(detail, field.fieldKey)}] : section.read(detail, field.fieldKey);
+  return {target: section.target, entries};
+}
 
 export type MandatoryBucketCounts = {total: number; completed: number};
 
