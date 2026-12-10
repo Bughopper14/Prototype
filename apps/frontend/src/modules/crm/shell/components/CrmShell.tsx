@@ -28,6 +28,7 @@ import {ChangePasswordModal} from './ChangePasswordModal';
 import {useCrm} from './CrmProvider';
 import {NotificationBubbleLayer} from '@/modules/crm/activity/components/notifications/NotificationBubbleLayer';
 import {NotificationBellPopover} from './NotificationBellPopover';
+import {countCustomerGroups} from '@/modules/crm/customers/lib/customer-format';
 
 const GALLERY_URL = '/gallery';
 
@@ -68,7 +69,7 @@ export function CrmShell({children}: {children: ReactNode}) {
 
   const counts: Partial<Record<CrmPageName, number>> = {
     Applications: rows.length,
-    Customers: customers.length,
+    Customers: countCustomerGroups(customers),
     Notifications: unreadNotifications,
   };
 

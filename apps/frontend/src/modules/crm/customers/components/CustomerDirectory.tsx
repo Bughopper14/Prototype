@@ -20,7 +20,8 @@ import {
 import {useEffect, useMemo, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import * as XLSX from 'xlsx';
-import {branchName, cleanStageName, formatNpwpDisplay, formatShortDate, segmentBadgeClass} from '@/modules/crm/customers/lib/customer-format';
+import {customerGroupKey, branchName, cleanStageName, formatNpwpDisplay, formatShortDate, segmentBadgeClass} from '@/modules/crm/customers/lib/customer-format';
+import {safeSheetRows} from '@/shared/lib/spreadsheet';
 import './CustomerDirectory.css';
 
 // Kept for older importers (DocumentDesk); the helpers live in customers/lib/customer-format.
@@ -67,8 +68,7 @@ export function CustomerDirectory({
   const enriched = useMemo(() => {
     const groups = new Map<string, any[]>();
     for (const c of customers) {
-      const normName = String(c.companyName || '').trim().replace(/\s+/g, ' ').toLowerCase();
-      const key = normName || `id:${c.id}`;
+      const key = customerGroupKey(c);
       const arr = groups.get(key) || [];
       arr.push(c);
       groups.set(key, arr);
@@ -235,7 +235,7 @@ export function CustomerDirectory({
       Branch: c.branch === '—' ? '' : c.branch,
       'Customer Since': c.createdTs ? formatShortDate(c.createdTs) : '',
     }));
-    const worksheet = XLSX.utils.json_to_sheet(data);
+    const worksheet = XLSX.utils.json_to_sheet(safeSheetRows(data));
     worksheet['!cols'] = [{wch: 12}, {wch: 36}, {wch: 14}, {wch: 18}, {wch: 24}, {wch: 8}, {wch: 18}, {wch: 16}];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Customers');
@@ -348,6 +348,8 @@ export function CustomerDirectory({
               <Search size={15} className="app-table-search-icon" />
               <input
                 type="text"
+                id="customer-search"
+                name="customerSearch"
                 aria-label="Search customer"
                 placeholder="Search company, NIB or NPWP"
                 value={search}

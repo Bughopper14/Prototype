@@ -1,6 +1,6 @@
 /** Select dropdown with blank initial display, no empty option in the menu, and double-click to clear. */
 import {ChevronDown} from 'lucide-react';
-import {useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
+import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 
 export type ClearableSelectOption = {
@@ -10,6 +10,8 @@ export type ClearableSelectOption = {
 
 export function ClearableSelect({
   id,
+  name,
+  ariaLabel,
   dataField,
   className,
   style,
@@ -22,6 +24,9 @@ export function ClearableSelect({
   onFocus,
 }: {
   id?: string;
+  name?: string;
+  /** Accessible name when there is no visible label around the select. */
+  ariaLabel?: string;
   dataField?: string;
   className?: string;
   style?: CSSProperties;
@@ -33,6 +38,7 @@ export function ClearableSelect({
   onChange: (value: string) => void;
   onFocus?: () => void;
 }) {
+  const autoId = useId();
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
@@ -139,7 +145,9 @@ export function ClearableSelect({
     <>
       <button
         ref={triggerRef}
-        id={id}
+        id={id ?? `select-${autoId}`}
+        name={name ?? dataField ?? id ?? `select-${autoId}`}
+        aria-label={ariaLabel}
         type="button"
         role="combobox"
         aria-expanded={open}

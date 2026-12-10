@@ -82,7 +82,7 @@ function ApplicationDetail() {
   // Someone with a decision to make opens on Approvals instead, unless the link asks for a particular tab (0 is what the lists ask for).
   const screen = screenOfStageCode(application, application.stage);
   const stageTab = screen === SCREEN.PRE_ANALYSIS ? PRE_ANALYSIS_TAB : screen === SCREEN.DOCUMENTS ? DOCUMENTS_TAB : 0;
-  const initialTab = toDecide && !asked ? APPROVALS_TAB : (asked ?? stageTab);
+  const initialTab = toDecide && asked === null ? APPROVALS_TAB : (asked ?? stageTab);
 
   return (
     <ApplicationWorkspace

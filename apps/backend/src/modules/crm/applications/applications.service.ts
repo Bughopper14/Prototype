@@ -3188,6 +3188,9 @@ export class ApplicationsService {
     const deedStage: string | undefined = deedPlace[0]?.stage_code ?? cfg.stages[0]?.code;
     for (const d of missingDocs)
       gaps.push({target: 'DOCUMENTS', label: `Document ${d.documentName}`, detail: stageName(d.stageCode)});
+    // Always on for the final approval, whatever the workflow's rules say: the financing value of the proposal must be more than 0 (BUG-017)
+    if (!onlyStage && !(Number(detail.proposal?.financingValue) > 0))
+      gaps.push({target: 'FAP_FORM', label: 'Financing Value must be greater than 0', detail: 'Enter the financing value in the Financing Proposal'});
     if (!onlyStage && checks.some(d => d.documentCode === FAP_DOCUMENT) && !app.is_fap_doc_uploaded && !missingDocs.some((d: any) => d.documentCode === FAP_DOCUMENT))
       gaps.push({target: 'DOCUMENTS', label: 'Signed FAP document', detail: cfg.stages[0]?.name});
     // Always on, whatever the workflow's rules say: an application needs at least 1 establishment deed, and its establishment deed at least 1 stakeholder.

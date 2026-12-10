@@ -77,6 +77,7 @@ export function EntryCards({
                   <label style={LABEL}>{f.label}</label>
                   <EntryInput
                     size="row"
+                    ariaLabel={`${f.label} ${idx + 1}`}
                     type={f.type}
                     dataField={dataField}
                     min={f.min}

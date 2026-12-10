@@ -1,6 +1,7 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
+import {formatDate} from '@/shared/lib/format';
 import {refreshMandatoryRules} from '@/shared/master-data';
 import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
 import {Modal} from '@/shared/ui/Modal';
@@ -320,7 +321,7 @@ function WorkflowList({
                 </div>
                 <div>
                   <dt>Last saved</dt>
-                  <dd>{w.frozenAt ? new Date(w.frozenAt).toLocaleDateString('id-ID') : 'Not yet'}</dd>
+                  <dd>{w.frozenAt ? formatDate(w.frozenAt) : 'Not yet'}</dd>
                 </div>
               </dl>
               <Pipeline flow={w.flow || []} />
@@ -338,7 +339,13 @@ function WorkflowList({
                   </button>
                 )}
                 {canEdit && !w.isActive && (
-                  <button type="button" className="wf-btn small accent" onClick={() => activate(w)}>
+                  <button
+                    type="button"
+                    className="wf-btn small accent"
+                    onClick={() => activate(w)}
+                    disabled={stageCount === 0}
+                    title={stageCount === 0 ? 'Add at least one stage first' : undefined}
+                  >
                     <Power size={15} /> Set active
                   </button>
                 )}

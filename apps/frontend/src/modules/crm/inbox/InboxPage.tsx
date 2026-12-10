@@ -535,6 +535,9 @@ export default function InboxPage() {
       <div className="inbox-page">
         <input
           ref={fileInputRef}
+          id="inbox-upload-file"
+          name="inboxUploadFile"
+          aria-label="Upload document file"
           type="file"
           accept={documentAcceptAttr(allowedDocumentFileTypes)}
           style={{display: 'none'}}
@@ -641,6 +644,9 @@ export default function InboxPage() {
             <Search size={14} className="inbox-search-icon" />
             <input
               type="text"
+              id="inbox-search"
+              name="inboxSearch"
+              aria-label="Search application or FAP number"
               placeholder="Search application or FAP number"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -649,6 +655,9 @@ export default function InboxPage() {
 
           <select
             className="inbox-filter-select"
+            id="inbox-stage-filter"
+            name="inboxStageFilter"
+            aria-label="Filter by stage"
             value={stageFilter}
             onChange={e => setStageFilter(e.target.value)}
           >
@@ -662,6 +671,9 @@ export default function InboxPage() {
 
           <select
             className="inbox-filter-select"
+            id="inbox-branch-filter"
+            name="inboxBranchFilter"
+            aria-label="Filter by branch"
             value={branchFilter}
             onChange={e => setBranchFilter(e.target.value)}
           >
@@ -675,6 +687,9 @@ export default function InboxPage() {
 
           <select
             className="inbox-filter-select"
+            id="inbox-sort-order"
+            name="inboxSortOrder"
+            aria-label="Sort order"
             value={sortOrder}
             onChange={e => setSortOrder(e.target.value as 'oldest' | 'newest')}
           >

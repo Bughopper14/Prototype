@@ -94,7 +94,7 @@ export function MultiSelectFilter({
           {showSearch && (
             <div className="app-branch-search">
               <Search size={13} className="app-branch-search-icon" />
-              <input type="text" placeholder={`Search ${one}...`} value={search} onChange={e => setSearch(e.target.value)} autoFocus />
+              <input type="text" name="filterSearch" aria-label={`Search ${one}`} placeholder={`Search ${one}...`} value={search} onChange={e => setSearch(e.target.value)} autoFocus />
             </div>
           )}
 

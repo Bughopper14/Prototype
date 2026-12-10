@@ -14,7 +14,6 @@ x\\:* {behavior:url(#default#VML);}
 .shape {behavior:url(#default#VML);}
 </style>
 <![endif]-->
-<link href="stylesheet.css" rel="Stylesheet"/>
 <style>
 <!--table
 	{mso-displayed-decimal-separator:"\\.";

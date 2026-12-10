@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as XLSX from 'xlsx';
+import {safeSheetRows} from '@/shared/lib/spreadsheet';
 import './DocumentDesk.css';
 
 type StatusCardKey =
@@ -333,7 +334,7 @@ export function DocumentDesk({
       Status: d.statusTitle,
       Details: d.statusSubtitle,
     }));
-    const ws = XLSX.utils.json_to_sheet(data);
+    const ws = XLSX.utils.json_to_sheet(safeSheetRows(data));
     ws['!cols'] = [{wch: 36}, {wch: 16}, {wch: 12}, {wch: 30}, {wch: 22}, {wch: 14}, {wch: 10}, {wch: 8}, {wch: 20}, {wch: 32}];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Document Desk');
@@ -369,6 +370,8 @@ export function DocumentDesk({
             <Search size={15} className="dd-search-icon" />
             <input
               type="text"
+              id="document-desk-search"
+              name="documentDeskSearch"
               aria-label="Search documents"
               placeholder="Search company, FAP number or document..."
               value={search}
@@ -389,6 +392,8 @@ export function DocumentDesk({
           <div className="dd-select-wrap">
             <select
               className="dd-select"
+              id="document-desk-stage-filter"
+              name="documentDeskStageFilter"
               aria-label="Filter stage"
               value={stageFilter}
               onChange={e => setStageFilter(e.target.value)}

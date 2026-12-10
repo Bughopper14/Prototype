@@ -188,7 +188,7 @@ export function PortalShell({
       <footer className="pt-footer">
         <div className="pt-container">
           <img src="/img/logo.png" alt="LiuGong" />
-          <p>&copy; {new Date().getFullYear()} Liugong Finance Indonesia &mdash; Internal Use Only</p>
+          <p>&copy; {new Date().getFullYear()} LiuGong Finance Indonesia &mdash; Internal Use Only</p>
         </div>
       </footer>
 

@@ -1,0 +1,20 @@
+/* Global loading strip (session check, route fallback, user management). The CRM shell styles override left and colour inside the shell. */
+.loading-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #0050a8, transparent);
+  animation: loading-strip-pulse 1s infinite;
+  z-index: 80;
+}
+@keyframes loading-strip-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}

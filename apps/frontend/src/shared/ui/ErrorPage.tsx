@@ -10,6 +10,7 @@
 import {Clock, FileX, Lock, Search, TriangleAlert, WifiOff, Wrench} from 'lucide-react';
 import {Link} from 'react-router';
 import {ERROR_PAGES, type ErrorIcon, type ErrorKind} from '../lib/error-pages';
+import {usePageTitle} from '../lib/session';
 import './error-page.css';
 
 const ICONS: Record<ErrorIcon, typeof Search> = {search: Search, file: FileX, lock: Lock, clock: Clock, alert: TriangleAlert, offline: WifiOff, wrench: Wrench};
@@ -37,6 +38,7 @@ export function ErrorPage({
 }) {
   const spec = ERROR_PAGES[kind];
   const Icon = ICONS[spec.icon];
+  usePageTitle(spec.title.replace('{subject}', subject));
 
   return (
     <div className={`err-page${embedded ? ' embedded' : ''}`} data-tone={spec.tone} role="alert">

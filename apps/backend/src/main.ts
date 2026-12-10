@@ -36,17 +36,22 @@ async function bootstrap() {
   app.disable('x-powered-by');
 
   // The API only serves JSON and stored files; the browser UI is served by the frontend (Vite / static host).
-  app.use(
+  // HSTS and "upgrade-insecure-requests" only make sense over HTTPS; over plain HTTP (a LAN deployment) they are left out.
+  const securityHeaders = (https: boolean) =>
     helmet({
       crossOriginResourcePolicy: {policy: 'same-origin'},
+      strictTransportSecurity: https,
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
           'object-src': ["'self'", 'blob:', 'data:'],
+          'upgrade-insecure-requests': https ? [] : null,
         },
       },
-    }),
-  );
+    });
+  const overHttps = securityHeaders(true);
+  const overHttp = securityHeaders(false);
+  app.use((req: any, res: any, next: any) => (req.secure ? overHttps : overHttp)(req, res, next));
   app.use(compression());
 
   // Same-origin by default (the frontend proxies /api). Other origins must be listed in CORS_ORIGINS.

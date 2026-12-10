@@ -116,8 +116,7 @@ export function LoginForm({next, notice}: {next?: string; notice?: string | null
           </div>
 
           <div className="lp-accent">
-            <Lock size={12} />
-            <span>Secure connection, Liugong Finance Indonesia &copy; {new Date().getFullYear()}</span>
+            <span>LiuGong Finance Indonesia &copy; {new Date().getFullYear()}</span>
           </div>
         </div>
 

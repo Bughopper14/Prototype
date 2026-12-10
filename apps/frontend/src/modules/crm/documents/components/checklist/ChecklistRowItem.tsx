@@ -250,7 +250,7 @@ export function ChecklistRowItem({
               <span
                 className="doc-inspect-btn"
                 style={{opacity: 0.65, cursor: 'not-allowed', pointerEvents: 'none'}}
-                title={uploadVia ? `Unggah melalui ${uploadVia}` : 'Unggah melalui form Customer / Legal / Stakeholders'}
+                title={uploadVia ? `Upload via ${uploadVia}` : 'Upload via the Customer / Legal / Stakeholders form'}
               >
                 <Lock size={12} />
                 <span>Via {uploadVia || 'form'}</span>

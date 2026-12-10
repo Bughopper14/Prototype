@@ -35,3 +35,13 @@ export function segmentBadgeClass(typeLabel?: string | null): string {
 export function branchName(master: ReturnType<typeof useMasterData>, code: string): string {
   return master.branchCode?.find(b => b.value === code)?.name || code;
 }
+
+/** Directory grouping key: customers with the same normalised company name are one row. Used by the directory and the sidebar badge. */
+export function customerGroupKey(c: {companyName?: unknown; id?: unknown}): string {
+  const normName = String(c.companyName || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return normName || `id:${c.id}`;
+}
+
+export function countCustomerGroups(customers: {companyName?: unknown; id?: unknown}[]): number {
+  return new Set(customers.map(customerGroupKey)).size;
+}

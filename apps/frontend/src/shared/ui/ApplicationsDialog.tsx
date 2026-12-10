@@ -47,6 +47,9 @@ export function ApplicationsDialog({
           <Search size={16} />
           <input
             type="search"
+            id="applications-dialog-search"
+            name="applicationsDialogSearch"
+            aria-label="Search company name"
             value={search}
             placeholder="Search company name"
             onChange={e => {

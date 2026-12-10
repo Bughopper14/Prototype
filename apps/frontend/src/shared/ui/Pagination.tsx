@@ -60,6 +60,7 @@ export function Pagination({
           <span>Rows per page</span>
           <select
             className="app-table-rows-select"
+            name="rowsPerPage"
             aria-label="Rows per page"
             value={String(pageSize)}
             onChange={e => onPageSize(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}

@@ -252,7 +252,7 @@ function watchErrors() {
         endpoint: here(),
         handler: callerOf(`at ${event.filename || ''}:${event.lineno}:${event.colno}`) ?? callerOf((event.error as Error | undefined)?.stack),
         message: maskSecrets(`${event.message || 'script error'} at ${event.filename || '?'}:${event.lineno}:${event.colno}`),
-        detail: (event.error as Error | undefined)?.stack?.split('\n').slice(0, 12).join('\n'),
+        detail: (event.error as Error | undefined)?.stack ? maskSecrets((event.error as Error).stack!.split('\n').slice(0, 12).join('\n')) : undefined,
       });
     },
     true,
@@ -265,7 +265,7 @@ function watchErrors() {
       endpoint: here(),
       handler: reason instanceof Error ? callerOf(reason.stack) : undefined,
       message: maskSecrets(`unhandled promise rejection: ${describeConsoleArg(reason)}`).slice(0, 900),
-      detail: reason instanceof Error ? reason.stack?.split('\n').slice(1, 12).join('\n') : undefined,
+      detail: reason instanceof Error && reason.stack ? maskSecrets(reason.stack.split('\n').slice(1, 12).join('\n')) : undefined,
     });
   });
 }

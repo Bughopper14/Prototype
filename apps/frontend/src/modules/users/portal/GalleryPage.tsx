@@ -29,7 +29,7 @@ export default function GalleryPage() {
       <div className="pt-welcome">
         <img className="logo-bg" src="/img/logo.png" alt="" />
         <div className="pt-pill">
-          <i className="fas fa-circle" style={{fontSize: 6}} /> Liugong Finance Indonesia
+          <i className="fas fa-circle" style={{fontSize: 6}} /> LiuGong Finance Indonesia
         </div>
         <h2>Welcome, {user.name}!</h2>
         <p>Choose an application below to start working.</p>

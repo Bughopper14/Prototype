@@ -12,6 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {useSearchParams} from 'react-router';
 import {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
@@ -67,7 +68,13 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
 
   // Stage & Status Filter
-  const [selectedStage, setSelectedStage] = useState<string | null>(null);
+  // the Overview pipeline opens this list with ?stage=<workflow stage code>; unknown codes are ignored
+  const [searchParams] = useSearchParams();
+  const [selectedStage, setSelectedStage] = useState<string | null>(() => {
+    const code = searchParams.get('stage');
+    if (!code) return null;
+    return STAGE_OPTIONS.find(o => matchesStageOption({code, name: ''} as StageItem, o.key))?.key ?? null;
+  });
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [stagePopoverOpen, setStagePopoverOpen] = useState(false);
   const [tempStage, setTempStage] = useState<string>('Pre-analysis');
@@ -272,13 +279,9 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   };
 
   const handleApplyStageFilter = () => {
-    if (tempStatuses.size === 0) {
-      setSelectedStage(null);
-      setSelectedStatuses([]);
-    } else {
-      setSelectedStage(tempStage || defaultStageKey);
-      setSelectedStatuses(Array.from(tempStatuses));
-    }
+    if (tempStatuses.size === 0) return;
+    setSelectedStage(tempStage || defaultStageKey);
+    setSelectedStatuses(Array.from(tempStatuses));
     setStagePopoverOpen(false);
   };
 
@@ -763,6 +766,11 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   </div>
                 </div>
 
+                {tempStatuses.size === 0 && (
+                  <div className="app-stage-count" style={{padding: '0 12px 6px', color: '#b45309'}}>
+                    Tick at least one status
+                  </div>
+                )}
                 {/* Footer */}
                 <div className="app-stage-popover-footer">
                   <span className="app-stage-count">
@@ -782,6 +790,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                       type="button"
                       className="app-stage-apply-btn"
                       onClick={handleApplyStageFilter}
+                      disabled={tempStatuses.size === 0}
                     >
                       Apply
                     </button>
@@ -914,7 +923,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                       <span className="app-cell-pic-name">{picName}</span>
                     </div>
                   </td>
-                  <td className="app-cell-amount">{formatNumberId(r.financing_value)}</td>
+                  <td className="app-cell-amount">{r.financing_value == null || r.financing_value === '' ? '—' : formatNumberId(r.financing_value)}</td>
                   <td className="td-stages" style={{textAlign: 'center'}}>
                     <div className="app-cell-stages">
                       {stages.map(st => (

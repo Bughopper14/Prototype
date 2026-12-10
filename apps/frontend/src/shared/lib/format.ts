@@ -7,7 +7,8 @@
  *  - formatBytes(bytes, {style = 'kb', placeholder = '-'})  style 'kb': "512 KB" / "1.5 MB"; 'units': "1.5 KB" with Bytes/KB/MB/GB; 'b': "1.5 KB" with B/KB/MB
  *  - formatIdr(v, placeholder = '-')                    "Rp 1.500.000" (id-ID grouping); empty, 0 or not a number gives the placeholder
  *  - formatNumberId(v)                                  "1.500.000", "0" when empty or not a number
- *  - formatFullRp(amount) / formatCompactRp(amount)     "Rp 1.500.000" / "Rp 1,5 M" ("Jt" for millions); not positive gives "Rp 0"
+ *  - formatNumberOrDash(v)                              like formatNumberId, but empty or not a number gives an em dash
+ *  - formatFullRp(amount)                               "Rp 1.500.000"; not positive gives "Rp 0" (compact amounts: money(x, true))
  *  - formatPercent(v)                                   "25" or "12.5": whole numbers without decimals, else up to 2 decimals without trailing zeros
  * An invalid date gives the placeholder (the old copies sometimes printed "Invalid Date").
  */
@@ -101,12 +102,12 @@ export function formatFullRp(amount: number): string {
   return `Rp ${amount.toLocaleString('id-ID')}`;
 }
 
-/** "Rp 2,5 M" (billions), "Rp 1,5 Jt" (millions), else the full number; zero, negative or not a number gives "Rp 0". */
-export function formatCompactRp(amount: number): string {
-  if (!amount || amount <= 0) return 'Rp 0';
-  if (amount >= 1_000_000_000) return `Rp ${(amount / 1_000_000_000).toLocaleString('id-ID', {maximumFractionDigits: 1})} M`;
-  if (amount >= 1_000_000) return `Rp ${(amount / 1_000_000).toLocaleString('id-ID', {maximumFractionDigits: 1})} Jt`;
-  return `Rp ${amount.toLocaleString('id-ID')}`;
+/** Like formatNumberId, but an empty or not a number value gives an em dash (a missing amount, not zero). */
+export function formatNumberOrDash(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  const num = typeof v === 'number' ? v : Number(v);
+  if (Number.isNaN(num)) return '—';
+  return num.toLocaleString('id-ID');
 }
 
 /** Share percentage: 25 gives "25", 12.5 gives "12.5", 33.333 gives "33.33"; empty or not finite gives "0". */

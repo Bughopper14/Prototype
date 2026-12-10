@@ -371,17 +371,17 @@ export function WorkflowEditor({
                                 <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
                                   <ListChecks size={18} />
                                   <b>{requiredCount(stage.key)}</b>
-                                  <span>fields</span>
+                                  <span>{requiredCount(stage.key) === 1 ? 'field' : 'fields'}</span>
                                 </button>
                                 <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
                                   <FileText size={18} />
                                   <b>{docCount(stage.key)}</b>
-                                  <span>documents</span>
+                                  <span>{docCount(stage.key) === 1 ? 'document' : 'documents'}</span>
                                 </button>
                                 <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
                                   <ShieldCheck size={18} />
                                   <b>{approvalCount(stage.key)}</b>
-                                  <span>approvals</span>
+                                  <span>{approvalCount(stage.key) === 1 ? 'approval' : 'approvals'}</span>
                                 </button>
                               </div>
                             </div>

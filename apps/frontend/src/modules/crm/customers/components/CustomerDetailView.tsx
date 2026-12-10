@@ -31,7 +31,7 @@ import './CustomerDetailView.css';
 import {ActivityTab} from './customer-detail/ActivityTab';
 import {ContactsTab} from './customer-detail/ContactsTab';
 import {getAppAmount, formatKtpDisplay, initialsOf, statusMeta, StageStepIcon, appDisplayNo, buildStageItems, buildStageSummaryLine, buildFinancingSummaryLine, docRowStatusMeta} from './customer-detail/detail-helpers';
-import {formatCompactRp, formatFullRp} from '@/shared/lib/format';
+import {formatFullRp, money} from '@/shared/lib/format';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 
 export interface CustomerDetailViewProps {
@@ -576,7 +576,7 @@ export function CustomerDetailView({
         >
           <div className="cdv-kpi-label">Total approved</div>
           <div className="cdv-kpi-value-row">
-            <span className="cdv-kpi-value">{formatCompactRp(totalApprovedAmt)}</span>
+            <span className="cdv-kpi-value">{money(totalApprovedAmt, true)}</span>
             <span className="cdv-kpi-link">
               from {approvedApps.length} application{approvedApps.length !== 1 ? 's' : ''} ›
             </span>
@@ -632,7 +632,7 @@ export function CustomerDetailView({
         >
           <div className="cdv-kpi-label">In progress</div>
           <div className="cdv-kpi-value-row">
-            <span className="cdv-kpi-value">{formatCompactRp(totalInProgressAmt)}</span>
+            <span className="cdv-kpi-value">{money(totalInProgressAmt, true)}</span>
             <span className="cdv-kpi-link">
               from {inProgressApps.length} application{inProgressApps.length !== 1 ? 's' : ''} ›
             </span>

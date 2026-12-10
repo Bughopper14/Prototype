@@ -15,6 +15,7 @@ import {normalizeBirthDate} from '@/shared/lib/dates';
 import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {DateInput} from '@/shared/ui/DateInput';
 import {ScanLine} from 'lucide-react';
+import {useId} from 'react';
 
 import {
   AGE_KEYS,
@@ -66,6 +67,9 @@ export function FieldCell({
   customFieldFooters?: Record<string, React.ReactNode>;
 }) {
   const master = useMasterData();
+  // stable id and name for the control; the wrapping <label> ties the visible label to it, aria-label repeats it for assistive tools
+  const uid = useId();
+  const controlId = `${f.key}-${uid}`;
   const mandatoryRules = useMandatoryRules();
   const isRequired = disableMandatoryRules || f.required === false
     ? false
@@ -221,7 +225,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNibOcr}
-              title="Upload & Scan Dokumen OSS/NIB - Auto-Fill OCR"
+              title="Upload and scan the OSS/NIB document - auto-fill with OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />
@@ -232,7 +236,7 @@ export function FieldCell({
             <button
               type="button"
               onClick={onNpwpOcr}
-              title="Upload & Scan Dokumen NPWP Perusahaan - Auto-Fill OCR"
+              title="Upload and scan the company NPWP document - auto-fill with OCR"
               className="nib-header-ocr-btn"
             >
               <ScanLine size={11} />
@@ -244,6 +248,7 @@ export function FieldCell({
       {isMaster ? (
         <MasterSelect
           fieldKey={f.key}
+          ariaLabel={toTitleCase(f.label)}
           value={String(fieldValue)}
           record={value || {}}
           disabled={disabled || !!f.locked}
@@ -256,6 +261,8 @@ export function FieldCell({
         />
       ) : f.options ? (
         <ClearableSelect
+          id={controlId}
+          ariaLabel={toTitleCase(f.label)}
           dataField={f.key}
           required={isRequired}
           ariaInvalid={!!fieldError}
@@ -275,6 +282,8 @@ export function FieldCell({
         />
       ) : f.type === 'textarea' ? (
         <textarea
+          id={controlId}
+          name={f.key}
           aria-label={toTitleCase(f.label)}
           required={isRequired}
           aria-invalid={!!fieldError}
@@ -293,6 +302,8 @@ export function FieldCell({
       ) : f.unit ? (
         <div className="input-with-unit">
           <input
+            id={controlId}
+            name={f.key}
             aria-label={toTitleCase(f.label)}
             required={isRequired}
             disabled={isFieldDisabled}
@@ -318,6 +329,8 @@ export function FieldCell({
         </div>
       ) : f.type === 'date' ? (
         <DateInput
+          id={controlId}
+          name={f.key}
           aria-label={toTitleCase(f.label)}
           required={isRequired}
           disabled={isFieldDisabled}
@@ -332,6 +345,8 @@ export function FieldCell({
         />
       ) : (
         <input
+          id={controlId}
+          name={f.key}
           aria-label={toTitleCase(f.label)}
           required={isRequired}
           disabled={isFieldDisabled}

@@ -294,11 +294,15 @@ export class DocumentDeskRepository {
     const extractDeptFromTarget = (t: ApprovalTarget): string | null =>
       t.isPicMarketing ? DEPARTMENT_MARKETING : departmentOfAuthority(String(t.authorityName || '').trim());
 
+    const [rejectedDeeds] = await this.db.pool.query<any[]>(`SELECT DISTINCT application_id FROM ${CRM.fapLegalDeeds} WHERE approval_status='REJECTED' AND deleted_at IS NULL`);
+    const deedRejectedApps = new Set<string>(rejectedDeeds.map(d => d.application_id));
     const who = await userNames(scopedRows.map(r => r.decided_by));
     return scopedRows.map(r => {
       const held = holds.get(r.checklist_id);
-      const approvalStatus = held ?? r.approvalStatus;
-      const isVerified = approvalStatus === 'APPROVED' || (!held && r.status === 'APPROVED');
+      // The deed document row follows its deeds: one rejected deed (crm_fap_legal_deeds.approval_status) means the row needs changes (BUG-024)
+      const deedRejected = !held && String(r.document_code).toUpperCase() === 'DEED' && deedRejectedApps.has(r.application_id);
+      const approvalStatus = held ?? (deedRejected ? 'REJECTED' : r.approvalStatus);
+      const isVerified = !deedRejected && (approvalStatus === 'APPROVED' || (!held && r.status === 'APPROVED'));
       const isRejected = approvalStatus === 'REJECTED';
       const hasFiles = Number(r.file_count || 0) > 0;
       const {targets, stepsForStatus, isStageInherited, inheritedStageCode} = resolveApprovalContext(r);

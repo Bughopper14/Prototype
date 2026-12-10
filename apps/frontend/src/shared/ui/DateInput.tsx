@@ -5,7 +5,7 @@
  */
 import {Calendar} from 'lucide-react';
 import {normalizeBirthDate} from '@/shared/lib/dates';
-import {useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes} from 'react';
+import {useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes} from 'react';
 
 /** "1989-10-01" -> "01/10/1989"; anything that is not an ISO date -> "". */
 export function isoToDisplayDate(iso?: string | null): string {
@@ -43,6 +43,10 @@ export function DateInput({value, onValueChange, wrapperStyle, style, disabled, 
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim()) ? String(value).trim() : '';
   const [text, setText] = useState(() => isoToDisplayDate(iso));
   const pickerRef = useRef<HTMLInputElement>(null);
+  // a stable id and name for every date box, unless the caller gave them
+  const autoId = useId();
+  const inputId = rest.id ?? `date-${autoId}`;
+  const inputName = rest.name ?? inputId;
 
   // a new value from outside (OCR, reset, another field) replaces what is shown, unless it is what is being typed
   useEffect(() => {
@@ -76,6 +80,8 @@ export function DateInput({value, onValueChange, wrapperStyle, style, disabled, 
     <span style={{position: 'relative', display: 'block', width: (style?.width as any) ?? '100%', ...wrapperStyle}}>
       <input
         {...rest}
+        id={inputId}
+        name={inputName}
         type="text"
         inputMode="numeric"
         autoComplete="off"
@@ -127,6 +133,9 @@ export function DateInput({value, onValueChange, wrapperStyle, style, disabled, 
       {/* the browser's own calendar, opened by the button; it is never seen as a field */}
       <input
         ref={pickerRef}
+        id={`${inputId}-picker`}
+        name={`${inputName}-picker`}
+        aria-label="Calendar date"
         type="date"
         tabIndex={-1}
         aria-hidden="true"

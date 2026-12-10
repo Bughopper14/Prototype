@@ -117,7 +117,7 @@ export function QuickViewPanel({
           <div className="app-quick-summary-item">
             <span className="app-quick-summary-label">Financing amount</span>
             <span className="app-quick-summary-value">
-              {app.financing_value ? `Rp ${Number(app.financing_value).toLocaleString('id-ID')}` : 'Rp 0'}
+              {app.financing_value == null || app.financing_value === '' ? '—' : `Rp ${Number(app.financing_value).toLocaleString('id-ID')}`}
             </span>
           </div>
           <div className="app-quick-summary-item">

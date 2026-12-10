@@ -3,6 +3,8 @@ import {isTerminalStatus, useMasterData, workflowStages, workflowStatuses} from 
 import {money} from '@/shared/lib/format';
 import {hasAuthority} from '@/shared/lib/auth';
 import {DEED_EDIT_AUTHORITY} from '@liugong/shared';
+import {useNavigate} from 'react-router';
+import {pageHref} from '@/shared/lib/routes';
 import {
   AlertCircle,
   ArrowRight,
@@ -30,6 +32,7 @@ export function OverviewScreen({
   const has = (authority: string) => hasAuthority(user, authority);
   const hasRejectedDeed = (r: any) => Number(r.deeds_rejected) > 0;
   const master = useMasterData();
+  const routerNavigate = useNavigate();
   // Rejected: a step was rejected and the application waits for the fix and a new submit.
   const isReturned = (r: any) => r.status === 'REJECTED';
   const needs = rows.filter(
@@ -101,25 +104,37 @@ export function OverviewScreen({
           <div className="pipeline-chart">
             {stages.map(([s, l, match], i) => {
               const count = rows.filter(match).length;
+              const isWorkflowStage = workflowStages(master).some(st => st.value === s);
               return (
-                <button type="button" className="pipeline-stage" key={s} onClick={() => navigate('Applications')}>
+                <button
+                  type="button"
+                  className="pipeline-stage"
+                  key={s}
+                  onClick={() =>
+                    isWorkflowStage
+                      ? routerNavigate(`${pageHref('Applications')}?stage=${encodeURIComponent(s)}`)
+                      : navigate('Applications')
+                  }
+                >
                   <div className="bar-top">
                     <strong>{String(count).padStart(2, '0')}</strong>
                     <span>{rows.length ? Math.round((count / rows.length) * 100) : 0}%</span>
                   </div>
                   <div className="bar-track">
-                    <div
-                      style={{
-                        height:
-                          Math.max(
-                            8,
-                            (count /
-                              Math.max(1, ...stages.map(([, , m]) => rows.filter(m).length))) *
-                              100,
-                          ) + '%',
-                      }}
-                      className={'bar bar-' + i}
-                    />
+                    {count > 0 && (
+                      <div
+                        style={{
+                          height:
+                            Math.max(
+                              8,
+                              (count /
+                                Math.max(1, ...stages.map(([, , m]) => rows.filter(m).length))) *
+                                100,
+                            ) + '%',
+                        }}
+                        className={'bar bar-' + i}
+                      />
+                    )}
                   </div>
                   <span>{l}</span>
                 </button>
@@ -174,6 +189,11 @@ export function OverviewScreen({
               <ChevronRight size={16} />
             </button>
           ))}
+          {needs.length > 3 && (
+            <button type="button" className="text-link" onClick={() => navigate('Applications')}>
+              View all ({needs.length}) <ArrowRight size={14} />
+            </button>
+          )}
           {!needs.length && <div className="empty-small">You’re all caught up.</div>}
           <div className="attention-bottom">
             <ShieldCheck size={17} />

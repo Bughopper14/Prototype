@@ -12,9 +12,11 @@ export function MasterSelect({
   disabled,
   required,
   ariaInvalid,
+  ariaLabel,
   onChange,
   onFocus,
 }: {
+  ariaLabel?: string;
   fieldKey: string;
   value: string;
   record: any;
@@ -45,6 +47,7 @@ export function MasterSelect({
   return (
     <ClearableSelect
       dataField={fieldKey}
+      ariaLabel={ariaLabel}
       required={required}
       ariaInvalid={ariaInvalid}
       disabled={disabled}

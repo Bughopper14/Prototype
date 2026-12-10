@@ -1,6 +1,6 @@
 /** Small controls for list editors (add an entry, delete an entry, a row input). Each variant reproduces one look that was repeated inline in the Pre-analysis form. */
 import {Plus, Trash2} from 'lucide-react';
-import type {ChangeEvent, CSSProperties, FocusEventHandler, MouseEventHandler} from 'react';
+import {useId, type ChangeEvent, type CSSProperties, type FocusEventHandler, type MouseEventHandler} from 'react';
 import {DateInput} from '@/shared/ui/DateInput';
 
 type AddVariant = 'solid' | 'light' | 'compact' | 'dashed';
@@ -141,12 +141,19 @@ export function EntryInput({
   min?: string;
   max?: string;
 }) {
+  // every entry input gets a stable id and name (the field key when there is one) and a label for assistive tools
+  const uid = useId();
+  const inputId = `entry-${uid}`;
+  const inputName = dataField || inputId;
+  const accessibleName = ariaLabel || title || placeholder || dataField || undefined;
   if (type === 'date') {
     return (
       <DateInput
+        id={inputId}
+        name={inputName}
         data-field={dataField}
         value={String(value ?? '')}
-        aria-label={ariaLabel}
+        aria-label={accessibleName}
         title={title}
         min={min}
         max={max}
@@ -159,11 +166,13 @@ export function EntryInput({
   }
   return (
     <input
+      id={inputId}
+      name={inputName}
       type={type}
       data-field={dataField}
       value={value}
       placeholder={placeholder}
-      aria-label={ariaLabel}
+      aria-label={accessibleName}
       title={title}
       onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
       onFocus={onFocus}

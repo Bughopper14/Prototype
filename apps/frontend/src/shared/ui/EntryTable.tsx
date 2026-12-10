@@ -67,6 +67,7 @@ export function EntryTable({
                   <td key={c.key} style={{padding: '4px 6px', verticalAlign: 'middle', textAlign: c.align ?? 'left'}}>
                     <EntryInput
                       type={c.type}
+                      ariaLabel={`${c.label} ${idx + 1}`}
                       align={c.align}
                       value={c.type === 'number' ? Number(row[c.key]) || 0 : row[c.key] || ''}
                       onChange={v => set(idx, c.key, c.type === 'number' ? Number(v) || 0 : v)}

@@ -95,7 +95,7 @@ export function useDocumentsStudio({
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [rightViewMode, setRightViewMode] = useState<'ocr' | 'pdf'>('ocr');
   const [isFapOcrScanning, setIsFapOcrScanning] = useState<boolean>(false);
-  const [systemZoom, setSystemZoom] = useState<number>(0.15);
+  const [systemZoom, setSystemZoom] = useState<number>(0.5);
   const [autoFitSystem, setAutoFitSystem] = useState<boolean>(true);
   const fapComparisonContainerRef = useRef<HTMLDivElement>(null);
 

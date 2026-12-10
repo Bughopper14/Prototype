@@ -79,7 +79,7 @@ async function request(path: string, method: string, body?: unknown, auth = fals
  * Several components ask for the same resource (for example /notifications) while a page is rendering.
  * Identical GET requests made within a short window share one network call; any write clears the sharing.
  */
-const recentReads = new Map<string, {startedAt: number; result: Promise<any>}>();
+const recentReads = new Map<string, {startedAt: number; pending: boolean; result: Promise<any>}>();
 
 /** "0.currentAssets: Invalid" becomes "Row 1 - Current assets: not a valid value". The same problem is shown once. */
 function readableErrors(errors: {field?: string; detail?: string}[]) {
@@ -103,11 +103,19 @@ export function api(path: string, method = 'GET', body?: unknown): Promise<any> 
   }
 
   const recent = recentReads.get(path);
-  if (recent && Date.now() - recent.startedAt < DEDUPE_WINDOW_MS) return recent.result;
+  // a request that is still in flight is always shared, however slow it is; a finished one is shared for a short window
+  if (recent && (recent.pending || Date.now() - recent.startedAt < DEDUPE_WINDOW_MS)) return recent.result;
 
   const result = request(path, method);
-  recentReads.set(path, {startedAt: Date.now(), result});
-  result.catch(() => recentReads.delete(path));
+  const entry = {startedAt: Date.now(), pending: true, result};
+  recentReads.set(path, entry);
+  const settle = () => {
+    entry.pending = false;
+  };
+  result.then(settle, () => {
+    settle();
+    if (recentReads.get(path) === entry) recentReads.delete(path);
+  });
   return result;
 }
 

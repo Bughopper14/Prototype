@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type {useMasterData} from '@/shared/master-data';
+import {safeSheetRows} from '@/shared/lib/spreadsheet';
 import type {StageItem} from './stage-model';
 import {formatDisplayDate, resolveBranchName} from './table-helpers';
 
@@ -35,7 +36,7 @@ export function exportApplicationsToExcel(master: ReturnType<typeof useMasterDat
     };
   });
 
-  const worksheet = XLSX.utils.json_to_sheet(data);
+  const worksheet = XLSX.utils.json_to_sheet(safeSheetRows(data));
   worksheet['!cols'] = [
     {wch: 18},
     {wch: 36},

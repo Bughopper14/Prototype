@@ -17,6 +17,8 @@ import {
 import {type SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {useMemo, useState} from 'react';
 
+const PAGE_SIZE = 50;
+
 interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
   currentUser?: NotificationOwnerRef;
@@ -60,6 +62,7 @@ export function EnhancedNotificationsPage({
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [search, setSearch] = useState('');
   const [recipient, setRecipient] = useState('ALL');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const ownerRef = currentUser ?? currentUserId;
 
@@ -94,7 +97,10 @@ export function EnhancedNotificationsPage({
   const headerUnreadList = canMarkAllHere ? ownUnreadList : [];
   const unreadList = scopedList.filter(isNotificationUnread);
   const displayList = filterNotifications(filter === 'unread' ? unreadList : scopedList, search);
-  const dayGroups = groupNotificationsByDay(displayList);
+  const visibleList = displayList.slice(0, visibleCount);
+  const dayGroups = groupNotificationsByDay(visibleList);
+  const coversOthers = isAdmin && activeRecipient === 'ALL';
+  const resetPaging = () => setVisibleCount(PAGE_SIZE);
 
   return (
     <section className="notifications-page" style={{width: '100%'}}>
@@ -104,16 +110,31 @@ export function EnhancedNotificationsPage({
       />
       <NotificationsFilters
         filter={filter}
-        setFilter={setFilter}
+        setFilter={f => {
+          setFilter(f);
+          resetPaging();
+        }}
         search={search}
-        setSearch={setSearch}
+        setSearch={s => {
+          setSearch(s);
+          resetPaging();
+        }}
         unreadCount={unreadList.length}
         totalCount={scopedList.length}
         isAdmin={isAdmin}
         recipient={activeRecipient}
-        setRecipient={setRecipient}
+        setRecipient={r => {
+          setRecipient(r);
+          resetPaging();
+        }}
         recipientOptions={recipientOptions}
       />
+
+      {coversOthers && (
+        <p style={{margin: '0 0 12px', fontSize: 12, color: '#64748b'}}>
+          Showing notifications of all recipients. The bell in the header counts only your own unread notifications.
+        </p>
+      )}
 
       <div style={{display: 'flex', flexDirection: 'column', gap: 22}}>
         {dayGroups.map(group => (
@@ -152,6 +173,26 @@ export function EnhancedNotificationsPage({
             </div>
           </div>
         ))}
+
+        {displayList.length > visibleList.length && (
+          <button
+            type="button"
+            onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+            style={{
+              alignSelf: 'center',
+              padding: '8px 18px',
+              fontSize: 13,
+              fontWeight: 600,
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              cursor: 'pointer',
+            }}
+          >
+            Show more ({displayList.length - visibleList.length} remaining)
+          </button>
+        )}
 
         <NotificationsEmptyState filter={filter} displayList={displayList} notifications={notifications} />
       </div>
