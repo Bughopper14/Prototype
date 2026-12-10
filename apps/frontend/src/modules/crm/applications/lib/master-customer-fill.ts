@@ -57,11 +57,8 @@ export function applyMasterCustomerToDraft(customer: any, prevDraft: any) {
   const masterMonths = Number(customer?.experienceMonths || 0);
   const hasStoredExp = Boolean(estDate || masterYears > 0 || masterMonths > 0);
 
-  const lgHe = Number(customer?.assetSummaryHeLiuGong) || 0;
-  const lgTruck = Number(customer?.assetSummaryTruckLiuGong) || 0;
-  const nlgHe = Number(customer?.assetSummaryHeNonLiuGong) || 0;
-  const nlgTruck = Number(customer?.assetSummaryTruckNonLiuGong) || 0;
-  const hasAssetSummary = lgHe + lgTruck + nlgHe + nlgTruck > 0;
+  const pickAsset = (v: unknown) =>
+    v !== undefined && v !== null && String(v).trim() !== '' ? Number(v) || 0 : '';
 
   const masterPic = customer?.pic
     ? Object.fromEntries(
@@ -78,10 +75,10 @@ export function applyMasterCustomerToDraft(customer: any, prevDraft: any) {
     latestDeedDate: customer?.latestDeedDate ? String(customer.latestDeedDate).slice(0, 10) : '',
     experienceYears: exp ? exp.years : hasStoredExp ? masterYears : '',
     experienceMonths: exp ? exp.months : hasStoredExp ? masterMonths : '',
-    assetSummaryHeLiuGong: hasAssetSummary ? lgHe : '',
-    assetSummaryTruckLiuGong: hasAssetSummary ? lgTruck : '',
-    assetSummaryHeNonLiuGong: hasAssetSummary ? nlgHe : '',
-    assetSummaryTruckNonLiuGong: hasAssetSummary ? nlgTruck : '',
+    assetSummaryHeLiuGong: pickAsset(customer?.assetSummaryHeLiuGong),
+    assetSummaryTruckLiuGong: pickAsset(customer?.assetSummaryTruckLiuGong),
+    assetSummaryHeNonLiuGong: pickAsset(customer?.assetSummaryHeNonLiuGong),
+    assetSummaryTruckNonLiuGong: pickAsset(customer?.assetSummaryTruckNonLiuGong),
     customerId: customer?.id || '',
     customerCategory: 'EXISTING',
     customerStatus: 'EXISTING',

@@ -123,6 +123,8 @@ export function EntryInput({
   align,
   style,
   title,
+  min,
+  max,
 }: {
   value: string | number;
   onChange: (value: string) => void;
@@ -136,6 +138,8 @@ export function EntryInput({
   align?: 'right';
   style?: CSSProperties;
   title?: string;
+  min?: string;
+  max?: string;
 }) {
   if (type === 'date') {
     return (
@@ -144,6 +148,8 @@ export function EntryInput({
         value={String(value ?? '')}
         aria-label={ariaLabel}
         title={title}
+        min={min}
+        max={max}
         onValueChange={onChange}
         onFocus={onFocus}
         onClick={onClick}

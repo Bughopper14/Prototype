@@ -39,6 +39,7 @@ export function PaArchiveModal({
   application,
   archives,
   loading,
+  error,
   selectedIndex,
   onSelectIndex,
   onClose,
@@ -47,6 +48,7 @@ export function PaArchiveModal({
   application: any;
   archives: any[];
   loading: boolean;
+  error?: string;
   selectedIndex: number;
   onSelectIndex: (i: number) => void;
   onClose: () => void;
@@ -86,7 +88,11 @@ export function PaArchiveModal({
           </span>
         </div>
 
-        {loading ? (
+        {error ? (
+          <div className="error" role="alert" style={{marginBottom: 12}}>
+            {error}
+          </div>
+        ) : loading ? (
           <div style={{padding: 40, textAlign: 'center', color: '#64748b'}}>
             <Loader2 size={24} className="spin" style={{margin: '0 auto 8px'}} />
             <div>Loading the archive...</div>

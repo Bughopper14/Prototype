@@ -76,6 +76,7 @@ export function ChecklistCustomizeDialog({
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const [removeId, setRemoveId] = useState('');
   const [reason, setReason] = useState('');
   const [mode, setMode] = useState<'OFF' | 'ADD'>('ADD');
@@ -91,8 +92,9 @@ export function ChecklistCustomizeDialog({
 
   const load = useCallback(() => api(`/applications/${application.id}/document-options`).then(setOptions), [application.id]);
   useEffect(() => {
-    load().catch((e: any) => notify(e.message, 'error'));
-  }, [load, notify]);
+    setError('');
+    load().catch((e: any) => setError(e?.message || 'Could not load document options.'));
+  }, [load]);
 
   // Default documents that can still be taken off this application (no file, not removed yet, stage not approved)
   const removable = (application.documentChecks || []).filter(
@@ -101,13 +103,14 @@ export function ChecklistCustomizeDialog({
 
   async function run(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
+    setError('');
     try {
       await fn();
       onChange(await api(`/applications/${application.id}`));
       await load();
       notify(done);
     } catch (e: any) {
-      notify(e.message || 'Failed', 'error');
+      setError(e.message || 'Failed');
     } finally {
       setBusy(false);
     }
@@ -115,7 +118,13 @@ export function ChecklistCustomizeDialog({
 
   const post = (body: object) => api(`/applications/${application.id}/document-overrides`, 'POST', body);
 
-  if (!options) return <Modal title="Customize checklist" onClose={onClose} className="cc-modal"><div className="loading-strip" /></Modal>;
+  if (!options) {
+    return (
+      <Modal title="Customize checklist" onClose={onClose} className="cc-modal">
+        {error ? <div className="error" role="alert">{error}</div> : <div className="loading-strip" />}
+      </Modal>
+    );
+  }
   const openStages = options.stages.filter(s => !isStageApproved(application, s.code));
   const openPool = options.pool.filter(p => !isStageApproved(application, p.stageCode));
   const defaultStage = stage && openStages.some(s => s.code === stage) ? stage : openStages[0]?.code || '';
@@ -149,6 +158,7 @@ export function ChecklistCustomizeDialog({
       ...(typed ? [{key: null, body: {action: 'ADD', stageCode: defaultStage, customName: typed, departmentCode: department}}] : []),
     ];
     setBusy(true);
+    setError('');
     let added = 0;
     const failed: string[] = [];
     const retry: string[] = [];
@@ -169,7 +179,7 @@ export function ChecklistCustomizeDialog({
     } finally {
       setBusy(false);
     }
-    if (failed.length) notify(`${added} added, ${failed.length} failed: ${failed[0]}`, 'error');
+    if (failed.length) setError(`${added} added, ${failed.length} failed: ${failed[0]}`);
     setPicked(retry);
     if (!typedFailed) {
       setOtherOn(false);
@@ -180,6 +190,7 @@ export function ChecklistCustomizeDialog({
   return (
     <Modal title="Customize checklist" onClose={onClose} className="cc-modal">
       <div className="cc-body">
+        {error && <div className="error" role="alert" style={{marginBottom: 12}}>{error}</div>}
         <p className="cc-intro">Changes apply to this application only. Every other application keeps the checklist of its workflow.</p>
 
         {options.overrides.length > 0 && (

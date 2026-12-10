@@ -1,5 +1,7 @@
 import {Controller, Get, Post, Res} from '@nestjs/common';
+import {validateCompanyNameInputs, validateDateInputs, validateWebsiteInputs} from '@liugong/shared';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
+import {Problem} from '../../../core/domain';
 import {requireAuthority} from '../../users/auth/session';
 import {BusinessPartnersRepository} from './business-partners.repository';
 import {userId} from '../../../core/db/user-id';
@@ -18,6 +20,13 @@ export class CustomersController {
   @Post('customers')
   async create(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_CUSTOMER_MANAGE');
+    try {
+      validateDateInputs(req.body || {});
+      validateWebsiteInputs(req.body || {});
+      validateCompanyNameInputs(req.body || {});
+    } catch (err: any) {
+      throw new Problem(422, err?.message || 'Invalid date input.');
+    }
     const created = await this.partners.create(req.body || {}, userId(req.actor));
     return {...created!.customer, id: created!.id};
   }

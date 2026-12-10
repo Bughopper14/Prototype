@@ -160,7 +160,7 @@ export function WorkflowEditor({
     try {
       const check = await workflowApi.validate(id);
       setIssues(check.issues);
-      if (!check.ok) return notify('Fix the problems shown first', 'error');
+      if (!check.ok) return;
       if (!(await confirmAsk({title: 'Set workflow active', message: `New applications will start in "${workflow.name}". Applications that are already running keep the version they started with, and the current active workflow is switched off.`, confirmLabel: 'Set active', icon: 'power'}))) return;
       await workflowApi.activate(id);
       void refreshMandatoryRules();

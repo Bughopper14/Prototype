@@ -3,6 +3,7 @@ import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-ed
 import {MasterSelect} from '@/shared/master-data';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
+import {stakeholderNameError, toTitleCase} from '@liugong/shared';
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
@@ -104,18 +105,30 @@ export function DeedEditorStepPeople({
           <div className="deed-people-rows">
             {people.map((row, i) => {
               const nameVal = displayNameOf(row);
+              const nameErr = stakeholderNameError(row);
               return (
                 <div className="deed-people-row" key={row.id || i}>
-                  <input
-                    type="text"
-                    placeholder="Full name"
-                    disabled={editorLocked}
-                    value={nameVal}
-                    onChange={e => {
-                      const typed = e.target.value;
-                      updatePerson(i, {name: typed, ...splitNameParts(typed)});
-                    }}
-                  />
+                  <div>
+                    <input
+                      type="text"
+                      placeholder="Full name"
+                      disabled={editorLocked}
+                      value={nameVal}
+                      onChange={e => {
+                        const typed = toTitleCase(e.target.value.replace(/\d/g, ''));
+                        updatePerson(i, {name: typed, ...splitNameParts(typed)});
+                      }}
+                      onBlur={() => {
+                        const formatted = toTitleCase(nameVal.replace(/\d/g, ''));
+                        if (formatted !== nameVal) updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
+                      }}
+                    />
+                    {nameErr && (
+                      <small className="input-validation-error" role="alert">
+                        {nameErr}
+                      </small>
+                    )}
+                  </div>
                   <div className="deed-people-role-cell">
                     <MasterSelect
                       fieldKey="positions"

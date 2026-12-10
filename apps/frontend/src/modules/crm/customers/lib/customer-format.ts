@@ -12,12 +12,8 @@ export function formatShortDate(raw: any): string {
 export function formatNpwpDisplay(raw?: string | null): string {
   const s = String(raw || '').trim();
   if (!s) return '—';
-  if (/[.-]/.test(s)) return s;
   const digits = s.replace(/\D/g, '');
-  if (digits.length === 15) {
-    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}.${digits.slice(8, 9)}-${digits.slice(9, 12)}.${digits.slice(12, 15)}`;
-  }
-  return s;
+  return digits || '—';
 }
 
 export function cleanStageName(raw?: string | null): string {

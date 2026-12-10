@@ -325,7 +325,7 @@ export function useApplicationWorkspace({
 
   useEffect(() => {
     if (saveStatus !== 'saved') return;
-    const t = window.setTimeout(() => setSaveStatus('idle'), 4000);
+    const t = window.setTimeout(() => setSaveStatus('idle'), 1000);
     return () => window.clearTimeout(t);
   }, [saveStatus]);
 

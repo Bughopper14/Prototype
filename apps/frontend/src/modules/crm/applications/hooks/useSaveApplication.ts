@@ -99,27 +99,25 @@ export function useSaveApplication({
         draft.customer?.companyName ||
         draft.companyName ||
         'New Company (Draft)';
+      const pickCustomerField = (key: string, fallback: any) => {
+        if (customerDraft && Object.prototype.hasOwnProperty.call(customerDraft, key) && customerDraft[key] !== undefined) {
+          return customerDraft[key];
+        }
+        if (draft.customer && Object.prototype.hasOwnProperty.call(draft.customer, key) && draft.customer[key] !== undefined) {
+          return draft.customer[key];
+        }
+        return fallback;
+      };
       const customerPayload = {
         ...(draft.customer || {}),
         ...(customerDraft || {}),
         companyName: resolvedName,
-        companyType: liveCompanyType,
-        nib: liveNib || customerDraft?.nib || draft.customer?.nib || '',
-        npwp: liveNpwp || customerDraft?.npwp || draft.customer?.npwp || '',
-        establishmentActNo:
-          (
-            liveEstablishmentActNo ||
-            customerDraft?.establishmentActNo ||
-            draft.customer?.establishmentActNo ||
-            ''
-          ).trim() || null,
-        establishmentDate:
-          liveEstablishmentDate ||
-          customerDraft?.establishmentDate ||
-          draft.customer?.establishmentDate ||
-          null ||
-          null,
-        nibDate: liveNibDate || customerDraft?.nibDate || draft.customer?.nibDate || null,
+        companyType: pickCustomerField('companyType', liveCompanyType) ?? '',
+        nib: pickCustomerField('nib', liveNib) ?? '',
+        npwp: pickCustomerField('npwp', liveNpwp) ?? '',
+        establishmentActNo: String(pickCustomerField('establishmentActNo', liveEstablishmentActNo) ?? '').trim() || null,
+        establishmentDate: pickCustomerField('establishmentDate', liveEstablishmentDate) || null,
+        nibDate: pickCustomerField('nibDate', liveNibDate) || null,
       };
 
       const deedsWithStakeholders = (draft.legal?.deeds || []).map((d: any) => ({

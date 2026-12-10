@@ -585,20 +585,15 @@ export function NpwpOcrModal({
               borderRadius: 8,
               fontSize: '0.82rem',
               fontWeight: 500,
-              background: ocrLoading ? '#eff6ff' : errorMessage ? '#fef2f2' : hasData ? '#f0fdf4' : '#f1f5f9',
-              border: `1px solid ${ocrLoading ? '#bfdbfe' : errorMessage ? '#fecaca' : hasData ? '#bbf7d0' : '#e2e8f0'}`,
-              color: ocrLoading ? '#2563eb' : errorMessage ? '#b91c1c' : hasData ? '#166534' : '#64748b',
+              background: ocrLoading ? '#eff6ff' : hasData ? '#f0fdf4' : '#f1f5f9',
+              border: `1px solid ${ocrLoading ? '#bfdbfe' : hasData ? '#bbf7d0' : '#e2e8f0'}`,
+              color: ocrLoading ? '#2563eb' : hasData ? '#166534' : '#64748b',
             }}
           >
             {ocrLoading ? (
               <>
                 <Loader2 size={16} className="spin" />
                 <span>Scanning and reading NPWP document via OCR Engine...</span>
-              </>
-            ) : errorMessage ? (
-              <>
-                <AlertCircle size={16} color="#dc2626" />
-                <span>{errorMessage}</span>
               </>
             ) : hasData ? (
               <>

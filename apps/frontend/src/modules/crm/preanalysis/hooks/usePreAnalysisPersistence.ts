@@ -30,9 +30,11 @@ export function usePreAnalysisPersistence(
           const raw = res.data;
           versionRef.current = res.version ?? null;
           setLocked(Boolean(res.locked));
-          const today = getTodaySignatureDate();
-          // Always ensure signature date reflects today's current date when opening document
-          raw.signatureDate = today;
+          if (!res.locked) {
+            const today = getTodaySignatureDate();
+            // Default signature date to today only while Pre-Analysis is still editable (unlocked)
+            raw.signatureDate = today;
+          }
           raw.currentProjects = ensureProjectGroups(raw.currentProjects);
           raw.historyProjects = ensureProjectGroups(raw.historyProjects);
           raw.investmentProjectPlans = ensureProjectGroups(raw.investmentProjectPlans);

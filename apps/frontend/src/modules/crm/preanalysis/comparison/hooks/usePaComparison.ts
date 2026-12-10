@@ -261,7 +261,6 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     setError('');
     try {
       if (remarksStatus === 'unsaved' && !(await saveRemarks())) {
-        notify('The remarks could not be saved, so the Pre-analysis document was not submitted.', 'error');
         return false;
       }
       if (sectionApproval) await api(`/applications/${a.id}/sections/${PA_COMPARISON_SECTION}/submit-approval`, 'POST', {});

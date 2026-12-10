@@ -47,6 +47,7 @@ type ApprovalPlace = {
 type ChecklistRowItem = {
   id: string;
   name: string;
+  subLabel?: string;
   isComplete: boolean;
   statusLabel: string;
 };
@@ -64,7 +65,12 @@ function ChecklistItemRow({item}: {item: ChecklistRowItem}) {
             <AlertCircle size={12} strokeWidth={2.5} />
           </span>
         )}
-        <span>{item.name}</span>
+        <span style={{display: 'flex', flexDirection: 'column', gap: 2}}>
+          <span>{item.name}</span>
+          {item.subLabel && (
+            <small style={{fontSize: '0.78rem', color: '#b45309', fontWeight: 500}}>{item.subLabel}</small>
+          )}
+        </span>
       </span>
       {!item.isComplete && item.statusLabel && <span className="sub-ready-status warn">{item.statusLabel}</span>}
     </div>
@@ -85,10 +91,11 @@ function escapeRegex(value: string): string {
 
 function matchesDeedGap(gap: Gap, deed: any, deedTitle: string): boolean {
   const label = String(gap.label || '').toLowerCase();
+  const text = `${label} ${String(gap.detail || '').toLowerCase()}`;
   const num = String(deed.deedNumber || '').trim().toLowerCase();
   if (num) {
     return new RegExp(`(?:^|\\b)${escapeRegex(deedTitle.toLowerCase())}(?:\\b|$)|\\bdeed\\s+${escapeRegex(num)}(?:\\b|$)`, 'i').test(
-      label,
+      text,
     );
   }
   const kind = deed.type === 'establishment' ? 'establishment deed' : 'amendment deed';
@@ -374,14 +381,18 @@ export function ApprovalPanel() {
       const badShare = stakeholdersList.length > 0 && Math.abs(totalShare - 100) > 0.01;
       const approvalStatus = String(d.approval?.status || 'NOT_SUBMITTED').toUpperCase();
 
-      const primaryGap = deedSpecificGaps[0];
+      const approvalGap = deedSpecificGaps.find(g => Boolean(approvalWord(g)));
+      const fieldGaps = deedSpecificGaps.filter(g => !approvalWord(g));
+      const missingSummary = fieldGaps.length
+        ? `Missing: ${fieldGaps.map(g => g.label).join(', ')}`
+        : '';
       let isComplete = false;
       let statusLabel = '';
 
-      if (primaryGap) {
-        // an approval state is told in the same word as on a document row; any other gap says what is wrong
-        statusLabel =
-          approvalWord(primaryGap) || (primaryGap.detail ? stripStageSuffix(primaryGap.detail, stageLabel) : primaryGap.label);
+      if (approvalGap) {
+        statusLabel = approvalWord(approvalGap);
+      } else if (fieldGaps.length > 0) {
+        statusLabel = 'Incomplete';
       } else if (missingEstStakeholder) {
         statusLabel = 'Requires at least 1 stakeholder';
       } else if (badShare) {
@@ -400,6 +411,7 @@ export function ApprovalPanel() {
       rows.push({
         id: d.id || deedTitle,
         name: deedTitle,
+        ...(missingSummary ? {subLabel: missingSummary} : {}),
         isComplete,
         statusLabel,
       });

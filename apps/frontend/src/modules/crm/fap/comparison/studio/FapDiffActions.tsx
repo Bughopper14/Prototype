@@ -22,6 +22,7 @@ export function FapDiffActions() {
   const {user, onChange, notify, setTab} = useWorkspace();
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   // Only the approval of this section. The approval of the FAP document itself is asked for and followed in the Document Checklist.
   const approval = a.comparisonApproval;
   // without any approval the signed file is only submitted
@@ -66,9 +67,10 @@ export function FapDiffActions() {
 
   const submit = async () => {
     setSubmitting(true);
+    setError('');
     try {
       if (remarksSaveStatus === 'unsaved' && !(await handleSaveFapRemarks())) {
-        notify('The remarks could not be saved, so the FAP document was not submitted.', 'error');
+        setError('The remarks could not be saved, so the FAP document was not submitted.');
         return;
       }
       const path = plain ? 'fap-document/submit' : `sections/${SECTION}/submit-approval`;
@@ -77,7 +79,7 @@ export function FapDiffActions() {
       setFapComparison((await api(`/applications/${a.id}/fap-comparison`))?.comparison || null);
       notify('FAP document submitted');
     } catch (e: any) {
-      notify(e.message || 'Could not submit the FAP document', 'error');
+      setError(e.message || 'Could not submit the FAP document');
     } finally {
       setSubmitting(false);
       setConfirming(false);
@@ -128,6 +130,11 @@ export function FapDiffActions() {
           </button>
         )}
       </div>
+      {error && (
+        <div className="error" role="alert" style={{gridColumn: '1 / -1', marginTop: 8}}>
+          {error}
+        </div>
+      )}
       {reasons.map(r => {
         const text = String(r.remarks || '')
           .replace(/<[^>]*>/g, '')

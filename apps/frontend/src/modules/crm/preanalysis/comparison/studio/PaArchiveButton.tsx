@@ -8,17 +8,19 @@ export function PaArchiveButton({a, notify}: {a: any; notify: (msg: string, tone
   const [open, setOpen] = useState(false);
   const [archives, setArchives] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [idx, setIdx] = useState(0);
 
   const openArchive = async () => {
     setOpen(true);
     setLoading(true);
+    setError('');
     try {
       const res = await api(`/applications/${a.id}/pre-analysis-archive`);
       setArchives(Array.isArray(res?.archives) ? res.archives : Array.isArray(res) ? res : []);
       setIdx(0);
     } catch (e: any) {
-      notify('Failed to load the Pre-analysis archive: ' + (e?.message || ''), 'error');
+      setError('Failed to load the Pre-analysis archive: ' + (e?.message || ''));
     } finally {
       setLoading(false);
     }
@@ -37,7 +39,7 @@ export function PaArchiveButton({a, notify}: {a: any; notify: (msg: string, tone
         <span>Submission Archive &amp; OCR</span>
       </button>
       {open && (
-        <PaArchiveModal application={a} archives={archives} loading={loading} selectedIndex={idx} onSelectIndex={setIdx} onClose={() => setOpen(false)} notify={notify} />
+        <PaArchiveModal application={a} archives={archives} loading={loading} error={error} selectedIndex={idx} onSelectIndex={setIdx} onClose={() => setOpen(false)} notify={notify} />
       )}
     </>
   );

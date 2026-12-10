@@ -5,6 +5,8 @@ import {normalizeBirthDate} from '@/shared/lib/dates';
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {extractStreetAddress} from '@liugong/shared';
 
+const stripDigits = (v: unknown) => String(v ?? '').replace(/\d/g, '').replace(/\s+/g, ' ').trim();
+
 /** Clears all form fields controlled by one ID document type plus its stored scan metadata (used when replacing with a new/unclear scan). */
 export function clearDocScanData(curVal: any, targetType: StakeholderDocType) {
   const nextVal = {...curVal};
@@ -112,11 +114,11 @@ export function mergeExtractedDoc(
       ktpData: extracted,
       idType: 'KTP_NPWP',
       idNumber: extracted.nik || '',
-      name: extracted.nama || '',
-      firstName: extracted.nama ? extracted.firstName || '' : '',
-      middleName: extracted.nama ? extracted.middleName || '' : '',
-      lastName: extracted.nama ? extracted.lastName || '' : '',
-      placeOfBirth: extracted.tempatLahir || extracted.placeOfBirth || '',
+      name: stripDigits(extracted.nama),
+      firstName: extracted.nama ? stripDigits(extracted.firstName) : '',
+      middleName: extracted.nama ? stripDigits(extracted.middleName) : '',
+      lastName: extracted.nama ? stripDigits(extracted.lastName) : '',
+      placeOfBirth: stripDigits(extracted.tempatLahir || extracted.placeOfBirth),
     };
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
@@ -168,11 +170,11 @@ export function mergeExtractedDoc(
       passportData: extracted,
       idType: 'PASSPORT_KITAS',
       idNumber: extracted.passportNumber || '',
-      name: resolvedName,
-      firstName: resolvedName ? extracted.givenNames || '' : '',
+      name: stripDigits(resolvedName),
+      firstName: resolvedName ? stripDigits(extracted.givenNames) : '',
       middleName: '',
-      lastName: resolvedName ? extracted.surname || '' : '',
-      placeOfBirth: extracted.tempatLahir || extracted.placeOfBirth || '',
+      lastName: resolvedName ? stripDigits(extracted.surname) : '',
+      placeOfBirth: stripDigits(extracted.tempatLahir || extracted.placeOfBirth),
     };
     if (extracted.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(extracted.dateOfBirth) || extracted.dateOfBirth;
@@ -197,7 +199,7 @@ export function mergeExtractedDoc(
       nextVal.country = '';
     }
   } else if (targetType === 'NPWP') {
-    const npwpNum = extracted.npwpNumber || extracted.rawNpwp || '';
+    const npwpNum = String(extracted.npwpNumber || extracted.rawNpwp || '').replace(/\D/g, '').slice(0, 16);
     nextVal = {
       ...nextVal,
       npwpUrl: storedUrl,
@@ -282,13 +284,13 @@ export function applyParsedDoc(curVal: any, docType: StakeholderDocType, parsed:
     }
     nextVal.idType = 'KTP_NPWP';
     if (p.nama) {
-      nextVal.name = p.nama;
-      nextVal.firstName = p.firstName || '';
-      nextVal.middleName = p.middleName || '';
-      nextVal.lastName = p.lastName || '';
+      nextVal.name = stripDigits(p.nama);
+      nextVal.firstName = stripDigits(p.firstName);
+      nextVal.middleName = stripDigits(p.middleName);
+      nextVal.lastName = stripDigits(p.lastName);
     }
     if (p.tempatLahir || p.placeOfBirth) {
-      nextVal.placeOfBirth = p.tempatLahir || p.placeOfBirth;
+      nextVal.placeOfBirth = stripDigits(p.tempatLahir || p.placeOfBirth);
     }
     if (p.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(p.dateOfBirth) || p.dateOfBirth;
@@ -323,12 +325,12 @@ export function applyParsedDoc(curVal: any, docType: StakeholderDocType, parsed:
     }
     nextVal.idType = 'PASSPORT_KITAS';
     if (p.fullName || p.surname || p.givenNames) {
-      nextVal.name = p.fullName || [p.givenNames, p.surname].filter(Boolean).join(' ');
-      nextVal.firstName = p.givenNames || '';
-      nextVal.lastName = p.surname || '';
+      nextVal.name = stripDigits(p.fullName || [p.givenNames, p.surname].filter(Boolean).join(' '));
+      nextVal.firstName = stripDigits(p.givenNames);
+      nextVal.lastName = stripDigits(p.surname);
     }
     if (p.tempatLahir || p.placeOfBirth) {
-      nextVal.placeOfBirth = p.tempatLahir || p.placeOfBirth;
+      nextVal.placeOfBirth = stripDigits(p.tempatLahir || p.placeOfBirth);
     }
     if (p.dateOfBirth) {
       nextVal.dateOfBirth = normalizeBirthDate(p.dateOfBirth) || p.dateOfBirth;
@@ -345,9 +347,10 @@ export function applyParsedDoc(curVal: any, docType: StakeholderDocType, parsed:
     }
   } else if (docType === 'NPWP') {
     if (p.npwpNumber || p.rawNpwp) {
-      nextVal.idNumberSecondary = p.npwpNumber || p.rawNpwp;
-      nextVal.taxId = p.npwpNumber || p.rawNpwp;
-      nextVal.npwp = p.npwpNumber || p.rawNpwp;
+      const npwpDigits = String(p.npwpNumber || p.rawNpwp || '').replace(/\D/g, '').slice(0, 16);
+      nextVal.idNumberSecondary = npwpDigits;
+      nextVal.taxId = npwpDigits;
+      nextVal.npwp = npwpDigits;
     }
     if (p.nik && !nextVal.idNumber) {
       nextVal.idNumber = p.nik;

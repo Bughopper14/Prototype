@@ -15,13 +15,19 @@ export function applyFixedAssets({
   isNoneVal: CellWriters['isNoneVal'];
 }) {
   // List Fixed Assets Summary Table
-  const lgHe = Number((d as any).assetSummaryHeLiuGong) || 0;
+  const hasVal = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== '';
+  const rawLgHe = (d as any).assetSummaryHeLiuGong;
+  const rawLgTruck = (d as any).assetSummaryTruckLiuGong;
+  const rawNlgHe = (d as any).assetSummaryHeNonLiuGong;
+  const rawNlgTruck = (d as any).assetSummaryTruckNonLiuGong;
 
-  const lgTruck = Number((d as any).assetSummaryTruckLiuGong) || 0;
+  const lgHe = Number(rawLgHe) || 0;
 
-  const nlgHe = Number((d as any).assetSummaryHeNonLiuGong) || 0;
+  const lgTruck = Number(rawLgTruck) || 0;
 
-  const nlgTruck = Number((d as any).assetSummaryTruckNonLiuGong) || 0;
+  const nlgHe = Number(rawNlgHe) || 0;
+
+  const nlgTruck = Number(rawNlgTruck) || 0;
 
   const lgUnit = lgHe + lgTruck;
 
@@ -39,35 +45,23 @@ export function applyFixedAssets({
 
   const totPct = totUnit > 0 ? '100.0%' : '0.0%';
 
-  const hasAnyAssets = totUnit > 0;
+  const hasAnyAssets = [rawLgHe, rawLgTruck, rawNlgHe, rawNlgTruck].some(hasVal);
 
   if (hasAnyAssets && !(props.diffSide === 'ocr' && totUnit === 0)) {
-    setText(
-      'fap-cell-asset-lg-he',
-      lgHe > 0 || (d as any).assetSummaryHeLiuGong !== undefined ? String(lgHe) : '',
-    );
-    setText(
-      'fap-cell-asset-lg-truck',
-      lgTruck > 0 || (d as any).assetSummaryTruckLiuGong !== undefined ? String(lgTruck) : '',
-    );
-    setText('fap-cell-asset-lg-unit', totUnit > 0 ? String(lgUnit) : '');
-    setText('fap-cell-asset-lg-pct', totUnit > 0 ? lgPct : '');
+    setText('fap-cell-asset-lg-he', hasVal(rawLgHe) ? String(lgHe) : '');
+    setText('fap-cell-asset-lg-truck', hasVal(rawLgTruck) ? String(lgTruck) : '');
+    setText('fap-cell-asset-lg-unit', String(lgUnit));
+    setText('fap-cell-asset-lg-pct', lgPct);
 
-    setText(
-      'fap-cell-asset-nlg-he',
-      nlgHe > 0 || (d as any).assetSummaryHeNonLiuGong !== undefined ? String(nlgHe) : '',
-    );
-    setText(
-      'fap-cell-asset-nlg-truck',
-      nlgTruck > 0 || (d as any).assetSummaryTruckNonLiuGong !== undefined ? String(nlgTruck) : '',
-    );
-    setText('fap-cell-asset-nlg-unit', totUnit > 0 ? String(nlgUnit) : '');
-    setText('fap-cell-asset-nlg-pct', totUnit > 0 ? nlgPct : '');
+    setText('fap-cell-asset-nlg-he', hasVal(rawNlgHe) ? String(nlgHe) : '');
+    setText('fap-cell-asset-nlg-truck', hasVal(rawNlgTruck) ? String(nlgTruck) : '');
+    setText('fap-cell-asset-nlg-unit', String(nlgUnit));
+    setText('fap-cell-asset-nlg-pct', nlgPct);
 
-    setText('fap-cell-asset-tot-he', totUnit > 0 ? String(totHe) : '');
-    setText('fap-cell-asset-tot-truck', totUnit > 0 ? String(totTruck) : '');
-    setText('fap-cell-asset-tot-unit', totUnit > 0 ? String(totUnit) : '');
-    setText('fap-cell-asset-tot-pct', totUnit > 0 ? totPct : '');
+    setText('fap-cell-asset-tot-he', String(totHe));
+    setText('fap-cell-asset-tot-truck', String(totTruck));
+    setText('fap-cell-asset-tot-unit', String(totUnit));
+    setText('fap-cell-asset-tot-pct', totPct);
   } else {
     setText('fap-cell-asset-lg-he', '');
     setText('fap-cell-asset-lg-truck', '');

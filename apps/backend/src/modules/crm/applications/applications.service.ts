@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -1639,6 +1639,11 @@ export class ApplicationsService {
     if (body.companyName && !customer.companyName) customer.companyName = body.companyName;
     if (customer.companyName) customer.companyName = formatCompanyName(String(customer.companyName).trim());
     ensure(String(customer.companyName || '').trim(), 'Company name is required');
+    try {
+      validateCompanyNameInputs(customer);
+    } catch (err: any) {
+      throw new Problem(422, err?.message || 'Invalid company name.');
+    }
     // The PIC Marketing is the account that enters the application unless another user is chosen (see mktPicId below); a PIC that cannot be found is refused when the first approval starts.
     const profile = {...(existing?.profile || {}), ...body};
     const asked = String(body.customerCategory || body.customerStatus || (customerId ? 'EXISTING' : 'NEW')).trim().toUpperCase();
@@ -2283,15 +2288,23 @@ export class ApplicationsService {
     const name = d.deed_number ? ` ${d.deed_number}` : '';
     if (!Number(d.n)) {
       ensure(d.deed_type !== 'ESTABLISHMENT', `Deed${name} has no stakeholder in the database. Add at least one stakeholder and save, then try again.`, 422);
-      return;
+    } else {
+      ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
     }
-    ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
     const [storedLegal, legalRules] = await Promise.all([
       this.legalData.read(id),
       this.legalData.mandatoryLegalKeys(id),
     ]);
     const storedDeed = (storedLegal.deeds || []).find((x: any) => x.id === deedId);
     if (storedDeed) {
+      try {
+        validateDateInputs(storedDeed);
+        validateStakeholderNames(storedDeed);
+        validateStakeholderCapitals(storedDeed);
+        validateStakeholderIds(storedDeed);
+      } catch (err: any) {
+        throw new Problem(422, err?.message || 'The deed date data is not valid.');
+      }
       const gaps = deedMandatoryGaps(storedDeed, {
         deedMandatoryKeys: legalRules.deedKeys,
         stakeholderMandatoryKeys: legalRules.stakeholderKeys,
@@ -3215,7 +3228,7 @@ export class ApplicationsService {
       if (Math.abs(total - 100) > 0.01)
         gaps.push({
           target: 'LEGAL',
-          label: `Shareholding in deed ${d.deedNumber || ''} must total 100%`,
+          label: `Shareholding in Deed ${d.deedNumber || ''} must total 100%`,
           detail: `Currently ${total.toFixed(2)}%`,
         });
     }

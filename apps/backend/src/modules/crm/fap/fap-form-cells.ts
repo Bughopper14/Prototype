@@ -90,20 +90,22 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
   const cellOf = (paramKey: string) => paramKey.replace(/^fap-cell-/, '');
   for (const o of f.purposeOptions) add(cellOf(o.param_key), `Financing purpose: ${o.label}`, check(purposes.has(o.param_key)), 'check');
 
+  const rawAssets = [h.asset_he_liugong, h.asset_truck_liugong, h.asset_he_non_liugong, h.asset_truck_non_liugong];
+  const hasAnyAssetInput = rawAssets.some(v => v !== null && v !== undefined && String(v).trim() !== '');
   const lg = [Number(h.asset_he_liugong) || 0, Number(h.asset_truck_liugong) || 0];
   const nlg = [Number(h.asset_he_non_liugong) || 0, Number(h.asset_truck_non_liugong) || 0];
   const total = lg[0] + lg[1] + nlg[0] + nlg[1];
-  const rows: [string, string, number, number][] = [
-    ['lg', 'LiuGong', lg[0], lg[1]],
-    ['nlg', 'Non LiuGong', nlg[0], nlg[1]],
-    ['tot', 'Total', lg[0] + nlg[0], lg[1] + nlg[1]],
+  const rows: [string, string, number, number, unknown, unknown][] = [
+    ['lg', 'LiuGong', lg[0], lg[1], h.asset_he_liugong, h.asset_truck_liugong],
+    ['nlg', 'Non LiuGong', nlg[0], nlg[1], h.asset_he_non_liugong, h.asset_truck_non_liugong],
+    ['tot', 'Total', lg[0] + nlg[0], lg[1] + nlg[1], hasAnyAssetInput ? lg[0] + nlg[0] : null, hasAnyAssetInput ? lg[1] + nlg[1] : null],
   ];
-  for (const [prefix, name, he, truck] of rows) {
-    const shown = (v: number) => (total > 0 ? String(v) : '');
-    add(`asset-${prefix}-he`, `Fixed assets ${name}: HE`, shown(he), 'number');
-    add(`asset-${prefix}-truck`, `Fixed assets ${name}: truck`, shown(truck), 'number');
-    add(`asset-${prefix}-unit`, `Fixed assets ${name}: unit`, shown(he + truck), 'number');
-    add(`asset-${prefix}-pct`, `Fixed assets ${name}: percentage`, total > 0 ? (((he + truck) / total) * 100).toFixed(1) : '', 'number');
+  for (const [prefix, name, he, truck, rawHe, rawTruck] of rows) {
+    const hasVal = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '';
+    add(`asset-${prefix}-he`, `Fixed assets ${name}: HE`, hasVal(rawHe) ? String(he) : '', 'number');
+    add(`asset-${prefix}-truck`, `Fixed assets ${name}: truck`, hasVal(rawTruck) ? String(truck) : '', 'number');
+    add(`asset-${prefix}-unit`, `Fixed assets ${name}: unit`, hasAnyAssetInput ? String(he + truck) : '', 'number');
+    add(`asset-${prefix}-pct`, `Fixed assets ${name}: percentage`, hasAnyAssetInput ? (total > 0 ? (((he + truck) / total) * 100).toFixed(1) : '0.0') : '', 'number');
   }
 
   for (const o of f.segmentationOptions || []) add(cellOf(o.param_key), `Segmentation: ${o.label}`, check(h.industry_segment_code === o.code), 'check');
@@ -151,14 +153,17 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     // the form crosses out the other one of "IDR / USD" once a currency is chosen; nothing is crossed out before that
   add('prop-curr-choice', 'Currency of the financing value (IDR / USD)', p.currency_code === 'IDR' || p.currency_code === 'USD' ? p.currency_code : '');
 
-  const plan = [Number(p.realization_liugong_he) || 0, Number(p.realization_liugong_truck) || 0, Number(p.realization_non_liugong_he) || 0, Number(p.realization_non_liugong_truck) || 0];
-  add('prop-asset-lg-he', 'Realization plan LiuGong: HE', amount(plan[0]), 'number');
-  add('prop-asset-lg-truck', 'Realization plan LiuGong: truck', amount(plan[1]), 'number');
-  add('prop-asset-lg-unit', 'Realization plan LiuGong: unit', amount(plan[0] + plan[1]), 'number');
-  add('prop-asset-nlg-he', 'Realization plan Non LiuGong: HE', amount(plan[2]), 'number');
-  add('prop-asset-nlg-truck', 'Realization plan Non LiuGong: truck', amount(plan[3]), 'number');
-  add('prop-asset-nlg-unit', 'Realization plan Non LiuGong: unit', amount(plan[2] + plan[3]), 'number');
-  add('prop-asset-tot-unit', 'Realization plan: total unit', amount(plan.reduce((a, b) => a + b, 0)), 'number');
+  const rawPlan = [p.realization_liugong_he, p.realization_liugong_truck, p.realization_non_liugong_he, p.realization_non_liugong_truck];
+  const hasAnyPlan = rawPlan.some(v => v !== null && v !== undefined && String(v).trim() !== '');
+  const plan = rawPlan.map(v => Number(v) || 0);
+  const hasPlanVal = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '';
+  add('prop-asset-lg-he', 'Realization plan LiuGong: HE', hasPlanVal(rawPlan[0]) ? String(plan[0]) : '', 'number');
+  add('prop-asset-lg-truck', 'Realization plan LiuGong: truck', hasPlanVal(rawPlan[1]) ? String(plan[1]) : '', 'number');
+  add('prop-asset-lg-unit', 'Realization plan LiuGong: unit', hasAnyPlan ? String(plan[0] + plan[1]) : '', 'number');
+  add('prop-asset-nlg-he', 'Realization plan Non LiuGong: HE', hasPlanVal(rawPlan[2]) ? String(plan[2]) : '', 'number');
+  add('prop-asset-nlg-truck', 'Realization plan Non LiuGong: truck', hasPlanVal(rawPlan[3]) ? String(plan[3]) : '', 'number');
+  add('prop-asset-nlg-unit', 'Realization plan Non LiuGong: unit', hasAnyPlan ? String(plan[2] + plan[3]) : '', 'number');
+  add('prop-asset-tot-unit', 'Realization plan: total unit', hasAnyPlan ? String(plan.reduce((a, b) => a + b, 0)) : '', 'number');
 
   add('prop-notes', 'Notes', plain(p.proposal_notes));
 

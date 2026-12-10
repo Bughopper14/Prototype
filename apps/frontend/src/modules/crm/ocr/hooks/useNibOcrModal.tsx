@@ -248,7 +248,7 @@ export function useNibOcrModal({
           });
         } catch (err: any) {
           console.warn('Client-side OCR fallback error:', err);
-          if (notify) notify(err?.message || 'The document could not be read. Fill in the fields yourself.', 'error');
+          setFileError(err?.message || 'The document could not be read. Fill in the fields yourself.');
         } finally {
           setOcrLoading(false);
         }
@@ -323,7 +323,6 @@ export function useNibOcrModal({
 
   const handleApply = () => {
     if (emailError) {
-      if (notify) notify(`The company email is not valid: ${emailError}`, 'error');
       return;
     }
     if (filledCount === 0) {

@@ -19,6 +19,7 @@ export function Repeater({
   activeFieldKey,
   targetRowIndex,
   onRowChange,
+  rowErrors,
 }: {
   title: string;
   /** Shown right after the title (the required mark of a form that looks its rules up itself). */
@@ -38,6 +39,7 @@ export function Repeater({
   targetRowIndex?: number;
   /** Called when the carousel turns, so the preview can highlight the same row. */
   onRowChange?: (idx: number) => void;
+  rowErrors?: (row: any, index: number) => Record<string, string>;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const currentIndex = Math.min(activeIndex, Math.max(rows.length - 1, 0));
@@ -146,6 +148,7 @@ export function Repeater({
               ruleSection={ruleSection}
               onFieldFocus={onFieldFocus}
               activeFieldKey={activeFieldKey}
+              customErrors={rowErrors?.(r, rowIndex)}
               onChange={v => onChange(rows.map((x, j) => (rowIndex === j ? v : x)))}
             />
           </div>

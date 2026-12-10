@@ -127,12 +127,13 @@ export class FapFreezeRepository {
       `UPDATE ${CRM.frozenFapApplications} SET is_latest_freeze=0 WHERE source_application_id=? AND is_latest_freeze=1`,
       [applicationId],
     );
-    const he = num(p.asset_he_liugong);
-    const truck = num(p.asset_truck_liugong);
-    const heNon = num(p.asset_he_non_liugong);
-    const truckNon = num(p.asset_truck_non_liugong);
-    const liugong = he + truck;
-    const nonLiugong = heNon + truckNon;
+    const optNum = (v: unknown) => (v === null || v === undefined ? null : num(v));
+    const he = optNum(p.asset_he_liugong);
+    const truck = optNum(p.asset_truck_liugong);
+    const heNon = optNum(p.asset_he_non_liugong);
+    const truckNon = optNum(p.asset_truck_non_liugong);
+    const liugong = (he ?? 0) + (truck ?? 0);
+    const nonLiugong = (heNon ?? 0) + (truckNon ?? 0);
     const grand = liugong + nonLiugong;
     await insert(conn, CRM.frozenFapApplications, {
       id: freezeId,
@@ -329,7 +330,8 @@ export class FapFreezeRepository {
       [applicationId],
     );
     for (const fp of proposals) {
-      const units = [fp.realization_liugong_he, fp.realization_liugong_truck, fp.realization_non_liugong_he, fp.realization_non_liugong_truck].map(num);
+      const optPlan = (v: unknown) => (v === null || v === undefined ? null : num(v));
+      const units = [fp.realization_liugong_he, fp.realization_liugong_truck, fp.realization_non_liugong_he, fp.realization_non_liugong_truck].map(optPlan);
       await insert(conn, CRM.frozenFapFinancingProposals, {
         id: crypto.randomUUID(),
         ...base,
@@ -354,7 +356,7 @@ export class FapFreezeRepository {
         realization_liugong_truck: units[1],
         realization_non_liugong_he: units[2],
         realization_non_liugong_truck: units[3],
-        realization_total_units: units.reduce((a, b) => a + b, 0),
+        realization_total_units: units.reduce<number>((a, b) => a + (b ?? 0), 0),
         proposal_notes: fp.proposal_notes,
       });
     }
