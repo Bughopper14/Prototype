@@ -81,6 +81,7 @@ export const workflowApi = {
   save: (id: string, body: Definition & {name: string; description: string | null}): Promise<{workflow: WorkflowHeader; definition: Definition}> => api(`/workflows/${id}/definition`, 'PUT', body),
   validate: (id: string): Promise<{ok: boolean; issues: Issue[]}> => api(`/workflows/${id}/validate`, 'POST', {}),
   activate: (id: string) => api(`/workflows/${id}/activate`, 'POST', {}),
+  deactivate: (id: string) => api(`/workflows/${id}/deactivate`, 'POST', {}),
   /** Deletes a workflow no application ever used; its frozen copies stay. */
   remove: (id: string): Promise<{removed: string}> => api(`/workflows/${id}`, 'DELETE'),
   /** The frozen copies of a workflow, newest first. */

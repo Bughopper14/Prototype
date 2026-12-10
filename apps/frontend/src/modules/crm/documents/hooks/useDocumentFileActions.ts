@@ -2,7 +2,7 @@
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {currentAllowedDocumentFileTypes} from '@/shared/master-data';
+import {currentAllowedDocumentFileTypes, currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb} from '@/shared/master-data';
 import {detectDocumentFileType, formatDocumentFileTypes} from '@liugong/shared';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
@@ -60,6 +60,12 @@ export function useDocumentFileActions({
     const detected = detectDocumentFileType(file.name, file.type);
     if (!detected || !allowed.includes(detected)) {
       const msg = `Only ${formatDocumentFileTypes(allowed)} files are allowed.`;
+      setError(msg);
+      notify(msg);
+      return;
+    }
+    if (file.size > currentMaxDocumentFileSizeBytes()) {
+      const msg = `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`;
       setError(msg);
       notify(msg);
       return;

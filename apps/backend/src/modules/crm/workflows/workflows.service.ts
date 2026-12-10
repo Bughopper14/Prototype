@@ -48,7 +48,8 @@ export class WorkflowsService {
   async list() {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT w.*,${this.freezeColumns},${this.applicationsColumn},${this.usedColumn}
-       FROM ${CRM.workflows} w WHERE w.deleted_at IS NULL
+       FROM ${CRM.workflows} w
+       WHERE w.deleted_at IS NULL
        ORDER BY w.is_active DESC,w.name`,
     );
     // The groups of every workflow in running order, with their stages, for the flow shown on each card.
@@ -440,14 +441,26 @@ export class WorkflowsService {
     return this.get(id);
   }
 
-  /** Soft deletes a workflow no application ever used: sets deleted_at (updated_by = who). Its definition, freezes and log stay. */
+  /** Switches off the active workflow so no new applications can start until another is activated. */
+  async deactivate(id: string, by: UserId) {
+    await this.db.transaction(async conn => {
+      const row = await this.lockWorkflow(conn, id);
+      ensure(row.is_active, 'This workflow is already inactive', 409);
+      await conn.execute(`UPDATE ${CRM.workflows} SET is_active=0,updated_by=? WHERE id=?`, [by, id]);
+      await this.freezes.logWorkflow(conn, row.code, row.name, 'DEACTIVATE', 'Switched off (no active workflow)', by);
+    });
+    return this.get(id);
+  }
+
+  /** Soft-deletes an inactive workflow (hides it from the UI while keeping its database rows, freezes, and running applications intact). */
   async remove(id: string, by: UserId = null) {
     await this.db.transaction(async conn => {
       const row = await this.lockWorkflow(conn, id);
-      ensure(!row.is_active, 'The active workflow cannot be deleted. Set another workflow active first.', 409);
-      const [used] = await conn.query<any[]>(`SELECT 1 FROM ${CRM.applications} a JOIN ${CRM.frozenWorkflows} f ON f.id=a.workflow_freeze_id WHERE f.source_workflow_code=? LIMIT 1`, [row.code]);
-      ensure(!used.length, 'This workflow was used by applications, so it cannot be deleted. It is kept as Not active.', 409);
-      await conn.execute(`UPDATE ${CRM.workflows} SET deleted_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`, [by, id]);
+      ensure(!row.is_active, 'The active workflow cannot be deleted. Switch it off or set another workflow active first.', 409);
+      await conn.execute(
+        `UPDATE ${CRM.workflows} SET is_active=0,deleted_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`,
+        [by, id],
+      );
       await this.freezes.logWorkflow(conn, row.code, row.name, 'DELETE', `Deleted the workflow ${row.name} (its versions and the applications on them stay)`, by);
     });
     return {removed: id};

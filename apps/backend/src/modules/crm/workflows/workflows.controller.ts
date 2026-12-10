@@ -92,6 +92,13 @@ export class WorkflowsController {
     return this.workflows.activate(uuidParam(req.params.id), userId(req.actor));
   }
 
+  @Post('workflows/:id/deactivate')
+  deactivate(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireEdit(req.actor);
+    res.status(200);
+    return this.workflows.deactivate(uuidParam(req.params.id), userId(req.actor));
+  }
+
   /** Deletes a workflow no application ever used; its freezes stay. */
   @Delete('workflows/:id')
   remove(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {

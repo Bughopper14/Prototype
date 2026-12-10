@@ -12,11 +12,13 @@ import {
   ListChecks,
   Plus,
   Power,
+  PowerOff,
   Save,
   ShieldCheck,
   Trash2,
   XCircle,
   Zap,
+  X,
 } from 'lucide-react';
 import {Fragment, useCallback, useEffect, useState} from 'react';
 import {useSearchParams} from 'react-router';
@@ -173,6 +175,22 @@ export function WorkflowEditor({
     }
   }
 
+  async function deactivate() {
+    if (!workflow) return;
+    if (!(await confirmAsk({title: 'Switch workflow off', message: 'New applications cannot be created until another workflow is set active. Running applications are not affected.', confirmLabel: 'Switch off', tone: 'danger', icon: 'off'}))) return;
+    setBusy(true);
+    try {
+      await workflowApi.deactivate(id);
+      void refreshMandatoryRules();
+      notify(`${workflow.name} switched off`);
+      await load();
+    } catch (e: any) {
+      notify(e.message || 'Could not switch off', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openHistory() {
     try {
       setHistory(await workflowApi.history(id));
@@ -255,6 +273,11 @@ export function WorkflowEditor({
             <Power size={18} /> Set active
           </button>
         )}
+        {canEdit && workflow.isActive && (
+          <button type="button" className="wf-btn" disabled={busy || saving} onClick={deactivate}>
+            <PowerOff size={18} /> Switch off
+          </button>
+        )}
         {!locked && (
           <button type="button" className="wf-btn primary" disabled={!dirty || saving} onClick={save}>
             <Save size={18} /> {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
@@ -287,7 +310,7 @@ export function WorkflowEditor({
       </div>
 
       {view === 'diagram' ? (
-        <WorkflowDiagramView def={def} catalog={catalog} />
+        <WorkflowDiagramView def={def} catalog={catalog} onOpenStage={key => setPanel({key, tab: 'details'})} />
       ) : (
         <>
 
@@ -427,8 +450,25 @@ export function WorkflowEditor({
       {panel && panelStage && <StagePanel def={def} setDef={setDef} catalog={catalog} stage={panelStage} locked={locked} initialTab={panel.tab} onClose={() => setPanel(null)} />}
 
       {history && (
-        <Modal title="History" onClose={() => setHistory(null)} className="wf-history-modal">
-          <WorkflowHistory workflowId={id} rows={history} />
+        <Modal
+          variant="drawer"
+          hideHeader
+          title={`History of ${workflow.name}`}
+          onClose={() => setHistory(null)}
+          className="wf-history-drawer"
+        >
+          <header className="wf-drawer-head">
+            <div>
+              <h4>History</h4>
+              <p>{workflow.name}</p>
+            </div>
+            <button type="button" className="wf-icon-btn" onClick={() => setHistory(null)} aria-label="Close history">
+              <X size={18} />
+            </button>
+          </header>
+          <div className="wf-drawer-body">
+            <WorkflowHistory workflowId={id} rows={history} />
+          </div>
         </Modal>
       )}
     </div>

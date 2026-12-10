@@ -1,7 +1,7 @@
 /** Reading the QA document chosen or dropped: only the file types of ALLOWED_DOCUMENT_FILE_TYPES (backend .env), the list every other upload uses.
  * A refused file gives `error`, shown in red right under the upload (no toast). */
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {useAllowedDocumentFileTypes, useMaxDocumentFileSizeMb} from '@/shared/master-data';
 import {detectDocumentFileType, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
 import {useState} from 'react';
 
@@ -9,6 +9,7 @@ export function useQaFilePick() {
   const {setData, scrollToPreviewElement} = usePreAnalysisContext();
   const [error, setError] = useState('');
   const allowed = useAllowedDocumentFileTypes();
+  const maxMb = useMaxDocumentFileSizeMb();
 
   const pick = (file?: File | null) => {
     if (!file) return;
@@ -16,6 +17,10 @@ export function useQaFilePick() {
     const type = detectDocumentFileType(file.name, file.type);
     if (!type || !allowed.includes(type)) {
       setError(`${file.name} was not attached: only ${formatDocumentFileTypes(allowed)} files are allowed.`);
+      return;
+    }
+    if (file.size > Math.round(maxMb * 1024 * 1024)) {
+      setError(`${file.name} was not attached: maximum file size is ${maxMb} MB.`);
       return;
     }
     setError('');

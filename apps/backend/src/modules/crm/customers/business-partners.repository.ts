@@ -9,6 +9,7 @@ import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositorie
 import {MasterIdLookup} from '../applications/repositories/master-ids';
 import {type UserId} from '../../../core/db/user-id';
 import type {Actor} from '../../../core/http/session-port';
+import {filterVisibleApplications} from '../applications/application-visibility';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -21,28 +22,40 @@ export class BusinessPartnersRepository {
     private readonly companies: CompanyRecordMapper,
   ) {}
 
-  /** The customer directory with the date of each customer's first application (filtered to creator unless CRM_CUSTOMER_VIEW_ALL). */
+  /** The customer directory with the date of each customer's first application (aligned with application visibility unless CRM_CUSTOMER_VIEW_ALL). */
   async list(actor?: Actor | null) {
     const canViewAll = !actor || Boolean(actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL'));
     const uid = Number.isInteger(actor?.portalUserId) && Number(actor?.portalUserId) > 0 ? Number(actor!.portalUserId) : null;
-    const whereClause = canViewAll ? 'b.deleted_at IS NULL' : uid !== null ? 'b.deleted_at IS NULL AND b.created_by = ?' : '1 = 0';
-    const params = !canViewAll && uid !== null ? [uid] : [];
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT b.id,b.customer_no,b.company_name,b.business_category_id,
               COALESCE(b.branch_id,MAX(a.branch_id)) AS branch_id,
-              b.nib,b.nib_date,b.npwp,
+              b.nib,b.nib_date,b.npwp,b.created_by,
               b.created_at,b.updated_at,MIN(a.application_date) AS first_application_date
        FROM ${CRM.masterBusinessPartners} b
        LEFT JOIN ${CRM.applications} a ON a.business_partner_id=b.id AND a.deleted_at IS NULL
-       WHERE ${whereClause}
+       WHERE b.deleted_at IS NULL
        GROUP BY b.id ORDER BY b.company_name`,
-      params,
     );
+    let filteredRows = rows;
+    if (!canViewAll) {
+      const [appRows] = await this.db.pool.query<any[]>(
+        `SELECT id,business_partner_id,workflow_freeze_id,created_by,mkt_pic_id
+         FROM ${CRM.applications}
+         WHERE deleted_at IS NULL AND business_partner_id IS NOT NULL`,
+      );
+      const visibleApps = await filterVisibleApplications(this.db.pool, actor, appRows, {
+        viewAllAuthority: 'CRM_CUSTOMER_VIEW_ALL',
+      });
+      const visiblePartnerIds = new Set(visibleApps.map(a => String(a.business_partner_id)));
+      filteredRows = rows.filter(
+        r => (uid !== null && Number(r.created_by) === uid) || visiblePartnerIds.has(String(r.id)),
+      );
+    }
     const [categories, branches] = await Promise.all([
       this.ids.codes('businessCategory'),
       this.ids.codes('branch'),
     ]);
-    return rows.map(r => ({
+    return filteredRows.map(r => ({
       id: r.id,
       customerNo: r.customer_no ?? null,
       companyName: r.company_name,

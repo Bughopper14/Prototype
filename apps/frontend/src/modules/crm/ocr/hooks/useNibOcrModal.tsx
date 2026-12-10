@@ -12,7 +12,7 @@ import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-requ
 import {rescanSavedFile, useSavedDocument} from '@/modules/crm/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/modules/crm/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
-import {useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
+import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
 import {
   detectDocumentFileType,
   documentAcceptAttr,
@@ -152,6 +152,10 @@ export function useNibOcrModal({
     if (!detected || !nibAllowedTypes.includes(detected)) {
       const msg = `Only ${nibAcceptLabel} files are supported for NIB.`;
       setFileError(msg);
+      return false;
+    }
+    if (f.size > currentMaxDocumentFileSizeBytes()) {
+      setFileError(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
       return false;
     }
     setFileError('');

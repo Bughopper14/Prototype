@@ -5,7 +5,7 @@ import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-ed
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
@@ -116,6 +116,10 @@ export function DeedEditorStepDetails() {
     const detected = detectDocumentFileType(f.name, f.type);
     if (!detected || !deedAllowedTypes.includes(detected)) {
       setFormError(`Upload a valid ${formatDocumentFileTypes(deedAllowedTypes)} file.`);
+      return;
+    }
+    if (f.size > currentMaxDocumentFileSizeBytes()) {
+      setFormError(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
       return;
     }
     setUploadBusy(true);

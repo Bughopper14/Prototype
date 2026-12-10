@@ -6,7 +6,7 @@ import {PA_COMPARISON_SECTION, detectDocumentFileType, documentAcceptAttr, forma
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {buildPaRows, groupPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 
 /** The checklist item of the Pre-analysis document of an application. */
@@ -183,8 +183,8 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
       setError(`Only ${acceptLabel} files are allowed for the Pre-analysis document.`);
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('Maximum file size is 20 MB.');
+    if (file.size > currentMaxDocumentFileSizeBytes()) {
+      setError(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
       return;
     }
     setBusy(true);

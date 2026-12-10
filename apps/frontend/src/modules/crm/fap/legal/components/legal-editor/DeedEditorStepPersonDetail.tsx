@@ -23,6 +23,8 @@ import {
   detectedRegionHint,
   resolveWilayahUpwards,
   snapWilayahToMaster,
+  currentMaxDocumentFileSizeBytes,
+  currentMaxDocumentFileSizeMb,
   useAllowedDocumentFileTypes,
   useMandatoryRules,
   useMasterData,
@@ -398,6 +400,18 @@ export function DeedEditorStepPersonDetail({
         ...prev,
         [docType]: {
           title: 'Unsupported file type',
+          message: msg,
+          fileName: f.name,
+        },
+      }));
+      return;
+    }
+    if (f.size > currentMaxDocumentFileSizeBytes()) {
+      const msg = `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`;
+      setScanErrors(prev => ({
+        ...prev,
+        [docType]: {
+          title: 'File too large',
           message: msg,
           fileName: f.name,
         },

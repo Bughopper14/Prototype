@@ -5,16 +5,28 @@ import {sendError, sessionBody, toProblem} from './problem';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
 import {SESSION_COOKIE, authenticate, readCookie, sessionCookie} from './session-port';
 import {ready} from '../ready';
+import {
+  configuredMaxDocumentFileSizeBytes,
+  configuredMaxDocumentFileSizeMb,
+} from '../../modules/crm/documents/document-file-validation';
 
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+let cachedMultipartBytes = -1;
+let cachedMultipart: RequestHandler | null = null;
 
-/** Multipart: text fields go to req.body, the (last) file to req.uploadedFile. Files stay in memory, max 20 MB each, few parts. */
-const multipart = multer({
-  storage: multer.memoryStorage(),
-  // browsers send the file name as UTF-8: without this a name with an accent or a special character is stored as garbage
-  defParamCharset: 'utf8',
-  limits: {fileSize: MAX_UPLOAD_BYTES, files: 5, fields: 50, parts: 60, fieldSize: 1024 * 1024},
-}).any();
+/** Multipart: text fields go to req.body, the (last) file to req.uploadedFile. Size limit comes from MAX_DOCUMENT_FILE_SIZE_MB in .env. */
+const multipart: RequestHandler = (req, res, next) => {
+  const maxBytes = configuredMaxDocumentFileSizeBytes();
+  if (!cachedMultipart || cachedMultipartBytes !== maxBytes) {
+    cachedMultipartBytes = maxBytes;
+    cachedMultipart = multer({
+      storage: multer.memoryStorage(),
+      // browsers send the file name as UTF-8: without this a name with an accent or a special character is stored as garbage
+      defParamCharset: 'utf8',
+      limits: {fileSize: maxBytes, files: 5, fields: 50, parts: 60, fieldSize: 1024 * 1024},
+    }).any();
+  }
+  return cachedMultipart(req, res, next);
+};
 const keepUploadedFile: RequestHandler = (req, _res, next) => {
   const files = (req as any).files as Express.Multer.File[] | undefined;
   const file = files?.[files.length - 1];
@@ -40,9 +52,17 @@ export const isLargeJsonRoute = (method: string, path: string) =>
   method === 'PUT' && /^\/v1\/applications\/[^/]+\/pre-analysis\/?$/.test(path);
 
 const JSON_LIMIT = '1mb';
-const LARGE_JSON_LIMIT = '30mb';
 const smallJson = express.json({limit: JSON_LIMIT});
-const largeJson = express.json({limit: LARGE_JSON_LIMIT});
+let cachedLargeJsonLimit = -1;
+let cachedLargeJson: RequestHandler | null = null;
+const largeJson: RequestHandler = (req, res, next) => {
+  const limitBytes = Math.max(30 * 1024 * 1024, Math.ceil(configuredMaxDocumentFileSizeBytes() * 1.45) + 5 * 1024 * 1024);
+  if (!cachedLargeJson || cachedLargeJsonLimit !== limitBytes) {
+    cachedLargeJsonLimit = limitBytes;
+    cachedLargeJson = express.json({limit: limitBytes});
+  }
+  return cachedLargeJson(req, res, next);
+};
 
 const sessionExpired = (req: HttpRequest, res: Parameters<RequestHandler>[1]) => {
   const proto = req.headers['x-forwarded-proto'];
@@ -87,7 +107,7 @@ export const bodyParserErrors: ErrorRequestHandler = (error, _req, res, next) =>
   let problem = error;
   if (error?.type === 'entity.parse.failed') problem = new Problem(400, 'Request body is not valid JSON');
   else if (error?.type === 'entity.too.large') problem = new Problem(413, 'Request body is too large');
-  else if (error?.code === 'LIMIT_FILE_SIZE') problem = new Problem(422, 'File exceeds the 20 MB limit');
+  else if (error?.code === 'LIMIT_FILE_SIZE') problem = new Problem(422, `File exceeds the ${configuredMaxDocumentFileSizeMb()} MB limit`);
   else if (['LIMIT_FILE_COUNT', 'LIMIT_FIELD_COUNT', 'LIMIT_PART_COUNT', 'LIMIT_FIELD_VALUE'].includes(error?.code)) problem = new Problem(413, 'The upload has too many parts or fields');
   else if (error instanceof multer.MulterError) problem = new Problem(400, error.message);
   // a multipart body the parser cannot read (broken headers, cut off, no boundary) is the client's fault

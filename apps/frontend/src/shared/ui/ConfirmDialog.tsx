@@ -1,6 +1,6 @@
 /** A confirmation dialog in the page (instead of the browser's own box). `ask` resolves true on confirm, false on cancel. */
 import {Modal} from '@/shared/ui/Modal';
-import {AlertTriangle, Power, PowerOff} from 'lucide-react';
+import {AlertTriangle, Power, PowerOff, Trash2} from 'lucide-react';
 import {useCallback, useRef, useState, type ReactNode} from 'react';
 
 export type ConfirmAsk = {
@@ -8,7 +8,7 @@ export type ConfirmAsk = {
   message: string;
   confirmLabel?: string;
   tone?: 'default' | 'danger';
-  icon?: 'power' | 'off' | 'warn';
+  icon?: 'power' | 'off' | 'warn' | 'trash';
 };
 
 export function useConfirm(): [(a: ConfirmAsk) => Promise<boolean>, ReactNode] {
@@ -27,7 +27,7 @@ export function useConfirm(): [(a: ConfirmAsk) => Promise<boolean>, ReactNode] {
     resolver.current = null;
     setAsk(null);
   };
-  const Icon = ask?.icon === 'power' ? Power : ask?.icon === 'off' ? PowerOff : AlertTriangle;
+  const Icon = ask?.icon === 'power' ? Power : ask?.icon === 'off' ? PowerOff : ask?.icon === 'trash' ? Trash2 : AlertTriangle;
   const element = ask ? (
     <Modal title={ask.title} onClose={() => close(false)} className="wf-confirm-modal">
       <div className="wf-confirm">

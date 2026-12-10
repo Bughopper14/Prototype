@@ -138,11 +138,24 @@ function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): Docume
   return null;
 }
 
+export const DEFAULT_MAX_DOCUMENT_FILE_SIZE_MB = 20;
+
 /** Global allowed upload file types read from backend .env (ALLOWED_DOCUMENT_FILE_TYPES). */
 export function configuredAllowedDocumentFileTypes(): string[] {
   const raw = process.env.ALLOWED_DOCUMENT_FILE_TYPES;
   if (!raw || !raw.trim()) return [...DEFAULT_DOCUMENT_FILE_TYPES];
   return normalizeDocumentFileTypes(raw);
+}
+
+/** Global max upload file size in MB read from backend .env (MAX_DOCUMENT_FILE_SIZE_MB). */
+export function configuredMaxDocumentFileSizeMb(): number {
+  const raw = Number(process.env.MAX_DOCUMENT_FILE_SIZE_MB);
+  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_MAX_DOCUMENT_FILE_SIZE_MB;
+  return Math.min(Math.max(Math.round(raw * 100) / 100, 0.1), 500);
+}
+
+export function configuredMaxDocumentFileSizeBytes(): number {
+  return Math.round(configuredMaxDocumentFileSizeMb() * 1024 * 1024);
 }
 
 /** Validates file signature & extension against allowed global document file types. */
@@ -179,17 +192,24 @@ export function detectValidUploadType(
   return null;
 }
 
-/** Validates an uploaded file against global ALLOWED_DOCUMENT_FILE_TYPES from .env and returns canonical storage metadata. */
+/** Validates an uploaded file against global ALLOWED_DOCUMENT_FILE_TYPES and MAX_DOCUMENT_FILE_SIZE_MB from .env and returns canonical storage metadata. */
 export function validateUploadedDocumentFile(file: {
   buffer: Buffer;
   mimetype: string;
   originalname: string;
+  size?: number;
 }): {
   allowedTypes: string[];
   detectedType: DocumentFileTypeKey;
   extension: string;
   mimeType: string;
 } {
+  const maxMb = configuredMaxDocumentFileSizeMb();
+  const maxBytes = configuredMaxDocumentFileSizeBytes();
+  const actualSize = typeof file.size === 'number' ? file.size : file.buffer?.length ?? 0;
+  if (actualSize > maxBytes) {
+    throw new Problem(422, `File exceeds the ${maxMb} MB limit`);
+  }
   const allowedTypes = configuredAllowedDocumentFileTypes();
   const detectedType = detectValidUploadType(file, allowedTypes);
   if (!detectedType) {

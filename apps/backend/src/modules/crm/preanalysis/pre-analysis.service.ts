@@ -7,7 +7,12 @@ import {ApplicationsService} from '../applications/applications.service';
 import {PA_QA_DOCUMENT} from '../applications/constants';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FormFileChecklist} from '../documents/form-file-checklist';
-import {configuredAllowedDocumentFileTypes, detectValidUploadType} from '../documents/document-file-validation';
+import {
+  configuredAllowedDocumentFileTypes,
+  configuredMaxDocumentFileSizeBytes,
+  configuredMaxDocumentFileSizeMb,
+  detectValidUploadType,
+} from '../documents/document-file-validation';
 import type {Actor} from '../../users/auth/session';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
@@ -29,7 +34,6 @@ export type PreAnalysisForm = {data: any; version: string; /** the stage was sub
  * A file stored before the list was cut down is still sent back with its own type (the types the QA document took before).
  */
 const STORED_FILE_TYPES = ['PDF', 'PNG', 'JPEG', 'GIF', 'WEBP'];
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 /** The MIME type to send a stored file back with, from its extension. */
 const mimeOfExtension = (ext: string) => {
@@ -133,9 +137,11 @@ export class PreAnalysisService {
       const allowed = configuredAllowedDocumentFileTypes();
       const typeError = `This file type is not accepted here. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
       ensure(declared && allowed.includes(declared), typeError, 422);
-      ensure(Math.floor((match[2].length * 3) / 4) <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
+      const maxMb = configuredMaxDocumentFileSizeMb();
+      const maxBytes = configuredMaxDocumentFileSizeBytes();
+      ensure(Math.floor((match[2].length * 3) / 4) <= maxBytes, `The file is larger than ${maxMb} MB.`, 422);
       const body = Buffer.from(match[2], 'base64');
-      ensure(body.length <= MAX_FILE_BYTES, 'The file is larger than 20 MB.', 422);
+      ensure(body.length <= maxBytes, `The file is larger than ${maxMb} MB.`, 422);
       // the content decides, not the type the screen declared: the first bytes must be the file type that was declared
       const ext = documentFileTypePrimaryExtension(declared!);
       const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, allowed);

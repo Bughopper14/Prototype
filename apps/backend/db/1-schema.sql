@@ -2652,6 +2652,7 @@ CREATE TABLE IF NOT EXISTS `crm_workflows` (
   `is_active` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `deleted_at` timestamp(3) NULL DEFAULT NULL,
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   `deleted_at` timestamp(3) NULL DEFAULT NULL,

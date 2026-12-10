@@ -1,7 +1,7 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {masterDisplayValue, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
+import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, masterDisplayValue, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
 import {
   comparisonProfileOfDocument,
   comparisonProfileOfSection,
@@ -427,8 +427,8 @@ export default function InboxPage() {
       });
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      setBanner({type: 'error', message: 'Maximum file size is 20 MB.'});
+    if (file.size > currentMaxDocumentFileSizeBytes()) {
+      setBanner({type: 'error', message: `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`});
       return;
     }
 

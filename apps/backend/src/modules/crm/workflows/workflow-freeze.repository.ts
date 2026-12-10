@@ -29,7 +29,7 @@ export class WorkflowFreezeRepository {
   /** The workflow new applications start in: the newest freeze of the active master workflow. */
   async activeWorkflowFreezeId(conn: Pick<Conn, 'query'> = this.db.pool): Promise<string | null> {
     const [rows] = await conn.query<any[]>(
-      `SELECT f.id FROM ${CRM.frozenWorkflows} f JOIN ${CRM.workflows} w ON w.code=f.source_workflow_code AND w.is_active=1 WHERE f.is_latest_freeze=1 LIMIT 1`,
+      `SELECT f.id FROM ${CRM.frozenWorkflows} f JOIN ${CRM.workflows} w ON w.code=f.source_workflow_code AND w.is_active=1 AND w.deleted_at IS NULL WHERE f.is_latest_freeze=1 LIMIT 1`,
     );
     return rows[0]?.id ?? null;
   }

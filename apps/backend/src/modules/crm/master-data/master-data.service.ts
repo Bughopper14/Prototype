@@ -23,7 +23,7 @@ import {WorkflowMastersRepository} from './repositories/workflow-masters.reposit
 import {PreanalysisMastersRepository} from './repositories/preanalysis-masters.repository';
 import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {type UserId} from '../../../core/db/user-id';
-import {configuredAllowedDocumentFileTypes} from '../documents/document-file-validation';
+import {configuredAllowedDocumentFileTypes, configuredMaxDocumentFileSizeMb} from '../documents/document-file-validation';
 
 type Queryable = Pick<PoolConnection, 'query'>;
 type GroupSaver = {
@@ -35,12 +35,12 @@ type GroupSaver = {
   derived?: boolean;
   save: (catalog: MasterCatalog, previous: MasterCatalog, by: UserId, conn: PoolConnection) => Promise<unknown>;
 };
-type CatalogData = {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes: string[]};
+type CatalogData = {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes: string[]; maxDocumentFileSizeMb: number};
 /**
  * The answer of a save: only the list that was saved (a save used to send back the whole catalog, 15 MB), the new revision, and `refresh` when the
  * client must read the whole catalog again because lists derived from the saved one changed (the screen does that after it showed the save).
  */
-export type SavedGroup = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes: string[]; partial: true; refresh: boolean; /** `catalog[group]` holds only the item that was added or changed: the client replaces or appends it by its value */ merge?: true};
+export type SavedGroup = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes: string[]; maxDocumentFileSizeMb: number; partial: true; refresh: boolean; /** `catalog[group]` holds only the item that was added or changed: the client replaces or appends it by its value */ merge?: true};
 
 /** Every crm_ master table the catalog is built from; a change in any of them changes the revision. */
 const REVISION_TABLES = [
@@ -168,6 +168,7 @@ export class MasterDataService {
       catalog,
       revision,
       allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
+      maxDocumentFileSizeMb: configuredMaxDocumentFileSizeMb(),
     };
     if (!conn) {
       this.cached = result;
@@ -316,6 +317,7 @@ export class MasterDataService {
       catalog: await (owner.fillGroup ? owner.fillGroup(emptyMasterCatalog(), group) : owner.fill(emptyMasterCatalog())),
       revision,
       allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(),
+      maxDocumentFileSizeMb: configuredMaxDocumentFileSizeMb(),
     };
   }
 
@@ -332,7 +334,7 @@ export class MasterDataService {
     const revision = await this.revision(conn);
     let catalog = await owner.fill(cached.catalog);
     catalog = await this.workflowMasters.catalog(catalog);
-    const next = {catalog, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes()};
+    const next = {catalog, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(), maxDocumentFileSizeMb: configuredMaxDocumentFileSizeMb()};
     this.cached = next;
     this.cachedGzip = null;
     this.validatedAt = Date.now();
@@ -352,11 +354,11 @@ export class MasterDataService {
       const revision = await this.revision(conn);
       const catalog = await (owner.fillGroup ? owner.fillGroup(emptyMasterCatalog(), group) : owner.fill(emptyMasterCatalog()));
       const {merge, ...shownGroup} = shown(catalog[group]);
-      return {...shownGroup, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(), partial: true, refresh: true, ...(merge ? {merge} : {})};
+      return {...shownGroup, revision, allowedDocumentFileTypes: configuredAllowedDocumentFileTypes(), maxDocumentFileSizeMb: configuredMaxDocumentFileSizeMb(), partial: true, refresh: true, ...(merge ? {merge} : {})};
     }
     const next = (await this.refreshCache(owner, seen, conn)) ?? (await this.reloadAll());
     const {merge, ...shownGroup} = shown(next.catalog[group]);
-    return {...shownGroup, revision: next.revision, allowedDocumentFileTypes: next.allowedDocumentFileTypes, partial: true, refresh: false, ...(merge ? {merge} : {})};
+    return {...shownGroup, revision: next.revision, allowedDocumentFileTypes: next.allowedDocumentFileTypes, maxDocumentFileSizeMb: next.maxDocumentFileSizeMb, partial: true, refresh: false, ...(merge ? {merge} : {})};
   }
 
   /** Drops the cache and builds the whole catalog again (the fallback of every save, and the only way of "save all"). */

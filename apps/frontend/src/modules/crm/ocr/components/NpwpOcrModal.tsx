@@ -25,7 +25,7 @@ import {
 import {api} from '@/shared/lib/api';
 import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes} from '@/shared/master-data';
 import {
   detectDocumentFileType,
   documentAcceptAttr,
@@ -181,6 +181,10 @@ export function NpwpOcrModal({
     if (!detected || !npwpAllowedTypes.includes(detected)) {
       const msg = `Only ${npwpAcceptLabel} files are supported for NPWP.`;
       setErrorMessage(msg);
+      return false;
+    }
+    if (f.size > currentMaxDocumentFileSizeBytes()) {
+      setErrorMessage(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
       return false;
     }
     return true;

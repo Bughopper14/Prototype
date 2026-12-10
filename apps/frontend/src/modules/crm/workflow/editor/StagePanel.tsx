@@ -73,6 +73,9 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
   const q = search.trim().toLowerCase();
   const patchStage = (p: Partial<Stage>) => setDef({...def, stages: def.stages.map(x => (x.key === stage.key ? {...x, ...p} : x))});
   const approvalCount = def.approvals.filter(a => a.stageKey === stage.key).length;
+  const stageGroup = def.groups.find(g => g.key === stage.groupKey);
+  const stepOrders = [...new Set(def.groups.map(g => g.order))].sort((a, b) => a - b);
+  const stepNo = stageGroup ? stepOrders.indexOf(stageGroup.order) + 1 : 0;
 
   return (
     <div className="wf-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -81,6 +84,11 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
           <div>
             <span className="wf-eyebrow">Stage</span>
             <h3>{stage.name || 'Untitled stage'}</h3>
+            {stageGroup && (
+              <p className="wf-muted" style={{margin: '2px 0 0', fontSize: 12}}>
+                {stageGroup.name} · Step {stepNo}
+              </p>
+            )}
           </div>
           <button type="button" className="wf-icon-btn" onClick={onClose} aria-label="Close">
             <X size={22} />
@@ -130,6 +138,9 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     </option>
                   ))}
                 </select>
+                <small className="wf-muted" style={{fontSize: 12, marginTop: 4, display: 'block'}}>
+                  The form decides which fields you can require in the Fields tab.
+                </small>
               </label>
             </div>
           )}
