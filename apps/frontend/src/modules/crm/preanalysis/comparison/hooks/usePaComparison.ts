@@ -2,11 +2,11 @@
  * State and actions of the Pre-analysis signed-document comparison (the counterpart of useDocumentsStudio + useFapOcrPolling + useDocumentFileActions
  * for the FAP): the file on screen, its comparison (polled while the server is still reading), remarks, upload, re-scan and submit.
  */
-import {PA_COMPARISON_SECTION, detectDocumentFileType, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
+import {PA_COMPARISON_SECTION, UPLOAD_FIELD} from '@liugong/shared';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {useUploadRules} from '@/shared/master-data';
 import {buildPaRows, groupPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 
 /** The checklist item of the Pre-analysis document of an application. */
@@ -43,9 +43,18 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   // a new current file (an upload) is the one on screen
   useEffect(() => setChosenId(null), [currentFile?.id]);
 
-  const allowedTypes = useAllowedDocumentFileTypes();
-  const acceptAttr = documentAcceptAttr(allowedTypes);
-  const acceptLabel = formatDocumentFileTypes(allowedTypes);
+  // the file-type rule of the signed Pre-analysis field (else the default rule) and the upload size limit
+  const uploadRules = useUploadRules(UPLOAD_FIELD.SIGNED_PRE_ANALYSIS);
+  const acceptAttr = uploadRules.accept;
+  const acceptLabel = uploadRules.hint;
+  /** Why the last chosen file was not uploaded, shown in red at the upload box. */
+  const [uploadError, setUploadError] = useState('');
+  /** Checks type and size before anything is sent (or asked): the message, '' when the file can go. */
+  const refuseFile = (file: File) => {
+    const message = uploadRules.check(file);
+    setUploadError(message);
+    return message;
+  };
 
   const [comparison, setComparison] = useState<any>(null);
   const [remarks, setRemarks] = useState('');
@@ -178,15 +187,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
       setError('Pre-analysis document checklist item was not found on this application.');
       return;
     }
-    const detected = detectDocumentFileType(file.name, file.type);
-    if (!detected || !allowedTypes.includes(detected)) {
-      setError(`Only ${acceptLabel} files are allowed for the Pre-analysis document.`);
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('Maximum file size is 20 MB.');
-      return;
-    }
+    if (refuseFile(file)) return;
     setBusy(true);
     // the upload answers after the validation read (up to a minute or more for a scan): show the reading state meanwhile
     setScanning(true);
@@ -207,7 +208,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
       reload();
     } catch (e: any) {
       setScanning(false);
-      setError(e?.message || 'Failed to upload the Pre-analysis document.');
+      setUploadError(e?.message || 'Failed to upload the Pre-analysis document.');
     } finally {
       setBusy(false);
     }
@@ -292,6 +293,8 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     fileUrl,
     acceptAttr,
     acceptLabel,
+    uploadError,
+    refuseFile,
     comparison,
     rows,
     pieceRows,

@@ -3,7 +3,7 @@ import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {useMasterData} from '@/shared/master-data';
 import {FolderCheck} from 'lucide-react';
-import {FORM_SECTION} from '@liugong/shared';
+import {FORM_SECTION, fieldCodeOf} from '@liugong/shared';
 
 export function DocumentRequirementsCard() {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
@@ -60,7 +60,7 @@ export function DocumentRequirementsCard() {
             <label
               key={docItem.key}
               id={`fap-form-${docItem.cell}`}
-              data-field={docItem.cell}
+              data-field={fieldCodeOf(FORM_SECTION.FAP_DOCUMENTS, docItem.key)}
               style={{
                 display: 'flex',
                 alignItems: 'flex-start',
@@ -75,7 +75,7 @@ export function DocumentRequirementsCard() {
               onFocus={() => handleTriggerFieldSync(docItem.cell, 'proposal')}
               onClick={() => handleTriggerFieldSync(docItem.cell, 'proposal')}
             >
-              <input
+              <input name={`documentRequirement-${docItem.key}`}
                 type="checkbox"
                 checked={isChecked}
                 disabled={!canProposal}
@@ -105,7 +105,7 @@ export function DocumentRequirementsCard() {
               >
                 {docItem.label}
                 {!docItem.active && ' (Inactive)'}
-                <RequiredStar field={docItem.key} section={FORM_SECTION.PROPOSAL} />
+                <RequiredStar code={fieldCodeOf(FORM_SECTION.FAP_DOCUMENTS, docItem.key)} />
               </span>
             </label>
           );

@@ -134,7 +134,7 @@ function NewWorkflowDialog({
               *
             </em>
           </span>
-          <input
+          <input name="workflowName"
             value={name}
             autoFocus
             placeholder="e.g. Fast-track repeat order"
@@ -157,7 +157,7 @@ function NewWorkflowDialog({
           <span>
             Description <em className="opt">optional</em>
           </span>
-          <textarea
+          <textarea name="workflowDescription"
             value={description}
             rows={2}
             maxLength={500}
@@ -273,7 +273,7 @@ function WorkflowList({
             applications always start in the <b>active</b> workflow.
           </p>
         </div>
-        <select
+        <select name="workflowStatusFilter"
           className="wf-status-filter"
           aria-label="Filter workflows by status"
           value={statusFilter}

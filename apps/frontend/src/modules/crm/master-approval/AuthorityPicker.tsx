@@ -41,7 +41,7 @@ export function AuthorityPicker({value, options, taken, onChange}: {value: strin
         <div className="ma-picker-panel">
           <label className="ma-picker-search">
             <Search size={15} />
-            <input ref={search} value={q} onChange={e => setQ(e.target.value)} placeholder="Type to search, for example BS, DEED, ICLF" aria-label="Search authorities" />
+            <input name="authoritySearch" ref={search} value={q} onChange={e => setQ(e.target.value)} placeholder="Type to search, for example BS, DEED, ICLF" aria-label="Search authorities" />
           </label>
           <ul role="listbox" className="ma-picker-list">
             {list.map(o => (

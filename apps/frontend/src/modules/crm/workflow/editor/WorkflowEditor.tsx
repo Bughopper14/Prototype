@@ -235,7 +235,7 @@ export function WorkflowEditor({
         <div className="wf-title">
           <div className="wf-title-row">
           {canEdit ? (
-            <input className="wf-title-input" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
+            <input name="workflowTitle" className="wf-title-input" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
           ) : (
             <h2 className="wf-title-text">{workflow.name}</h2>
           )}
@@ -325,7 +325,7 @@ export function WorkflowEditor({
                   return (
                     <article className="wf-group" key={group.key} style={{borderTopColor: groupColor(group.key)}}>
                       <div className="wf-group-head">
-                        <input className="wf-group-name" style={{color: groupColor(group.key)}} disabled={locked} value={group.name} onChange={e => patchGroup(group.key, {name: e.target.value})} aria-label="Group name" />
+                        <input name={`groupName-${group.key}`} className="wf-group-name" style={{color: groupColor(group.key)}} disabled={locked} value={group.name} onChange={e => patchGroup(group.key, {name: e.target.value})} aria-label="Group name" />
                         {!locked && (
                           <button aria-label="Remove this group and its stages" type="button"
                             className="wf-icon-btn danger"
@@ -347,7 +347,7 @@ export function WorkflowEditor({
                           return (
                             <div className={`wf-stage ${stage.departmentCode ? '' : 'incomplete'}`} key={stage.key}>
                               <div className="wf-stage-top">
-                                <input className="wf-stage-name" disabled={locked} value={stage.name} onChange={e => patchStage(stage.key, {name: e.target.value})} aria-label="Stage name" />
+                                <input name={`stageName-${stage.key}`} className="wf-stage-name" disabled={locked} value={stage.name} onChange={e => patchStage(stage.key, {name: e.target.value})} aria-label="Stage name" />
                                 {!locked && (
                                   <button aria-label="Remove stage" type="button"
                                     className="wf-icon-btn danger"

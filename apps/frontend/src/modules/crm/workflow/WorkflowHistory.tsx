@@ -1,5 +1,5 @@
 import {ShieldCheck} from 'lucide-react';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useState} from 'react';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
 import {ApplicationsDialog} from '@/shared/ui/ApplicationsDialog';
 import {Modal} from '@/shared/ui/Modal';

@@ -10,6 +10,7 @@ import {
   useRuleError,
 } from '@/shared/master-data';
 import {
+  fieldCodeOf,
   fieldInputError,
   formatCompanyName,
   inputLimits,
@@ -84,9 +85,11 @@ export function FieldCell({
   const uid = useId();
   const controlId = `${f.key}-${uid}`;
   const mandatoryRules = useMandatoryRules();
+  // the master field of this input (crm_master_form_fields.code): its section and its key
+  const code = ruleSection ? fieldCodeOf(ruleSection, f.key) : '';
   const isRequired = disableMandatoryRules || f.required === false
     ? false
-    : isFieldMandatory(mandatoryRules, ruleSection, f.key);
+    : isFieldMandatory(mandatoryRules, code);
   const rawVal = value?.[f.key];
   const isPlaceholderDash = String(rawVal ?? '').trim() === '-';
   const isPlaceholderZip = f.key === 'postalCode' && String(rawVal ?? '').trim() === '00000';
@@ -110,8 +113,8 @@ export function FieldCell({
     ? {backgroundColor: '#f1f5f9', cursor: 'not-allowed', color: '#64748b'}
     : undefined;
   // business rules of this field (Master Data > Business Rules): a message once the user changed the value
-  const businessRules = rulesOf(useAttachedRules(), {sectionCode: ruleSection}, f.key);
-  const ruleCheck = useRuleError(businessRules, f.key, fieldValue);
+  const businessRules = rulesOf(useAttachedRules(), code);
+  const ruleCheck = useRuleError(businessRules, fieldValue);
   const update = (raw: string) => {
     if (isAgeField) return;
     ruleCheck.markChanged();
@@ -168,7 +171,7 @@ export function FieldCell({
   return (
     <label
       className={`${f.wide ? 'field-wide' : ''} ${activeFieldKey === f.key ? 'field-active-sync' : ''} ${mandatoryHighlightKey === f.key ? 'field-mandatory-highlight' : ''}`.trim()}
-      data-field={f.key}
+      data-field={code || f.key}
       onClick={e => {
         e.stopPropagation();
         onFieldFocus?.(f.key, section);
@@ -232,6 +235,7 @@ export function FieldCell({
       {isMaster ? (
         <MasterSelect
           fieldKey={f.key}
+          dataField={code || f.key}
           ariaLabel={toTitleCase(f.label)}
           value={String(fieldValue)}
           record={value || {}}
@@ -247,7 +251,7 @@ export function FieldCell({
         <ClearableSelect
           id={controlId}
           ariaLabel={toTitleCase(f.label)}
-          dataField={f.key}
+          dataField={code || f.key}
           required={isRequired}
           ariaInvalid={!!fieldError}
           disabled={disabled || !!f.locked}

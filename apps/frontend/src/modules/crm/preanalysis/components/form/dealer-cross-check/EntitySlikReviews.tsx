@@ -10,7 +10,7 @@ export function EntitySlikReviews() {
       <div style={{marginTop: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '10px'}}>
         <div style={{fontSize: '0.8rem', fontWeight: 700, color: '#0f294a', marginBottom: '8px'}}>
           GROUP ENTITY LIST FOR SLIK / BUREAU REVIEW:
-          {reqMark('applicantPefindoCheck')}
+          {reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
         </div>
 
         {slikEntities.map((entity, idx) => (

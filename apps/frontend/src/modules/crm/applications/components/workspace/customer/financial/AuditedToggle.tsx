@@ -1,6 +1,5 @@
 /** Audited checkbox that applies to all fiscal years. */
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function AuditedToggle({
   draft,
@@ -37,9 +36,9 @@ export function AuditedToggle({
           color: '#1e293b',
         }}
       >
-        <input
+        <input name="financialAudited"
           type="checkbox"
-          data-field="financialAudited"
+          data-field="FAP-FORM.FINANCIAL-STATEMENTS.FINANCIAL-AUDITED"
           disabled={!canFinance}
           checked={Boolean(draft.financialAudited)}
           onChange={e => {
@@ -57,7 +56,7 @@ export function AuditedToggle({
         />
         <span>
           Audited
-          <RequiredStar field="financialAudited" section={FORM_SECTION.FINANCIAL} />
+          <RequiredStar code="FAP-FORM.FINANCIAL-STATEMENTS.FINANCIAL-AUDITED" />
         </span>
       </label>
       <span style={{fontSize: '0.78rem', color: '#64748b'}}>

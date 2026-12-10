@@ -151,6 +151,8 @@ export function SearchableRoleSelect({
             <div className="pt-role-picker-search">
               <i className="fas fa-search pt-auth-search-icon" />
               <input
+                name="roleSearch"
+                aria-label="Search roles"
                 ref={searchRef}
                 type="text"
                 className="pt-auth-search-input"

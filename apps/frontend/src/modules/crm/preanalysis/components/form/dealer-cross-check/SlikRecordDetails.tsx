@@ -62,6 +62,7 @@ export function SlikRecordDetails({
               <tr key={lIdx} style={{borderBottom: '1px solid #f1f5f9'}}>
                 <td style={{padding: '4px 6px'}}>
                   <EntryInput
+                    ariaLabel={`Lender of row ${lIdx + 1}`}
                     value={lex.lender || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -73,6 +74,7 @@ export function SlikRecordDetails({
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
                   <EntryInput
+                    ariaLabel={`Sum of plafon of row ${lIdx + 1}`}
                     value={lex.plafond || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -86,6 +88,7 @@ export function SlikRecordDetails({
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
                   <EntryInput
+                    ariaLabel={`Interest rate of row ${lIdx + 1}`}
                     value={lex.rate || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -145,7 +148,7 @@ export function SlikRecordDetails({
             display: 'block',
           }}
         >
-          Pefindo Analysis Notes{reqMark('applicantPefindoCheck')}
+          Pefindo Analysis Notes{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
         </label>
         <PreAnalysisRichEditor
           value={review.pefindoNotes || ''}

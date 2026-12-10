@@ -1,4 +1,5 @@
 /** Editor of projects grouped by head project (current, history and investment plans). */
+import {keyOfDataField} from '@/shared/lib/data-field';
 import React from 'react';
 import {ProjectGroupCard} from '@/modules/crm/preanalysis/components/form/project-info/ProjectGroupCard';
 import type {PreAnalysisProjectGroup, PreAnalysisProjectItem} from '@/modules/crm/preanalysis/lib/types';
@@ -8,6 +9,7 @@ import {AddEntryButton} from '@/shared/ui/EntryControls';
 export const ProjectGroupListEditor: React.FC<{
   title: string;
   subtitle?: string;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   groups: PreAnalysisProjectGroup[];
   onChange: (groups: PreAnalysisProjectGroup[]) => void;
@@ -64,7 +66,7 @@ export const ProjectGroupListEditor: React.FC<{
 
   return (
     <div
-      id={dataField ? `preana-form-${dataField}` : undefined}
+      id={dataField ? `preana-form-${keyOfDataField(dataField)}` : undefined}
       data-field={dataField}
       tabIndex={-1}
       className="preana-project-list-editor"

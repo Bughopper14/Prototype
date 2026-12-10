@@ -249,7 +249,7 @@ export function MasterDataSidebar({
           <p>Dropdown choices &amp; approval flows.</p>
           <div className="master-search-box master-sidebar-search">
             <Search size={14} />
-            <input
+            <input name="searchCategory"
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}

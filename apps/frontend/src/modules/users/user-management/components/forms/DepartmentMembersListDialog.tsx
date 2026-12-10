@@ -197,6 +197,8 @@ export function DepartmentMembersListDialog({
                 }}
               />
               <input
+                name="search"
+                aria-label="Search members"
                 type="text"
                 placeholder="Search by name, username, position, or email..."
                 value={search}

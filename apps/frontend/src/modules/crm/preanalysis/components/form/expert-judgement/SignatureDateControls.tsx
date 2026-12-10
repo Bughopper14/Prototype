@@ -54,11 +54,12 @@ export function SignatureDateControls() {
     >
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
         <label style={{fontSize: '0.78rem', fontWeight: 700, color: '#1e3a8a'}}>
-          Default Signature Date{reqMark('signatureDate')}:
+          Default Signature Date{reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATURE-DATE')}:
         </label>
         <DateInput
           name="signatureDate"
-          data-field="signatureDate"
+          aria-label="Default signature date"
+          data-field="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATURE-DATE"
           min={minIso}
           max={todayIso}
           value={dateInputValue}
@@ -76,11 +77,7 @@ export function SignatureDateControls() {
             background: '#ffffff',
           }}
         />
-        <FieldRuleNote
-          formCode="PRE-ANALYSIS-FORM"
-          fieldKey={'signatureDate'}
-          value={dateInputValue}
-        />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATURE-DATE" value={dateInputValue} />
         {dateError && (
           <small className="input-validation-error" role="alert">
             {dateError}

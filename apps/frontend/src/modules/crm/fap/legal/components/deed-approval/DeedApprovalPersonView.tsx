@@ -13,15 +13,6 @@ const initialsOf = (name: string) => {
   return (parts[0] || '?').slice(0, 2).toUpperCase();
 };
 
-function isPdfUrl(url: string, fileName?: string, mime?: string) {
-  return (
-    Boolean(mime?.includes('pdf')) ||
-    /\.pdf(\?|#|$)/i.test(String(url || '')) ||
-    String(fileName || '').toLowerCase().endsWith('.pdf') ||
-    String(url || '').startsWith('data:application/pdf')
-  );
-}
-
 type DocCardItem = {
   key: string;
   docLabel: string;

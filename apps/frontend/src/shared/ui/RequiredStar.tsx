@@ -1,8 +1,8 @@
-/** The red asterisk of a field that the workflow's mandatory rules ask for. `section` is the code of its master form section (FORM_SECTION). */
+/** The red asterisk of a field that the workflow's mandatory rules ask for. `code` is the field code (crm_master_form_fields.code, form.section.field). */
 import type {CSSProperties} from 'react';
 import {isFieldMandatory, useMandatoryRules} from '@/shared/master-data';
 
-/** The asterisk itself, shared by every screen that marks required fields (the FAP form looks the rule up by section, the Pre-Analysis form by form). */
+/** The asterisk itself, shared by every screen that marks required fields . */
 export function RequiredAsterisk({style}: {style?: CSSProperties}) {
   return (
     <span className="field-required" aria-label="Required" style={{color: '#ef4444', fontWeight: 700, marginLeft: 4, ...style}}>
@@ -11,8 +11,8 @@ export function RequiredAsterisk({style}: {style?: CSSProperties}) {
   );
 }
 
-export function RequiredStar({field, section}: {field: string; section: string}) {
+export function RequiredStar({code}: {code: string}) {
   const rules = useMandatoryRules();
-  if (!isFieldMandatory(rules, section, field)) return null;
+  if (!isFieldMandatory(rules, code)) return null;
   return <RequiredAsterisk />;
 }

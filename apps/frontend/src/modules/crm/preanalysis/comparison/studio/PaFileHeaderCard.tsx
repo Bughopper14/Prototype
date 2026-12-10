@@ -2,11 +2,12 @@
 import {useRef, useState} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
+import {UploadError} from '@/shared/ui/UploadError';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {formatDateTime} from '@/shared/lib/format';
 
 export function PaFileHeaderCard() {
-  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, locked, approvalStatus, acceptAttr, setHistoryOpen, setError, upload, rerun} = usePaStudio();
+  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, locked, approvalStatus, acceptAttr, setHistoryOpen, upload, rerun, uploadError, refuseFile} = usePaStudio();
   const uploadLocked = !canUpload || !!preDoc?.replaceLocked || !!preDoc?.addLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -120,17 +121,20 @@ export function PaFileHeaderCard() {
               disabled={busy || uploadLocked}
               onChange={e => {
                 const f = e.target.files?.[0];
+                e.target.value = '';
                 if (!f) return;
+                // wrong type or too large: the red message under the card, before the user is asked anything
+                if (refuseFile(f)) return;
                 if (handedIn) {
                   setPendingFile(f);
                   setConfirmOpen(true);
                 } else upload(f);
-                e.target.value = '';
               }}
             />
           </>
         )}
       </div>
+      <UploadError message={uploadError} style={{flexBasis: '100%', marginTop: -4}} />
       <ConfirmUploadBubble
         open={confirmOpen}
         title="Are you sure?"

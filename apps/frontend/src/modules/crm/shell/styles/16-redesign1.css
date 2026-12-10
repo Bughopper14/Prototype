@@ -6418,3 +6418,28 @@ main:has(.master-split-layout) {
 .master-rules-filter.master-rules-scope {
   max-width: 340px;
 }
+
+/* Business Rules drawer: the file types of a file-type rule, a grid of tick boxes */
+.master-file-type-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.master-file-type-grid .master-rule-option {
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.master-default-badge {
+  display: inline-flex;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}

@@ -17,7 +17,7 @@ export function SuggestionsEditor() {
           }}
         >
           <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
-            Suggestions / Mitigation Limitations{reqMark('suggestions')}
+            Suggestions / Mitigation Limitations{reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SUGGESTIONS')}
           </label>
           <AddEntryButton
             variant="compact"
@@ -32,7 +32,7 @@ export function SuggestionsEditor() {
           {(data.suggestions || []).map((s, idx) => (
             <div key={idx} style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
               <EntryInput
-                dataField="suggestions"
+                dataField="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SUGGESTIONS"
                 value={s}
                 onChange={v => {
                   const copy = [...data.suggestions];

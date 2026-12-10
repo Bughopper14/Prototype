@@ -9,7 +9,7 @@ export function DocumentIdentityFields() {
   return (
     <>
       <TextField
-        name="customerProjectName"
+        code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.CUSTOMER-PROJECT-NAME"
         label="Customer / Project"
         labelStyle={LABEL_BLOCK}
         inputStyle={INPUT_BASE_WHITE}
@@ -27,12 +27,12 @@ export function DocumentIdentityFields() {
             marginBottom: '4px',
           }}
         >
-          Tax ID (NPWP){reqMark('taxId')}
+          Tax ID (NPWP){reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID')}
         </label>
-        <input
+        <input aria-label="Tax ID (NPWP)"
           type="text"
           name="taxId"
-          data-field="taxId"
+          data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID"
           className="preana-input-greyed-out"
           value={data.taxId || ''}
           readOnly
@@ -51,7 +51,7 @@ export function DocumentIdentityFields() {
             fontWeight: 500,
           }}
         />
-        <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={'taxId'} value={data.taxId || ''} />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID" value={data.taxId || ''} />
       </div>
     </>
   );
@@ -61,7 +61,7 @@ export function DocumentIdentityFields() {
 export function PreAnalysisDateField() {
   return (
     <TextField
-      name="preAnalysisDate"
+      code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PRE-ANALYSIS-DATE"
       label="Pre-Analysis Date"
       type="date"
       labelStyle={LABEL_BLOCK}

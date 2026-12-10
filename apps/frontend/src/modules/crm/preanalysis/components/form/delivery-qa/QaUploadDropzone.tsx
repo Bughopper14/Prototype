@@ -1,6 +1,6 @@
 /** Upload area shown while no QA document is attached. */
 import {Upload} from 'lucide-react';
-import {QaPickError} from './QaPickError';
+import {UploadError} from '@/shared/ui/UploadError';
 import {useQaFilePick} from './useQaFilePick';
 
 export function QaUploadDropzone() {
@@ -46,7 +46,7 @@ export function QaUploadDropzone() {
           }}
         />
       </label>
-      <QaPickError message={error} />
+      <UploadError message={error} />
     </>
   );
 }

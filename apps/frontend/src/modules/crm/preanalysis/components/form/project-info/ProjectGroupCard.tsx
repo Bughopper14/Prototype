@@ -18,6 +18,7 @@ export function ProjectGroupCard({
 }: {
   group: PreAnalysisProjectGroup;
   gIdx: number;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   handleAddProject: (gIdx: number) => void;
   currentGroups: PreAnalysisProjectGroup[];
@@ -101,7 +102,7 @@ export function ProjectGroupCard({
           </div>
         </div>
 
-        <input
+        <input name={`headProjectName${gIdx}`}
           type="text"
           value={group.headName || ''}
           onChange={e => handleUpdateHeadName(gIdx, e.target.value)}

@@ -72,7 +72,7 @@ export function SubmitPanel({
                 </div>
               )}
 
-              <textarea
+              <textarea name={`remarks-${key}`} aria-label="Notes for approver"
                 rows={2}
                 className="inbox-remarks-input"
                 placeholder="Optional notes for approver..."

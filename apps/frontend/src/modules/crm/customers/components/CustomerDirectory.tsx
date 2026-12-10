@@ -408,7 +408,7 @@ export function CustomerDirectory({
             <thead>
               <tr>
                 <th className="th-checkbox">
-                  <input
+                  <input name="selectAllCustomers"
                     type="checkbox"
                     className="app-table-checkbox"
                     checked={allVisibleSelected}
@@ -463,7 +463,7 @@ export function CustomerDirectory({
                     style={isSelected ? {backgroundColor: '#f1f5f9'} : undefined}
                   >
                     <td className="td-checkbox" onClick={e => e.stopPropagation()}>
-                      <input
+                      <input name={`selectCustomer-${c.groupKey}`}
                         type="checkbox"
                         className="app-table-checkbox"
                         checked={isSelected}

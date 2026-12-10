@@ -2,6 +2,7 @@
 import {api} from '@/shared/lib/api';
 import {
   DEFAULT_DOCUMENT_FILE_TYPES,
+  DEFAULT_MAX_UPLOAD_MB,
   emptyMasterCatalog,
   normalizeDocumentFileTypes,
   validateMasterCatalog,
@@ -15,12 +16,15 @@ export const locationGroups = new Set(['province', 'city', 'district', 'village'
 
 let catalog = emptyMasterCatalog(),
   revision = 0,
-  allowedDocumentFileTypes: string[] = [...DEFAULT_DOCUMENT_FILE_TYPES];
+  allowedDocumentFileTypes: string[] = [...DEFAULT_DOCUMENT_FILE_TYPES],
+  maxUploadBytes = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024;
 /** The current catalog outside React (helpers and plain functions). */
 export const currentMasterData = () => catalog;
 
-/** Global allowed upload file types read from backend .env outside React. */
+/** The default upload file types (the file-type business rule switched on as "Default for all uploads") outside React. */
 export const currentAllowedDocumentFileTypes = () => allowedDocumentFileTypes;
+/** The largest file an upload may be (MAX_UPLOAD_FILE_MB of the backend .env) outside React. */
+export const currentMaxUploadBytes = () => maxUploadBytes;
 
 /** The name of a branch from its code (the screens show the name, the code is only what is stored); the code itself when the branch is not in the list. */
 export const branchNameOf = (code?: string | null) => (code ? catalog.branchCode?.find(b => b.value === code)?.name || code : '');
@@ -29,12 +33,13 @@ function sameFileTypeList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-export function setMasterData(data: {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}) {
+export function setMasterData(data: {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxUploadBytes?: number}) {
   catalog = {...emptyMasterCatalog(), ...data.catalog};
   revision = data.revision;
   if (data.allowedDocumentFileTypes?.length) {
     allowedDocumentFileTypes = normalizeDocumentFileTypes(data.allowedDocumentFileTypes);
   }
+  if (Number(data.maxUploadBytes) > 0) maxUploadBytes = Number(data.maxUploadBytes);
   window.dispatchEvent(new Event('master-data-updated'));
 }
 
@@ -85,7 +90,8 @@ export function refreshMasterData(
       const nextTypes = data.allowedDocumentFileTypes
         ? normalizeDocumentFileTypes(data.allowedDocumentFileTypes)
         : allowedDocumentFileTypes;
-      if (replace || data.revision !== revision || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
+      const sizeChanged = Number(data.maxUploadBytes) > 0 && Number(data.maxUploadBytes) !== maxUploadBytes;
+      if (replace || data.revision !== revision || sizeChanged || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
         setMasterData(data);
       }
       return data;
@@ -105,6 +111,17 @@ export function useMasterData() {
   return data;
 }
 
+export function useMaxUploadBytes(): number {
+  const [bytes, setBytes] = useState(maxUploadBytes);
+  useEffect(() => {
+    const update = () => setBytes(maxUploadBytes);
+    window.addEventListener('master-data-updated', update);
+    return () => window.removeEventListener('master-data-updated', update);
+  }, []);
+  return bytes;
+}
+
+/** The default upload file types; an upload of a form field uses useUploadRules(fieldCode) instead (its own FILE rule first). */
 export function useAllowedDocumentFileTypes(): string[] {
   const [types, setTypes] = useState(allowedDocumentFileTypes);
   useEffect(() => {

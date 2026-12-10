@@ -1,17 +1,14 @@
 /** State and actions of the Document Checklist: quick filter, upload, delete and download. */
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
-import {
-  detectDocumentFileType,
-  documentAcceptAttr,
-  formatDocumentFileTypes,
-} from '@liugong/shared';
+import {documentAcceptAttr} from '@liugong/shared';
 import {useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {downloadChecklistZip} from '@/modules/crm/documents/lib/download-zip';
 import {buildChecklistRows} from '@/modules/crm/documents/lib/checklist/build-rows';
 import {documentDefinitions} from '@/modules/crm/documents/lib/checklist/definitions';
-import {useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
+import {checkUploadFile, currentUploadTypes, useAllowedDocumentFileTypes, useAttachedRules, useMasterData} from '@/shared/master-data';
+import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
 import {hasAuthority} from '@/shared/lib/auth';
 import {collectStakeholders} from '@/modules/crm/documents/lib/checklist/collect-stakeholders';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
@@ -32,11 +29,15 @@ export function useDocumentChecklist({
   const {confirm} = useCrm();
   const [zipping, setZipping] = useState(false);
   const [uploadingCode, setUploadingCode] = useState<string | null>(null);
+  /** Why files were not uploaded, by row (chkId, else code): shown in red under the document's name. */
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string} | null>(null);
   const master = useMasterData();
   const allowedFileTypes = useAllowedDocumentFileTypes();
+  // loads the field rules once: the signed FAP row checks its own file-type rule (checkUploadFile)
+  useAttachedRules();
   const [acceptAttr, setAcceptAttr] = useState(() => documentAcceptAttr(allowedFileTypes));
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
   const canRequestApproval = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
@@ -89,7 +90,7 @@ export function useDocumentChecklist({
 
   // Handler Upload File
   const handleTriggerUpload = (code: string, chkId?: string) => {
-    const nextAccept = documentAcceptAttr(allowedFileTypes);
+    const nextAccept = documentAcceptAttr(currentUploadTypes(uploadFieldOf(code)));
     setAcceptAttr(nextAccept);
     setTargetUpload({code, chkId});
     if (fileInputRef.current) {
@@ -108,16 +109,20 @@ export function useDocumentChecklist({
     if (!files.length) return;
 
     const targetRow = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
+    const rowKey = chkId || targetRow?.chkId || docCode;
+    const showRowError = (message: string) => setUploadErrors(prev => ({...prev, [rowKey]: message}));
     setUploadingCode(chkId || docCode);
     setError('');
+    showRowError('');
     try {
       const checklistId = chkId || targetRow?.chkId || docCode;
       let done = 0;
       const failed: string[] = [];
       for (const file of files) {
-        const detected = detectDocumentFileType(file.name, file.type);
-        if (!detected || !allowedFileTypes.includes(detected)) {
-          failed.push(`${file.name}: Only ${formatDocumentFileTypes(allowedFileTypes)} allowed`);
+        // type and size first: nothing is sent for a file the server would refuse
+        const refused = checkUploadFile(file, uploadFieldOf(docCode));
+        if (refused) {
+          failed.push(refused);
           continue;
         }
         try {
@@ -128,13 +133,13 @@ export function useDocumentChecklist({
           await api(`/applications/${a.id}/documents/upload`, 'POST', formData);
           done++;
         } catch (err: any) {
-          failed.push(`${file.name}: ${err.message || 'failed'}`);
+          failed.push(err?.message ? (String(err.message).includes(file.name) ? err.message : `${file.name}: ${err.message}`) : `${file.name}: the upload failed.`);
         }
       }
       if (done) onChange(await api(`/applications/${a.id}`));
-      if (failed.length) setError(`${done} files uploaded, ${failed.length} failed (${failed[0]})`);
+      if (failed.length) showRowError(files.length > 1 ? `${done} of ${files.length} files uploaded. ${failed.join(' ')}` : failed[0]);
     } catch (err: any) {
-      setError(`Failed to upload document: ${err.message || 'An error occurred'}`);
+      showRowError(`Failed to upload the document: ${err.message || 'an error occurred'}`);
     } finally {
       setUploadingCode(null);
       setTargetUpload(null);
@@ -176,6 +181,7 @@ export function useDocumentChecklist({
     zipping,
     handleDownloadAll,
     uploadingCode,
+    uploadErrors,
     deletingFileId,
     fileInputRef,
     acceptAttr,

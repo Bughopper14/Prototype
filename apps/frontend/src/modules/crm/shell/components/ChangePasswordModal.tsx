@@ -57,7 +57,7 @@ export function ChangePasswordModal({
         )}
         <label style={{marginBottom: '14px'}}>
           Current Password
-          <input
+          <input name="currentPassword"
             type="password"
             required
             value={currentPassword}
@@ -67,7 +67,7 @@ export function ChangePasswordModal({
         </label>
         <label style={{marginBottom: '14px'}}>
           New Password
-          <input
+          <input name="newPassword"
             type="password"
             required
             value={newPassword}
@@ -77,7 +77,7 @@ export function ChangePasswordModal({
         </label>
         <label style={{marginBottom: '18px'}}>
           Confirm New Password
-          <input
+          <input name="confirmPassword"
             type="password"
             required
             value={confirmPassword}

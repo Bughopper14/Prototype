@@ -140,7 +140,7 @@ function RecipientDropdown({
                 pointerEvents: 'none',
               }}
             />
-            <input
+            <input name="recipientSearch" aria-label="Search recipient"
               ref={inputRef}
               type="text"
               placeholder="Search recipient..."
@@ -366,7 +366,7 @@ export function NotificationsFilters({
               pointerEvents: 'none',
             }}
           />
-          <input
+          <input name="notificationSearch" aria-label="Search notifications"
             type="text"
             placeholder="Search notifications"
             value={search}

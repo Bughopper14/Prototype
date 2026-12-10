@@ -56,7 +56,7 @@ export function SegmentationSection() {
         disabled={!canEditCustomerPic}
         carousel
         section="projects"
-        ruleSection={FORM_SECTION.SEGMENTATION}
+        ruleSection={FORM_SECTION.FAP_SEGMENTATION}
         targetRowIndex={targetProjectRow}
         onRowChange={setTargetProjectRow}
         onFieldFocus={(k, s) => handleTriggerFieldSync(k, s || `projects-${targetProjectRow || 0}`)}

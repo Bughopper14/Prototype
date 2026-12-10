@@ -4,7 +4,6 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {assetSummary} from '@/modules/crm/applications/lib/asset-summary';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function LiuGongAssetsRow() {
   const {draft, setDraft, handleTriggerFieldSync, canEdit} = useWorkspace();
@@ -22,12 +21,13 @@ export function LiuGongAssetsRow() {
         LiuGong
       </td>
       <td style={{padding: '4px'}}>
-        <RequiredStar field="assetSummaryHeLiuGong" section={FORM_SECTION.PURPOSE} />
+        <RequiredStar code="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-HE-LIU-GONG" />
         <>
           <NumberInput
             fieldKey="assetSummaryHeLiuGong"
+            aria-label="Liugong heavy equipment assets"
             id="fap-form-assetSummaryHeLiuGong"
-            data-field="assetSummaryHeLiuGong"
+            data-field="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-HE-LIU-GONG"
             className="input-field"
             style={{
               width: '100%',
@@ -48,20 +48,17 @@ export function LiuGongAssetsRow() {
             onClick={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
             onFocus={() => handleTriggerFieldSync('assetSummaryHeLiuGong', 'purpose-assets')}
           />
-          <FieldRuleNote
-            sectionCode={FORM_SECTION.PURPOSE}
-            fieldKey="assetSummaryHeLiuGong"
-            value={draft.assetSummaryHeLiuGong ?? ''}
-          />
+          <FieldRuleNote code="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-HE-LIU-GONG" value={draft.assetSummaryHeLiuGong ?? ''} />
         </>
       </td>
       <td style={{padding: '4px'}}>
-        <RequiredStar field="assetSummaryTruckLiuGong" section={FORM_SECTION.PURPOSE} />
+        <RequiredStar code="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-TRUCK-LIU-GONG" />
         <>
           <NumberInput
             fieldKey="assetSummaryTruckLiuGong"
+            aria-label="Liugong truck assets"
             id="fap-form-assetSummaryTruckLiuGong"
-            data-field="assetSummaryTruckLiuGong"
+            data-field="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-TRUCK-LIU-GONG"
             className="input-field"
             style={{
               width: '100%',
@@ -82,11 +79,7 @@ export function LiuGongAssetsRow() {
             onClick={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
             onFocus={() => handleTriggerFieldSync('assetSummaryTruckLiuGong', 'purpose-assets')}
           />
-          <FieldRuleNote
-            sectionCode={FORM_SECTION.PURPOSE}
-            fieldKey="assetSummaryTruckLiuGong"
-            value={draft.assetSummaryTruckLiuGong ?? ''}
-          />
+          <FieldRuleNote code="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.ASSET-SUMMARY-TRUCK-LIU-GONG" value={draft.assetSummaryTruckLiuGong ?? ''} />
         </>
       </td>
       <td

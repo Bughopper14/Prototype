@@ -1,4 +1,5 @@
 /** Small controls for list editors (add an entry, delete an entry, a row input). Each variant reproduces one look that was repeated inline in the Pre-analysis form. */
+import {keyOfDataField} from '@/shared/lib/data-field';
 import {Plus, Trash2} from 'lucide-react';
 import {useId, type ChangeEvent, type CSSProperties, type FocusEventHandler, type MouseEventHandler} from 'react';
 import {DateInput} from '@/shared/ui/DateInput';
@@ -138,6 +139,7 @@ export function EntryInput({
   onClick?: MouseEventHandler<HTMLInputElement>;
   type?: 'text' | 'date' | 'number';
   placeholder?: string;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   ariaLabel?: string;
   size?: InputSize;
@@ -152,8 +154,8 @@ export function EntryInput({
   // every entry input gets a stable id and name (the field key when there is one) and a label for assistive tools
   const uid = useId();
   const inputId = `entry-${uid}`;
-  const inputName = dataField || inputId;
-  const accessibleName = ariaLabel || title || placeholder || dataField || undefined;
+  const inputName = keyOfDataField(dataField) || inputId;
+  const accessibleName = ariaLabel || title || placeholder || keyOfDataField(dataField) || undefined;
   if (type === 'date') {
     return (
       <DateInput

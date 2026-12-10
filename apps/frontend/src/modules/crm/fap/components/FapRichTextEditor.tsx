@@ -1,4 +1,5 @@
 /** TinyMCE editor of the FAP form (reference comments, proposal notes, and the deed remarks of Legal): it can limit the text to the lines the FAP preview cell has room for. */
+import {keyOfDataField} from '@/shared/lib/data-field';
 import {getStaticAssetUrl} from '@/shared/lib/static-asset';
 import {safeHtml} from '@/shared/lib/sanitize-html';
 import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
@@ -28,6 +29,7 @@ export interface FapRichTextEditorProps {
   height?: number;
   minHeight?: number;
   disabled?: boolean;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   showMenubar?: boolean;
   id?: string;
@@ -373,7 +375,7 @@ export function FapRichTextEditor({
   return (
     <div
       ref={wrapperRef}
-      id={id || (dataField ? `crm-form-${dataField}` : undefined)}
+      id={id || (dataField ? `crm-form-${keyOfDataField(dataField)}` : undefined)}
       data-field={dataField}
       className="preana-rich-editor-wrapper crm-rich-editor-wrapper"
       onClick={() => {

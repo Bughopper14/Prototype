@@ -67,7 +67,7 @@ export function LocationConfiguration({embedded = false}: {embedded?: boolean} =
         <div className="region-controls-left">
           <div className="master-search-box region-search-box">
             <Search size={15} />
-            <input
+            <input name="searchLocationLevels"
               type="search"
               aria-label="Search in all levels"
               placeholder="Search in all levels"

@@ -47,8 +47,8 @@ export const FIELD_TO_CELL_ID_MAP: Record<string, string> = {
 
   // Company Information
   companyName: 'fap-cell-companyName',
-  address: 'fap-cell-companyAddress',
   companyAddress: 'fap-cell-companyAddress',
+  address: 'fap-cell-companyAddress',
   city: 'fap-cell-city',
   province: 'fap-cell-province',
   postalCode: 'fap-cell-postalCode',

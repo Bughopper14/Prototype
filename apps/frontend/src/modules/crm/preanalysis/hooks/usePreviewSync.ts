@@ -1,4 +1,5 @@
 /** Keeps the form and the live document in step: scrolls to and highlights the matching cell, and opens sections. */
+import {findFormElement} from '@/shared/lib/data-field';
 import {useRef} from 'react';
 import type {PreAnalysisViewState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisView';
 
@@ -80,10 +81,11 @@ export function usePreviewSync({
 
     if (formTriggerElOrKey) {
       if (typeof formTriggerElOrKey === 'string') {
-        const sel = formTriggerElOrKey.startsWith('slik-')
-          ? `#preana-form-entity-${formTriggerElOrKey.replace('slik-', '')}, [data-field="${formTriggerElOrKey}"]`
-          : `#preana-form-${formTriggerElOrKey}, [name="${formTriggerElOrKey}"], [data-field="${formTriggerElOrKey}"]`;
-        const formEl = document.querySelector(sel) as HTMLElement;
+        const formEl = formTriggerElOrKey.startsWith('slik-')
+          ? document.querySelector<HTMLElement>(
+              `#preana-form-entity-${formTriggerElOrKey.replace('slik-', '')}, [data-field="${formTriggerElOrKey}"]`,
+            )
+          : findFormElement(formTriggerElOrKey, 'preana-form-');
         if (formEl) highlightElement(formEl);
       } else if (formTriggerElOrKey instanceof HTMLElement) {
         const highlightTarget =

@@ -14,9 +14,9 @@ export function CompetitionTableEditor() {
     <div style={{marginTop: '8px'}}>
       <EntryTable
         id="preana-form-competitionTable"
-        dataField="competitionTable"
+        dataField="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.COMPETITION-TABLE"
         title="Competition Information"
-        titleExtra={reqMark('competitionTable')}
+        titleExtra={reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.COMPETITION-TABLE')}
         columns={COLUMNS}
         rows={data.competitionTable || []}
         onChange={next => updateField('competitionTable', next)}

@@ -1,7 +1,7 @@
 /** Makes every data cell clickable so the form can jump to the matching field. */
 import type {MasterCatalog} from '@liugong/shared';
 import type {FapSheetPreviewProps} from '@/modules/crm/fap/lib/types';
-import {FIELD_TO_CELL_ID_MAP, resolveMasterCheckboxCells} from '@/modules/crm/fap/lib/field-cells';
+import {CHECKBOX_CELLS, FIELD_TO_CELL_ID_MAP, resolveMasterCheckboxCells} from '@/modules/crm/fap/lib/field-cells';
 import {CELL_ID_TO_SECTION_MAP} from '@/modules/crm/fap/lib/section-cells';
 
 export function attachCellClickListeners({
@@ -25,7 +25,11 @@ export function attachCellClickListeners({
       const id = el.id;
       const masterGroup = el.dataset.masterGroup;
       const masterCode = el.dataset.masterCode;
-      let matchedField = Object.entries(FIELD_TO_CELL_ID_MAP).find(([_, v]) => v === id)?.[0] || '';
+      // A tick box of a fixed choice (Business Category, Customer Category) opens its field; any other cell the field the map gives it
+      let matchedField =
+        Object.entries(CHECKBOX_CELLS).find(([, cells]) => Object.values(cells).includes(id))?.[0] ||
+        Object.entries(FIELD_TO_CELL_ID_MAP).find(([_, v]) => v === id)?.[0] ||
+        '';
       let matchedSection = CELL_ID_TO_SECTION_MAP[id] || '';
       let extraMeta: any = {};
 

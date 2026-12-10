@@ -1,28 +1,42 @@
 /** Form ↔ FAP preview sync: highlight a field, scroll to a section, toggle accordion sections, follow rows. */
+import {TERMS_GROUPS} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {resolveFieldToCellId} from '@/modules/crm/fap/lib/field-cells';
 import {SECTION_TO_CELL_IDS_MAP, SECTION_TO_SCROLL_TARGET_MAP} from '@/modules/crm/fap/lib/section-cells';
-import {bankFields, blank, financialFields, projectFields} from '@liugong/shared';
+import {findDataField, findFormElement, isFieldCode, keyOfDataField} from '@/shared/lib/data-field';
+import {bankFields, blank, financialFields, FORM_SECTION, fieldPartOfCode, projectFields, resolveFinancingMethodGroup} from '@liugong/shared';
 import {useState} from 'react';
 
 /** Every iframe that shows the FAP sheet (form tab, document desk, comparison). */
 const PREVIEW_IFRAMES =
   '.fap-detail-preview-col iframe, #excel-fap-iframe, #excel-fap-iframe-system, .excel-fap-iframe, .fap-pane-body-system iframe, .fap-sheet-pane iframe, iframe.fap-excel-preview-iframe';
 
-const FINANCIAL_KEYS = [
-  'currentAssets',
-  'nonCurrentAssets',
-  'totalAssets',
-  'currentLiabilities',
-  'nonCurrentLiabilities',
-  'totalLiabilities',
-  'equity',
-  'totalLiabAndEquity',
-  'revenue',
-  'grossMargin',
-  'operatingMargin',
-  'tax',
-  'netIncome',
-];
+/** FAP field codes whose input the sheet map (fap/lib/field-cells.ts) knows under another name than the code's saved-data key. */
+const SHEET_NAME_OF_CODE: Record<string, string> = {
+  'FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE': 'financingValueProp',
+  'FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE': 'propAssetLgHe',
+  'FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK': 'propAssetLgTruck',
+  'FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE': 'propAssetNlgHe',
+  'FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK': 'propAssetNlgTruck',
+  'FAP-FORM.PROPOSAL-NOTES.NOTES': 'proposalNotes',
+};
+
+/**
+ * The sheet-map name of a FAP data-field: a field code becomes its saved-data key, except the codes above, the Terms & Conditions fields
+ * (the input of the financing method's column: flRate, slbRate, ifRate…) and the document requirements (the document code, COMPANY-PROFILE);
+ * a screen name stays as it is.
+ */
+export function fapSheetName(dataField: string, financingMethod?: string): string {
+  if (!isFieldCode(dataField)) return dataField;
+  if (SHEET_NAME_OF_CODE[dataField]) return SHEET_NAME_OF_CODE[dataField];
+  const section = dataField.split('.')[1];
+  if (section === FORM_SECTION.FAP_DOCUMENTS) return fieldPartOfCode(dataField);
+  if (section === FORM_SECTION.FAP_TERMS) {
+    const group = resolveFinancingMethodGroup(financingMethod) || 'termsInstallmentFinancing';
+    const input = TERMS_GROUPS.find(g => g.group === group)?.fields.find(f => f.code === dataField);
+    if (input) return input.dataField;
+  }
+  return keyOfDataField(dataField);
+}
 
 /** Accordion section of the FAP form for a field's section context ("banks-2", "proposal"…). */
 const sectionForContext = (sectionContext?: string) =>
@@ -77,6 +91,9 @@ export function useFapPreviewSync({
   const [targetProjectRow, setTargetProjectRow] = useState<number>(0);
   const [targetBankRow, setTargetBankRow] = useState<number>(0);
   const [financialActiveIndex, setFinancialActiveIndex] = useState<number>(0);
+  const financingMethod: string =
+    draft?.financingProposal?.facilityProposed?.financingMethod || draft?.proposal?.financingMethod || '';
+  const sheetName = (dataField: string) => fapSheetName(dataField, financingMethod);
 
   const forEachPreview = (fn: (doc: Document, win: Window) => void) => {
     document.querySelectorAll<HTMLIFrameElement>(PREVIEW_IFRAMES).forEach(iframe => {
@@ -102,18 +119,24 @@ export function useFapPreviewSync({
       el.classList.remove('fap-cell-highlight', 'fap-section-highlight');
     });
 
-  const handleTriggerFieldSync = (fieldKey: string, sectionContext?: string, extraData?: any) => {
-    if (!sideBySide) setSideBySide(true);
-    const cellId = resolveFieldToCellId(fieldKey, sectionContext, {
+  /** Sheet cell of a field (its code or its sheet-map name) in the current row, financing method and choices. */
+  const cellOf = (fieldKey: string, sectionContext?: string, extraData?: any) =>
+    resolveFieldToCellId(sheetName(fieldKey), sectionContext, {
       companyType: customerDraft?.companyType || draft?.customer?.companyType || draft?.companyType,
       customerCategory,
       industrySegment: draft?.industrySegment,
       businessRole: draft?.businessRole,
+      financingMethod,
       targetProjectRow,
       targetBankRow,
       financialActiveIndex,
       ...extraData,
     });
+
+  const handleTriggerFieldSync = (fieldCodeOrKey: string, sectionContext?: string, extraData?: any) => {
+    if (!sideBySide) setSideBySide(true);
+    const fieldKey = sheetName(fieldCodeOrKey);
+    const cellId = cellOf(fieldKey, sectionContext, extraData);
 
     setActiveFieldKey(fieldKey);
     setActiveSyncField(cellId || fieldKey);
@@ -170,23 +193,12 @@ export function useFapPreviewSync({
     setTimeout(() => {
       let el: HTMLElement | null = null;
       const cleanSec = sectionContext?.replace('fap-preview-sec-', '');
-      if (cleanSec)
+      if (cleanSec && fieldKey)
         el =
-          document.querySelector(`[data-section="${cleanSec}"] [data-field="${fieldKey}"]`) ||
+          findDataField(document.querySelector(`[data-section="${cleanSec}"]`), fieldKey, sheetName) ||
           document.querySelector(`[data-section="${cleanSec}"] [name="${fieldKey}"]`) ||
-          document.querySelector(`[data-section="${sectionContext}"] [data-field="${fieldKey}"]`);
-      if (!el && fieldKey)
-        el = document.querySelector(
-          `[data-field="${fieldKey}"], [name="${fieldKey}"], #fap-form-${fieldKey}`,
-        );
-      if (!el && fieldKey) {
-        if (fieldKey === 'financialAudited' || fieldKey === 'fiscalYear' || FINANCIAL_KEYS.includes(fieldKey))
-          el = document.querySelector(`[data-field="${fieldKey}"]`);
-        else if (fieldKey === 'referenceComments')
-          el = document.querySelector('[data-field="referenceComments"]');
-        else if (fieldKey === 'totalMonthlyInstallment')
-          el = document.querySelector('[data-field="totalMonthlyInstallment"]');
-      }
+          findDataField(document.querySelector(`[data-section="${sectionContext}"]`), fieldKey, sheetName);
+      if (!el && fieldKey) el = findFormElement(fieldKey, 'fap-form-', sheetName);
 
       if (el) {
         el.scrollIntoView({behavior: 'smooth', block: 'center'});
@@ -271,11 +283,9 @@ export function useFapPreviewSync({
     if (!target.matches(selector)) return;
     const formEl = (target.closest('[data-field]') as HTMLElement) || target;
     highlightFormElement(formEl);
-    const fieldKey =
-      formEl.getAttribute('data-field') ||
-      (formEl as HTMLInputElement).name ||
-      (target as HTMLInputElement).name ||
-      target.getAttribute('data-field');
+    const fieldKey = sheetName(
+      formEl.getAttribute('data-field') || (formEl as HTMLInputElement).name || (target as HTMLInputElement).name || '',
+    );
     const secContext =
       (target.closest('[data-section]') as HTMLElement)?.getAttribute('data-section') || undefined;
     const radio = (
@@ -287,9 +297,11 @@ export function useFapPreviewSync({
       radio && radio.name && radio.value
         ? {[radio.name]: clickCount >= 2 ? '' : radio.value}
         : undefined;
+    // A field with no sheet cell leaves the sheet as it is: an input that syncs itself (a master checklist option) keeps its highlight.
+    if (!fieldKey || !cellOf(fieldKey, secContext, extraData)) return;
     // Deferred until the click/focus is over: these handlers run in the capture phase, and updating state there
     // re-renders before the event reaches the input, which undoes a checkbox tick or a select change.
-    if (fieldKey) setTimeout(() => handleTriggerFieldSync(fieldKey, secContext, extraData), 0);
+    setTimeout(() => handleTriggerFieldSync(fieldKey, secContext, extraData), 0);
   };
   const formColumnHandlers = {
     onFocusCapture: (e: React.FocusEvent<HTMLDivElement>) => {

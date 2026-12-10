@@ -24,7 +24,7 @@ export function ArchiveVersionSelector({
           }}
         >
           <span style={{fontSize: 12, fontWeight: 700, color: '#475569'}}>Select Snapshot:</span>
-          <select
+          <select name="archiveSnapshot" aria-label="Select snapshot"
             value={selectedIndex}
             onChange={e => onSelectIndex(Number(e.target.value))}
             style={{padding: '4px 8px', fontSize: 13, borderRadius: 4, border: '1px solid #cbd5e1'}}

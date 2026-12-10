@@ -1,6 +1,6 @@
 /** "When does this run?": one button that says it in words (together with X / its own step) and opens a small panel to change it. */
 import {ChevronDown, Zap} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useRef, useState} from 'react';
 import {placementOptions, type Placement} from '../definition-ops';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';

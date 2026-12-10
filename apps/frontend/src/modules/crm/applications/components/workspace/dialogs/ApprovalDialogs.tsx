@@ -300,7 +300,7 @@ export function ApprovalDecisionDialog() {
                       return (
                         <div key={s.stage} style={{display: 'flex', flexDirection: 'column', gap: 5}}>
                           <label className={`r1-check-card${on ? ' checked' : ''}`}>
-                            <input
+                            <input name={`reopenStage-${s.stage}`}
                               type="checkbox"
                               checked={on}
                               style={{accentColor: '#00285a', width: 15, height: 15}}
@@ -317,7 +317,7 @@ export function ApprovalDecisionDialog() {
                                 const reopensWithStage = !keep.includes(i.id);
                                 return (
                                   <label key={i.id} className={`r1-check-card${reopensWithStage ? ' checked' : ''}`} style={{padding: '8px 10px', fontSize: 12.5}}>
-                                    <input
+                                    <input name={`keepItem-${i.id}`}
                                       type="checkbox"
                                       checked={reopensWithStage}
                                       style={{accentColor: '#00285a', width: 14, height: 14}}
@@ -347,7 +347,7 @@ export function ApprovalDecisionDialog() {
                   <div style={{fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>Which items are affected?</div>
                   <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
                     <label className="r1-check-card checked" style={{cursor: 'default'}}>
-                      <input type="checkbox" checked readOnly style={{accentColor: '#00285a', width: 15, height: 15}} />
+                      <input name="reopenFormData" type="checkbox" checked readOnly style={{accentColor: '#00285a', width: 15, height: 15}} />
                       <span style={{flex: 1}}>{scopeLabel} Form data</span>
                       <span style={{fontSize: 11.5, color: '#64748b', fontWeight: 500}}>Always reopens</span>
                     </label>
@@ -355,7 +355,7 @@ export function ApprovalDecisionDialog() {
                       const on = also.includes(i.id);
                       return (
                         <label key={i.id} className={`r1-check-card${on ? ' checked' : ''}`}>
-                          <input
+                          <input name={`reopenItem-${i.id}`}
                             type="checkbox"
                             checked={on}
                             style={{accentColor: '#00285a', width: 15, height: 15}}
@@ -376,7 +376,7 @@ export function ApprovalDecisionDialog() {
                 <label htmlFor="r1-reject-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
                   Note for Marketing <span style={{color: '#dc2626'}}>*</span>
                 </label>
-                <textarea
+                <textarea name="rejectNote"
                   id="r1-reject-note"
                   className="r1-textarea danger"
                   value={comments || ''}
@@ -430,7 +430,7 @@ export function ApprovalDecisionDialog() {
                 <label htmlFor="r1-approve-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
                   Note <span style={{fontWeight: 500, color: '#64748b'}}>(optional)</span>
                 </label>
-                <textarea
+                <textarea name="approveNote"
                   id="r1-approve-note"
                   className="r1-textarea"
                   value={comments || ''}
@@ -591,7 +591,7 @@ export function SubmitStageDialog() {
             <label htmlFor="r1-submit-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
               Note to approvers <span style={{fontWeight: 500, color: '#64748b'}}>(optional)</span>
             </label>
-            <textarea
+            <textarea name="submitNote"
               id="r1-submit-note"
               className="r1-textarea"
               value={comments || ''}

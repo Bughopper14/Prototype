@@ -82,6 +82,9 @@ export function useDocumentsStudio({
   const [rotation, setRotation] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** Why the last chosen file was not uploaded (type, size or the server), shown in red at the upload box of the document on screen. */
+  const [uploadError, setUploadError] = useState('');
+  useEffect(() => setUploadError(''), [selectedCode]);
   const [pdfZoom, setPdfZoom] = useState<string>('FitH');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
@@ -199,7 +202,9 @@ export function useDocumentsStudio({
     handleDeleteFile,
     handleSaveFapRemarks,
     handleRunFapComparison,
+    refuseFile,
   } = useDocumentFileActions({
+    setUploadError,
     setActiveFileUrl,
     activeFile,
     setActiveFile,
@@ -240,6 +245,8 @@ export function useDocumentsStudio({
     setBusy,
     error,
     setError,
+    uploadError,
+    refuseFile,
     pdfZoom,
     setPdfZoom,
     sidebarCollapsed,

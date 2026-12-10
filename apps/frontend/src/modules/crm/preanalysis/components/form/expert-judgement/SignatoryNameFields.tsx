@@ -6,13 +6,13 @@ import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number}) {
   const {handleUpdateSignatory, triggerSignatorySync, reqMark} = usePreAnalysisContext();
-  const roleKey =
+  const roleCode =
     idx === 0 || /propose/i.test(sig.role)
-      ? 'proposedBy'
+      ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.PROPOSED-BY'
       : idx === 1 || /review/i.test(sig.role)
-        ? 'reviewedBy'
+        ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.REVIEWED-BY'
         : idx === 2 || /approve/i.test(sig.role)
-          ? 'approvedBy'
+          ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.APPROVED-BY'
           : null;
   return (
     <div
@@ -32,10 +32,11 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             marginBottom: '3px',
           }}
         >
-          Full Name :{roleKey ? reqMark(roleKey) : null}
+          Full Name :{roleCode ? reqMark(roleCode) : null}
         </label>
         <EntryInput
           textKind="PERSON_NAME"
+          ariaLabel="Signatory full name"
           value={sig.name}
           onChange={v => handleUpdateSignatory(idx, {name: v})}
           onFocus={() => triggerSignatorySync(idx)}
@@ -51,7 +52,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             borderRadius: '4px',
           }}
         />
-        {roleKey && <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={roleKey} value={sig.name || ''} />}
+        {roleCode && <FieldRuleNote code={roleCode} value={sig.name || ''} />}
       </div>
       <div>
         <label
@@ -66,6 +67,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
           Position / Department :
         </label>
         <EntryInput
+          ariaLabel="Signatory position or department"
           value={sig.position}
           onChange={v => handleUpdateSignatory(idx, {position: v})}
           onFocus={() => triggerSignatorySync(idx)}

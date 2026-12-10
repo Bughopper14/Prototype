@@ -15,6 +15,7 @@ export function TextInput({fieldKey, kind, value, onValueChange, onKeyDown, ...r
   return (
     <input
       {...rest}
+      name={rest.name ?? fieldKey}
       type="text"
       value={value ?? ''}
       onKeyDown={e => {

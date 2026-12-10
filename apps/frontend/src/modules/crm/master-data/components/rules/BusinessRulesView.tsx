@@ -12,6 +12,9 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {
   businessRuleError,
   describeRule,
+  documentFileTypeLabel,
+  KNOWN_DOCUMENT_FILE_TYPES,
+  parseDocumentFileTypes,
   normalizeRuleValue,
   operatorsFor,
   RULE_VALUE_TYPES,
@@ -117,7 +120,7 @@ export function BusinessRulesView({
         <div className="master-table-filters">
           <div className="master-search-box master-table-search">
             <Search size={15} />
-            <input
+            <input name="searchBusinessRules"
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -151,7 +154,14 @@ export function BusinessRulesView({
                     <span>{r.name || '—'}</span>
                   </td>
                   <td className="master-cell-muted">{typeLabel(r.valueType)}</td>
-                  <td>{describeRule(r)}</td>
+                  <td>
+                    {describeRule(r)}
+                    {r.isUploadDefault && (
+                      <span className="master-default-badge" title="Used by every upload whose form field has no file type rule of its own">
+                        Default for all uploads
+                      </span>
+                    )}
+                  </td>
                   <td className={r.usedBy > 0 ? 'master-cell-used' : 'master-cell-muted'}>
                     {r.usedBy} {r.usedBy === 1 ? 'field' : 'fields'}
                   </td>
@@ -243,6 +253,10 @@ function BusinessRuleDrawer({
   const [operatorCode, setOperatorCode] = useState(rule?.operatorCode || '');
   const [value, setValue] = useState(rule?.value || '');
   const [name, setName] = useState(rule?.name || '');
+  const [uploadDefault, setUploadDefault] = useState(!!rule?.isUploadDefault);
+  const fileTypes = valueType === 'FILE' ? parseDocumentFileTypes(value) : [];
+  const toggleFileType = (key: string) =>
+    setValue((fileTypes.includes(key) ? fileTypes.filter(k => k !== key) : [...fileTypes, key]).join(','));
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [touched, setTouched] = useState(false);
@@ -252,7 +266,11 @@ function BusinessRuleDrawer({
 
   function changeType(t: RuleValueType) {
     setValueType(t);
-    if (!operatorsFor(t).some(o => o.code === operatorCode)) setOperatorCode('');
+    const fits = operatorsFor(t);
+    // a file type rule has one operator (Is one of): it is chosen at once
+    if (fits.length === 1) setOperatorCode(fits[0].code);
+    else if (!fits.some(o => o.code === operatorCode)) setOperatorCode('');
+    if (t !== 'FILE') setUploadDefault(false);
     setValue('');
   }
 
@@ -262,7 +280,7 @@ function BusinessRuleDrawer({
     setBusy(true);
     setSubmitError('');
     try {
-      const body = {valueType, operatorCode, value, name};
+      const body = {valueType, operatorCode, value, name, isUploadDefault: valueType === 'FILE' && uploadDefault};
       const saved = rule
         ? await api(`/master-data/business-rules/${rule.id}`, 'PATCH', body)
         : await api('/master-data/business-rules', 'POST', body);
@@ -310,7 +328,7 @@ function BusinessRuleDrawer({
           <div className="master-drawer-body">
             <div className="master-drawer-field">
               <label htmlFor="rule-type">Value type</label>
-              <select
+              <select name="ruleValueType"
                 id="rule-type"
                 value={valueType}
                 disabled={typeLocked}
@@ -330,7 +348,7 @@ function BusinessRuleDrawer({
             </div>
             <div className="master-drawer-field">
               <label htmlFor="rule-operator">Operator</label>
-              <select
+              <select name="ruleOperator"
                 id="rule-operator"
                 value={operatorCode}
                 onChange={e => setOperatorCode(e.target.value)}
@@ -341,14 +359,23 @@ function BusinessRuleDrawer({
                 </option>
                 {operators.map(o => (
                   <option key={o.code} value={o.code}>
-                    {o.code === 'LIKE' ? 'Contains' : `${o.symbol}  ${o.label}`}
+                    {o.code === 'LIKE' ? 'Contains' : o.code === 'IN' ? o.label : `${o.symbol}  ${o.label}`}
                   </option>
                 ))}
               </select>
             </div>
             <div className="master-drawer-field">
-              <label htmlFor="rule-value">Value</label>
-              {valueType === 'NUMBER' ? (
+              <label htmlFor="rule-value">{valueType === 'FILE' ? 'File types' : 'Value'}</label>
+              {valueType === 'FILE' ? (
+                <div id="rule-value" className="master-file-type-grid" role="group" aria-label="File types">
+                  {KNOWN_DOCUMENT_FILE_TYPES.map(t => (
+                    <label key={t.key} className={`master-rule-option ${fileTypes.includes(t.key) ? 'is-picked' : ''}`}>
+                      <input name={`fileType-${t.key}`} type="checkbox" checked={fileTypes.includes(t.key)} onChange={() => toggleFileType(t.key)} />
+                      <span>{documentFileTypeLabel(t.key)}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : valueType === 'NUMBER' ? (
                 <NumberInput
                   id="rule-value"
                   field={RULE_NUMBER}
@@ -359,7 +386,7 @@ function BusinessRuleDrawer({
               ) : valueType === 'DATE' ? (
                 <DateInput id="rule-value" value={value} onValueChange={setValue} />
               ) : (
-                <input
+                <input name="ruleValue"
                   id="rule-value"
                   maxLength={255}
                   value={value}
@@ -372,7 +399,9 @@ function BusinessRuleDrawer({
                   ? 'Compared without case. Quotes around the text are not needed; % is a plain character.'
                   : valueType === 'NUMBER'
                     ? 'Type digits only: a dot or comma starts the decimals.'
-                    : 'A calendar date.'}
+                    : valueType === 'FILE'
+                      ? 'Tick the file types the upload takes. Programs, scripts and web pages are never allowed.'
+                      : 'A calendar date.'}
               </span>
               {!validation && (
                 <span className="master-field-hint">
@@ -384,9 +413,22 @@ function BusinessRuleDrawer({
               )}
               {touched && validation && <span className="master-field-error">{validation}</span>}
             </div>
+            {valueType === 'FILE' && (
+              <div className="master-drawer-field">
+                <label className="master-rule-option">
+                  <input name="ruleUploadDefault" type="checkbox" checked={uploadDefault} onChange={e => setUploadDefault(e.target.checked)} />
+                  <span>Default for all uploads</span>
+                </label>
+                <span className="master-field-hint">
+                  Used by every upload whose form field has no file type rule of its own (document checklist, deeds, inbox, OCR). Only one
+                  rule can be the default: switching it on here switches it off on the other rule. With no active default, uploads take
+                  PDF, PNG or JPG/JPEG.
+                </span>
+              </div>
+            )}
             <div className="master-drawer-field">
               <label htmlFor="rule-name">Name (optional)</label>
-              <input
+              <input name="ruleName"
                 id="rule-name"
                 maxLength={150}
                 value={name}

@@ -2,7 +2,7 @@
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION} from '@liugong/shared';
+import {FORM_SECTION, fieldCodeOf} from '@liugong/shared';
 
 export function BalanceSheetFields({
   canFinance,
@@ -60,12 +60,13 @@ export function BalanceSheetFields({
               }}
             >
               {item.label}
-              <RequiredStar field={item.key} section={FORM_SECTION.FINANCIAL} />
+              <RequiredStar code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)} />
             </label>
             <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
               <NumberInput
                 fieldKey={item.key}
-                data-field={item.key}
+                aria-label={item.label}
+                data-field={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
                 className="input-field"
                 style={{
                   width: 150,
@@ -97,8 +98,7 @@ export function BalanceSheetFields({
               />
               <FieldRuleNote
                 key={`rule-${currentIndex}`}
-                sectionCode={FORM_SECTION.FINANCIAL}
-                fieldKey={item.key}
+                code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
                 value={
                   r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
                     ? ''

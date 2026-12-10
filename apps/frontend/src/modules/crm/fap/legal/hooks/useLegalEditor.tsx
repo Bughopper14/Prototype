@@ -8,9 +8,8 @@ import {isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {saveStakeholderScans} from '@/modules/crm/fap/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/modules/crm/fap/legal/lib/stakeholder-values';
 import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
-import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, safeUUID} from '@liugong/shared';
+import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, fieldCodeOf, safeUUID} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
-import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 export type LegalEditorProps = {
   value: any;
@@ -250,7 +249,7 @@ export function useLegalEditor({
       setFormError('This deed number has already been entered in this application.');
       return false;
     }
-    const deedRequired = (key: string) => isFieldMandatory(mandatoryRules, FORM_SECTION.DEEDS, key);
+    const deedRequired = (key: string) => isFieldMandatory(mandatoryRules, fieldCodeOf(FORM_SECTION.FAP_DEEDS, key));
     if (deedRequired('type') && !deed.type) {
       setFormError('Deed type is mandatory and must be selected.');
       return false;
@@ -521,8 +520,8 @@ export function useLegalEditor({
   );
   // Required deed fields are checked on save against the mandatory rules
   const complete = Boolean(editing && !isDuplicateDeedNumber);
-  const isTypeMandatory = isFieldMandatory(mandatoryRules, FORM_SECTION.DEEDS, 'type');
-  const isRemarksMandatory = isFieldMandatory(mandatoryRules, FORM_SECTION.DEEDS, 'remarks');
+  const isTypeMandatory = isFieldMandatory(mandatoryRules, 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE');
+  const isRemarksMandatory = isFieldMandatory(mandatoryRules, 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARKS');
 
   // Classify deeds into Drafts, Waiting for review, Active deeds, and History
   const {

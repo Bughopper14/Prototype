@@ -98,6 +98,7 @@ export function RoleForm({
         className={`pt-auth-item ${isChecked ? 'is-checked' : ''}`}
       >
         <input
+          name={`authority-${a.id}`}
           type="checkbox"
           checked={isChecked}
           onChange={() => toggleAuth(Number(a.id))}
@@ -134,6 +135,7 @@ export function RoleForm({
         <label className="pt-field">
           <span className="pt-form-label">Application</span>
           <select
+            name="appId"
             className="pt-select"
             value={appId}
             onChange={e => {
@@ -166,6 +168,8 @@ export function RoleForm({
           <div className="pt-auth-search-box">
             <i className="fas fa-search pt-auth-search-icon" />
             <input
+              name="authoritySearch"
+              aria-label="Search authorities"
               type="text"
               className="pt-auth-search-input"
               placeholder="Search authority code or description..."
@@ -185,6 +189,7 @@ export function RoleForm({
           </div>
           {groupByAction && allActionGroups.length > 1 && (
             <select
+              name="actionFilter"
               aria-label="Filter authorities by action"
               className="pt-auth-action-select"
               value={actionFilter}

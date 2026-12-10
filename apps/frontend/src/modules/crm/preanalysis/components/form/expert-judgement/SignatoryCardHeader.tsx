@@ -1,7 +1,7 @@
 /** Role of a signatory and its delete button. */
 import {DeleteEntryButton} from '@/shared/ui/EntryControls';
 import {useMasterData} from '@/shared/master-data';
-import {roleFieldKey, roleLabel} from '@/modules/crm/preanalysis/lib/signatory-roles';
+import {roleFieldCode, roleLabel} from '@/modules/crm/preanalysis/lib/signatory-roles';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 
@@ -57,7 +57,7 @@ export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number
           >
             Role Header:
           </label>
-          <input
+          <input name={`signatoryRole${idx}`} aria-label="Role header"
             type="text"
             value={sig.role}
             onChange={e => handleUpdateSignatory(idx, {role: e.target.value})}
@@ -97,7 +97,7 @@ export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number
                   }}
                 >
                   {role.name.replace(/ by$/i, '')}
-                  {reqMark(roleFieldKey(role.value))}
+                  {reqMark(roleFieldCode(role.value))}
                 </button>
               );
             })}

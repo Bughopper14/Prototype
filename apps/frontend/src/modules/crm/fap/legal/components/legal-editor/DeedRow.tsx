@@ -12,7 +12,11 @@ import {
   getDeedWaitingText,
   isDeedReopened,
 } from '@/modules/crm/fap/legal/lib/deed-approver-labels';
-import {useMandatoryRules} from '@/shared/master-data';
+import {useMandatoryRules, type MandatoryRule} from '@/shared/master-data';
+import {fieldKeyOfCode} from '@liugong/shared';
+
+/** Where the value of a rule's field is saved in the deed or stakeholder data. */
+const ruleKey = (r: MandatoryRule) => fieldKeyOfCode(r.code);
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
@@ -423,14 +427,14 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             const rulesFor = (code: string) =>
               mandatoryRules.filter(r => r.sectionCode === code && r.mandatory && r.enforceable);
             const labelMap = (items: typeof mandatoryRules) =>
-              Object.fromEntries(items.filter(r => r.label).map(r => [r.fieldKey, r.label]));
+              Object.fromEntries(items.filter(r => r.label).map(r => [ruleKey(r), r.label]));
             const deedRules = rulesFor(DEED_SECTION);
-            const stakeholderRules = rulesFor(FORM_SECTION.STAKEHOLDERS);
+            const stakeholderRules = rulesFor(FORM_SECTION.FAP_STAKEHOLDERS);
             const mandatoryGaps = deedMandatoryGaps(
               {...x, stakeholders: stakeholdersList},
               {
-                deedMandatoryKeys: deedRules.map(r => r.fieldKey),
-                stakeholderMandatoryKeys: stakeholderRules.map(r => r.fieldKey),
+                deedMandatoryKeys: deedRules.map(ruleKey),
+                stakeholderMandatoryKeys: stakeholderRules.map(ruleKey),
                 deedLabels: labelMap(deedRules),
                 stakeholderLabels: labelMap(stakeholderRules),
               },

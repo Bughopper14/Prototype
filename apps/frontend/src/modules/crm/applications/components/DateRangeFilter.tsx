@@ -1,7 +1,7 @@
 /** The date filter of a list toolbar: a button that opens quick ranges, From / To and two calendars. Used by the application list and Activity. */
 import '@/modules/crm/applications/components/ApplicationTable.css';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 
 const QUICK_RANGES = [
@@ -304,7 +304,7 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
                   <label className="app-date-input-label">From</label>
                   <div className="app-date-input-wrapper">
                     <Calendar size={12} className="app-date-field-icon" />
-                    <input
+                    <input name="dateFrom" aria-label="From date"
                       type="text"
                       placeholder="DD/MM/YYYY"
                       value={tempFromInput}
@@ -317,7 +317,7 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
                   <label className="app-date-input-label">To</label>
                   <div className="app-date-input-wrapper">
                     <Calendar size={12} className="app-date-field-icon" />
-                    <input
+                    <input name="dateTo" aria-label="To date"
                       type="text"
                       placeholder="DD/MM/YYYY"
                       value={tempToInput}

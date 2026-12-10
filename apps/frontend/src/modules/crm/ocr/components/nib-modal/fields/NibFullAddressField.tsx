@@ -48,7 +48,7 @@ export function NibFullAddressField() {
           </button>
         )}
       </div>
-      <textarea
+      <textarea name="nibFullAddress" aria-label="Full address"
         rows={2}
         value={formData.fullAddress}
         placeholder=""

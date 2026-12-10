@@ -3,7 +3,6 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {Trash2} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function FiscalYearHeader({
   canFinance,
@@ -39,12 +38,13 @@ export function FiscalYearHeader({
         <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
           <span style={{fontSize: '0.8rem', fontWeight: 700, color: '#475569'}}>
             Fiscal Year:
-            <RequiredStar field="fiscalYear" section={FORM_SECTION.FINANCIAL} />
+            <RequiredStar code="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR" />
           </span>
           <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
             <NumberInput
               fieldKey="fiscalYear"
-              data-field="fiscalYear"
+              aria-label="Fiscal year"
+              data-field="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR"
               className="input-field"
               style={{
                 width: 85,
@@ -67,12 +67,7 @@ export function FiscalYearHeader({
                 })
               }
             />
-            <FieldRuleNote
-              key={`rule-${currentIndex}`}
-              sectionCode={FORM_SECTION.FINANCIAL}
-              fieldKey="fiscalYear"
-              value={r.fiscalYear ?? ''}
-            />
+            <FieldRuleNote code="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR" value={r.fiscalYear ?? ''} />
           </div>
         </div>
       </div>

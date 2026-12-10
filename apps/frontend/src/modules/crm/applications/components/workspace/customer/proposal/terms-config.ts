@@ -6,7 +6,9 @@ export type TermsGroupKey =
   | 'termsUnassigned';
 
 export interface TermsFieldConfig {
-  /** Used as the data-field and the id suffix, so the live document can find the field. */
+  /** The master field (crm_master_form_fields.code) of this input: the same in every column, as only the chosen method's column is shown. */
+  code: string;
+  /** Name of this input in the FAP sheet map (fap/lib/field-cells.ts, flRate, slbRate…) and the suffix of its id (fap-form-…); its data-field is the code. */
   dataField: string;
   label: string;
   /** Key under the group that is written. */
@@ -62,10 +64,11 @@ export interface TermsGroupConfig {
 }
 
 const COMMON_TAIL = (p: string): TermsFieldConfig[] => [
-  {dataField: p + 'Rate', label: 'Bunga / Interest Rate', key: 'interestRate'},
-  {dataField: p + 'Tenor', label: 'Jk. Waktu / Tenor', key: 'tenor'},
+  {dataField: p + 'Rate', code: 'FAP-FORM.TERMS-AND-CONDITIONS.INTEREST-RATE', label: 'Bunga / Interest Rate', key: 'interestRate'},
+  {dataField: p + 'Tenor', code: 'FAP-FORM.TERMS-AND-CONDITIONS.TENOR', label: 'Jk. Waktu / Tenor', key: 'tenor'},
   {
     dataField: p + 'Payment',
+    code: 'FAP-FORM.TERMS-AND-CONDITIONS.PAYMENT-METHOD',
     label: 'Cara Pembayaran / Payment Method',
     key: 'paymentMethod',
     options: PAYMENT_METHOD_OPTIONS,
@@ -78,7 +81,7 @@ const purposeField = (
   extra?: Partial<TermsFieldConfig>,
 ): TermsFieldConfig => ({
   dataField,
-  label: 'Working Capital / Investment',
+  code: 'FAP-FORM.TERMS-AND-CONDITIONS.WORKING-CAPITAL-INVESTMENT', label: 'Working Capital / Investment',
   key: 'workingCapitalInvestment',
   options: TERMS_PURPOSE_OPTIONS,
   normalizeValue: normalizeTermsPurpose,
@@ -96,8 +99,8 @@ export const TERMS_GROUPS: TermsGroupConfig[] = [
         alsoWrite: ['workingCapitalInvestment'],
         readKeys: ['workingCapitalInvestment', 'investment'],
       }),
-      {dataField: 'flCurrency', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
-      {dataField: 'flDeposit', label: 'Simpanan Jaminan / Security Deposit', key: 'securityDeposit'},
+      {dataField: 'flCurrency', code: 'FAP-FORM.TERMS-AND-CONDITIONS.CURRENCY', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
+      {dataField: 'flDeposit', code: 'FAP-FORM.TERMS-AND-CONDITIONS.SECURITY-DEPOSIT', label: 'Simpanan Jaminan / Security Deposit', key: 'securityDeposit'},
       ...COMMON_TAIL('fl'),
     ],
   },
@@ -107,8 +110,8 @@ export const TERMS_GROUPS: TermsGroupConfig[] = [
     headerBackground: '#e0f2fe',
     fields: [
       purposeField('slbPurpose'),
-      {dataField: 'slbCurrency', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
-      {dataField: 'slbDeposit', label: 'Simpanan Jaminan / Security Deposit', key: 'securityDeposit'},
+      {dataField: 'slbCurrency', code: 'FAP-FORM.TERMS-AND-CONDITIONS.CURRENCY', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
+      {dataField: 'slbDeposit', code: 'FAP-FORM.TERMS-AND-CONDITIONS.SECURITY-DEPOSIT', label: 'Simpanan Jaminan / Security Deposit', key: 'securityDeposit'},
       ...COMMON_TAIL('slb'),
     ],
   },
@@ -118,8 +121,8 @@ export const TERMS_GROUPS: TermsGroupConfig[] = [
     headerBackground: '#e0f2fe',
     fields: [
       purposeField('ifPurpose'),
-      {dataField: 'ifCurrency', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
-      {dataField: 'ifDownPayment', label: 'Uang Muka / Down Payment', key: 'downPayment'},
+      {dataField: 'ifCurrency', code: 'FAP-FORM.TERMS-AND-CONDITIONS.CURRENCY', label: 'Mata Uang / Currency', key: 'currency', master: 'currency'},
+      {dataField: 'ifDownPayment', code: 'FAP-FORM.TERMS-AND-CONDITIONS.DOWN-PAYMENT', label: 'Uang Muka / Down Payment', key: 'downPayment'},
       ...COMMON_TAIL('if'),
     ],
   },

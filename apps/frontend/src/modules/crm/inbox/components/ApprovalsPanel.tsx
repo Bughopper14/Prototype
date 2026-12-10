@@ -60,7 +60,7 @@ export function ApprovalsPanel({
                 </div>
               </div>
 
-              <textarea
+              <textarea name={`remarks-${key}`} aria-label="Approval remarks"
                 rows={2}
                 className="inbox-remarks-input"
                 placeholder="Remarks (required if rejecting, optional if approving)..."

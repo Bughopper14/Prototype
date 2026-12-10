@@ -49,6 +49,8 @@ export function NibIssueDateField() {
         )}
       </div>
       <DateInput
+        name="nibIssueDate"
+        aria-label="NIB issue date"
         value={formData.tanggalTerbit}
         onValueChange={v => setFormData({...formData, tanggalTerbit: v})}
         style={{

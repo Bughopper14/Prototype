@@ -737,7 +737,7 @@ export function DocumentDeskReviewDrawer({
               Note for {ownerName} <span>- required</span>
             </label>
             <div className="dd-textarea-wrap">
-              <textarea
+              <textarea name="decisionRemarks"
                 id="dd-decision-remarks"
                 className="dd-decision-textarea"
                 rows={4}
@@ -809,7 +809,7 @@ export function DocumentDeskReviewDrawer({
               Note <span>- optional</span>
             </label>
             <div className="dd-textarea-wrap">
-              <textarea
+              <textarea name="decisionRemarks"
                 id="dd-decision-remarks"
                 className="dd-decision-textarea"
                 rows={3}

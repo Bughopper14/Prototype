@@ -4,7 +4,7 @@
  * value that was already there (saved under an older rule) never shows one. The server refuses the same values on save.
  */
 import {api} from '@/shared/lib/api';
-import {fieldRuleError, inputKeyOf, readRuleValue, ruleValueType, type AttachedRule} from '@liugong/shared';
+import {fieldRuleError, readRuleValue, ruleValueType, type AttachedRule} from '@liugong/shared';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 let cache: AttachedRule[] = [];
@@ -29,6 +29,9 @@ export function fetchAttachedRules(): Promise<AttachedRule[]> {
   return inFlight;
 }
 
+/** The rules in memory, outside React (empty until /field-rules answered once). */
+export const currentAttachedRules = () => cache;
+
 /** Re-reads the rules after they were changed in Master Data. */
 export function refreshAttachedRules() {
   inFlight = null;
@@ -50,22 +53,16 @@ export function useAttachedRules(): AttachedRule[] {
   return rules;
 }
 
-/**
- * The rules of one input: by the section code (crm_master_form_sections.code), or by the form code for a form whose keys are unique
- * (Pre-analysis). `key` is the input key; a master key that names the input differently (financingValueProp) is matched too.
- */
-export function rulesOf(rules: AttachedRule[], where: {sectionCode?: string; formCode?: string}, key: string): AttachedRule[] {
-  if (!rules.length || (!where.sectionCode && !where.formCode)) return [];
-  return rules.filter(
-    r => (where.sectionCode ? r.sectionCode === where.sectionCode : r.formCode === where.formCode) && (r.fieldKey === key || inputKeyOf(r.fieldKey) === key),
-  );
+/** The rules of the field `code` (crm_master_form_fields.code, form.section.field). */
+export function rulesOf(rules: AttachedRule[], code: string): AttachedRule[] {
+  return rules.filter(r => r.formFieldCode === code);
 }
 
 /**
  * The rule message for one input, '' until the user changes it. Call `markChanged()` in the change handler before the new value is
  * passed on: the value at that moment is kept as the one that was there, and going back to it clears the message.
  */
-export function useRuleError(rules: AttachedRule[], key: string, value: unknown) {
+export function useRuleError(rules: AttachedRule[], value: unknown) {
   const before = useRef<{value: unknown} | null>(null);
   const [, setMarked] = useState(0);
   const latest = useRef(value);
@@ -76,7 +73,8 @@ export function useRuleError(rules: AttachedRule[], key: string, value: unknown)
     setMarked(n => n + 1);
   }, []);
   if (!rules.length || !before.current) return {error: '', markChanged};
-  const type = ruleValueType(key);
+  const code = rules[0].formFieldCode;
+  const type = ruleValueType(code);
   const unchanged = readRuleValue(type, value) === readRuleValue(type, before.current.value);
-  return {error: unchanged ? '' : fieldRuleError(key, rules, value), markChanged};
+  return {error: unchanged ? '' : fieldRuleError(code, rules, value), markChanged};
 }

@@ -1,6 +1,6 @@
 /** Checks a stakeholder before it is saved: total shares of the deed and the mandatory fields. */
 import {isFieldMandatory} from '@/shared/master-data';
-import {FORM_SECTION, isStakeholderFieldEmpty, stakeholderFields, type Field} from '@liugong/shared';
+import {FORM_SECTION, fieldCodeOf, isStakeholderFieldEmpty, stakeholderFields, type Field} from '@liugong/shared';
 
 export type MissingStakeholderField = {
   key: string;
@@ -21,7 +21,7 @@ export function stakeholderMissingFields({
   mandatoryRules: Parameters<typeof isFieldMandatory>[0];
 }): MissingStakeholderField[] {
   return fields
-    .filter(f => f.required !== false && !f.locked && isFieldMandatory(mandatoryRules, FORM_SECTION.STAKEHOLDERS, f.key))
+    .filter(f => f.required !== false && !f.locked && isFieldMandatory(mandatoryRules, fieldCodeOf(FORM_SECTION.FAP_STAKEHOLDERS, f.key)))
     .filter(f => isStakeholderFieldEmpty(f.key, valToSave?.[f.key]))
     .map(f => ({key: f.key, label: f.label}));
 }

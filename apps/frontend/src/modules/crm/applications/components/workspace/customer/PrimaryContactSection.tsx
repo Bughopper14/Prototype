@@ -48,7 +48,7 @@ export function PrimaryContactSection() {
         value={draft.pic || {}}
         disabled={!canEditCustomerPic}
         section="pic"
-        ruleSection={FORM_SECTION.PIC}
+        ruleSection={FORM_SECTION.FAP_PIC}
         onFieldFocus={k => handleTriggerFieldSync(k, 'pic')}
         activeFieldKey={activeFieldKey}
         onChange={pic => setDraft({...draft, pic})}

@@ -22,7 +22,7 @@ export function NibContactFields() {
         >
           <Mail size={13} color="#2563eb" /> Company Email
         </label>
-        <input
+        <input name="nibEmail" aria-label="Company email"
           type="email"
           value={formData.email}
           placeholder=""
@@ -58,7 +58,7 @@ export function NibContactFields() {
         >
           <Phone size={13} color="#2563eb" /> Phone Number
         </label>
-        <input
+        <input name="nibPhone" aria-label="Phone number"
           type="text"
           value={formData.phone}
           placeholder=""

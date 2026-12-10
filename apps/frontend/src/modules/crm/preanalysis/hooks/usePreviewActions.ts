@@ -1,4 +1,5 @@
 /** What happens when a cell of the live document is clicked. */
+import {findFormElement} from '@/shared/lib/data-field';
 import type {SignatoriesState} from '@/modules/crm/preanalysis/hooks/useSignatories';
 import type {PreAnalysisViewState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisView';
 import type {PreviewSyncState} from '@/modules/crm/preanalysis/hooks/usePreviewSync';
@@ -38,10 +39,11 @@ export function usePreviewActions(
         if (fieldKey === 'proposedBy') lookupKey = 'signatory-0';
         if (fieldKey === 'reviewedBy') lookupKey = 'signatory-1';
         if (fieldKey === 'approvedBy') lookupKey = 'signatory-2';
-        const targetSelector = lookupKey.startsWith('slik-')
-          ? `#preana-form-entity-${lookupKey.replace('slik-', '')}, [data-field="${lookupKey}"]`
-          : `#preana-form-${lookupKey}, [name="${lookupKey}"], [data-field="${lookupKey}"]`;
-        const targetEl = document.querySelector(targetSelector) as HTMLElement;
+        const targetEl = lookupKey.startsWith('slik-')
+          ? document.querySelector<HTMLElement>(
+              `#preana-form-entity-${lookupKey.replace('slik-', '')}, [data-field="${lookupKey}"]`,
+            )
+          : findFormElement(lookupKey, 'preana-form-');
         if (targetEl) {
           targetEl.scrollIntoView({behavior: 'smooth', block: 'center'});
           highlightElement(targetEl);

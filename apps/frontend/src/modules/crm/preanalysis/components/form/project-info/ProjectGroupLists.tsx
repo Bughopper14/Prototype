@@ -10,7 +10,7 @@ export function ProjectGroupLists() {
       {/* CURRENT PROJECT */}
       <ProjectGroupListEditor
         title="Current Project"
-        dataField="currentProjects"
+        dataField="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.CURRENT-PROJECTS"
         subtitle="Currently active ongoing projects"
         groups={ensureProjectGroups(data.currentProjects)}
         onChange={newGroups => updateField('currentProjects', newGroups)}
@@ -20,7 +20,7 @@ export function ProjectGroupLists() {
       {/* HISTORY PROJECT */}
       <ProjectGroupListEditor
         title="History Project"
-        dataField="historyProjects"
+        dataField="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.HISTORY-PROJECTS"
         subtitle="Historical completed projects"
         groups={ensureProjectGroups(data.historyProjects)}
         onChange={newGroups => updateField('historyProjects', newGroups)}
@@ -30,7 +30,7 @@ export function ProjectGroupLists() {
       {/* INVESTMENT PROJECT PLAN */}
       <ProjectGroupListEditor
         title="Investment Project Plan"
-        dataField="investmentProjectPlans"
+        dataField="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.INVESTMENT-PROJECT-PLANS"
         subtitle="Future project pipeline & investment plans"
         groups={ensureProjectGroups(data.investmentProjectPlans)}
         onChange={newGroups => updateField('investmentProjectPlans', newGroups)}

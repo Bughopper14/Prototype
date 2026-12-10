@@ -48,7 +48,7 @@ export function NibCompanyNameField() {
           </button>
         )}
       </div>
-      <input
+      <input name="nibCompanyName" aria-label="Company name"
         type="text"
         value={formData.companyName}
         placeholder=""

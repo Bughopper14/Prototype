@@ -1,21 +1,21 @@
-/** Reading the QA document chosen or dropped: only the file types of ALLOWED_DOCUMENT_FILE_TYPES (backend .env), the list every other upload uses.
- * A refused file gives `error`, shown in red right under the upload (no toast). */
+/** Reading the QA document chosen or dropped: the file types of the QA field's file-type business rule (else the default rule) and the
+ * upload size limit. A refused file gives `error`, shown in red right under the upload (no toast). */
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
-import {detectDocumentFileType, documentAcceptAttr, formatDocumentFileTypes} from '@liugong/shared';
+import {useUploadRules} from '@/shared/master-data';
+import {UPLOAD_FIELD} from '@liugong/shared';
 import {useState} from 'react';
 
 export function useQaFilePick() {
   const {setData, scrollToPreviewElement} = usePreAnalysisContext();
   const [error, setError] = useState('');
-  const allowed = useAllowedDocumentFileTypes();
+  const upload = useUploadRules(UPLOAD_FIELD.QA_DOCUMENT);
 
   const pick = (file?: File | null) => {
     if (!file) return;
-    // a dropped file skips the accept filter of the picker: the type is checked here, the server checks the content again on save
-    const type = detectDocumentFileType(file.name, file.type);
-    if (!type || !allowed.includes(type)) {
-      setError(`${file.name} was not attached: only ${formatDocumentFileTypes(allowed)} files are allowed.`);
+    // a dropped file skips the accept filter of the picker: type and size are checked here, the server checks the content again on save
+    const refused = upload.check(file);
+    if (refused) {
+      setError(refused);
       return;
     }
     setError('');
@@ -33,5 +33,5 @@ export function useQaFilePick() {
     reader.readAsDataURL(file);
   };
 
-  return {accept: documentAcceptAttr(allowed), typesText: formatDocumentFileTypes(allowed), pick, error};
+  return {accept: upload.accept, typesText: upload.hint, pick, error};
 }

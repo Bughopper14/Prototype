@@ -7,7 +7,6 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {useMasterData} from '@/shared/master-data';
 import {resolveFinancingMethodGroup} from '@liugong/shared';
 import {FileText} from 'lucide-react';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function FacilityProposedCard() {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
@@ -46,16 +45,16 @@ export function FacilityProposedCard() {
       >
         <div
           className="field-group"
-          data-field="financingMethod"
+          data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-METHOD"
           style={{display: 'flex', flexDirection: 'column'}}
         >
           <label className="field-label">
             Cara Pembiayaan / Financing Method
-            <RequiredStar field="financingMethod" section={FORM_SECTION.PROPOSAL} />
+            <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.FINANCING-METHOD" />
           </label>
           <ClearableSelect
             id="fap-form-financingMethod"
-            dataField="financingMethod"
+            dataField="FAP-FORM.FACILITY-PROPOSED.FINANCING-METHOD"
             className="field-input"
             style={{width: '100%', maxWidth: '280px', boxSizing: 'border-box'}}
             value={draft.financingProposal?.facilityProposed?.financingMethod || ''}
@@ -96,17 +95,14 @@ export function FacilityProposedCard() {
               });
             }}
           />
-          <FieldRuleNote
-            sectionCode={FORM_SECTION.PROPOSAL}
-            fieldKey="financingMethod"
-            value={draft.financingProposal?.facilityProposed?.financingMethod || ''}
+          <FieldRuleNote code="FAP-FORM.FACILITY-PROPOSED.FINANCING-METHOD" value={draft.financingProposal?.facilityProposed?.financingMethod || ''}
           />
         </div>
 
-        <div className="field-group" data-field="financingValueProp">
+        <div className="field-group" data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE">
           <label className="field-label">
             Nilai Pembiayaan / Financing Value
-            <RequiredStar field="financingValueProp" section={FORM_SECTION.PROPOSAL} />
+            <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE" />
           </label>
           <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
             <div
@@ -129,7 +125,7 @@ export function FacilityProposedCard() {
                       <button
                         key={c}
                         type="button"
-                        data-field="currencyChoice"
+                        data-field="FAP-FORM.FACILITY-PROPOSED.CURRENCY-CHOICE"
                         title={!x.active ? `${c} (Inactive)` : undefined}
                         disabled={!canProposal}
                         onClick={() => {
@@ -187,12 +183,13 @@ export function FacilityProposedCard() {
                   });
               })()}
             </div>
-            <RequiredStar field="currencyChoice" section={FORM_SECTION.PROPOSAL} />
+            <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.CURRENCY-CHOICE" />
             <div style={{flex: 1, display: 'flex', flexDirection: 'column'}}>
               <NumberInput
                 fieldKey="financingValue"
+                aria-label="Financing value"
                 id="fap-form-financingValueProp"
-                data-field="financingValueProp"
+                data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE"
                 className="field-input"
                 style={{flex: 1}}
                 value={draft.financingProposal?.facilityProposed?.financingValue || ''}
@@ -211,32 +208,26 @@ export function FacilityProposedCard() {
                   }))
                 }
               />
-              <FieldRuleNote
-                sectionCode={FORM_SECTION.PROPOSAL}
-                fieldKey="financingValueProp"
-                value={draft.financingProposal?.facilityProposed?.financingValue || ''}
+              <FieldRuleNote code="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE" value={draft.financingProposal?.facilityProposed?.financingValue || ''}
               />
             </div>
           </div>
-          <FieldRuleNote
-            sectionCode={FORM_SECTION.PROPOSAL}
-            fieldKey="currencyChoice"
-            value={draft.financingProposal?.facilityProposed?.currencyChoice || ''}
+          <FieldRuleNote code="FAP-FORM.FACILITY-PROPOSED.CURRENCY-CHOICE" value={draft.financingProposal?.facilityProposed?.currencyChoice || ''}
           />
         </div>
 
         <div
           className="field-group"
-          data-field="applicationSource"
+          data-field="FAP-FORM.FACILITY-PROPOSED.APPLICATION-SOURCE"
           style={{display: 'flex', flexDirection: 'column'}}
         >
           <label className="field-label">
             Application Source
-            <RequiredStar field="applicationSource" section={FORM_SECTION.PROPOSAL} />
+            <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.APPLICATION-SOURCE" />
           </label>
           <ClearableSelect
             id="fap-form-applicationSource"
-            dataField="applicationSource"
+            dataField="FAP-FORM.FACILITY-PROPOSED.APPLICATION-SOURCE"
             className="field-input"
             style={{width: '100%', maxWidth: '280px', boxSizing: 'border-box'}}
             value={
@@ -281,10 +272,7 @@ export function FacilityProposedCard() {
               }));
             }}
           />
-          <FieldRuleNote
-            sectionCode={FORM_SECTION.PROPOSAL}
-            fieldKey="applicationSource"
-            value={
+          <FieldRuleNote code="FAP-FORM.FACILITY-PROPOSED.APPLICATION-SOURCE" value={
               draft.financingProposal?.facilityProposed?.applicationSource ||
               draft.proposal?.applicationSource ||
               ''

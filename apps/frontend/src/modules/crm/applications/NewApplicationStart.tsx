@@ -220,7 +220,7 @@ function MarketingPicPicker({
         <div className="na-popover na-pic-pop">
           <div className="na-pop-search">
             <Search size={14} />
-            <input
+            <input name="picMarketingSearch"
               ref={searchRef}
               type="text"
               value={q}
@@ -348,7 +348,7 @@ function ExistingCustomerField({
     <div className="na-picker" ref={boxRef}>
       <div className={`na-search-input-wrap ${open ? 'is-open' : ''} ${hasError ? 'is-invalid' : ''}`}>
         <Search size={15} className="na-search-lead" />
-        <input
+        <input name="customerSearch"
           ref={inputRef}
           type="text"
           role="combobox"
@@ -670,7 +670,7 @@ export function NewApplicationModal({
                     Company name<i className="na-req">*</i>
                   </span>
                 </label>
-                <input
+                <input name="companyName"
                   ref={companyInputRef}
                   id="na-company-name"
                   type="text"

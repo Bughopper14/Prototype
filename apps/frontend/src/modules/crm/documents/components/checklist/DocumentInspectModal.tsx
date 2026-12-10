@@ -1,7 +1,7 @@
 import {PdfPageCanvas} from '@/modules/crm/documents/components/checklist/PdfPageCanvas';
 import {ApprovalChain} from '@/modules/crm/applications/components/workspace/ApprovalChain';
 import {ReopenedDetails} from '@/modules/crm/applications/components/workspace/ReopenedNotice';
-import {documentApproval, fileSteps, keptApproved, openedAgain, rejectedPart, reopenCauses, stageTitle} from '@/modules/crm/applications/components/workspace/approval-shared';
+import {documentApproval, fileSteps, keptApproved, openedAgain, reopenCauses, stageTitle} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {SubmitApprovalConfirmModal} from '@/modules/crm/documents/components/checklist/SubmitApprovalConfirmModal';
 import {downloadChecklistZip} from '@/modules/crm/documents/lib/download-zip';
 import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
