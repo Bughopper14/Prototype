@@ -3,7 +3,7 @@
  * a stage. The workflow does not build approvals: it points at ONE master approval (made in Master approval, with its levels and the
  * authority of each level). The same approval can be used in many places. Only a place flagged is_approval in the masters can have one.
  */
-import {Check, ChevronDown, Plus, ShieldCheck, Trash2} from 'lucide-react';
+import {Check, ChevronDown, Plus, Search} from 'lucide-react';
 import {useState} from 'react';
 import {Modal} from '@/shared/ui/Modal';
 import {approverLabel, type ApprovalAssignment, type Catalog, type Definition, type MasterApproval} from '../api';
@@ -67,29 +67,48 @@ export function canHaveApproval(def: Definition, catalog: Catalog, t: ApprovalTa
   return !!catalog.documents.find(d => d.code === t.documentCode);
 }
 
-/** The steps of an approval: 1, 2, each with the authorities that must approve it. Shown only when asked for. */
+/** The steps of an approval: Level 1, Level 2, each with vertically stacked pill chips and a `same time` bracket when > 1. */
 function StepsList({approval}: {approval: MasterApproval}) {
   return (
-    <ol className="wf-steps">
+    <div className="wf-pick-levels inline">
       {levelsOf(approval).map((layer, i) => (
-        <li key={layer.levelNo}>
-          <span className="wf-apl-order">{i + 1}</span>
-          <div className="wf-apl-chips">
-            {layer.authorities.map(a => (
-              <span key={a} className="wf-apl-chip">
-                {a}
+        <div key={layer.levelNo} className="wf-pick-level-row">
+          <span className="wf-pick-level-num">Level {i + 1}</span>
+          <div className="wf-pick-level-group">
+            <div className="wf-pick-level-chips">
+              {layer.authorities.map(a => (
+                <span key={a} className="wf-pick-level-chip">
+                  {a}
+                </span>
+              ))}
+            </div>
+            {layer.authorities.length > 1 && (
+              <span className="wf-step-sametime">
+                <span className="wf-step-bracket" aria-hidden="true" />
+                same time
               </span>
-            ))}
+            )}
           </div>
-        </li>
+        </div>
       ))}
-    </ol>
+    </div>
   );
 }
 
+export function approvalSummary(approval: MasterApproval): string {
+  const layers = levelsOf(approval).map(layer => {
+    const a = layer.authorities;
+    if (a.length <= 1) return a[0] ?? '';
+    if (a.length === 2) return `${a[0]} dan ${a[1]}`;
+    return `${a.slice(0, -1).join(', ')} dan ${a[a.length - 1]}`;
+  }).filter(Boolean);
+  if (layers.length <= 1) return layers[0] ?? '';
+  return `${layers.slice(0, -1).join(', ')}, lalu ${layers[layers.length - 1]}`;
+}
+
 /**
- * The approval of ONE place, in the box the workflow editor always had: a header, then a wide dashed "+ Add approval layer" button; once an approval is
- * chosen the box shows its name and steps, with "Change approval" and a trash button that removes it. No switches.
+ * The approval of ONE place: clean row showing its label, assigned approval + approver chain summary (with expandable steps),
+ * and Change / Remove or + Add approval layer actions.
  */
 export function ApprovalList({def, setDef, catalog, locked, target, title}: {def: Definition; setDef: (d: Definition) => void; catalog: Catalog; locked: boolean; target: ApprovalTarget; title?: string}) {
   const [open, setOpen] = useState(false);
@@ -100,44 +119,50 @@ export function ApprovalList({def, setDef, catalog, locked, target, title}: {def
   if (locked && !mine) return null;
   if (!eligible && !mine) return null;
 
+  const stepCount = approval ? levelsOf(approval).length : 0;
+
   return (
     <div className={`wf-apl ${mine ? 'has' : ''}`}>
-      <div className="wf-apl-head">
-        <ShieldCheck size={16} />
-        <b>{title ?? 'Approval'}</b>
-        {!mine && <small>nobody has to approve {WORD[target.scope]}</small>}
-      </div>
-      {mine && (
-        <div className="wf-apl-chosen">
-          <button type="button" className="wf-apl-chosen-head" aria-expanded={steps} disabled={!approval} onClick={() => setSteps(!steps)}>
-            <b>{approval ? approval.name : mine.approvalCode ? 'This approval no longer exists' : 'Not chosen yet'}</b>
-            {approval && (
-              <span>
-                {levelsOf(approval).length} step{levelsOf(approval).length === 1 ? '' : 's'} <ChevronDown size={14} className={steps ? 'up' : ''} />
-              </span>
-            )}
-          </button>
-          {approval && steps && <StepsList approval={approval} />}
-        </div>
-      )}
-      <div style={{display: 'flex', gap: 8, alignItems: 'stretch'}}>
-        <button type="button" className="wf-apl-add" style={{flex: 1}} onClick={() => setOpen(true)}>
-          {!mine ? (
+      <div className="wf-apl-label">{title ?? 'Approval'}</div>
+      <div className="wf-apl-row">
+        <div className="wf-apl-info">
+          {mine ? (
             <>
-              <Plus size={15} /> Add approval layer
+              <div className="wf-apl-name">
+                {approval ? approval.name : mine.approvalCode ? 'This approval no longer exists' : 'Not chosen yet'}
+              </div>
+              {approval && (
+                <button type="button" className="wf-apl-steps-btn" aria-expanded={steps} onClick={() => setSteps(!steps)}>
+                  {stepCount} step{stepCount === 1 ? '' : 's'} <ChevronDown size={13} className={steps ? 'up' : ''} />
+                </button>
+              )}
             </>
-          ) : locked ? (
-            'View approval'
           ) : (
-            'Change approval'
+            <div className="wf-apl-nobody">Nobody has to approve {WORD[target.scope]}</div>
           )}
-        </button>
-        {mine && !locked && (
-          <button type="button" className="wf-icon-btn danger" aria-label="Remove the approval" title="Remove the approval" onClick={() => setDef(setApproval(def, target, null))}>
-            <Trash2 size={18} />
-          </button>
-        )}
+        </div>
+        <div className="wf-apl-actions">
+          {mine ? (
+            <>
+              <button type="button" className="wf-apl-link primary" onClick={() => setOpen(true)}>
+                {locked ? 'View' : 'Change'}
+              </button>
+              {!locked && (
+                <button type="button" className="wf-apl-link muted" onClick={() => setDef(setApproval(def, target, null))}>
+                  Remove
+                </button>
+              )}
+            </>
+          ) : (
+            !locked && (
+              <button type="button" className="wf-apl-link add" onClick={() => setOpen(true)}>
+                <Plus size={14} /> Add approval layer
+              </button>
+            )
+          )}
+        </div>
       </div>
+      {mine && approval && steps && <StepsList approval={approval} />}
       {open && <ApprovalPicker def={def} setDef={setDef} catalog={catalog} locked={locked} target={target} onClose={() => setOpen(false)} />}
     </div>
   );
@@ -145,9 +170,9 @@ export function ApprovalList({def, setDef, catalog, locked, target, title}: {def
 
 /** Choosing the master approval of one place: a list of names; click one to choose it. The steps of an approval open with the small arrow. */
 function ApprovalPicker({def, setDef, catalog, locked, target, onClose}: {def: Definition; setDef: (d: Definition) => void; catalog: Catalog; locked: boolean; target: ApprovalTarget; onClose: () => void}) {
-  const [q, setQ] = useState('');
-  const [shown, setShown] = useState<string | null>(null);
   const mine = approvalOf(def, target);
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState<string | null>(mine?.approvalCode ?? null);
   const list = catalog.approvals.filter(a => !q.trim() || `${a.name} ${a.levels.map(approverLabel).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()));
   const pick = (code: string) => {
     if (locked) return;
@@ -157,11 +182,17 @@ function ApprovalPicker({def, setDef, catalog, locked, target, onClose}: {def: D
   return (
     <Modal title="Choose an approval" onClose={onClose} className="wf-apl-modal">
       <div className="wf-apl-modal-body">
-        <input name="approvalSearch" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search an approval or an authority…" aria-label="Search approvals" autoFocus />
+        <p className="wf-pick-sub">Pick who approves. Choosing one applies it right away.</p>
+        <label className="wf-pick-search">
+          <Search size={16} />
+          <input name="approvalSearch" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search an approval or an authority…" aria-label="Search approvals" autoFocus />
+        </label>
         {!catalog.approvals.length && <p className="wf-apl-warn block">No approval exists yet. Make one in Master Approval first.</p>}
         <ul className="wf-pick">
           {list.map(a => {
             const chosen = mine?.approvalCode === a.code;
+            const layers = levelsOf(a);
+            const isOpen = shown === a.code;
             return (
               <li key={a.code} className={chosen ? 'on' : ''}>
                 <div className="wf-pick-row">
@@ -170,15 +201,15 @@ function ApprovalPicker({def, setDef, catalog, locked, target, onClose}: {def: D
                       {chosen && <Check size={12} />}
                     </span>
                     <b>{a.name}</b>
-                    <small>
-                      {levelsOf(a).length} step{levelsOf(a).length === 1 ? '' : 's'}
-                    </small>
                   </button>
-                  <button type="button" className="wf-pick-toggle" aria-expanded={shown === a.code} aria-label="Show the steps" title="Show the steps" onClick={() => setShown(shown === a.code ? null : a.code)}>
-                    <ChevronDown size={16} className={shown === a.code ? 'up' : ''} />
+                  <button type="button" className="wf-pick-toggle" aria-expanded={isOpen} aria-label="Show the steps" title="Show the steps" onClick={() => setShown(isOpen ? null : a.code)}>
+                    <span>
+                      {layers.length} step{layers.length === 1 ? '' : 's'}
+                    </span>
+                    <ChevronDown size={15} className={isOpen ? 'up' : ''} />
                   </button>
                 </div>
-                {shown === a.code && <StepsList approval={a} />}
+                {isOpen && <StepsList approval={a} />}
               </li>
             );
           })}
