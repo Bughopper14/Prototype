@@ -6,8 +6,8 @@ import {refreshMandatoryRules} from '@/shared/master-data';
 import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
-import {Check, Plus, Zap, AlertCircle, X} from 'lucide-react';
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {Check, Plus, AlertCircle, X} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
@@ -38,7 +38,7 @@ const formatSavedDate = (iso: string | null) => {
   return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
 };
 
-/** Numbered workflow steps with stage pills; stages in the same step show a lightning icon and "together". */
+/** Numbered workflow steps with vertical stage names; stages in the same step show a bracket and "same time". */
 function StepsSummary({flow}: {flow: Flow}) {
   const steps = useMemo(() => {
     const out: {order: number; stages: {name: string; toneIdx: number}[]}[] = [];
@@ -59,30 +59,21 @@ function StepsSummary({flow}: {flow: Flow}) {
       {steps.map((step, si) => {
         const together = step.stages.length > 1;
         return (
-          <div key={step.order} className="wf-step-line">
-            <span className="wf-step-num" style={{
-              background: STAGE_CHIP_TONES[si % STAGE_CHIP_TONES.length].bg,
-              color: STAGE_CHIP_TONES[si % STAGE_CHIP_TONES.length].text,
-            }}>
-              {si + 1}
-            </span>
+          <div key={step.order} className={`wf-step-line ${si < steps.length - 1 ? 'has-next' : ''}`}>
+            <span className="wf-step-num">{si + 1}</span>
             <div className="wf-step-stages">
-              {step.stages.map((st, idx) => {
-                const tone = STAGE_CHIP_TONES[st.toneIdx];
-                return (
-                  <Fragment key={`${st.name}-${idx}`}>
-                    {idx > 0 && <Zap size={12} className="wf-step-zap" aria-hidden="true" />}
-                    <span
-                      className="wf-stage-pill"
-                      style={{background: tone.bg, borderColor: tone.border, color: tone.text}}
-                    >
-                      {st.name}
-                    </span>
-                  </Fragment>
-                );
-              })}
-              {together && <span className="wf-step-together">together</span>}
+              {step.stages.map((st, idx) => (
+                <span key={`${st.name}-${idx}`} className="wf-stage-name">
+                  {st.name}
+                </span>
+              ))}
             </div>
+            {together && (
+              <span className="wf-step-sametime">
+                <span className="wf-step-bracket" aria-hidden="true" />
+                same time
+              </span>
+            )}
           </div>
         );
       })}
@@ -309,7 +300,7 @@ function WorkflowListSkeleton({
           <span>STEPS &amp; STAGES</span>
           <span>APPLICATIONS</span>
           <span>LAST SAVED</span>
-          <span className="wf-th-actions">ACTIONS</span>
+          <span className="wf-th-actions" aria-label="Actions" />
         </div>
         {[1, 2, 3].map(i => (
           <div key={i} className="wf-table-row wf-skel-row">
@@ -494,7 +485,7 @@ function WorkflowList({
           <span>STEPS &amp; STAGES</span>
           <span>APPLICATIONS</span>
           <span>LAST SAVED</span>
-          <span className="wf-th-actions">ACTIONS</span>
+          <span className="wf-th-actions" aria-label="Actions" />
         </div>
 
         {shown.length === 0 ? (
@@ -526,48 +517,42 @@ function WorkflowList({
 
                 <div className="wf-col-apps">
                   <span className="wf-metric-val">{appCount}</span>
-                  <span className="wf-metric-sub">{appCount > 0 ? 'running' : 'none running'}</span>
                 </div>
 
                 <div className="wf-col-saved">
                   <span className="wf-metric-val">{formatSavedDate(w.frozenAt)}</span>
-                  <span className="wf-metric-sub">
-                    {w.freezeVersion ? `version ${w.freezeVersion}` : 'draft'}
-                  </span>
                 </div>
 
                 <div className="wf-col-actions">
-                  <div className="wf-action-row">
-                    <button type="button" className="wf-action-btn navy" onClick={() => setHistory(w)}>
-                      History
+                  <button type="button" className="wf-action-btn navy" onClick={() => setHistory(w)}>
+                    History
+                  </button>
+                  {canEdit && w.isActive && (
+                    <button type="button" className="wf-action-btn danger" onClick={() => deactivate(w)}>
+                      Switch off
                     </button>
-                    {canEdit && w.isActive && (
-                      <button type="button" className="wf-action-btn danger" onClick={() => deactivate(w)}>
-                        Switch off
+                  )}
+                  {canEdit && !w.isActive && (
+                    <>
+                      <button
+                        type="button"
+                        className="wf-action-btn danger"
+                        onClick={() => remove(w)}
+                        title="Delete this workflow (its versions stay)"
+                      >
+                        Delete
                       </button>
-                    )}
-                    {canEdit && !w.isActive && (
-                      <>
-                        <button
-                          type="button"
-                          className="wf-action-btn danger"
-                          onClick={() => remove(w)}
-                          title="Delete this workflow (its versions stay)"
-                        >
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="wf-action-btn green"
-                          onClick={() => activate(w)}
-                          disabled={stageCount === 0}
-                          title={stageCount === 0 ? 'Add at least one stage first' : undefined}
-                        >
-                          Set active
-                        </button>
-                      </>
-                    )}
-                  </div>
+                      <button
+                        type="button"
+                        className="wf-action-btn green"
+                        onClick={() => activate(w)}
+                        disabled={stageCount === 0}
+                        title={stageCount === 0 ? 'Add at least one stage first' : undefined}
+                      >
+                        Set active
+                      </button>
+                    </>
+                  )}
                   <button type="button" className="wf-manage-btn" onClick={() => onOpen(w.id)}>
                     {canEdit ? 'Manage steps & stages' : 'See details'} ({stageCount})
                   </button>
