@@ -1,5 +1,5 @@
-import {ShieldCheck} from 'lucide-react';
-import {useCallback, useState} from 'react';
+import {ShieldCheck, Zap} from 'lucide-react';
+import {useCallback, useEffect, useState} from 'react';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
 import {ApplicationsDialog} from '@/shared/ui/ApplicationsDialog';
 import {Modal} from '@/shared/ui/Modal';
@@ -67,9 +67,9 @@ export function WorkflowHistory({workflowId, rows}: {workflowId: string; rows: W
           onViewApplications={setAppsOf}
           facts={v => (
             <span>
-              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'}, {v.counts.fields} field
-              {v.counts.fields === 1 ? '' : 's'}, {v.counts.documents} document
-              {v.counts.documents === 1 ? '' : 's'}, {v.counts.approvals} approval
+              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'} · {v.counts.fields} field
+              {v.counts.fields === 1 ? '' : 's'} · {v.counts.documents} document
+              {v.counts.documents === 1 ? '' : 's'} · {v.counts.approvals} approval
               {v.counts.approvals === 1 ? '' : 's'}
             </span>
           )}
@@ -252,6 +252,9 @@ function Overview({
   steps.sort((a, b) => a.order - b.order);
   return (
     <div className="vo">
+      <p className="vt-muted" style={{margin: '0 0 10px', fontSize: 13}}>
+        How an application moves through version {v.freeze.freezeVersion}
+      </p>
       <div className="vo-flow">
         <span className="vo-end">Start</span>
         {steps.map((step, si) => (
@@ -274,29 +277,40 @@ function Overview({
                   <section key={g.code} className="vo-group">
                     <header>
                       <b>{g.name}</b>
-                      {gap && <ShieldCheck size={13} aria-label="The whole group needs an approval" />}
+                      {gap && (
+                        <span className="vo-group-ap" style={{display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#15803d', fontWeight: 600}}>
+                          <ShieldCheck size={13} aria-label="The whole group needs an approval" /> whole group approved
+                        </span>
+                      )}
                     </header>
                     {tiers.map((tier, ti) => (
                       <div key={ti} className={`vo-tier ${tier.length > 1 ? 'parallel' : ''}`}>
-                        {tier.map(s => {
+                        {tier.map((s, idx) => {
                           const ap = v.approvals.filter(
                             a => a.scope !== 'GROUP' && a.stageCode === s.code,
                           ).length;
                           return (
-                            <button
-                              key={s.code}
-                              type="button"
-                              className={`vo-stage ${picked === s.code ? 'on' : ''}`}
-                              aria-pressed={picked === s.code}
-                              onClick={() => onPick(picked === s.code ? null : s.code)}
-                            >
-                              <span>{s.name}</span>
-                              {ap > 0 && (
-                                <i title={`${ap} approval${ap === 1 ? '' : 's'}`}>
-                                  <ShieldCheck size={12} /> {ap}
-                                </i>
-                              )}
-                            </button>
+                            <div key={s.code} style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+                              {idx > 0 && <Zap size={13} style={{color: '#7c3aed', flexShrink: 0}} aria-hidden />}
+                              <button
+                                type="button"
+                                className={`vo-stage ${picked === s.code ? 'on' : ''}`}
+                                aria-pressed={picked === s.code}
+                                onClick={() => onPick(picked === s.code ? null : s.code)}
+                              >
+                                <span>{s.name}</span>
+                                {ap > 0 && (
+                                  <i title={`${ap} approval${ap === 1 ? '' : 's'}`}>
+                                    <ShieldCheck size={12} /> {ap} approval{ap === 1 ? '' : 's'}
+                                  </i>
+                                )}
+                                {s.departmentCode && (
+                                  <small style={{fontSize: 10, opacity: 0.75, letterSpacing: '0.03em'}}>
+                                    {s.departmentCode}
+                                  </small>
+                                )}
+                              </button>
+                            </div>
                           );
                         })}
                       </div>

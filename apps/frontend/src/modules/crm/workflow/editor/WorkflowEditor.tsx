@@ -12,11 +12,12 @@ import {
   ListChecks,
   Plus,
   Power,
-  Save,
+  PowerOff,
   ShieldCheck,
   Trash2,
   XCircle,
   Zap,
+  X,
 } from 'lucide-react';
 import {Fragment, useCallback, useEffect, useState} from 'react';
 import {useSearchParams} from 'react-router';
@@ -173,6 +174,22 @@ export function WorkflowEditor({
     }
   }
 
+  async function deactivate() {
+    if (!workflow) return;
+    if (!(await confirmAsk({title: 'Switch workflow off', message: 'New applications cannot be created until another workflow is set active. Running applications are not affected.', confirmLabel: 'Switch off', tone: 'danger', icon: 'off'}))) return;
+    setBusy(true);
+    try {
+      await workflowApi.deactivate(id);
+      void refreshMandatoryRules();
+      notify(`${workflow.name} switched off`);
+      await load();
+    } catch (e: any) {
+      notify(e.message || 'Could not switch off', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openHistory() {
     try {
       setHistory(await workflowApi.history(id));
@@ -229,35 +246,40 @@ export function WorkflowEditor({
   return (
     <div className="wf-editor">
       <header className="wf-bar">
-        <button type="button" className="wf-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
-          <ArrowLeft size={18} /> Workflows
+        <button type="button" className="wf-btn wf-back-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
+          <ArrowLeft size={15} /> Workflows
         </button>
+        <span className="wf-bar-sep" aria-hidden="true" />
         <div className="wf-title">
           <div className="wf-title-row">
-          {canEdit ? (
-            <input name="workflowTitle" className="wf-title-input" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
-          ) : (
-            <h2 className="wf-title-text">{workflow.name}</h2>
-          )}
-          <span className={`wf-badge ${workflow.isActive ? 'active' : 'inactive'}`}>{workflow.isActive ? 'Active' : 'Not active'}</span>
+            {canEdit ? (
+              <input name="workflowTitle" className="wf-title-input" size={Math.max(16, name.length || 16)} value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
+            ) : (
+              <h2 className="wf-title-text">{workflow.name}</h2>
+            )}
+            <span className={`wf-badge ${workflow.isActive ? 'active' : 'inactive'}`}>{workflow.isActive ? 'Active' : 'Not active'}</span>
           </div>
         </div>
         <span className="wf-spacer" />
         <span className="wf-info" title="The newest version and the number of applications that run on this workflow">
-          <span>v{workflow.freezeVersion ?? 0}</span>
-          <span>{workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}</span>
+          v{workflow.freezeVersion ?? 0} · {workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}
         </span>
-        <button type="button" className="wf-btn" onClick={openHistory}>
-          <History size={18} /> History
+        <button type="button" className="wf-btn wf-bar-btn" onClick={openHistory}>
+          <History size={15} /> History
         </button>
         {canEdit && !workflow.isActive && (
-          <button type="button" className="wf-btn" disabled={busy || saving} onClick={activate}>
-            <Power size={18} /> Set active
+          <button type="button" className="wf-btn wf-bar-btn green" disabled={busy || saving} onClick={activate}>
+            <Power size={15} /> Set active
+          </button>
+        )}
+        {canEdit && workflow.isActive && (
+          <button type="button" className="wf-btn wf-bar-btn danger" disabled={busy || saving} onClick={deactivate}>
+            <PowerOff size={15} /> Switch off
           </button>
         )}
         {!locked && (
-          <button type="button" className="wf-btn primary" disabled={!dirty || saving} onClick={save}>
-            <Save size={18} /> {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
+          <button type="button" className="wf-btn wf-bar-btn primary" disabled={!dirty || saving} onClick={save}>
+            {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </button>
         )}
       </header>
@@ -287,7 +309,7 @@ export function WorkflowEditor({
       </div>
 
       {view === 'diagram' ? (
-        <WorkflowDiagramView def={def} catalog={catalog} />
+        <WorkflowDiagramView def={def} catalog={catalog} onOpenStage={key => setPanel({key, tab: 'details'})} />
       ) : (
         <>
 
@@ -427,8 +449,25 @@ export function WorkflowEditor({
       {panel && panelStage && <StagePanel def={def} setDef={setDef} catalog={catalog} stage={panelStage} locked={locked} initialTab={panel.tab} onClose={() => setPanel(null)} />}
 
       {history && (
-        <Modal title="History" onClose={() => setHistory(null)} className="wf-history-modal">
-          <WorkflowHistory workflowId={id} rows={history} />
+        <Modal
+          variant="drawer"
+          hideHeader
+          title={`History of ${workflow.name}`}
+          onClose={() => setHistory(null)}
+          className="wf-history-drawer"
+        >
+          <header className="wf-drawer-head">
+            <div>
+              <h4>History</h4>
+              <p>{workflow.name}</p>
+            </div>
+            <button type="button" className="wf-icon-btn" onClick={() => setHistory(null)} aria-label="Close history">
+              <X size={18} />
+            </button>
+          </header>
+          <div className="wf-drawer-body">
+            <WorkflowHistory workflowId={id} rows={history} />
+          </div>
         </Modal>
       )}
     </div>

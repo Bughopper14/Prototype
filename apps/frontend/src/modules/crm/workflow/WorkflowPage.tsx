@@ -3,11 +3,10 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
 import {formatDate} from '@/shared/lib/format';
 import {refreshMandatoryRules} from '@/shared/master-data';
-import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
-import {ChevronRight, Layers, Lock, Pencil, Plus, Power, Trash2, Zap, History} from 'lucide-react';
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {ArrowDown, ArrowUp, ArrowUpDown, Check, Plus, X} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
@@ -24,67 +23,59 @@ const STATUS_LABEL = {ACTIVE: 'Active', INACTIVE: 'Not active'} as const;
 
 type Flow = NonNullable<WorkflowHeader['flow']>;
 
-/** The pipeline of a workflow as colored chips: one color per group, steps separated by an arrow, parallel stages marked. */
-function Pipeline({flow}: {flow: Flow}) {
-  const steps = useMemo(() => {
-    const out: {order: number; groups: {name: string; color: string; stages: Flow[number]['stages']}[]}[] =
-      [];
-    flow.forEach((g, gi) => {
-      const group = {
-        name: g.name,
-        color: GROUP_COLORS[gi % GROUP_COLORS.length],
-        stages: [...g.stages].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)),
-      };
-      const last = out[out.length - 1];
-      if (last && last.order === g.order) last.groups.push(group);
-      else out.push({order: g.order, groups: [group]});
-    });
-    return out;
-  }, [flow]);
-  const stageCount = flow.reduce((n, g) => n + g.stages.length, 0);
+const STAGE_CHIP_TONES = [
+  {bg: '#eff6ff', border: '#bfdbfe', text: '#1d4ed8'},
+  {bg: '#f5f3ff', border: '#ddd6fe', text: '#6d28d9'},
+  {bg: '#ecfdf5', border: '#a7f3d0', text: '#047857'},
+  {bg: '#fff7ed', border: '#fed7aa', text: '#c2410c'},
+];
 
-  if (!steps.length)
-    return (
-      <div className="wf-pipe empty">
-        <b>Pipeline</b>
-        <span>No step yet. Open the workflow to add the first group.</span>
-      </div>
-    );
+const formatSavedDate = (iso: string | null) => {
+  if (!iso) return 'Not yet';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Not yet';
+  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
+};
+
+/** Numbered workflow steps with vertical stage names; stages in the same step show a bracket and "same time". */
+function StepsSummary({flow}: {flow: Flow}) {
+  const steps = useMemo(() => {
+    const out: {order: number; stages: {name: string; toneIdx: number}[]}[] = [];
+    flow.forEach((g, gi) => {
+      const sorted = [...g.stages].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+      const existing = out.find(s => s.order === g.order);
+      const items = sorted.map(s => ({name: s.name, toneIdx: gi % STAGE_CHIP_TONES.length}));
+      if (existing) existing.stages.push(...items);
+      else out.push({order: g.order, stages: items});
+    });
+    return out.sort((a, b) => a.order - b.order);
+  }, [flow]);
+
+  if (!steps.length) return <span className="wf-muted-sm">No steps yet</span>;
+
   return (
-    <div className="wf-pipe">
-      <b>
-        Pipeline ({steps.length} step{steps.length === 1 ? '' : 's'}, {stageCount} stage
-        {stageCount === 1 ? '' : 's'})
-      </b>
-      <div className="wf-pipe-row">
-        {steps.map((step, si) => (
-          <Fragment key={step.order}>
-            {si > 0 && <ChevronRight size={16} className="wf-pipe-arrow" />}
-            <div className="wf-pipe-step">
-              {step.groups.flatMap(g =>
-                g.stages.map(s => {
-                  const parallel =
-                    step.groups.length > 1 || g.stages.filter(x => x.order === s.order).length > 1;
-                  return (
-                    <span
-                      key={`${g.name}-${s.name}`}
-                      className="wf-chip-stage"
-                      style={{borderColor: g.color, color: g.color, background: `${g.color}12`}}
-                      title={g.name}
-                    >
-                      {si + 1}. {s.name}
-                      <em>
-                        {parallel ? <Zap size={12} /> : <Lock size={12} />}{' '}
-                        {parallel ? 'Parallel' : 'Sequential'}
-                      </em>
-                    </span>
-                  );
-                }),
-              )}
+    <div className="wf-steps-col">
+      {steps.map((step, si) => {
+        const together = step.stages.length > 1;
+        return (
+          <div key={step.order} className={`wf-step-line ${si < steps.length - 1 ? 'has-next' : ''}`}>
+            <span className="wf-step-num">{si + 1}</span>
+            <div className="wf-step-stages">
+              {step.stages.map((st, idx) => (
+                <span key={`${st.name}-${idx}`} className="wf-stage-name">
+                  {st.name}
+                </span>
+              ))}
             </div>
-          </Fragment>
-        ))}
-      </div>
+            {together && (
+              <span className="wf-step-sametime">
+                <span className="wf-step-bracket" aria-hidden="true" />
+                same time
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -134,7 +125,7 @@ function NewWorkflowDialog({
               *
             </em>
           </span>
-          <input name="workflowName"
+          <input
             value={name}
             autoFocus
             placeholder="e.g. Fast-track repeat order"
@@ -157,7 +148,7 @@ function NewWorkflowDialog({
           <span>
             Description <em className="opt">optional</em>
           </span>
-          <textarea name="workflowDescription"
+          <textarea
             value={description}
             rows={2}
             maxLength={500}
@@ -187,8 +178,40 @@ function AllLogDialog({onClose}: {onClose: () => void}) {
     if (!signal.aborted) setRows(r);
   }, []);
   return (
-    <Modal title="Activity log of all workflows" onClose={onClose} className="wf-history-modal">
-      <div className="vt-wrap">{rows ? <ActivityLog rows={rows.map(r => ({action: r.action, summary: r.summary, by: r.by, at: r.at, version: r.version, workflow: r.name ?? r.code}))} /> : <div className="loading-strip" />}</div>
+    <Modal
+      variant="drawer"
+      hideHeader
+      title="Activity log of all workflows"
+      onClose={onClose}
+      className="wf-history-drawer"
+    >
+      <header className="wf-drawer-head">
+        <div>
+          <h4>Activity log</h4>
+          <p>All workflows (including deleted)</p>
+        </div>
+        <button type="button" className="wf-icon-btn" onClick={onClose} aria-label="Close activity log">
+          <X size={18} />
+        </button>
+      </header>
+      <div className="wf-drawer-body">
+        <div className="vt-wrap">
+          {rows ? (
+            <ActivityLog
+              rows={rows.map(r => ({
+                action: r.action,
+                summary: r.summary,
+                by: r.by,
+                at: r.at,
+                version: r.version,
+                workflow: r.name ?? r.code,
+              }))}
+            />
+          ) : (
+            <div className="loading-strip" />
+          )}
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -199,25 +222,124 @@ function HistoryDialog({workflow, onClose}: {workflow: WorkflowHeader; onClose: 
     const r = await workflowApi.history(workflow.id).catch(() => []);
     if (!signal.aborted) setRows(r);
   }, [workflow.id]);
+
   return (
-    <Modal title={`History of ${workflow.name}`} onClose={onClose} className="wf-history-modal">
-      {!rows ? (
-        <div className="loading-strip" />
-      ) : (
-        <WorkflowHistory workflowId={workflow.id} rows={rows} />
-      )}
+    <Modal
+      variant="drawer"
+      hideHeader
+      title={`History of ${workflow.name}`}
+      onClose={onClose}
+      className="wf-history-drawer"
+    >
+      <header className="wf-drawer-head">
+        <div>
+          <h4>History</h4>
+          <p>{workflow.name}</p>
+        </div>
+        <button type="button" className="wf-icon-btn" onClick={onClose} aria-label="Close history">
+          <X size={18} />
+        </button>
+      </header>
+      <div className="wf-drawer-body">
+        {!rows ? (
+          <div className="loading-strip" />
+        ) : (
+          <WorkflowHistory workflowId={workflow.id} rows={rows} />
+        )}
+      </div>
     </Modal>
+  );
+}
+
+function WorkflowListSkeleton({
+  canEdit,
+  onNew,
+  onOpenLog,
+}: {
+  canEdit: boolean;
+  onNew: () => void;
+  onOpenLog: () => void;
+}) {
+  return (
+    <>
+      <header className="wf-cat-head">
+        <div>
+          <h3>Workflow</h3>
+          <p>Set up the stages an application goes through, and the fields and documents each stage requires.</p>
+        </div>
+        <div className="wf-cat-head-actions">
+          <button type="button" className="wf-btn" onClick={onOpenLog}>
+            Activity log
+          </button>
+          {canEdit && (
+            <button type="button" className="wf-btn primary" onClick={onNew}>
+              <Plus size={16} /> Create new workflow
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="wf-start-banner wf-skel-banner">
+        <span className="wf-skel wf-skel-circle" />
+        <div className="wf-skel-lines">
+          <span className="wf-skel wf-skel-line w-40" />
+          <span className="wf-skel wf-skel-line w-70" />
+        </div>
+      </div>
+
+      <div className="wf-filter-bar">
+        <span className="wf-filter-pill active">All statuses <em className="wf-filter-count">—</em></span>
+        <span className="wf-filter-pill">Active <em className="wf-filter-count">—</em></span>
+        <span className="wf-filter-pill">Not active <em className="wf-filter-count">—</em></span>
+      </div>
+
+      <div className="wf-table-card">
+        <div className="wf-table-head">
+          <span>APPLICATIONS</span>
+          <span>WORKFLOW</span>
+          <span>STEPS &amp; STAGES</span>
+          <span>LAST SAVED</span>
+          <span className="wf-th-actions">ACTION</span>
+        </div>
+        {[1, 2, 3].map(i => (
+          <div key={i} className="wf-table-row wf-skel-row">
+            <div><span className="wf-skel wf-skel-pill w-35" /></div>
+            <div className="wf-skel-lines">
+              <span className="wf-skel wf-skel-line w-65" />
+              <span className="wf-skel wf-skel-line w-85" />
+              <span className="wf-skel wf-skel-line w-90" />
+            </div>
+            <div className="wf-skel-lines">
+              <span className="wf-skel wf-skel-line w-80" />
+              <span className="wf-skel wf-skel-line w-45" />
+            </div>
+            <div><span className="wf-skel wf-skel-line w-60" /></div>
+            <div className="wf-skel-end"><span className="wf-skel wf-skel-btn" /></div>
+          </div>
+        ))}
+        {canEdit && (
+          <div className="wf-table-footer">
+            <button type="button" className="wf-dashed-new" onClick={onNew}>
+              <span className="wf-dashed-title"><Plus size={15} /> Create new workflow</span>
+              <span className="wf-dashed-sub">Start empty, then add groups, stages and documents</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
 function WorkflowList({
   rows,
+  loading,
   onOpen,
   onNew,
   onChanged,
   notify,
 }: {
   rows: WorkflowHeader[];
+  loading: boolean;
   onOpen: (id: string) => void;
   onNew: () => void;
   onChanged: () => void;
@@ -227,9 +349,11 @@ function WorkflowList({
   // Reading a workflow needs CRM_WORKFLOW_VIEW; creating, changing, deleting and switching the active one need CRM_WORKFLOW_EDIT
   const canEdit = hasAuthority(user, 'CRM_WORKFLOW_EDIT');
   const [statusFilter, setStatusFilter] = useState<'ALL' | keyof typeof STATUS_LABEL>('ALL');
+  const [savedSort, setSavedSort] = useState<'none' | 'desc' | 'asc'>('none');
   const [confirmAsk, confirmDialog] = useConfirm();
   const [history, setHistory] = useState<WorkflowHeader | null>(null);
   const [logAll, setLogAll] = useState(false);
+
   async function run(fn: () => Promise<unknown>, done: string) {
     try {
       await fn();
@@ -248,125 +372,222 @@ function WorkflowList({
       icon: 'power',
     })) && run(() => workflowApi.activate(w.id), `${w.name} is now active`);
 
+  const deactivate = async (w: WorkflowHeader) =>
+    (await confirmAsk({
+      title: 'Switch workflow off',
+      message: 'New applications cannot be created until another workflow is set active. Running applications are not affected.',
+      confirmLabel: 'Switch off',
+      tone: 'danger',
+      icon: 'off',
+    })) && run(() => workflowApi.deactivate(w.id), `${w.name} switched off`);
+
   const remove = async (w: WorkflowHeader) =>
     (await confirmAsk({
       title: 'Delete workflow',
-      message: `"${w.name}" is deleted. Applications that already run on it keep their version and are not affected.`,
+      message: `"${w.name}" is going to be deleted. Applications that already run on it keep their version and are not affected.`,
       confirmLabel: 'Delete',
       tone: 'danger',
-      icon: 'off',
+      icon: 'trash',
     })) && run(() => workflowApi.remove(w.id), `${w.name} deleted`);
 
   const stateOf = (w: WorkflowHeader) => (w.isActive ? 'ACTIVE' : 'INACTIVE');
-  const shown = rows.filter(w => statusFilter === 'ALL' || stateOf(w) === statusFilter);
+  const activeWorkflow = rows.find(w => w.isActive) ?? null;
+  const activeCount = rows.filter(w => w.isActive).length;
+  const inactiveCount = rows.length - activeCount;
+  const filtered = rows.filter(w => statusFilter === 'ALL' || stateOf(w) === statusFilter);
+  const shown = useMemo(() => {
+    if (savedSort === 'none') return filtered;
+    const dir = savedSort === 'desc' ? -1 : 1;
+    return [...filtered].sort((a, b) => {
+      const ta = a.frozenAt ? new Date(a.frozenAt).getTime() : 0;
+      const tb = b.frozenAt ? new Date(b.frozenAt).getTime() : 0;
+      return (ta - tb) * dir;
+    });
+  }, [filtered, savedSort]);
+
+  if (loading) {
+    return (
+      <>
+        <WorkflowListSkeleton canEdit={canEdit} onNew={onNew} onOpenLog={() => setLogAll(true)} />
+        {logAll && <AllLogDialog onClose={() => setLogAll(false)} />}
+      </>
+    );
+  }
 
   return (
     <>
-      <header className="wf-top">
-        <div className="wf-top-icon">
-          <Layers size={28} />
+      <header className="wf-cat-head">
+        <div>
+          <h3>Workflow</h3>
+          <p>Set up the stages an application goes through, and the fields and documents each stage requires.</p>
         </div>
-        <div className="wf-top-text">
-          <h3>Workflow Catalog</h3>
-          <p>
-            Pick a workflow to <b>manage its steps, stages and documents</b>, or create a new one. New
-            applications always start in the <b>active</b> workflow.
-          </p>
-        </div>
-        <select name="workflowStatusFilter"
-          className="wf-status-filter"
-          aria-label="Filter workflows by status"
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value as 'ALL' | keyof typeof STATUS_LABEL)}
-        >
-          <option value="ALL">All statuses</option>
-          <option value="ACTIVE">{STATUS_LABEL.ACTIVE}</option>
-          <option value="INACTIVE">{STATUS_LABEL.INACTIVE}</option>
-        </select>
-        <button type="button" className="wf-btn" onClick={() => setLogAll(true)} title="Who created, saved, activated or deleted which workflow">
-          <History size={17} /> Activity log
-        </button>
-        {canEdit && (
-          <button type="button" className="wf-btn primary" onClick={onNew}>
-            <Plus size={17} /> Create new workflow
+        <div className="wf-cat-head-actions">
+          <button
+            type="button"
+            className="wf-btn"
+            onClick={() => setLogAll(true)}
+            title="Who created, saved, activated or deleted which workflow"
+          >
+            Activity log
           </button>
-        )}
+          {canEdit && (
+            <button type="button" className="wf-btn primary" onClick={onNew}>
+              <Plus size={16} /> Create new workflow
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="wf-note-banner">
-        <p>
-          A workflow is the route an application takes. Steps run from left to right, groups in the same step
-          run together, and each stage lists the fields and documents it requires. A workflow can be
-          edited at any time: every save makes a new version. Applications that are already running stay on the version they started with.
-        </p>
-      </div>
-
-      <div className="wf-cards">
-        {shown.map(w => {
-          const stageCount = (w.flow || []).reduce((n, g) => n + g.stages.length, 0);
-          return (
-            <article key={w.id} className={`wf-card ${stateOf(w).toLowerCase()}`}>
-              <header>
-                <span className="wf-codechip">{w.code}</span>
-                <span className="wf-ver">v{w.freezeVersion ?? 0}</span>
-                <span className="wf-spacer" />
-                <span className={`wf-badge ${stateOf(w).toLowerCase()}`}>{STATUS_LABEL[stateOf(w)]}</span>
-              </header>
-              <h4>{w.name}</h4>
-              <p className="wf-desc">{w.description || 'No description.'}</p>
-              <dl className="wf-stats">
-                <div>
-                  <dt>Applications</dt>
-                  <dd>{w.applications ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Last saved</dt>
-                  <dd>{w.frozenAt ? formatDate(w.frozenAt) : 'Not yet'}</dd>
-                </div>
-              </dl>
-              <Pipeline flow={w.flow || []} />
-              <button type="button" className="wf-open" onClick={() => onOpen(w.id)}>
-                <Pencil size={16} /> {canEdit ? 'Manage steps & stages' : 'See details'} (
-                {stageCount})
-              </button>
-              <footer>
-                <button type="button" className="wf-btn small" onClick={() => setHistory(w)}>
-                  <History size={15} /> History
-                </button>
-                {canEdit && !w.isActive && (
-                  <button
-                    type="button"
-                    className="wf-btn small"
-                    onClick={() => remove(w)}
-                    disabled={!!w.used}
-                    title={w.used ? 'This workflow was used by applications, so it cannot be deleted. It stays Not active.' : 'Delete this workflow (its versions stay)'}
-                  >
-                    <Trash2 size={15} /> Delete
-                  </button>
-                )}
-                {canEdit && !w.isActive && (
-                  <button
-                    type="button"
-                    className="wf-btn small accent"
-                    onClick={() => activate(w)}
-                    disabled={stageCount === 0}
-                    title={stageCount === 0 ? 'Add at least one stage first' : undefined}
-                  >
-                    <Power size={15} /> Set active
-                  </button>
-                )}
-              </footer>
-            </article>
-          );
-        })}
-        {canEdit && (
-          <button type="button" className="wf-card-new" onClick={onNew}>
-            <Plus size={26} />
-            <b>Create new workflow</b>
-            <span>Start empty, then add groups, stages and documents</span>
-          </button>
+      <div className={`wf-start-banner ${activeWorkflow ? 'has-active' : 'no-active'}`}>
+        {activeWorkflow ? (
+          <>
+            <span className="wf-start-icon ok">
+              <Check size={14} strokeWidth={2.75} />
+            </span>
+            <div className="wf-start-text">
+              <p className="wf-start-title">
+                New applications start in <b>{activeWorkflow.name} · v{activeWorkflow.freezeVersion ?? 0}</b>
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="wf-start-text">
+            <p className="wf-start-title warn">No workflow is active</p>
+            <p className="wf-start-sub warn">
+              New applications cannot be created until another workflow is set active. Running applications are not affected.
+            </p>
+          </div>
         )}
       </div>
+
+      <div className="wf-filter-bar" role="tablist" aria-label="Filter workflows by status">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === 'ALL'}
+          className={`wf-filter-pill ${statusFilter === 'ALL' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('ALL')}
+        >
+          All statuses <span className="wf-filter-count">{rows.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === 'ACTIVE'}
+          className={`wf-filter-pill ${statusFilter === 'ACTIVE' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('ACTIVE')}
+        >
+          Active <span className="wf-filter-count">{activeCount}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={statusFilter === 'INACTIVE'}
+          className={`wf-filter-pill ${statusFilter === 'INACTIVE' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('INACTIVE')}
+        >
+          Not active <span className="wf-filter-count">{inactiveCount}</span>
+        </button>
+      </div>
+
+      <div className="wf-table-card">
+        <div className="wf-table-head">
+          <span>APPLICATIONS</span>
+          <span>WORKFLOW</span>
+          <span>STEPS &amp; STAGES</span>
+          <button
+            type="button"
+            className={`wf-th-sort ${savedSort !== 'none' ? 'active' : ''}`}
+            onClick={() => setSavedSort(s => (s === 'none' ? 'desc' : s === 'desc' ? 'asc' : 'none'))}
+            title={
+              savedSort === 'desc'
+                ? 'Sorted newest first (click for oldest first)'
+                : savedSort === 'asc'
+                  ? 'Sorted oldest first (click to reset)'
+                  : 'Sort by Last Saved'
+            }
+          >
+            <span>LAST SAVED</span>
+            {savedSort === 'desc' ? <ArrowDown size={12} /> : savedSort === 'asc' ? <ArrowUp size={12} /> : <ArrowUpDown size={12} />}
+          </button>
+          <span className="wf-th-actions">ACTION</span>
+        </div>
+
+        {shown.length === 0 ? (
+          <div className="wf-table-empty">
+            No {statusFilter === 'ACTIVE' ? 'active' : statusFilter === 'INACTIVE' ? 'inactive' : ''} workflows found.
+          </div>
+        ) : (
+          shown.map(w => {
+            const stageCount = (w.flow || []).reduce((n, g) => n + g.stages.length, 0);
+            const appCount = w.applications ?? 0;
+            return (
+              <div key={w.id} className="wf-table-row">
+                <div className="wf-col-apps">
+                  <span className="wf-metric-val">{appCount}</span>
+                </div>
+
+                <div className="wf-col-main">
+                  <div className="wf-col-title-line">
+                    <span className="wf-row-name">{w.name}</span>
+                    <span className={`wf-status-pill ${w.isActive ? 'active' : 'inactive'}`}>
+                      <i className="wf-status-dot" />
+                      {STATUS_LABEL[stateOf(w)]}
+                    </span>
+                  </div>
+                  <div className="wf-row-code">
+                    {w.code} · v{w.freezeVersion ?? 0}
+                  </div>
+                  {w.description && <p className="wf-row-desc">{w.description}</p>}
+                </div>
+                <div className="wf-col-steps">
+                  <StepsSummary flow={w.flow || []} />
+                </div>
+
+                <div className="wf-col-saved">
+                  <span className="wf-metric-val">{formatSavedDate(w.frozenAt)}</span>
+                </div>
+
+                <div className="wf-col-actions">
+                  <button type="button" className="wf-action-btn navy" onClick={() => setHistory(w)}>
+                    History
+                  </button>
+                  {canEdit && w.isActive && (
+                    <button type="button" className="wf-action-btn danger" onClick={() => deactivate(w)}>
+                      Switch off
+                    </button>
+                  )}
+                  {canEdit && !w.isActive && (
+                    <>
+                      <button
+                        type="button"
+                        className="wf-action-btn danger"
+                        onClick={() => remove(w)}
+                        title="Delete this workflow (its versions stay)"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="wf-action-btn green"
+                        onClick={() => activate(w)}
+                        disabled={stageCount === 0}
+                        title={stageCount === 0 ? 'Add at least one stage first' : undefined}
+                      >
+                        Set active
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="wf-manage-btn" onClick={() => onOpen(w.id)}>
+                    {canEdit ? 'Manage steps & stages' : 'See details'} ({stageCount})
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
       {confirmDialog}
       {history && <HistoryDialog workflow={history} onClose={() => setHistory(null)} />}
       {logAll && <AllLogDialog onClose={() => setLogAll(false)} />}
@@ -375,12 +596,31 @@ function WorkflowList({
 }
 
 function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
-  const {notify} = useCrm();
+  const {notify: crmNotify} = useCrm();
   const navigate = useNavigate();
   const {workflowId} = useParams<{workflowId?: string}>();
   const [rows, setRows] = useState<WorkflowHeader[]>([]);
+  const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [creating, setCreating] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const notify = useCallback(
+    (m: string, tone?: 'info' | 'error') => {
+      if (tone === 'error') {
+        crmNotify(m, 'error');
+        return;
+      }
+      setToast(m);
+    },
+    [crmNotify],
+  );
 
   const openId = workflowId ? decodeURIComponent(workflowId) : null;
 
@@ -389,7 +629,8 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
       workflowApi
         .list()
         .then(setRows)
-        .catch(e => notify(e.message, 'error')),
+        .catch(e => notify(e.message, 'error'))
+        .finally(() => setLoading(false)),
     [notify],
   );
   useAsyncEffect(async signal => {
@@ -405,17 +646,11 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
     if (!openId) void reload();
   }, [openId, reload]);
 
-  if (openId && !catalog) {
-    return (
-      <div className="wf-page">
+  return (
+    <div className="wf-page">
+      {openId && !catalog ? (
         <div className="loading-strip" />
-      </div>
-    );
-  }
-
-  if (openId && catalog)
-    return (
-      <div className="wf-page">
+      ) : openId && catalog ? (
         <WorkflowEditor
           id={openId}
           catalog={catalog}
@@ -423,29 +658,38 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
           onBack={() => navigate(workflowHref())}
           onLoadError={onLoadError}
         />
-      </div>
-    );
-
-  return (
-    <div className="wf-page">
-      <WorkflowList
-        rows={rows}
-        onOpen={id => navigate(workflowHref(id))}
-        onNew={() => setCreating(true)}
-        onChanged={reload}
-        notify={notify}
-      />
-      {creating && (
-        <NewWorkflowDialog
-          rows={rows}
-          notify={notify}
-          onClose={() => setCreating(false)}
-          onCreated={id => {
-            setCreating(false);
-            void reload();
-            navigate(workflowHref(id));
-          }}
-        />
+      ) : (
+        <>
+          <WorkflowList
+            rows={rows}
+            loading={loading}
+            onOpen={id => navigate(workflowHref(id))}
+            onNew={() => setCreating(true)}
+            onChanged={reload}
+            notify={notify}
+          />
+          {creating && (
+            <NewWorkflowDialog
+              rows={rows}
+              notify={notify}
+              onClose={() => setCreating(false)}
+              onCreated={id => {
+                setCreating(false);
+                void reload();
+                navigate(workflowHref(id));
+              }}
+            />
+          )}
+        </>
+      )}
+      {toast && (
+        <div className="wf-toast" role="status" aria-live="polite">
+          <span className="wf-toast-icon"><Check size={13} strokeWidth={3} /></span>
+          <span>{toast}</span>
+          <button type="button" className="wf-toast-close" onClick={() => setToast(null)} aria-label="Dismiss notification">
+            <X size={14} />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -470,11 +714,8 @@ export default function WorkflowRoute() {
       />
     );
   return (
-    <>
-      <PageHeading page="Workflow" />
-      <AccessGate authority="CRM_WORKFLOW_VIEW">
-        <WorkflowSetup onLoadError={onLoadError} />
-      </AccessGate>
-    </>
+    <AccessGate authority="CRM_WORKFLOW_VIEW">
+      <WorkflowSetup onLoadError={onLoadError} />
+    </AccessGate>
   );
 }

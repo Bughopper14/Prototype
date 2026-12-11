@@ -52,19 +52,24 @@
 .af-link {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  border: 0;
-  padding: 0;
-  background: transparent;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 5px 10px;
+  background: #ffffff;
   font-size: 12px;
   font-weight: 600;
   color: #0f2942;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .af-link:hover {
-  text-decoration: underline;
+  background: #f8fafc;
+  border-color: #94a3b8;
+  text-decoration: none;
 }
 
 .af-scroll {
@@ -148,7 +153,7 @@
 }
 
 .af-table .af-open {
-  width: 70px;
+  width: 92px;
   text-align: right;
 }
 

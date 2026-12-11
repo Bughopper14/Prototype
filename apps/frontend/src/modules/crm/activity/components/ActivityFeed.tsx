@@ -164,7 +164,7 @@ export function ActivityPage({activities, onOpen, stages, showApplication, title
                 <th className="af-item">Item</th>
                 <th className="af-stage">Stage</th>
                 <th>Activity</th>
-                <th className="af-open" aria-label="Open" />
+                <th className="af-open">Action</th>
               </tr>
             </thead>
             <tbody>

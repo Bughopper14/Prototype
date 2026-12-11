@@ -22,7 +22,15 @@ function tiersOf(stages: Stage[]): Tier[] {
   return tiers;
 }
 
-export function WorkflowDiagramView({def, catalog}: {def: Definition; catalog: Catalog | null}) {
+export function WorkflowDiagramView({
+  def,
+  catalog,
+  onOpenStage,
+}: {
+  def: Definition;
+  catalog: Catalog | null;
+  onOpenStage?: (stageKey: string) => void;
+}) {
   const [picked, setPicked] = useState<string | null>(null);
   const steps = useMemo(() => stepsOf(def), [def]);
   const colorOf = useMemo(() => {
@@ -90,7 +98,7 @@ export function WorkflowDiagramView({def, catalog}: {def: Definition; catalog: C
       </div>
 
       {stage ? (
-        <StageDetail stage={stage} def={def} catalog={catalog} color={colorOf.get(stage.groupKey) || GROUP_COLORS[0]} deptName={deptName(stage.departmentCode)} />
+        <StageDetail stage={stage} def={def} catalog={catalog} color={colorOf.get(stage.groupKey) || GROUP_COLORS[0]} deptName={deptName(stage.departmentCode)} onOpenStage={onOpenStage} />
       ) : (
         <p className="wf-dg-pickhint">Pick a stage to see its department, form, required fields and documents.</p>
       )}
@@ -165,7 +173,21 @@ function GroupBox({group, color, def, catalog, deptName, picked, onPick}: {group
   );
 }
 
-function StageDetail({stage, def, catalog, color, deptName}: {stage: Stage; def: Definition; catalog: Catalog | null; color: string; deptName: string | null}) {
+function StageDetail({
+  stage,
+  def,
+  catalog,
+  color,
+  deptName,
+  onOpenStage,
+}: {
+  stage: Stage;
+  def: Definition;
+  catalog: Catalog | null;
+  color: string;
+  deptName: string | null;
+  onOpenStage?: (stageKey: string) => void;
+}) {
   const fields = def.fields.filter(f => f.stageKey === stage.key && f.mandatory);
   const docs = def.documents.filter(d => d.stageKey === stage.key);
   const form = catalog?.forms.find(f => f.code === stage.formCode)?.name;
@@ -201,6 +223,16 @@ function StageDetail({stage, def, catalog, color, deptName}: {stage: Stage; def:
           </span>
         )}
         <span className="wf-dg-dept">{form ? `Shows: ${form}` : 'No form in this stage'}</span>
+        {onOpenStage && (
+          <button
+            type="button"
+            className="wf-btn small"
+            style={{marginLeft: 'auto'}}
+            onClick={() => onOpenStage(stage.key)}
+          >
+            Open stage settings
+          </button>
+        )}
       </header>
       <div className="wf-dg-cols">
         <div>

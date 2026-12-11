@@ -34,9 +34,11 @@ export async function filterVisibleApplications<T extends VisibleApplicationRow>
   pool: Pool,
   actor: Actor | undefined | null,
   apps: readonly T[],
+  options?: {viewAllAuthority?: string | null},
 ): Promise<T[]> {
   if (!apps.length) return [];
-  if (!actor || actorHasApplicationAdminView(actor)) return [...apps];
+  const viewAllAuth = options?.viewAllAuthority === undefined ? APPLICATION_ADMIN_VIEW_AUTHORITY : options.viewAllAuthority;
+  if (!actor || (viewAllAuth && actorHasAuthority(actor, viewAllAuth))) return [...apps];
 
   const uid = Number.isInteger(actor.portalUserId) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
   const actorAuths = [...new Set((actor.authorities || []).map(a => String(a || '').trim()).filter(Boolean))];

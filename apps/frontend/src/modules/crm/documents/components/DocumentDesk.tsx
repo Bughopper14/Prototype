@@ -472,7 +472,7 @@ export function DocumentDesk({
                 <th>OWNER</th>
                 <th>FILES</th>
                 <th>STATUS</th>
-                <th aria-label="Open" />
+                <th>ACTION</th>
               </tr>
             </thead>
             <tbody>
