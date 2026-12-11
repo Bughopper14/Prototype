@@ -109,7 +109,7 @@ export function PaComparisonTableView({
 
           <div className="fap-r2-section-select">
             <span>Section:</span>
-            <select aria-label="Filter by section" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)}>
+            <select name="sectionFilter" aria-label="Filter by section" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)}>
               <option value="all">All</option>
               {PA_SECTIONS.map(sec => (
                 <option key={sec.id} value={sec.id}>

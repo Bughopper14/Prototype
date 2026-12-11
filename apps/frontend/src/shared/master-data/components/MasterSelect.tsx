@@ -7,6 +7,7 @@ import {useMasterData} from '../catalog/store';
 
 export function MasterSelect({
   fieldKey,
+  dataField,
   value,
   record,
   disabled,
@@ -18,6 +19,8 @@ export function MasterSelect({
 }: {
   ariaLabel?: string;
   fieldKey: string;
+  /** The data-field of the select: the field code (form.section.field) when the field has one; the key otherwise. */
+  dataField?: string;
   value: string;
   record: any;
   disabled: boolean;
@@ -46,7 +49,7 @@ export function MasterSelect({
 
   return (
     <ClearableSelect
-      dataField={fieldKey}
+      dataField={dataField || fieldKey}
       ariaLabel={ariaLabel}
       required={required}
       ariaInvalid={ariaInvalid}

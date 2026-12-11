@@ -430,16 +430,6 @@ export function MasterItemDialog({
           villageIds: selectedVillageIds,
         });
       } else {
-        const next = {
-          ...data,
-          [groupKey]: item
-            ? data[groupKey].map(x =>
-                x.value === item.value && (groupKey !== 'postalCode' || x.parentValue === item.parentValue)
-                  ? row
-                  : x,
-              )
-            : [...data[groupKey], row],
-        };
         if (item) await saveMasterItem(groupKey, row);
         else await addMasterItem(groupKey, row);
       }
@@ -597,7 +587,7 @@ export function MasterItemDialog({
                   return (
                     <div key={ancestorKey} className="master-drawer-field">
                       <label htmlFor={`master-field-parent-${ancestorKey}`}>{label}</label>
-                      <select
+                      <select name={`parent-${ancestorKey}`}
                         id={`master-field-parent-${ancestorKey}`}
                         className={isMissingDirect || (validation.parentError && !currentValue) ? 'is-invalid' : undefined}
                         disabled={disabled}
@@ -626,7 +616,7 @@ export function MasterItemDialog({
                   <>
                     <div className="master-drawer-field">
                       <label htmlFor="master-field-postal-district">District</label>
-                      <select
+                      <select name="postalDistrict"
                         id="master-field-postal-district"
                         disabled={!selectedCityForZip}
                         value={selectedPostalDistrictId}
@@ -669,7 +659,7 @@ export function MasterItemDialog({
                           })}
                         </div>
                       )}
-                      <select
+                      <select name="postalSubdistrict"
                         id="master-field-postal-subdistrict"
                         disabled={!selectedCityForZip}
                         value=""
@@ -712,7 +702,7 @@ export function MasterItemDialog({
             {groupKey !== 'postalCode' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-name">Name</label>
-                <input
+                <input name="itemName"
                   id="master-field-name"
                   className={validation.nameError ? 'is-invalid' : undefined}
                   autoFocus
@@ -730,7 +720,7 @@ export function MasterItemDialog({
             {!isUuidLocation && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-code">{groupKey === 'postalCode' ? 'ZIP code' : 'Code'}</label>
-                <input
+                <input name="itemCode"
                   id="master-field-code"
                   className={validation.codeError ? 'is-invalid' : undefined}
                   disabled={!!item && groupKey !== 'postalCode'}
@@ -765,7 +755,7 @@ export function MasterItemDialog({
             {groupKey === 'province' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-region">Region (optional)</label>
-                <input
+                <input name="region"
                   id="master-field-region"
                   maxLength={100}
                   placeholder="Region name (optional)"
@@ -778,7 +768,7 @@ export function MasterItemDialog({
             {groupKey === 'village' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-zip">ZIP code (optional)</label>
-                <select
+                <select name="zipCode"
                   id="master-field-zip"
                   disabled={!selectedCityForZip}
                   value={draft.zipCode || ''}
@@ -808,7 +798,7 @@ export function MasterItemDialog({
             {groupKey === 'currency' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-symbol">Symbol (optional)</label>
-                <input
+                <input name="symbol"
                   id="master-field-symbol"
                   maxLength={10}
                   placeholder="e.g. Rp, $, €"
@@ -821,7 +811,7 @@ export function MasterItemDialog({
             {groupKey === 'preanRecommendations' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-negative">
-                  <input
+                  <input name="negative"
                     id="master-field-negative"
                     type="checkbox"
                     checked={!!draft.negative}
@@ -836,7 +826,7 @@ export function MasterItemDialog({
             {groupKey === 'preanProjectStatuses' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-requires-remarks">
-                  <input
+                  <input name="requiresRemarks"
                     id="master-field-requires-remarks"
                     type="checkbox"
                     checked={!!draft.requiresRemarks}
@@ -851,7 +841,7 @@ export function MasterItemDialog({
             {groupKey === 'bankOrFinInstitution' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-inst-type">Institution type</label>
-                <select
+                <select name="institutionType"
                   id="master-field-inst-type"
                   value={draft.institutionType || 'BANK'}
                   onChange={e => setDraft({...draft, institutionType: e.target.value})}
@@ -866,7 +856,7 @@ export function MasterItemDialog({
             {groupKey === 'remarkCategoryId' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-deed-scope">Deed scope</label>
-                <select
+                <select name="deedScope"
                   id="master-field-deed-scope"
                   value={draft.deedScope || 'ALL'}
                   onChange={e => setDraft({...draft, deedScope: e.target.value})}
@@ -881,7 +871,7 @@ export function MasterItemDialog({
             {groupKey === 'paymentMethod' && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-timing">Payment timing rule</label>
-                <select
+                <select name="paymentTiming"
                   id="master-field-timing"
                   value={draft.timing || 'arrear'}
                   onChange={e => setDraft({...draft, timing: e.target.value})}
@@ -896,7 +886,7 @@ export function MasterItemDialog({
               <>
                 <div className="master-drawer-field">
                   <label htmlFor="master-field-doc-title">Display title</label>
-                  <input
+                  <input name="docTitle"
                     id="master-field-doc-title"
                     maxLength={200}
                     placeholder="Defaults to Name if blank"
@@ -906,7 +896,7 @@ export function MasterItemDialog({
                 </div>
                 <div className="master-drawer-field">
                   <label htmlFor="master-field-doc-section">Default section (optional)</label>
-                  <input
+                  <input name="docSection"
                     id="master-field-doc-section"
                     maxLength={150}
                     placeholder="e.g. Legal Documents"
@@ -916,7 +906,7 @@ export function MasterItemDialog({
                 </div>
                 <div className="master-drawer-field">
                   <label htmlFor="master-field-doc-desc">Description (optional)</label>
-                  <textarea
+                  <textarea name="docDescription"
                     id="master-field-doc-desc"
                     rows={3}
                     maxLength={500}
@@ -931,7 +921,7 @@ export function MasterItemDialog({
             {sortableMasterGroups.has(groupKey) && (
               <div className="master-drawer-field">
                 <label htmlFor="master-field-sort">Sort order (optional)</label>
-                <input
+                <input name="sortOrder"
                   id="master-field-sort"
                   type="number"
                   min={1}

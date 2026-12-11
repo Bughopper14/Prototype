@@ -40,7 +40,7 @@ export function NibRegionFields() {
           >
             Province
           </label>
-          <input
+          <input name="nibProvince" aria-label="Province"
             type="text"
             value={formData.province}
             placeholder=""
@@ -68,7 +68,7 @@ export function NibRegionFields() {
           >
             City / Regency
           </label>
-          <input
+          <input name="nibCity" aria-label="City or regency"
             type="text"
             value={formData.city}
             placeholder=""
@@ -96,7 +96,7 @@ export function NibRegionFields() {
           >
             District
           </label>
-          <input
+          <input name="nibDistrict" aria-label="District"
             type="text"
             value={formData.district}
             placeholder=""
@@ -124,7 +124,7 @@ export function NibRegionFields() {
           >
             Village / Sub-district
           </label>
-          <input
+          <input name="nibVillage" aria-label="Village or sub-district"
             type="text"
             value={formData.village}
             placeholder=""
@@ -152,7 +152,7 @@ export function NibRegionFields() {
           >
             Postal / Zip Code
           </label>
-          <input
+          <input name="nibPostalCode" aria-label="Postal code"
             type="text"
             value={formData.postalCode}
             placeholder=""
@@ -183,7 +183,7 @@ export function NibRegionFields() {
             RT / RW
           </label>
           <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
-            <input
+            <input name="nibRt" aria-label="RT"
               type="text"
               value={formData.rt}
               maxLength={3}
@@ -199,7 +199,7 @@ export function NibRegionFields() {
               }}
             />
             <span style={{color: '#94a3b8'}}>/</span>
-            <input
+            <input name="nibRw" aria-label="RW"
               type="text"
               value={formData.rw}
               maxLength={3}

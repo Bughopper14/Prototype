@@ -21,7 +21,7 @@ export function LocationCountryPicker({
     <div className="location-country">
       <label>
         Country
-        <select
+        <select name="country"
           aria-label="Country location"
           value={country?.value || ''}
           onChange={e => onChange(e.target.value)}

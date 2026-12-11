@@ -24,6 +24,7 @@ export function NumberInput({fieldKey, field, value, onValueChange, onKeyDown, o
   return (
     <input
       {...rest}
+      name={rest.name ?? fieldKey}
       type="text"
       inputMode={decimalsOf(nf) > 0 ? 'decimal' : 'numeric'}
       maxLength={maxLength ?? (nf.kind === 'DIGITS' ? nf.maxLength : undefined)}

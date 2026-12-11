@@ -59,7 +59,7 @@ export class FapComparisonService {
     const matched = all
       .filter(f => (whole || f.value) && !notCompared.has(f.key) && !differing.has(f.key))
       .map(f => {
-        const found = f.rule ? rule(f.rule, f.anchor) : undefined;
+        const found = f.code ? rule(f.code) : undefined;
         return {field: f.key, label: found?.label || f.label, section: found?.section || f.section || 'FAP', oldValue: f.value, newValue: f.value};
       });
     // the cell-by-cell part: only for a comparison that read it
@@ -92,14 +92,10 @@ export class FapComparisonService {
     };
   }
 
-  /** Finds the master rule of a field (label and section); `anchor` names a field of the wanted section when a key repeats. */
+  /** Finds the master field (label and section) of a field code. */
   private async ruleLookup(): Promise<RuleLookup> {
     const rules = await this.ocr.fieldRules();
-    return (key, anchor) => {
-      const found = rules.get(key) || [];
-      const section = anchor ? rules.get(anchor)?.[0]?.section : undefined;
-      return found.find(r => r.section === section) || found[0];
-    };
+    return code => rules.get(code);
   }
 
   /** The FAP file a request is about: the one asked for (it must be a file of this application's FAP), else the current one. */

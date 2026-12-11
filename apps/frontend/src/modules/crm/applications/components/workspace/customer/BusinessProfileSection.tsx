@@ -73,7 +73,7 @@ export function BusinessProfileSection() {
                 value={operationalValues}
                 disabled={!canEditCustomerPic}
                 section="business"
-                ruleSection={FORM_SECTION.BUSINESS}
+                ruleSection={FORM_SECTION.FAP_BUSINESS}
                 onFieldFocus={k => handleTriggerFieldSync(k, 'business')}
                 activeFieldKey={activeFieldKey}
                 onChange={v => {
@@ -105,7 +105,7 @@ export function BusinessProfileSection() {
           value={draft}
           disabled={!canEditCustomerPic}
           section="business"
-                ruleSection={FORM_SECTION.BUSINESS}
+                ruleSection={FORM_SECTION.FAP_BUSINESS}
           onFieldFocus={k => handleTriggerFieldSync(k, 'business')}
           activeFieldKey={activeFieldKey}
           onChange={v => {

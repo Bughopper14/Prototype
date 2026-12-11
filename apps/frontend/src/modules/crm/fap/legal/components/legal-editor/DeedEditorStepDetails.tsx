@@ -5,18 +5,12 @@ import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-ed
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
-import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {useUploadRules} from '@/shared/master-data';
+import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {
-  detectDocumentFileType,
-  documentAcceptAttr,
-  documentFileBadgeInfo,
-  FORM_SECTION,
-  formatDocumentFileTypes,
-  legalDeedFields,
-} from '@liugong/shared';
+import {documentFileBadgeInfo, FORM_SECTION, legalDeedFields} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
@@ -42,7 +36,10 @@ export function DeedEditorStepDetails() {
     notify,
   } = useLegalEditorContext();
 
-  const deedAllowedTypes = useAllowedDocumentFileTypes();
+  // the deed file is not a form field: the default file-type rule and the size limit
+  const deedUpload = useUploadRules();
+  /** Why the chosen deed file was not uploaded, in red under the upload. */
+  const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -113,17 +110,10 @@ export function DeedEditorStepDetails() {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f || !canUploadFile) return;
-    const detected = detectDocumentFileType(f.name, f.type);
-    if (!detected || !deedAllowedTypes.includes(detected)) {
-      setFormError(`Upload a valid ${formatDocumentFileTypes(deedAllowedTypes)} file.`);
-      return;
-    }
-    if (f.size > currentMaxDocumentFileSizeBytes()) {
-      setFormError(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
-      return;
-    }
+    const refused = deedUpload.check(f);
+    setUploadError(refused);
+    if (refused) return;
     setUploadBusy(true);
-    setFormError('');
     try {
       const fd = new FormData();
       if (deedChecklist?.id) fd.append('checklistId', deedChecklist.id);
@@ -144,7 +134,7 @@ export function DeedEditorStepDetails() {
       );
       notify?.(`Deed file "${saved.fileName}" uploaded.`);
     } catch (err: any) {
-      setFormError(err?.message || 'Could not upload deed file.');
+      setUploadError(err?.message || 'Could not upload the deed file.');
     } finally {
       setUploadBusy(false);
     }
@@ -153,7 +143,7 @@ export function DeedEditorStepDetails() {
   return (
     <div className="deed-editor-step">
       {/* Deed Type Segmented Selector */}
-      <div className="deed-editor-block" data-field="type">
+      <div className="deed-editor-block" data-field="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE">
         <span className="field-label">
           Deed type{isTypeMandatory && <span className="field-required">*</span>}
         </span>
@@ -180,11 +170,7 @@ export function DeedEditorStepDetails() {
             <span>Amendment deed</span>
           </button>
         </div>
-        <FieldRuleNote
-          sectionCode={FORM_SECTION.DEEDS}
-          fieldKey="type"
-          value={editing.type || ''}
-        />
+        <FieldRuleNote code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE" value={editing.type || ''} />
       </div>
 
       {/* Core Deed Fields (No Notary) */}
@@ -192,7 +178,7 @@ export function DeedEditorStepDetails() {
         <Fields
           fields={drawerDeedFields}
           section="Legal Deeds & Amendments"
-          ruleSection={FORM_SECTION.DEEDS}
+          ruleSection={FORM_SECTION.FAP_DEEDS}
           value={editing}
           disabled={editorLocked}
           customErrors={
@@ -226,7 +212,7 @@ export function DeedEditorStepDetails() {
       <div className="deed-editor-block">
         <span className="field-label">
           {editing.type === 'amendment' ? 'What does this deed change?' : 'What does this deed cover?'}
-          <RequiredStar field="remarkCategoryIds" section={FORM_SECTION.DEEDS} />
+          <RequiredStar code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARK-CATEGORY-IDS" />
         </span>
         <div
           className="legal-remarks-chips"
@@ -274,7 +260,7 @@ export function DeedEditorStepDetails() {
         <input
           ref={fileRef}
           type="file"
-          accept={documentAcceptAttr(deedAllowedTypes)}
+          accept={deedUpload.accept}
           onChange={handleDeedFileUpload}
           style={{display: 'none'}}
         />
@@ -330,7 +316,7 @@ export function DeedEditorStepDetails() {
         ) : (
           <div className="deed-file-upload-bar">
             <div>
-              <strong>Upload deed file ({formatDocumentFileTypes(deedAllowedTypes)})</strong>
+              <strong>Upload deed file ({deedUpload.hint})</strong>
               <small>
                 {isUnsavedApp
                   ? 'Save the application first to upload deed documents.'
@@ -352,8 +338,9 @@ export function DeedEditorStepDetails() {
             </button>
           </div>
         )}
+        <UploadError message={uploadError} />
         {!attachedFile && deedFiles.length > 0 && !editorLocked && (
-          <select
+          <select name="attachExistingDeedFile"
             aria-label="Attach existing deed file"
             className="deed-existing-file-select"
             value={attachedId}
@@ -381,7 +368,7 @@ export function DeedEditorStepDetails() {
       </div>
 
       {/* Notes */}
-      <div className="deed-editor-block legal-unified-remarks-box" data-field="remarks">
+      <div className="deed-editor-block legal-unified-remarks-box" data-field="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARKS">
         <span className="field-label">
           {editing.fixAndSend ? 'Note to reviewer' : 'Notes'}{' '}
           {isRemarksMandatory ? <span className="field-required">*</span> : <small className="muted">(optional)</small>}
@@ -394,11 +381,7 @@ export function DeedEditorStepDetails() {
             setEditing((prev: any) => (prev ? {...prev, remarks: newContent} : prev));
           }}
         />
-        <FieldRuleNote
-          sectionCode={FORM_SECTION.DEEDS}
-          fieldKey="remarks"
-          value={editing.remarks || ''}
-        />
+        <FieldRuleNote code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARKS" value={editing.remarks || ''} />
       </div>
     </div>
   );

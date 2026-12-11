@@ -16,6 +16,7 @@ export function ProjectRow({
 }: {
   item: PreAnalysisProjectItem;
   pIdx: number;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   projects: PreAnalysisProjectItem[];
   handleRemoveProject: (gIdx: number, pIdx: number) => void;
@@ -68,6 +69,7 @@ export function ProjectRow({
           </label>
           <EntryInput
             size="row"
+            ariaLabel="Project name"
             value={item.projectName || ''}
             onChange={v => handleUpdateProject(gIdx, pIdx, {projectName: v})}
             onFocus={onFocus}
@@ -88,6 +90,7 @@ export function ProjectRow({
           </label>
           <EntryInput
             size="row"
+            ariaLabel="Project location"
             value={item.location || ''}
             onChange={v => handleUpdateProject(gIdx, pIdx, {location: v})}
             onFocus={onFocus}
@@ -110,6 +113,7 @@ export function ProjectRow({
         </label>
         <EntryInput
           size="row"
+          ariaLabel="Project scope"
           value={item.scope || ''}
           onChange={v => handleUpdateProject(gIdx, pIdx, {scope: v})}
           onFocus={onFocus}

@@ -33,7 +33,7 @@ export class PaOcrRepository {
     if (!c) return null;
     const [stored] = await this.db.pool.execute<any[]>(`SELECT * FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`, [c.id]);
     const toRow = (d: any): StoredPaRow => ({
-      field: d.field_key,
+      field: d.cell_key,
       label: d.field_label,
       section: d.section_name,
       oldValue: d.system_value ?? '',
@@ -95,14 +95,14 @@ export class PaOcrRepository {
           [id, applicationId, fileId, status, open.length ? 1 : 0, pages, notRead, by],
         );
       }
-      const [noted] = await conn.execute<any[]>(`SELECT field_key FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=?`, [id]);
-      const taken = new Set<string>(noted.map(r => r.field_key));
+      const [noted] = await conn.execute<any[]>(`SELECT cell_key FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=?`, [id]);
+      const taken = new Set<string>(noted.map(r => r.cell_key));
       const insert = async (d: PaRow, resolution: 'OPEN' | 'ACCEPTED_SYSTEM') => {
         if (taken.has(d.field)) return;
         taken.add(d.field);
         await conn.execute(
           `INSERT INTO ${CRM.preanalysisDocumentOcrDiscrepancies}
-             (id,comparison_id,section_name,field_key,field_label,system_value,ocr_value,similarity,status_detail,resolution_status) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+             (id,comparison_id,section_name,cell_key,field_label,system_value,ocr_value,similarity,status_detail,resolution_status) VALUES (?,?,?,?,?,?,?,?,?,?)`,
           [crypto.randomUUID(), id, d.section, d.field, d.label.slice(0, 200), d.oldValue || null, d.newValue || null, Number(d.similarity.toFixed(4)), d.statusDetail, resolution],
         );
       };

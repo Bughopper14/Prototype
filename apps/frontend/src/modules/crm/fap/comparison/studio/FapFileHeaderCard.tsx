@@ -3,8 +3,9 @@ import {useRef, useState} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
-import {documentAcceptAttr} from '@liugong/shared';
+import {useUploadRules} from '@/shared/master-data';
+import {UploadError} from '@/shared/ui/UploadError';
+import {UPLOAD_FIELD} from '@liugong/shared';
 import {formatDateTime} from '@/shared/lib/format';
 
 export function FapFileHeaderCard() {
@@ -20,13 +21,14 @@ export function FapFileHeaderCard() {
     setShowHistoryModal,
     handleFileUpload,
     handleRunFapComparison,
+    uploadError,
+    refuseFile,
   } = useDocumentsStudioContext();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const allowedTypes = useAllowedDocumentFileTypes();
-  const fapAcceptAttr = documentAcceptAttr(allowedTypes);
+  const fapAcceptAttr = useUploadRules(UPLOAD_FIELD.SIGNED_FAP).accept;
 
   const isEarlier =
     fapComparison?.isCurrent === false || activeFile?.isCurrent === false || activeFile?.isActive === false;
@@ -82,6 +84,8 @@ export function FapFileHeaderCard() {
   ].filter(Boolean);
 
   const onSelectFile = (f: File) => {
+    // wrong type or too large: the red message under the card, before the user is asked anything
+    if (refuseFile(activeItem, f)) return;
     // a document waiting for another approval has an approval of its own that a new file restarts too
     if (isApproved || activeItem.chk?.approval?.waitingFor) {
       setPendingFile(f);
@@ -153,6 +157,7 @@ export function FapFileHeaderCard() {
           </>
         )}
       </div>
+      <UploadError message={uploadError} style={{flexBasis: '100%', marginTop: -4}} />
 
       <ConfirmUploadBubble
         open={confirmOpen}

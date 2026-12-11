@@ -1,8 +1,9 @@
 /** One row of the checklist table matching the clean stage-tabbed mockup. */
-import {documentApproval, openedAgain, stageTitle} from '@/modules/crm/applications/components/workspace/approval-shared';
+import {documentApproval, openedAgain} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {ApprovalStepper} from '@/modules/crm/documents/components/checklist/ApprovalStepper';
 import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
+import {UploadError} from '@/shared/ui/UploadError';
 import {Check, ChevronRight, Clock, Eye, Lock, Paperclip, Upload, X} from 'lucide-react';
 
 function formatShortUpdated(iso?: string | null): string {
@@ -16,12 +17,15 @@ function formatShortUpdated(iso?: string | null): string {
 export function ChecklistRowItem({
   row,
   isUploading,
+  uploadError,
   onInspect,
   onUpload,
   onRequestApproval,
 }: {
   row: ChecklistRow;
   isUploading: boolean;
+  /** Why the last files chosen for this row were not uploaded (type, size or the server). */
+  uploadError?: string;
   onInspect: (row: ChecklistRow, options?: {history?: boolean}) => void;
   onUpload: (code: string, chkId?: string) => void;
   onRequestApproval?: (row: ChecklistRow) => void;
@@ -157,6 +161,7 @@ export function ChecklistRowItem({
           </span>
           <div>
             <div className="doc-chk-name">{row.name}</div>
+            <UploadError message={uploadError} style={{margin: '2px 0 4px'}} />
             <div className="doc-chk-sub-row">
               {hasFile ? (
                 <>

@@ -43,6 +43,7 @@ export function AssignDepartmentDialog({
         <label>
           <span className="pt-form-label">Select User</span>
           <select
+            name="userId"
             className="pt-select"
             value={userId}
             onChange={e => setUserId(Number(e.target.value))}
@@ -109,6 +110,7 @@ export function AssignDepartmentDialog({
         <label>
           <span className="pt-form-label">Target Department</span>
           <select
+            name="deptId"
             className="pt-select"
             value={deptId}
             onChange={e => setDeptId(e.target.value)}

@@ -25,6 +25,7 @@ export function EntryTable({
   footer,
 }: {
   id?: string;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   title: ReactNode;
   titleExtra?: ReactNode;

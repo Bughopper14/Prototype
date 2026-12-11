@@ -12,12 +12,9 @@ import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-requ
 import {rescanSavedFile, useSavedDocument} from '@/modules/crm/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/modules/crm/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
-import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
+import {useMasterData, useUploadRules} from '@/shared/master-data';
 import {
-  detectDocumentFileType,
-  documentAcceptAttr,
   formatCompanyName,
-  formatDocumentFileTypes,
   isImageDocumentFile,
   isPdfFile,
 } from '@liugong/shared';
@@ -69,9 +66,10 @@ export function useNibOcrModal({
   isApproved,
 }: NibOcrModalProps) {
   const master = useMasterData();
-  const nibAllowedTypes = useAllowedDocumentFileTypes();
-  const nibAcceptAttr = documentAcceptAttr(nibAllowedTypes);
-  const nibAcceptLabel = formatDocumentFileTypes(nibAllowedTypes);
+  // the NIB scan is not a form field: the default file-type rule and the size limit
+  const nibUpload = useUploadRules();
+  const nibAcceptAttr = nibUpload.accept;
+  const nibAcceptLabel = nibUpload.hint;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const trackObjectUrl = useOwnedObjectUrl();
   // only the newest scan may write its result: a slow older answer (or one that arrives after the pop-up is gone) is dropped
@@ -148,14 +146,9 @@ export function useNibOcrModal({
   };
 
   const validateNibFile = (f: File): boolean => {
-    const detected = detectDocumentFileType(f.name, f.type);
-    if (!detected || !nibAllowedTypes.includes(detected)) {
-      const msg = `Only ${nibAcceptLabel} files are supported for NIB.`;
-      setFileError(msg);
-      return false;
-    }
-    if (f.size > currentMaxDocumentFileSizeBytes()) {
-      setFileError(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
+    const refused = nibUpload.check(f);
+    if (refused) {
+      setFileError(refused);
       return false;
     }
     setFileError('');

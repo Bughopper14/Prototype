@@ -5,11 +5,11 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem} from '../../../core/domain';
 import {uniqueCode} from '../../../core/domain/code';
 import {CRM} from '../../../core/db/crm-tables';
+import {actorHasApplicationAdminView, visibleApplicationSql} from '../applications/application-visibility';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
 import {MasterIdLookup} from '../applications/repositories/master-ids';
 import {type UserId} from '../../../core/db/user-id';
 import type {Actor} from '../../../core/http/session-port';
-import {filterVisibleApplications} from '../applications/application-visibility';
 
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 
@@ -22,40 +22,35 @@ export class BusinessPartnersRepository {
     private readonly companies: CompanyRecordMapper,
   ) {}
 
-  /** The customer directory with the date of each customer's first application (aligned with application visibility unless CRM_CUSTOMER_VIEW_ALL). */
+  /**
+   * The customer directory with the date of each customer's first application. A customer is visible with
+   * CRM_CUSTOMER_VIEW_ALL or CRM_APPLICATION_VIEW_ALL, to the user who created it, or when the actor can see at least one of
+   * its applications (the same rule as every application screen: visibleApplicationSql).
+   */
   async list(actor?: Actor | null) {
-    const canViewAll = !actor || Boolean(actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL'));
+    const canViewAll = !actor || actor.authorities?.includes('CRM_CUSTOMER_VIEW_ALL') || actorHasApplicationAdminView(actor);
     const uid = Number.isInteger(actor?.portalUserId) && Number(actor?.portalUserId) > 0 ? Number(actor!.portalUserId) : null;
+    const rule = canViewAll ? null : visibleApplicationSql(actor, 'v');
+    const whereClause = canViewAll
+      ? 'b.deleted_at IS NULL'
+      : `b.deleted_at IS NULL AND (${uid !== null ? 'b.created_by = ? OR ' : ''}EXISTS (SELECT 1 FROM ${CRM.applications} v WHERE v.business_partner_id = b.id AND v.deleted_at IS NULL AND ${rule!.sql}))`;
+    const params = canViewAll ? [] : [...(uid !== null ? [uid] : []), ...rule!.params];
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT b.id,b.customer_no,b.company_name,b.business_category_id,
               COALESCE(b.branch_id,MAX(a.branch_id)) AS branch_id,
-              b.nib,b.nib_date,b.npwp,b.created_by,
+              b.nib,b.nib_date,b.npwp,
               b.created_at,b.updated_at,MIN(a.application_date) AS first_application_date
        FROM ${CRM.masterBusinessPartners} b
        LEFT JOIN ${CRM.applications} a ON a.business_partner_id=b.id AND a.deleted_at IS NULL
-       WHERE b.deleted_at IS NULL
+       WHERE ${whereClause}
        GROUP BY b.id ORDER BY b.company_name`,
+      params,
     );
-    let filteredRows = rows;
-    if (!canViewAll) {
-      const [appRows] = await this.db.pool.query<any[]>(
-        `SELECT id,business_partner_id,workflow_freeze_id,created_by,mkt_pic_id
-         FROM ${CRM.applications}
-         WHERE deleted_at IS NULL AND business_partner_id IS NOT NULL`,
-      );
-      const visibleApps = await filterVisibleApplications(this.db.pool, actor, appRows, {
-        viewAllAuthority: 'CRM_CUSTOMER_VIEW_ALL',
-      });
-      const visiblePartnerIds = new Set(visibleApps.map(a => String(a.business_partner_id)));
-      filteredRows = rows.filter(
-        r => (uid !== null && Number(r.created_by) === uid) || visiblePartnerIds.has(String(r.id)),
-      );
-    }
     const [categories, branches] = await Promise.all([
       this.ids.codes('businessCategory'),
       this.ids.codes('branch'),
     ]);
-    return filteredRows.map(r => ({
+    return rows.map(r => ({
       id: r.id,
       customerNo: r.customer_no ?? null,
       companyName: r.company_name,

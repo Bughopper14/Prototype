@@ -57,7 +57,7 @@ export function RegistrationOfficeSection() {
           value={draft}
           disabled={!canEditCustomerPic}
           section="company"
-          ruleSection={FORM_SECTION.REGISTRATION}
+          ruleSection={FORM_SECTION.FAP_REGISTRATION}
           onFieldFocus={k => handleTriggerFieldSync(k, 'company')}
           activeFieldKey={activeFieldKey}
           onChange={setDraft}
@@ -87,7 +87,7 @@ export function RegistrationOfficeSection() {
           value={draft}
           disabled={!canEditCustomerPic}
           section="company"
-          ruleSection={FORM_SECTION.REGISTRATION}
+          ruleSection={FORM_SECTION.FAP_REGISTRATION}
           onFieldFocus={k => handleTriggerFieldSync(k, 'company')}
           activeFieldKey={activeFieldKey}
           onChange={setDraft}

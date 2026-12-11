@@ -2,8 +2,8 @@
 import {api} from '@/shared/lib/api';
 import {useEffect, useState} from 'react';
 
-/** One rule of crm_workflow_stage_fields, as /mandatory sends it: the master field it is about (section code + field key) and whether it is mandatory. */
-export type MandatoryRule = {id: string; formCode: string; sectionCode: string; section: string; fieldKey: string; label: string; enforceable: boolean; mandatory: boolean};
+/** One rule of crm_workflow_stage_fields, as /mandatory sends it: the master field it is about (its code, form and section) and whether it is mandatory. */
+export type MandatoryRule = {id: string; formCode: string; sectionCode: string; section: string; code: string; label: string; enforceable: boolean; mandatory: boolean};
 
 let rulesCache: MandatoryRule[] = [];
 /** The workflow whose rules the screens use: the one of the open application, else the active workflow. */
@@ -63,17 +63,10 @@ export function useMandatoryRules(): MandatoryRule[] {
   return rules;
 }
 
-/** Is the field `fieldKey` of a whole form (crm_master_forms.code, e.g. PRE-ANALYSIS-FORM) mandatory in the workflow? For a form whose field keys are unique across its sections. */
-export function isFormFieldMandatory(rules: MandatoryRule[], formCode: string, fieldKey: string): boolean {
-  return rules.some(r => r.mandatory && r.formCode === formCode && r.fieldKey === fieldKey);
-}
-
 /**
- * Is the input `fieldKey` of the form section `sectionCode` (crm_master_form_sections.code) mandatory in the workflow? True when the workflow marks
- * the master field mandatory in any of its stages.
- * No rule, no star: a field the workflow does not ask for is never required.
+ * Is the field `code` (crm_master_form_fields.code, form.section.field) mandatory in the workflow? True when the workflow marks it
+ * mandatory in any of its stages. No rule, no star: a field the workflow does not ask for is never required.
  */
-export function isFieldMandatory(rules: MandatoryRule[], sectionCode: string | undefined, fieldKey: string): boolean {
-  if (!sectionCode) return false;
-  return rules.some(r => r.mandatory && r.sectionCode === sectionCode && r.fieldKey === fieldKey);
+export function isFieldMandatory(rules: MandatoryRule[], code: string): boolean {
+  return rules.some(r => r.mandatory && r.code === code);
 }

@@ -1920,7 +1920,6 @@ export class ApplicationsService {
     ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
     ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
     await this.db.transaction(conn => this.closeFapReview(conn, id, undefined, actor));
-    const label = await this.label(id);
     await recordActivity(
       {applicationId: id, ...ACTIVITY_ITEM.comparison, actionType: 'SUBMIT', title: 'Signed FAP submitted', details: 'No approval step for this document.'},
       actor,
@@ -3229,7 +3228,7 @@ export class ApplicationsService {
     detail.preAnalysis = (await readPreAnalysisForm(this.apps.pool, id)) ?? {};
     const cfg = await this.config.load(app.workflow_freeze_id);
     const [rules] = await this.apps.pool.query<any[]>(
-      `SELECT st.code AS stage_code,ff.form_code,fs.code AS section_code,fs.name AS section_name,ff.code,ff.field_key,ff.label,ff.is_enforceable
+      `SELECT st.code AS stage_code,ff.form_code,fs.code AS section_code,fs.name AS section_name,ff.code,ff.label,ff.is_enforceable
        FROM ${CRM.frozenWorkflowStageFields} sf
        JOIN ${CRM.masterFormFields} ff ON ff.code=sf.form_field_code
        JOIN ${CRM.masterFormSections} fs ON fs.code=ff.section_code
@@ -3240,8 +3239,8 @@ export class ApplicationsService {
     const stageName = (code: string) => (onlyStage ? undefined : cfg.stageByCode.get(code)?.name);
     const evaluated = evaluateMandatoryRules(
       detail,
-      // the key the form data uses and the label come from the master field
-      rules.map(r => ({stageCode: r.stage_code, formCode: r.form_code, sectionCode: r.section_code, section: r.section_name, fieldKey: r.field_key, fieldLabel: r.label, enforceable: !!r.is_enforceable})),
+      // the field by its code, the label from the master field
+      rules.map(r => ({stageCode: r.stage_code, formCode: r.form_code, sectionCode: r.section_code, section: r.section_name, code: r.code, fieldLabel: r.label, enforceable: !!r.is_enforceable})),
       stageName,
     );
     const gaps: {target: string; label: string; detail?: string}[] = evaluated.gaps;

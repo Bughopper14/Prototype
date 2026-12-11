@@ -80,6 +80,9 @@ export function usePreAnalysisPersistence(
       const json = await api(`/applications/${props.applicationId}/pre-analysis${version}`, 'PUT', data);
       if (json && json.success) {
         versionRef.current = json.version ?? versionRef.current;
+        // the server names the QA file (PREANALYSIS_QA_<application number>_NNN): the card shows that name, not the one picked
+        const storedName = json.data?.qaDocumentName;
+        if (typeof storedName === 'string') setData(prev => (prev.qaDocumentName === storedName ? prev : {...prev, qaDocumentName: storedName}));
         setSaveStatus('saved');
         props.notify?.('Changes saved successfully');
         props.onSaved?.();

@@ -10,13 +10,13 @@ export function FinancialStandingFields() {
   return (
     <>
       <TextField
-        name="equity"
+        code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.EQUITY"
         label="Equity"
         type="amount"
         labelStyle={LABEL_INLINE_FLEX}
         wrapperStyle={{gridColumn: 'span 2'}}
       />
-      <TextField name="paidUpCapital" label="Paid up Capital" type="amount" labelStyle={LABEL_INLINE_FLEX} />
+      <TextField code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PAID-UP-CAPITAL" label="Paid up Capital" type="amount" labelStyle={LABEL_INLINE_FLEX} />
       <div>
         <label
           style={{
@@ -28,12 +28,12 @@ export function FinancialStandingFields() {
             marginBottom: '4px',
           }}
         >
-          Source of Repayment{reqMark('sourceOfRepayment')}
+          Source of Repayment{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.SOURCE-OF-REPAYMENT')}
         </label>
-        <input
+        <input aria-label="Source of repayment"
           type="text"
           name="sourceOfRepayment"
-          data-field="sourceOfRepayment"
+          data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.SOURCE-OF-REPAYMENT"
           value={stripHtmlTags(data.sourceOfRepayment)}
           onChange={e => updateField('sourceOfRepayment', e.target.value)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-sourceOfRepayment')}
@@ -45,11 +45,7 @@ export function FinancialStandingFields() {
             border: '1px solid #cbd5e1',
           }}
         />
-        <FieldRuleNote
-          formCode="PRE-ANALYSIS-FORM"
-          fieldKey={'sourceOfRepayment'}
-          value={data.sourceOfRepayment || ''}
-        />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.SOURCE-OF-REPAYMENT" value={data.sourceOfRepayment || ''} />
       </div>
     </>
   );

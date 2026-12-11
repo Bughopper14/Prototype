@@ -1,6 +1,6 @@
 import {authApi} from '@/shared/lib/api';
 import {NewApplicationModal} from '@/modules/crm/applications/NewApplicationStart';
-import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
+import {hasAnyAuthority} from '@/shared/lib/auth';
 import {CRM_PAGES, canAccessCrmPage, type CrmPageName} from '@/shared/lib/routes';
 import {label} from '@liugong/shared';
 import {

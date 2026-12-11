@@ -2,9 +2,10 @@
 import {useRef, useState} from 'react';
 import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
+import {UploadError} from '@/shared/ui/UploadError';
 
 export function PaEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
-  const {busy, canUpload, acceptAttr, acceptLabel, upload} = usePaStudio();
+  const {busy, canUpload, acceptAttr, acceptLabel, upload, uploadError} = usePaStudio();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -43,7 +44,7 @@ export function PaEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => vo
         >
           <div className="fap-r2-drop-icon">{busy ? <Loader2 size={22} className="spin" /> : <Upload size={22} />}</div>
           <div className="fap-r2-drop-title">{busy ? 'Uploading and reading the document with OCR…' : 'Drop the signed Pre-analysis document here, or browse'}</div>
-          <div className="fap-r2-drop-hint">{acceptLabel} (up to 20 MB)</div>
+          <div className="fap-r2-drop-hint">{acceptLabel}</div>
           {canUpload && (
             <button
               type="button"
@@ -69,6 +70,7 @@ export function PaEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => vo
             }}
           />
         </div>
+        <UploadError message={uploadError} style={{marginTop: 10}} />
       </section>
 
       <div className="fap-r2-checklist-bar">

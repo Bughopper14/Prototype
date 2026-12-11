@@ -23,9 +23,11 @@ import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import {storedFileUrl} from '@/modules/crm/documents/lib/checklist/file-url';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
+import {useUploadRules} from '@/shared/master-data';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
-import {documentAcceptAttr, documentFileBadgeInfo, formatDocumentFileTypes} from '@liugong/shared';
+import {UploadError} from '@/shared/ui/UploadError';
+import {documentFileBadgeInfo} from '@liugong/shared';
 
 function formatUploadedAt(raw?: string) {
   if (!raw) return '';
@@ -51,6 +53,8 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
     activeFiles,
     setShowHistoryModal,
     handleFileUpload,
+    uploadError,
+    refuseFile,
   } = useDocumentsStudioContext();
   const {setActiveStage} = useWorkspace();
 
@@ -97,9 +101,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
 
   const stageTitle = activeItem.title || activeItem.name || activeItem.stage || 'Stage document';
   const stageName = activeItem.stage || curWf?.name || 'Stage';
-  const allowedTypes = useAllowedDocumentFileTypes();
-  const acceptAttr = documentAcceptAttr(allowedTypes);
-  const acceptLabel = formatDocumentFileTypes(allowedTypes);
+  const {accept: acceptAttr, hint: acceptLabel} = useUploadRules(uploadFieldOf(activeItem?.code));
 
   // LOCKED STATE (Step 1 SVG)
   if (isLockedStage) {
@@ -180,6 +182,8 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
 
   const onSelectFile = (f?: File | null) => {
     if (!f || busy || !canUpload) return;
+    // wrong type or too large: the red message at the upload box, before the user is asked anything
+    if (refuseFile(activeItem, f)) return;
     if (isApproved) {
       setPendingFile(f);
       setConfirmOpen(true);
@@ -234,6 +238,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
           </div>
         </div>
 
+        <UploadError message={uploadError} style={{margin: '0 0 12px'}} />
         {activeFiles.length === 0 && allStageFiles.length === 0 ? (
           <div
             className={`fap-r2-dropzone ${dragging ? 'is-dragging' : ''} ${!canUpload ? 'is-disabled' : ''}`}
@@ -259,7 +264,7 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
             <div className="fap-r2-drop-title">
               {busy ? 'Uploading document…' : `Drop ${stageTitle} here, or browse`}
             </div>
-            <div className="fap-r2-drop-hint">{acceptLabel} (up to 20 MB)</div>
+            <div className="fap-r2-drop-hint">{acceptLabel}</div>
             <input
               ref={emptyInputRef}
               type="file"

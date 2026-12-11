@@ -338,7 +338,7 @@ export function UserTeamFilter({
           {/* Search */}
           <div className="app-user-search">
             <Search size={13} className="app-user-search-icon" />
-            <input
+            <input name="userTeamSearch" aria-label="Search user or team"
               type="text"
               placeholder="Search user or team..."
               value={userSearch}
@@ -378,7 +378,7 @@ export function UserTeamFilter({
                     >
                       {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     </span>
-                    <input
+                    <input name={`team-${team.code}`} aria-label={`Select all users in ${team.name || team.code}`}
                       type="checkbox"
                       className="app-table-checkbox"
                       checked={isAllChecked}
@@ -422,7 +422,7 @@ export function UserTeamFilter({
                                 >
                                   {isSubExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                                 </span>
-                                <input
+                                <input name={`subTeam-${subTeam.code}`} aria-label={`Select all users in ${subTeam.name || subTeam.code}`}
                                   type="checkbox"
                                   className="app-table-checkbox"
                                   checked={isAllSubChecked}
@@ -451,7 +451,7 @@ export function UserTeamFilter({
                                         onClick={() => toggleTempUser(u.id)}
                                       >
                                         <div className="app-user-left">
-                                          <input
+                                          <input name={`user-${u.id}`} aria-label={`Select ${u.name}`}
                                             type="checkbox"
                                             className="app-table-checkbox"
                                             checked={isChecked}
@@ -487,7 +487,7 @@ export function UserTeamFilter({
                               onClick={() => toggleTempUser(u.id)}
                             >
                               <div className="app-user-left">
-                                <input
+                                <input name={`user-${u.id}`} aria-label={`Select ${u.name}`}
                                   type="checkbox"
                                   className="app-table-checkbox"
                                   checked={isChecked}

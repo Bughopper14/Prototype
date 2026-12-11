@@ -1,13 +1,12 @@
 import path from 'node:path';
 import {
   BLOCKED_CUSTOM_FILE_TYPES,
-  DEFAULT_DOCUMENT_FILE_TYPES,
   canonicalizeDocumentFileTypeKey,
+  documentFileTypeLabel,
   documentFileTypeExtensions,
   documentFileTypeMime,
   documentFileTypePrimaryExtension,
   formatDocumentFileTypes,
-  normalizeDocumentFileTypes,
   type DocumentFileTypeKey,
 } from '@liugong/shared';
 import {Problem} from '../../../core/domain';
@@ -138,27 +137,7 @@ function detectKnownMagicType(buffer: Buffer, ext: string, mime: string): Docume
   return null;
 }
 
-export const DEFAULT_MAX_DOCUMENT_FILE_SIZE_MB = 20;
-
-/** Global allowed upload file types read from backend .env (ALLOWED_DOCUMENT_FILE_TYPES). */
-export function configuredAllowedDocumentFileTypes(): string[] {
-  const raw = process.env.ALLOWED_DOCUMENT_FILE_TYPES;
-  if (!raw || !raw.trim()) return [...DEFAULT_DOCUMENT_FILE_TYPES];
-  return normalizeDocumentFileTypes(raw);
-}
-
-/** Global max upload file size in MB read from backend .env (MAX_DOCUMENT_FILE_SIZE_MB). */
-export function configuredMaxDocumentFileSizeMb(): number {
-  const raw = Number(process.env.MAX_DOCUMENT_FILE_SIZE_MB);
-  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_MAX_DOCUMENT_FILE_SIZE_MB;
-  return Math.min(Math.max(Math.round(raw * 100) / 100, 0.1), 500);
-}
-
-export function configuredMaxDocumentFileSizeBytes(): number {
-  return Math.round(configuredMaxDocumentFileSizeMb() * 1024 * 1024);
-}
-
-/** Validates file signature & extension against allowed global document file types. */
+/** Validates file signature & extension against the file types the upload takes. */
 export function detectValidUploadType(
   file: {buffer: Buffer; mimetype: string; originalname: string},
   allowedTypes: readonly string[],
@@ -192,33 +171,32 @@ export function detectValidUploadType(
   return null;
 }
 
-/** Validates an uploaded file against global ALLOWED_DOCUMENT_FILE_TYPES and MAX_DOCUMENT_FILE_SIZE_MB from .env and returns canonical storage metadata. */
-export function validateUploadedDocumentFile(file: {
-  buffer: Buffer;
-  mimetype: string;
-  originalname: string;
-  size?: number;
-}): {
+/**
+ * Validates an uploaded file against the file types the upload takes (allowedUploadTypes in upload-file-types.ts: a FILE business rule)
+ * and returns canonical storage metadata.
+ */
+export function validateUploadedDocumentFile(
+  file: {
+    buffer: Buffer;
+    mimetype: string;
+    originalname: string;
+  },
+  allowedTypes: string[],
+): {
   allowedTypes: string[];
   detectedType: DocumentFileTypeKey;
   extension: string;
   mimeType: string;
 } {
-  const maxMb = configuredMaxDocumentFileSizeMb();
-  const maxBytes = configuredMaxDocumentFileSizeBytes();
-  const actualSize = typeof file.size === 'number' ? file.size : file.buffer?.length ?? 0;
-  if (actualSize > maxBytes) {
-    throw new Problem(422, `File exceeds the ${maxMb} MB limit`);
-  }
-  const allowedTypes = configuredAllowedDocumentFileTypes();
+  const name = file.originalname || 'The file';
   const detectedType = detectValidUploadType(file, allowedTypes);
   if (!detectedType) {
-    throw new Problem(422, `Upload a valid ${formatDocumentFileTypes(allowedTypes)} file`);
+    throw new Problem(422, `${name} is not a valid ${formatDocumentFileTypes(allowedTypes)} file.`);
   }
   if (!allowedTypes.includes(detectedType)) {
     throw new Problem(
       422,
-      `File type ${detectedType} is not allowed. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
+      `${name}: file type ${documentFileTypeLabel(detectedType)} is not allowed. Accepted files: ${formatDocumentFileTypes(allowedTypes)}.`,
     );
   }
   return {

@@ -1,8 +1,8 @@
 /**
  * Master Data > Form Field Rules: every form field, how it is filled in (FIELD_KINDS) and its business rules. Edit opens a drawer with the
  * rules of the field's value type to tick; a field can have several and a value must pass all of them. Kinds without a single value
- * (ticks, lists, notes, files, system values) show why they take no rules. The rules check what users type or change; values saved
- * before stay as they are.
+ * (ticks, lists, notes, system values) show why they take no rules. File fields take file type rules, checked when a file is picked.
+ * The rules check what users type or change; values saved before stay as they are.
  */
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanManageMasterData';
@@ -20,7 +20,6 @@ type RuleField = {
   formName: string;
   sectionCode: string;
   sectionName: string;
-  fieldKey: string;
   label: string;
   valueType: RuleValueType;
   kind: FieldKind;
@@ -97,7 +96,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
       if (onlyWithRules && !f.ruleIds.length) return false;
       if (!q) return true;
       const ruleText = f.ruleIds.map(id => ruleById.get(id)?.code || '').join(' ');
-      return [f.label, f.fieldKey, f.sectionName, f.formName, FIELD_KINDS[f.kind].label, ruleText]
+      return [f.label, f.code, f.sectionName, f.formName, FIELD_KINDS[f.kind].label, ruleText]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -115,7 +114,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
         <div className="master-table-filters">
           <div className="master-search-box master-table-search">
             <Search size={15} />
-            <input
+            <input name="searchFormFields"
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -123,7 +122,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
               aria-label="Search form fields"
             />
           </div>
-          <select
+          <select name="formScope"
             className="master-rules-filter master-rules-scope"
             aria-label="Form and section"
             value={scope}
@@ -141,7 +140,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
               </optgroup>
             ))}
           </select>
-          <select
+          <select name="inputKind"
             className="master-rules-filter"
             aria-label="Input kind"
             value={kind}
@@ -199,7 +198,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
                   <tr key={f.code}>
                     <td className="master-cell-name">
                       <span>{f.label}</span>
-                      <code className="master-code-pill master-rules-key">{f.fieldKey}</code>
+                      <code className="master-code-pill master-rules-key">{f.code}</code>
                     </td>
                     <td className="master-cell-muted">{f.formName}</td>
                     <td>{f.sectionName}</td>
@@ -374,7 +373,7 @@ function FieldRulesDrawer({
               <div className="master-rule-options" role="group" aria-label={`${type} rules`}>
                 {options.map(r => (
                   <label key={r.id} className={`master-rule-option${picked.has(r.id) ? ' is-picked' : ''}`}>
-                    <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
+                    <input name={`rule-${r.id}`} type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
                     <span className="master-rule-option-text">
                       <strong>{describeRule(r)}</strong>
                       {r.name && <span>{r.name}</span>}

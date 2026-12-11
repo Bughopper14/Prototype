@@ -21,7 +21,6 @@ export function NotificationBellPopover() {
     notifications,
     unreadNotifications,
     openNotification,
-    markNotificationRead,
     markNotificationsRead,
   } = useCrm();
   const navigate = useNavigate();

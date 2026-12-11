@@ -1,5 +1,5 @@
 import {PA_DOCUMENT} from '../constants';
-import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import {customerFields, DEED_SECTION, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -10,10 +10,10 @@ import {customerFields, DEED_SECTION, FORM_SECTION, picFields, profileFields, re
  * disabled instead of pretending to check it.
  */
 /**
- * One required field of a workflow stage, as the master form tables describe it: the form, the section (by its code, never by its name), the field key and
+ * One required field of a workflow stage, as the master form tables describe it: the form, the section (by its code, never by its name), the field code and
  * whether the master marks it enforceable (crm_master_form_fields.is_enforceable).
  */
-export type FieldRule = {stageCode: string; formCode: string; sectionCode: string; section: string; fieldKey: string; fieldLabel: string; enforceable: boolean};
+export type FieldRule = {stageCode: string; formCode: string; sectionCode: string; section: string; code: string; fieldLabel: string; enforceable: boolean};
 export type Gap = {target: 'FAP_FORM' | 'PRE_ANALYSIS' | 'LEGAL' | 'DOCUMENTS'; label: string; detail?: string};
 
 export type Entry = {item: string | null; value: unknown};
@@ -23,11 +23,11 @@ type Section = {
   /** Optional: the keys this reader knows how to read. Without it every enforceable key of the section is read by its key. */
   has?: (key: string) => boolean;
   /** One entry per item (a single entry for single-object sections); no entries when the list is empty. */
-  read: (detail: any, key: string) => Entry[];
+  read: (detail: any, key: string, code: string) => Entry[];
   /** Keys whose "empty" means false rather than blank. */
   booleanKeys?: Set<string>;
   /** The same, decided by a rule instead of a list. */
-  isBoolean?: (key: string) => boolean;
+  isBoolean?: (key: string, code: string) => boolean;
   /** For a section of repeating rows: true when there is no row at all (the section then needs at least one row). */
   noRows?: (detail: any) => boolean;
   /** Keys of the section that are one value of the application (read from the detail itself), not one per row. */
@@ -62,51 +62,23 @@ const list = (
 const stakeholdersOf = (d: any): any[] =>
   (d.legal?.deeds || []).flatMap((deed: any) => (deed.stakeholders || []).map((s: any) => ({...s, __deed: deed.deedNumber})));
 
-/** Financing proposal: facility, the three terms columns, realization plan, notes and document requirements. */
-const TERMS: Record<string, [string, Record<string, string>]> = {
-  fl: ['termsFinancialLease', {Investment: 'workingCapitalInvestment', Currency: 'currency', Deposit: 'securityDeposit', Rate: 'interestRate', Tenor: 'tenor', Payment: 'paymentMethod'}],
-  slb: ['termsSaleAndLeaseBack', {Purpose: 'workingCapitalInvestment', Currency: 'currency', Deposit: 'securityDeposit', Rate: 'interestRate', Tenor: 'tenor', Payment: 'paymentMethod'}],
-  if: ['termsInstallmentFinancing', {Purpose: 'workingCapitalInvestment', Currency: 'currency', DownPayment: 'downPayment', Rate: 'interestRate', Tenor: 'tenor', Payment: 'paymentMethod'}],
-};
-const FACILITY: Record<string, string> = {
-  financingMethod: 'facilityProposed.financingMethod',
-  currencyChoice: 'facilityProposed.currencyChoice',
-  financingValueProp: 'facilityProposed.financingValue',
-  applicationSource: 'facilityProposed.applicationSource',
-  propAssetLgHe: 'realizationPlan.lgHe',
-  propAssetLgTruck: 'realizationPlan.lgTruck',
-  propAssetNlgHe: 'realizationPlan.nlgHe',
-  propAssetNlgTruck: 'realizationPlan.nlgTruck',
-  proposalNotes: 'notes',
-};
-/** The terms column and field a catalog key stands for, or null. */
-function termsPath(key: string): string | null {
-  for (const [prefix, [column, fields]] of Object.entries(TERMS)) {
-    if (!key.startsWith(prefix)) continue;
-    const field = fields[key.slice(prefix.length)];
-    if (field) return `${column}.${field}`;
-  }
-  return null;
-}
-/** Every other key of the Financing Proposal section is a document requirement (its key is the code of the master document item): a tick stored in documentRequirements. */
-const isDocRequirement = (key: string) => !(key in FACILITY) && termsPath(key) === null;
-const proposalPath = (key: string) => FACILITY[key] ?? termsPath(key) ?? `documentRequirements.${key}`;
-
-const PROPOSAL: Section = {
+/** The financing proposal (financingProposal of the detail): one section per card of the screen. */
+const proposalOf = (d: any) => d.financingProposal || {};
+const proposalGroup = (group: string): Section => ({target: 'FAP_FORM', read: (d, key) => [{item: null, value: proposalOf(d)[group]?.[key]}]});
+/** Terms & Conditions: only the terms of the financing method chosen on the form are checked (the other methods are not on screen). */
+const TERMS: Section = {
   target: 'FAP_FORM',
   read: (d, key) => {
-    const path = proposalPath(key)!;
-    const fp = d.financingProposal || {};
-    // Only check the terms column of the financing method chosen on the form (unselected methods are hidden on screen).
-    const column = path.split('.')[0];
-    if (path.startsWith('terms')) {
-      const activeMethod = fp.facilityProposed?.financingMethod || d.proposal?.financingMethod || '';
-      const activeGroup = resolveFinancingMethodGroup(activeMethod);
-      if (!activeGroup || column !== activeGroup) return [];
-    }
-    return [{item: null, value: isDocRequirement(key) ? !!get(fp, path) : get(fp, path)}];
+    const fp = proposalOf(d);
+    const group = resolveFinancingMethodGroup(fp.facilityProposed?.financingMethod || d.proposal?.financingMethod || '');
+    return group ? [{item: null, value: fp[group]?.[key]}] : [];
   },
-  isBoolean: isDocRequirement,
+};
+/** Document Requirements: a tick per master document item, saved under the document code (the field's own part of its code). */
+const DOCUMENTS: Section = {
+  target: 'FAP_FORM',
+  read: (d, _key, code) => [{item: null, value: !!proposalOf(d).documentRequirements?.[fieldPartOfCode(code)]}],
+  isBoolean: () => true,
 };
 
 const SECTIONS: Record<string, Section> = {
@@ -132,10 +104,14 @@ const SECTIONS: Record<string, Section> = {
     has: key => ownKeys.has(key) || key === 'financingPurposeDetail',
   },
   // Segmentation and main business are two choices of the application itself, shown in the same section as the project rows.
-  [FORM_SECTION.SEGMENTATION]: {...list(d => d.projects || [], (_, i) => `proyek ${i + 1}`), appKeys: new Set(['industrySegment', 'businessRole'])},
-  [FORM_SECTION.BANKS]: {...list(d => d.bankReferences || [], (_, i) => `bank ${i + 1}`), appKeys: new Set(['referenceComments'])},
-  'FINANCING-PROPOSAL': PROPOSAL,
-  [FORM_SECTION.FINANCIAL]: {
+  [FORM_SECTION.FAP_SEGMENTATION]: {...list(d => d.projects || [], (_, i) => `proyek ${i + 1}`), appKeys: new Set(['industrySegment', 'businessRole'])},
+  [FORM_SECTION.FAP_BANKS]: {...list(d => d.bankReferences || [], (_, i) => `bank ${i + 1}`), appKeys: new Set(['referenceComments'])},
+  [FORM_SECTION.FAP_FACILITY]: proposalGroup('facilityProposed'),
+  [FORM_SECTION.FAP_TERMS]: TERMS,
+  [FORM_SECTION.FAP_REALIZATION]: proposalGroup('realizationPlan'),
+  [FORM_SECTION.FAP_NOTES]: {target: 'FAP_FORM', read: (d, key) => [{item: null, value: proposalOf(d)[key]}]},
+  [FORM_SECTION.FAP_DOCUMENTS]: DOCUMENTS,
+  [FORM_SECTION.FAP_FINANCIAL]: {
     ...list(d => d.financialStatements || [], (it, i) => `statement ${it.fiscalYear ?? i + 1}`),
     appKeys: new Set(['financialAudited']),
     booleanKeys: new Set(['financialAudited']),
@@ -200,11 +176,12 @@ const sectionFor = (r: Pick<FieldRule, 'sectionCode' | 'formCode'>): Section | u
  */
 export function readFieldValues(
   detail: any,
-  field: {formCode: string; sectionCode: string; fieldKey: string},
+  field: {formCode: string; sectionCode: string; code: string},
 ): {target: Gap['target']; entries: Entry[]} | null {
   const section = sectionFor(field);
-  if (!section || (section.has && !section.has(field.fieldKey))) return null;
-  const entries = section.appKeys?.has(field.fieldKey) ? [{item: null, value: get(detail, field.fieldKey)}] : section.read(detail, field.fieldKey);
+  const key = fieldKeyOfCode(field.code);
+  if (!section || (section.has && !section.has(key))) return null;
+  const entries = section.appKeys?.has(key) ? [{item: null, value: get(detail, key)}] : section.read(detail, key, field.code);
   return {target: section.target, entries};
 }
 
@@ -236,11 +213,12 @@ export function evaluateMandatoryRules(detail: any, rules: FieldRule[], stageNam
   const noRows = new Set<string>();
   for (const r of rules) {
     const section = sectionFor(r);
+    const key = fieldKeyOfCode(r.code);
     // The master decides what is enforceable (is_enforceable); a reader that lists its keys can still refuse one it cannot read.
-    if (!section || !r.enforceable || (section.has && !section.has(r.fieldKey))) continue;
+    if (!section || !r.enforceable || (section.has && !section.has(key))) continue;
     const bucket = section.target === 'LEGAL' ? counts.legal : section.target === 'DOCUMENTS' ? counts.documents : counts.form;
     // A value of the application itself (not of a row) is read from the detail, whether or not the section has rows.
-    const appLevel = !!section.appKeys?.has(r.fieldKey);
+    const appLevel = !!section.appKeys?.has(key);
     // A required field on a section of repeating rows means the section needs at least one row (one gap per section, not per field).
     if (!appLevel && section.noRows?.(detail)) {
       bucket.total += 1;
@@ -250,9 +228,9 @@ export function evaluateMandatoryRules(detail: any, rules: FieldRule[], stageNam
       }
       continue;
     }
-    const entries = appLevel ? [{item: null, value: get(detail, r.fieldKey)}] : section.read(detail, r.fieldKey);
+    const entries = appLevel ? [{item: null, value: get(detail, key)}] : section.read(detail, key, r.code);
     if (!entries.length) continue;
-    const boolean = (section.booleanKeys?.has(r.fieldKey) ?? false) || (section.isBoolean?.(r.fieldKey) ?? false);
+    const boolean = (section.booleanKeys?.has(key) ?? false) || (section.isBoolean?.(key, r.code) ?? false);
     const missing = entries.filter(e => isEmpty(e.value, boolean));
     bucket.total += 1;
     bucket.completed += (entries.length - missing.length) / entries.length;

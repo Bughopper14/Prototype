@@ -12,9 +12,9 @@ export function MilestonesField() {
   return (
     <EntryTable
       id="preana-form-milestones"
-      dataField="milestones"
+      dataField="PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.MILESTONES"
       title="Company Milestones"
-      titleExtra={reqMark('milestones')}
+      titleExtra={reqMark('PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.MILESTONES')}
       columns={COLUMNS}
       rows={data.milestones || []}
       onChange={next => updateField('milestones', next)}

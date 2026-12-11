@@ -251,7 +251,7 @@ export function CatalogGroupView({
         <div className="master-table-filters">
           <div className="master-search-box master-table-search">
             <Search size={15} />
-            <input
+            <input name="searchCatalog"
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -308,7 +308,7 @@ export function CatalogGroupView({
             <thead>
               <tr>
                 <th className="master-col-check">
-                  <input
+                  <input name="selectAllVisible"
                     type="checkbox"
                     className="master-table-checkbox"
                     checked={allVisibleSelected}
@@ -381,7 +381,7 @@ export function CatalogGroupView({
                       onClick={e => e.stopPropagation()}
                       onMouseDown={e => e.stopPropagation()}
                     >
-                      <input
+                      <input name={`select-${x.value}`}
                         type="checkbox"
                         className="master-table-checkbox"
                         checked={isSelected}

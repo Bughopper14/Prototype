@@ -23,14 +23,12 @@ import {
   LayoutGrid,
   Paperclip,
   Plus,
-  Upload,
-  X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import './CustomerDetailView.css';
 import {ActivityTab} from './customer-detail/ActivityTab';
 import {ContactsTab} from './customer-detail/ContactsTab';
-import {getAppAmount, formatKtpDisplay, initialsOf, statusMeta, StageStepIcon, appDisplayNo, buildStageItems, buildStageSummaryLine, buildFinancingSummaryLine, docRowStatusMeta} from './customer-detail/detail-helpers';
+import {getAppAmount, initialsOf, statusMeta, StageStepIcon, appDisplayNo, buildStageItems, buildStageSummaryLine, buildFinancingSummaryLine, docRowStatusMeta} from './customer-detail/detail-helpers';
 import {formatFullRp, money} from '@/shared/lib/format';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 

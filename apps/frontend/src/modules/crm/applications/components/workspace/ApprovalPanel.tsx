@@ -4,7 +4,7 @@
  * group approval when the workflow has one, and what opens next.
  */
 import {comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
-import {useMemo, useState} from 'react';
+import {useMemo} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';

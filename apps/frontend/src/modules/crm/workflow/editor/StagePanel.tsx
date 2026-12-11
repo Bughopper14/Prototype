@@ -115,11 +115,11 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
             <div className="wf-details">
               <label>
                 <span>Stage name</span>
-                <input disabled={locked} value={stage.name} onChange={e => patchStage({name: e.target.value})} />
+                <input name="stageName" disabled={locked} value={stage.name} onChange={e => patchStage({name: e.target.value})} />
               </label>
               <label>
                 <span>Department who works on this stage *</span>
-                <select disabled={locked} className={stage.departmentCode ? '' : 'wf-missing'} value={stage.departmentCode || ''} onChange={e => patchStage({departmentCode: e.target.value || null})}>
+                <select name="stageDepartment" disabled={locked} className={stage.departmentCode ? '' : 'wf-missing'} value={stage.departmentCode || ''} onChange={e => patchStage({departmentCode: e.target.value || null})}>
                   {!stage.departmentCode && <option value="" disabled hidden>Choose a department…</option>}
                   {catalog.departments.map(d => (
                     <option key={d.code} value={d.code}>
@@ -130,7 +130,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
               </label>
               <label>
                 <span>Form shown in this stage</span>
-                <select disabled={locked} value={stage.formCode || ''} onChange={e => patchStage({formCode: e.target.value || null})}>
+                <select name="stageForm" disabled={locked} value={stage.formCode || ''} onChange={e => patchStage({formCode: e.target.value || null})}>
                   <option value="">No form</option>
                   {catalog.forms.map(f => (
                     <option key={f.code} value={f.code}>
@@ -192,7 +192,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                   </p>
                   <label className="wf-search">
                     <Search size={18} />
-                    <input placeholder="Search a field or section" value={search} onChange={e => setSearch(e.target.value)} />
+                    <input name="fieldSearch" aria-label="Search a field or section" placeholder="Search a field or section" value={search} onChange={e => setSearch(e.target.value)} />
                   </label>
                   {sections.map(([section, fields]) => {
                     const shown = fields.filter(f => !q || `${f.label} ${section}`.toLowerCase().includes(q));
@@ -218,7 +218,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                           </span>
                           {!locked && tickable.length > 0 && (
                             <label className="wf-all" onClick={e => e.stopPropagation()}>
-                              <input
+                              <input name={`mandatorySection-${section}`}
                                 type="checkbox"
                                 checked={ticked === tickable.length}
                                 ref={el => {
@@ -253,7 +253,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                               {part.afterGroup && <div className="wf-sub-rule" />}
                               {part.fields.map(f => (
                                 <label key={f.code} className={`wf-field ${isMandatory(section, f.code) ? 'on' : ''} ${f.enforceable ? '' : 'off'}`} title={f.enforceable ? undefined : 'The system cannot check this field yet'}>
-                                  <input
+                                  <input name={`mandatory-${section}-${f.code}`}
                                     type="checkbox"
                                     disabled={locked || !f.enforceable}
                                     checked={isMandatory(section, f.code)}
@@ -283,11 +283,11 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <b>{docName(d.documentCode)}</b>
                     </div>
                     <label className="wf-switch">
-                      <input type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
+                      <input name={`docDefault-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
                       <i /> Default
                     </label>
                     <label className="wf-switch">
-                      <input type="checkbox" disabled={locked} checked={d.isMandatory} onChange={e => patchDoc(d.documentCode, {isMandatory: e.target.checked})} />
+                      <input name={`docMandatory-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isMandatory} onChange={e => patchDoc(d.documentCode, {isMandatory: e.target.checked})} />
                       <i /> Mandatory
                     </label>
                     {!locked && (
@@ -328,7 +328,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     <b>Add documents</b>
                     <small className="wf-muted">Tick every document this stage needs, then add them together.</small>
                     <label className="wf-all" style={{marginLeft: 'auto'}}>
-                      <input
+                      <input name="pickAllDocuments"
                         type="checkbox"
                         checked={picks.length === free.length}
                         ref={el => {
@@ -342,7 +342,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                   <div className="wf-field-grid">
                     {free.map(d => (
                       <label key={d.code} className={`wf-field ${picks.includes(d.code) ? 'on' : ''}`}>
-                        <input type="checkbox" checked={picks.includes(d.code)} onChange={e => setPicks(e.target.checked ? [...picks, d.code] : picks.filter(c => c !== d.code))} />
+                        <input name={`pickDocument-${d.code}`} type="checkbox" checked={picks.includes(d.code)} onChange={e => setPicks(e.target.checked ? [...picks, d.code] : picks.filter(c => c !== d.code))} />
                         <span>{d.name}</span>
                       </label>
                     ))}
@@ -353,7 +353,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <div className="wf-field-grid">
                         {taken.map(d => (
                           <label key={d.code} className="wf-field taken" title="Remove it from that stage first to use it here">
-                            <input type="checkbox" disabled checked={false} readOnly />
+                            <input name={`takenDocument-${d.code}`} type="checkbox" disabled checked={false} readOnly />
                             <span>{d.name}</span>
                             <em className="wf-taken-tag">Used in {usedElsewhere.get(d.code)!.join(', ')}</em>
                           </label>

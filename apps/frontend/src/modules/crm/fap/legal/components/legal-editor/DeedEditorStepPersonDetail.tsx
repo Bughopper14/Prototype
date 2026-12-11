@@ -1,4 +1,5 @@
 /** Step 2 ("More") of DeedEditorModal: ID-type switched inline OCR cards (KTP+NPWP or Passport+KITAS), lightbox preview & all Stakeholder fields. */
+import {findDataField} from '@/shared/lib/data-field';
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {clearDocScanData, mergeExtractedDoc} from '@/modules/crm/fap/legal/lib/stakeholder-doc-ocr';
@@ -23,20 +24,15 @@ import {
   detectedRegionHint,
   resolveWilayahUpwards,
   snapWilayahToMaster,
-  currentMaxDocumentFileSizeBytes,
-  currentMaxDocumentFileSizeMb,
-  useAllowedDocumentFileTypes,
   useMandatoryRules,
+  useUploadRules,
   useMasterData,
 } from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {
-  detectDocumentFileType,
-  documentAcceptAttr,
   documentFileBadgeInfo,
   FORM_SECTION,
   stakeholderIdError,
-  formatDocumentFileTypes,
   isImageDocumentFile,
   stakeholderFields,
 } from '@liugong/shared';
@@ -213,9 +209,10 @@ export function DeedEditorStepPersonDetail({
   const {application, editorLocked, setFormError} = useLegalEditorContext();
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
-  const allowedDocTypes = useAllowedDocumentFileTypes();
-  const docAcceptAttr = documentAcceptAttr(allowedDocTypes);
-  const docAcceptLabel = formatDocumentFileTypes(allowedDocTypes);
+  // identity documents are not form fields: the default file-type rule and the size limit
+  const docUpload = useUploadRules();
+  const docAcceptAttr = docUpload.accept;
+  const docAcceptLabel = docUpload.hint;
 
   const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
@@ -393,26 +390,13 @@ export function DeedEditorStepPersonDetail({
     if (!f || editorLocked) return;
 
     const spec = DOC_SPECS[docType];
-    const detected = detectDocumentFileType(f.name, f.type);
-    if (!detected || !allowedDocTypes.includes(detected)) {
-      const msg = `Only ${docAcceptLabel} files are allowed for ${spec.label}.`;
+    const refused = docUpload.check(f);
+    if (refused) {
       setScanErrors(prev => ({
         ...prev,
         [docType]: {
-          title: 'Unsupported file type',
-          message: msg,
-          fileName: f.name,
-        },
-      }));
-      return;
-    }
-    if (f.size > currentMaxDocumentFileSizeBytes()) {
-      const msg = `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`;
-      setScanErrors(prev => ({
-        ...prev,
-        [docType]: {
-          title: 'File too large',
-          message: msg,
+          title: `${spec.label} file not accepted`,
+          message: refused,
           fileName: f.name,
         },
       }));
@@ -541,9 +525,7 @@ export function DeedEditorStepPersonDetail({
 
   useEffect(() => {
     if (!missingPrompt?.key) return;
-    const labelEl = stepRootRef.current?.querySelector<HTMLElement>(
-      `[data-field="${CSS.escape(missingPrompt.key)}"]`,
-    );
+    const labelEl = findDataField(stepRootRef.current, missingPrompt.key);
     if (!labelEl) return;
     labelEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
     const control = labelEl.querySelector<HTMLElement>(
@@ -560,8 +542,7 @@ export function DeedEditorStepPersonDetail({
     setFormError('');
     const prepared = prepareStakeholderRecord(curVal);
     if (shareExceeded) {
-      stepRootRef.current
-        ?.querySelector<HTMLElement>('[data-field="sharePercentage"]')
+      findDataField(stepRootRef.current, 'sharePercentage')
         ?.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
       return;
     }
@@ -573,8 +554,8 @@ export function DeedEditorStepPersonDetail({
     if (missing.length > 0) {
       const orderIdx = new Map(orderedFields.map((f, idx) => [f.key, idx]));
       const sorted = [...missing].sort((a, b) => {
-        const elA = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(a.key)}"]`);
-        const elB = stepRootRef.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(b.key)}"]`);
+        const elA = findDataField(stepRootRef.current, a.key);
+        const elB = findDataField(stepRootRef.current, b.key);
         if (elA && elB) {
           const rA = elA.getBoundingClientRect();
           const rB = elB.getBoundingClientRect();
@@ -650,7 +631,7 @@ export function DeedEditorStepPersonDetail({
             fields={roleFields}
             value={formValue}
             section="Shareholders & Management"
-            ruleSection={FORM_SECTION.STAKEHOLDERS}
+            ruleSection={FORM_SECTION.FAP_STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
             customErrors={fieldCustomErrors}
@@ -855,7 +836,7 @@ export function DeedEditorStepPersonDetail({
             fields={identityFields}
             value={formValue}
             section="Shareholders & Management"
-            ruleSection={FORM_SECTION.STAKEHOLDERS}
+            ruleSection={FORM_SECTION.FAP_STAKEHOLDERS}
             disabled={editorLocked}
             onChange={handleFieldChange}
             customErrors={fieldCustomErrors}

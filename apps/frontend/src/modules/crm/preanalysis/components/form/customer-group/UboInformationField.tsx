@@ -29,7 +29,7 @@ export function UboInformationField() {
         >
           <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
             <label style={{fontSize: '0.8rem', fontWeight: 700, color: '#1e3a8a', margin: 0}}>
-              UBO Information (Group Shareholding Structure & Legal Profile){reqMark('uboInformation')}
+              UBO Information (Group Shareholding Structure & Legal Profile){reqMark('PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-INFORMATION')}
             </label>
             <span
               style={{
@@ -118,7 +118,7 @@ export function UboInformationField() {
               onChange={val => updateField('uboInformation', val)}
               onFocus={() => scrollToPreviewElement('preana-preview-cell-uboInformation')}
               height={260}
-              dataField="uboInformation"
+              dataField="PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-INFORMATION"
             />
           </div>
         )}

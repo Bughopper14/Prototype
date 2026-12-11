@@ -35,9 +35,9 @@ export function UboEntriesField() {
   return (
     <EntryCards
       id="preana-form-uboInfo"
-      dataField="uboInfo"
+      dataField="PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-INFO"
       title="UBO (Ultimate Beneficiary Owner)"
-      titleExtra={reqMark('uboInfo')}
+      titleExtra={reqMark('PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-INFO')}
       itemName="UBO"
       fields={FIELDS}
       rows={Array.isArray(data.uboInfo) ? data.uboInfo : []}

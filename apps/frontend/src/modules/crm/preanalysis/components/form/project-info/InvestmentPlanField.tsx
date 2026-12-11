@@ -10,7 +10,7 @@ export function InvestmentPlanField() {
       {/* INVESTMENT PLAN: CHECKBOXES FROM MASTER TABLE + REMARKS */}
       <div
         id="preana-form-investmentPlan"
-        data-field="investmentPlan"
+        data-field="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.INVESTMENT-PLAN"
         tabIndex={-1}
         style={{
           background: '#f8fafc',
@@ -25,7 +25,7 @@ export function InvestmentPlanField() {
       >
         <div>
           <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#1e3a8a', margin: 0}}>
-            Investment Plan Options{reqMark('investmentPlan')}
+            Investment Plan Options{reqMark('PRE-ANALYSIS-FORM.PROJECT-INFORMATION.INVESTMENT-PLAN')}
           </label>
         </div>
 
@@ -39,6 +39,7 @@ export function InvestmentPlanField() {
               const next = isChecked ? cur.filter(x => x !== item.value) : [...cur, item.value];
               updateField('investmentPlanSelected', next);
               updateField('investmentPlan', next.join(', '));
+              scrollToPreviewElement('preana-preview-cell-investmentPlan');
             };
 
             const handleRemarkChange = (val: string) => {
@@ -69,7 +70,7 @@ export function InvestmentPlanField() {
                     margin: 0,
                   }}
                 >
-                  <input
+                  <input name={`investmentPlan-${item.value}`}
                     type="checkbox"
                     checked={isChecked}
                     onChange={handleToggle}

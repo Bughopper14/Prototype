@@ -11,7 +11,6 @@ import {
   RotateCw,
   RefreshCw,
   Maximize2,
-  AlertCircle,
   CheckCircle2,
   FileSearch,
   FileText,
@@ -25,11 +24,8 @@ import {
 import {api} from '@/shared/lib/api';
 import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
-import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, useAllowedDocumentFileTypes} from '@/shared/master-data';
+import {useUploadRules} from '@/shared/master-data';
 import {
-  detectDocumentFileType,
-  documentAcceptAttr,
-  formatDocumentFileTypes,
   isImageDocumentFile,
   isPdfFile,
 } from '@liugong/shared';
@@ -83,9 +79,10 @@ export function NpwpOcrModal({
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
-  const npwpAllowedTypes = useAllowedDocumentFileTypes();
-  const npwpAcceptAttr = documentAcceptAttr(npwpAllowedTypes);
-  const npwpAcceptLabel = formatDocumentFileTypes(npwpAllowedTypes);
+  // the NPWP scan is not a form field: the default file-type rule and the size limit
+  const npwpUpload = useUploadRules();
+  const npwpAcceptAttr = npwpUpload.accept;
+  const npwpAcceptLabel = npwpUpload.hint;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const trackObjectUrl = useOwnedObjectUrl();
   // only the newest scan may write its result: a slow older answer (or one that arrives after the pop-up is gone) is dropped
@@ -177,14 +174,9 @@ export function NpwpOcrModal({
   };
 
   const validateNpwpFile = (f: File): boolean => {
-    const detected = detectDocumentFileType(f.name, f.type);
-    if (!detected || !npwpAllowedTypes.includes(detected)) {
-      const msg = `Only ${npwpAcceptLabel} files are supported for NPWP.`;
-      setErrorMessage(msg);
-      return false;
-    }
-    if (f.size > currentMaxDocumentFileSizeBytes()) {
-      setErrorMessage(`Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`);
+    const refused = npwpUpload.check(f);
+    if (refused) {
+      setErrorMessage(refused);
       return false;
     }
     return true;
@@ -969,7 +961,7 @@ export function NpwpOcrModal({
             >
               <div>
                 {fieldHead('npwp', <Hash size={13} color="#2563eb" />, 'NPWP Number')}
-                <input
+                <input name="npwpNumber"
                   id="ocr-npwp-npwp"
                   type="text"
                   value={formData.npwp}
@@ -981,7 +973,7 @@ export function NpwpOcrModal({
 
               <div>
                 {fieldHead('nama', <Building2 size={13} color="#2563eb" />, 'Taxpayer / Company Name')}
-                <input
+                <input name="npwpTaxpayerName"
                   id="ocr-npwp-nama"
                   type="text"
                   value={formData.nama}
@@ -993,7 +985,7 @@ export function NpwpOcrModal({
 
               <div>
                 {fieldHead('alamat', <MapPin size={13} color="#2563eb" />, 'Registered Address')}
-                <textarea
+                <textarea name="npwpAddress"
                   id="ocr-npwp-alamat"
                   rows={3}
                   value={formData.alamat}
@@ -1006,7 +998,7 @@ export function NpwpOcrModal({
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
                   {fieldHead('kelurahanKecamatan', <MapPin size={13} color="#2563eb" />, 'Sub-District / District')}
-                  <input
+                  <input name="npwpSubDistrict"
                     id="ocr-npwp-kelurahanKecamatan"
                     type="text"
                     value={formData.kelurahanKecamatan}
@@ -1017,7 +1009,7 @@ export function NpwpOcrModal({
                 </div>
                 <div>
                   {fieldHead('kotaProvinsi', <MapPin size={13} color="#2563eb" />, 'City / Province')}
-                  <input
+                  <input name="npwpCityProvince"
                     id="ocr-npwp-kotaProvinsi"
                     type="text"
                     value={formData.kotaProvinsi}
@@ -1031,7 +1023,7 @@ export function NpwpOcrModal({
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
                 <div>
                   {fieldHead('kpp', <Landmark size={13} color="#2563eb" />, 'Registered Tax Office (KPP)')}
-                  <input
+                  <input name="npwpTaxOffice"
                     id="ocr-npwp-kpp"
                     type="text"
                     value={formData.kpp}
@@ -1042,7 +1034,7 @@ export function NpwpOcrModal({
                 </div>
                 <div>
                   {fieldHead('tanggalTerdaftar', <Calendar size={13} color="#2563eb" />, 'Registration Date')}
-                  <input
+                  <input name="npwpRegistrationDate"
                     id="ocr-npwp-tanggalTerdaftar"
                     type="text"
                     value={formData.tanggalTerdaftar}
@@ -1054,7 +1046,7 @@ export function NpwpOcrModal({
               </div>
               <div>
                 {fieldHead('nik', <Hash size={13} color="#2563eb" />, 'NIK (If Listed on Card)')}
-                <input
+                <input name="npwpNik"
                   id="ocr-npwp-nik"
                   type="text"
                   value={formData.nik}

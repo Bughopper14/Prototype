@@ -407,6 +407,8 @@ export function ManageDepartmentMembersDialog({
                   }}
                 />
                 <input
+                  name="searchMembers"
+                  aria-label="Search members in this department"
                   type="text"
                   placeholder="Search members in this department..."
                   value={searchMembers}
@@ -439,6 +441,8 @@ export function ManageDepartmentMembersDialog({
                     }}
                   >
                     <input
+                      name="selectAllMembers"
+                      aria-label="Select all members"
                       type="checkbox"
                       checked={allFilteredMembersSelected}
                       onChange={toggleSelectAllMembers}
@@ -534,6 +538,8 @@ export function ManageDepartmentMembersDialog({
                         onClick={() => toggleRemoveUser(u.id)}
                       >
                         <input
+                          name={`removeUser-${u.id}`}
+                          aria-label={`Select ${u.full_name || u.username} for removal`}
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => {}} // parent click
@@ -732,6 +738,8 @@ export function ManageDepartmentMembersDialog({
                   }}
                 />
                 <input
+                  name="searchCandidates"
+                  aria-label="Search candidates"
                   type="text"
                   placeholder="Search candidates by name, username, title, email..."
                   value={searchCandidates}
@@ -838,6 +846,8 @@ export function ManageDepartmentMembersDialog({
                     }}
                   >
                     <input
+                      name="selectAllCandidates"
+                      aria-label="Select all candidates"
                       type="checkbox"
                       checked={allFilteredCandidatesSelected}
                       onChange={toggleSelectAllCandidates}
@@ -901,6 +911,8 @@ export function ManageDepartmentMembersDialog({
                     >
                       <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
                         <input
+                          name={`addUser-${u.id}`}
+                          aria-label={`Select ${u.full_name || u.username} to add`}
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => {}} // parent onClick

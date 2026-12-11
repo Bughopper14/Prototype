@@ -148,7 +148,7 @@ export function FapComparisonTableView({
 
           <div className="fap-r2-section-select">
             <span>Section:</span>
-            <select
+            <select name="sectionFilter"
               aria-label="Filter by section"
               value={sectionFilter}
               onChange={e => setSectionFilter(e.target.value)}

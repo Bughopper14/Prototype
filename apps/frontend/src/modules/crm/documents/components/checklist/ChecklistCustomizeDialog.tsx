@@ -43,7 +43,7 @@ function MultiPick({
   const summary = count === 1 ? (picked.length ? items.find(i => i.key === picked[0])?.label : other?.label) : `${count} documents selected`;
   const row = (key: string, label: string, on: boolean, toggle: () => void) => (
     <div key={key} role="option" aria-selected={on} className={'cc-multi-row' + (on ? ' on' : '')} onClick={toggle}>
-      <input type="checkbox" checked={on} readOnly tabIndex={-1} />
+      <input name={`documentOption-${key}`} aria-label={label} type="checkbox" checked={on} readOnly tabIndex={-1} />
       <span>{label}</span>
     </div>
   );
@@ -239,7 +239,7 @@ export function ChecklistCustomizeDialog({
               <>
                 <label>
                   Document
-                  <select value={removeId} onChange={e => setRemoveId(e.target.value)}>
+                  <select name="removeDocumentId" value={removeId} onChange={e => setRemoveId(e.target.value)}>
                     <option value="" disabled>
                       Choose a document…
                     </option>
@@ -252,7 +252,7 @@ export function ChecklistCustomizeDialog({
                 </label>
                 <label>
                   Reason (required)
-                  <input placeholder="Why is it not needed for this customer?" value={reason} onChange={e => setReason(e.target.value)} />
+                  <input name="removeReason" placeholder="Why is it not needed for this customer?" value={reason} onChange={e => setReason(e.target.value)} />
                 </label>
                 <div className="cc-foot">
                   <button
@@ -342,7 +342,7 @@ export function ChecklistCustomizeDialog({
             {isOther && (
               <label>
                 Document name
-                <input placeholder="e.g. Surat Keterangan Domisili" value={customName} onChange={e => setCustomName(e.target.value)} />
+                <input name="customDocumentName" placeholder="e.g. Surat Keterangan Domisili" value={customName} onChange={e => setCustomName(e.target.value)} />
               </label>
             )}
 
@@ -350,7 +350,7 @@ export function ChecklistCustomizeDialog({
               {src !== 'POOL' && (
                 <label>
                   Stage
-                  <select value={defaultStage} onChange={e => setStage(e.target.value)} disabled={openStages.length === 0}>
+                  <select name="documentStage" value={defaultStage} onChange={e => setStage(e.target.value)} disabled={openStages.length === 0}>
                     {openStages.map(s => (
                       <option key={s.code} value={s.code}>
                         {s.name}
@@ -361,7 +361,7 @@ export function ChecklistCustomizeDialog({
               )}
               <label>
                 Responsible department
-                <select value={department} onChange={e => setDept(e.target.value)}>
+                <select name="responsibleDepartment" value={department} onChange={e => setDept(e.target.value)}>
                   {options.departments.map(d => (
                     <option key={d.code} value={d.code}>
                       {departmentLabel(d)}

@@ -37,6 +37,7 @@ export function SectionHead({
             <div className="um-search-wrap">
               <i className="fas fa-search um-search-icon" aria-hidden="true" />
               <input
+                name="sectionSearch"
                 type="text"
                 className="um-search-input"
                 value={search.value}

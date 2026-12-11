@@ -115,7 +115,7 @@ export function DeedRejectModal({
               <small className="muted">(shown on the deed)</small>
             </label>
             <div className="deed-reject-textarea-wrap">
-              <textarea
+              <textarea name="deedRejectNote"
                 id="deed-reject-note"
                 rows={3}
                 maxLength={500}

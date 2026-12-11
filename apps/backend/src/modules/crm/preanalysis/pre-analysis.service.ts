@@ -1,4 +1,13 @@
-import {businessToday, detectDocumentFileType, documentFileTypeMime, documentFileTypePrimaryExtension, formatDocumentFileTypes, screenOfForm} from '@liugong/shared';
+import {
+  UPLOAD_FIELD,
+  businessToday,
+  detectDocumentFileType,
+  documentFileTypeMime,
+  documentFileTypePrimaryExtension,
+  formatDocumentFileTypes,
+  formatMegabytes,
+  screenOfForm,
+} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
@@ -7,12 +16,9 @@ import {ApplicationsService} from '../applications/applications.service';
 import {PA_QA_DOCUMENT} from '../applications/constants';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FormFileChecklist} from '../documents/form-file-checklist';
-import {
-  configuredAllowedDocumentFileTypes,
-  configuredMaxDocumentFileSizeBytes,
-  configuredMaxDocumentFileSizeMb,
-  detectValidUploadType,
-} from '../documents/document-file-validation';
+import {detectValidUploadType} from '../documents/document-file-validation';
+import {allowedUploadTypes} from '../documents/upload-file-types';
+import {MAX_UPLOAD_BYTES} from '../../../core/upload-limit';
 import type {Actor} from '../../users/auth/session';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
@@ -30,15 +36,12 @@ const by = (actor: Actor) => userId(actor);
 export type PreAnalysisForm = {data: any; version: string; /** the stage was submitted or approved: the form cannot be changed */ locked?: boolean};
 
 /**
- * What the QA document may be: ALLOWED_DOCUMENT_FILE_TYPES of the backend .env, like every other upload (SVG, HTML and scripts are never on it).
- * A file stored before the list was cut down is still sent back with its own type (the types the QA document took before).
+ * What the QA document may be: the FILE business rule of its form field (UPLOAD_FIELD.QA_DOCUMENT), else the default file-type rule
+ * (SVG, HTML and scripts are never allowed). A file stored earlier is sent back with its own type, whatever the rule says now.
  */
-const STORED_FILE_TYPES = ['PDF', 'PNG', 'JPEG', 'GIF', 'WEBP'];
-
-/** The MIME type to send a stored file back with, from its extension. */
 const mimeOfExtension = (ext: string) => {
   const type = detectDocumentFileType(`file${ext}`);
-  return (type && (STORED_FILE_TYPES.includes(type) || configuredAllowedDocumentFileTypes().includes(type)) ? documentFileTypeMime(type) : undefined) ?? 'application/octet-stream';
+  return (type ? documentFileTypeMime(type) : undefined) ?? 'application/octet-stream';
 };
 
 /** A file of the form (the QA document): the screens send and read it as a data URL, the table keeps its path in the storage. */
@@ -134,14 +137,13 @@ export class PreAnalysisService {
       const match = /^data:([^;,]+);base64,(.*)$/s.exec(incoming);
       if (!match) continue; // not a file payload: leave what is stored
       const declared = detectDocumentFileType(null, match[1]);
-      const allowed = configuredAllowedDocumentFileTypes();
+      const allowed = await allowedUploadTypes(this.db.pool, UPLOAD_FIELD.QA_DOCUMENT);
       const typeError = `This file type is not accepted here. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
       ensure(declared && allowed.includes(declared), typeError, 422);
-      const maxMb = configuredMaxDocumentFileSizeMb();
-      const maxBytes = configuredMaxDocumentFileSizeBytes();
-      ensure(Math.floor((match[2].length * 3) / 4) <= maxBytes, `The file is larger than ${maxMb} MB.`, 422);
+      const tooBig = `The file is larger than the ${formatMegabytes(MAX_UPLOAD_BYTES)} limit.`;
+      ensure(Math.floor((match[2].length * 3) / 4) <= MAX_UPLOAD_BYTES, tooBig, 422);
       const body = Buffer.from(match[2], 'base64');
-      ensure(body.length <= maxBytes, `The file is larger than ${maxMb} MB.`, 422);
+      ensure(body.length <= MAX_UPLOAD_BYTES, tooBig, 422);
       // the content decides, not the type the screen declared: the first bytes must be the file type that was declared
       const ext = documentFileTypePrimaryExtension(declared!);
       const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, allowed);
@@ -175,6 +177,9 @@ export class PreAnalysisService {
     const write = toWrite(data, {companyEstablishedDate: estMatch ? estMatch[1] : null});
     const files = await this.storeFiles(app.applicationNumber || app.application_number || id, data, stored);
     Object.assign(write.header, files.columns);
+    // the QA file is named like every document of the checklist (PREANALYSIS_QA_<application number>_NNN): the name the screen sends is never kept
+    const qaKey = 'qa_document_path' in files.columns ? files.columns.qa_document_path : ((stored?.rows.header.qa_document_path as string | null | undefined) ?? null);
+    if (qaKey) write.header.qa_document_name = qaKey.slice(qaKey.lastIndexOf('/') + 1);
 
     // nothing to write when the stored form already says the same (blank values and key order do not count; the signature date of today does not count before the first user save)
     const same = (a: PaWrite, b: PaWrite) => {
@@ -196,7 +201,6 @@ export class PreAnalysisService {
     }
     // the QA file is also a file of the document checklist: it is put there, and what the checklist replaced or kept as history is not moved to the bin here
     let handled = new Set<string>();
-    const qaKey = 'qa_document_path' in files.columns ? files.columns.qa_document_path : ((stored?.rows.header.qa_document_path as string | null | undefined) ?? null);
     try {
       if (files.changed || qaKey) handled = (await this.checklist.sync(id, PA_QA_DOCUMENT, qaKey, by(actor), submittedFiles(app.documentChecks || []))).handled;
     } catch (e) {

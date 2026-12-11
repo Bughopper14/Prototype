@@ -27,7 +27,7 @@ export function RecommendationField() {
           marginBottom: '6px',
         }}
       >
-        <span>RECOMMENDATION{reqMark('recommendation')}</span>
+        <span>RECOMMENDATION{reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.RECOMMENDATION')}</span>
         <span
           style={{
             fontSize: '0.72rem',
@@ -38,10 +38,10 @@ export function RecommendationField() {
           {isNotRecommended ? `✕ ${recommendationName}` : isRecommended ? `✓ ${recommendationName}` : '—'}
         </span>
       </label>
-      <div id="preana-input-recommendation" data-field="recommendation" style={{position: 'relative'}}>
+      <div id="preana-input-recommendation" data-field="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.RECOMMENDATION" style={{position: 'relative'}}>
         <ClearableSelect
           id="select-preana-recommendation"
-          dataField="recommendation"
+          dataField="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.RECOMMENDATION"
           value={data.recommendation || ''}
           options={recommendationOptions.map(item => ({value: item.value, label: item.name}))}
           onChange={val => {
@@ -67,11 +67,7 @@ export function RecommendationField() {
             color: isNotRecommended ? '#991b1b' : isRecommended ? '#166534' : '#1e293b',
           }}
         />
-        <FieldRuleNote
-          formCode="PRE-ANALYSIS-FORM"
-          fieldKey={'recommendation'}
-          value={data.recommendation || ''}
-        />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.RECOMMENDATION" value={data.recommendation || ''} />
       </div>
     </div>
   );

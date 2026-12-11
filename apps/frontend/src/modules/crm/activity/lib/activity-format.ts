@@ -1,5 +1,4 @@
 /** Labels, colours and times of the audit trail, and the search of the notifications. */
-import type {SystemActivity} from '@/modules/crm/activity/lib/types';
 import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon, ScanLine, XCircle} from 'lucide-react';
 
 export interface ActionBadge {

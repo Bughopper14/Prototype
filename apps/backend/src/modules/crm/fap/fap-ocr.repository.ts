@@ -33,12 +33,12 @@ export class FapOcrRepository {
       `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`,
       [c.id],
     );
-    const diffs = stored.filter(d => d.field_key !== SHEET_MARKER);
+    const diffs = stored.filter(d => d.cell_key !== SHEET_MARKER);
     const open = diffs.filter(d => d.resolution_status === 'OPEN');
     // the differences a closed review kept in its remarks
     const noted = diffs.filter(d => d.resolution_status !== 'OPEN');
     const toDiff = (d: any): FapDiff => ({
-      field: d.field_key,
+      field: d.cell_key,
       label: d.field_label,
       section: d.section_name,
       oldValue: d.system_value ?? '',
@@ -55,7 +55,7 @@ export class FapOcrRepository {
       diffs: open.map(toDiff),
       notedDiffs: noted.map(toDiff),
       /** What the signed document says for every field that differed (open and noted), for the document side. */
-      documentValues: Object.fromEntries(diffs.map(d => [d.field_key, d.ocr_value ?? ''])),
+      documentValues: Object.fromEntries(diffs.map(d => [d.cell_key, d.ocr_value ?? ''])),
       remarks: c.remarks ?? '',
       reviewedBy: reviewedByName,
       reviewedAt: c.reviewed_at,
@@ -95,22 +95,22 @@ export class FapOcrRepository {
           [id, applicationId, fileId, status, diffs.length ? 1 : 0, by],
         );
       }
-      await conn.execute(`DELETE FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND field_key=?`, [id, SHEET_MARKER]);
+      await conn.execute(`DELETE FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND cell_key=?`, [id, SHEET_MARKER]);
       if (comparedSheet)
         await conn.execute(
           `INSERT INTO ${CRM.fapDocumentOcrDiscrepancies}
-             (id,comparison_id,section_name,field_key,field_label,resolution_status) VALUES (?,?,'FAP',?,'Whole form compared','ACCEPTED_SYSTEM')`,
+             (id,comparison_id,section_name,cell_key,field_label,resolution_status) VALUES (?,?,'FAP',?,'Whole form compared','ACCEPTED_SYSTEM')`,
           [crypto.randomUUID(), id, SHEET_MARKER],
         );
       // a difference the reviewer noted stays as the one row of its field: the same field is not stored again as open
-      const [noted] = await conn.execute<any[]>(`SELECT field_key FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND resolution_status<>'OPEN' AND field_key<>?`, [id, SHEET_MARKER]);
-      const taken = new Set<string>(noted.map(r => r.field_key));
+      const [noted] = await conn.execute<any[]>(`SELECT cell_key FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND resolution_status<>'OPEN' AND cell_key<>?`, [id, SHEET_MARKER]);
+      const taken = new Set<string>(noted.map(r => r.cell_key));
       for (const d of diffs) {
         if (taken.has(d.field)) continue;
         taken.add(d.field);
         await conn.execute(
           `INSERT INTO ${CRM.fapDocumentOcrDiscrepancies}
-             (id,comparison_id,section_name,field_key,field_label,system_value,ocr_value,resolution_status)
+             (id,comparison_id,section_name,cell_key,field_label,system_value,ocr_value,resolution_status)
            VALUES (?,?,?,?,?,?,?,'OPEN')`,
           [crypto.randomUUID(), id, d.section || 'FAP', d.field, d.label, d.oldValue || null, d.newValue || null],
         );
@@ -151,11 +151,9 @@ export class FapOcrRepository {
     return new Map(rows.map(r => [r.id, r.name]));
   }
 
-  /** Label and section of each FAP form field, by field key (the master fields of the FAP form). */
-  async fieldRules(): Promise<Map<string, {label: string; section: string}[]>> {
-    const [rows] = await this.db.pool.query<any[]>(`SELECT f.field_key,f.label,s.name AS section_name FROM ${CRM.masterFormFields} f JOIN ${CRM.masterFormSections} s ON s.code=f.section_code WHERE f.form_code='FAP-FORM' ORDER BY f.sort_order`);
-    const byKey = new Map<string, {label: string; section: string}[]>();
-    for (const f of rows) byKey.set(f.field_key, [...(byKey.get(f.field_key) || []), {label: f.label, section: f.section_name}]);
-    return byKey;
+  /** Label and section of each FAP form field, by field code (the master fields of the FAP form). */
+  async fieldRules(): Promise<Map<string, {label: string; section: string}>> {
+    const [rows] = await this.db.pool.query<any[]>(`SELECT f.code,f.label,s.name AS section_name FROM ${CRM.masterFormFields} f JOIN ${CRM.masterFormSections} s ON s.code=f.section_code WHERE f.form_code='FAP-FORM' ORDER BY f.sort_order`);
+    return new Map(rows.map(f => [f.code, {label: f.label, section: f.section_name}]));
   }
 }

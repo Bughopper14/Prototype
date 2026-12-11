@@ -17,7 +17,7 @@ export function SlikNoRecordRemarks({idx, review}: {idx: number; review: EntityS
           display: 'block',
         }}
       >
-        Remarks / Reason for No SLIK Records{reqMark('applicantPefindoCheck')}
+        Remarks / Reason for No SLIK Records{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
       </label>
       <PreAnalysisRichEditor
         value={review.noRecordRemarks || ''}

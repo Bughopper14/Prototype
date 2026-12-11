@@ -169,7 +169,7 @@ function ApprovalEditor({
           <div className="master-drawer-body ma-drawer-body">
             <label className="ma-field">
               <span>Name</span>
-              <input
+              <input name="approvalName"
                 autoFocus
                 value={name}
                 onChange={e => setName(e.target.value)}
@@ -179,7 +179,7 @@ function ApprovalEditor({
             </label>
             <label className="ma-field">
               <span>Description (optional)</span>
-              <input value={description} onChange={e => setDescription(e.target.value)} maxLength={500} />
+              <input name="approvalDescription" value={description} onChange={e => setDescription(e.target.value)} maxLength={500} />
             </label>
 
             <div className="ma-steps-help">
@@ -223,7 +223,7 @@ function ApprovalEditor({
                       />
                     )}
                     <label className="ma-pic-check">
-                      <input
+                      <input name={`approver-${si}-${ai}-pic`}
                         type="checkbox"
                         checked={a === PIC}
                         onChange={e => setApprover(si, ai, e.target.checked ? PIC : '')}
@@ -535,7 +535,7 @@ export function MasterApprovals({
       <div className="master-table-toolbar">
         <div className="master-search-box ma-search-box">
           <Search size={15} />
-          <input
+          <input name="searchApprovals"
             type="search"
             value={q}
             onChange={e => setQ(e.target.value)}
@@ -572,7 +572,7 @@ export function MasterApprovals({
             <thead>
               <tr>
                 <th className="master-col-check">
-                  <input
+                  <input name="selectAllApprovals"
                     type="checkbox"
                     className="master-table-checkbox"
                     checked={allVisibleSelected}
@@ -598,7 +598,7 @@ export function MasterApprovals({
                 return (
                   <tr key={a.code} className={isSelected ? 'is-selected' : undefined}>
                     <td className="master-col-check">
-                      <input
+                      <input name={`select-${a.code}`}
                         type="checkbox"
                         className="master-table-checkbox"
                         checked={isSelected}

@@ -27,10 +27,10 @@ export function ProjectStatusField() {
         }}
       >
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#1e3a8a', margin: 0}}>
-          Project Status{reqMark('projectStatus')}
+          Project Status{reqMark('PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS')}
         </label>
         <ClearableSelect
-          dataField="projectStatus"
+          dataField="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS"
           value={data.projectStatus === 'None' ? '' : data.projectStatus || ''}
           options={projectStatusOptions.map(item => ({value: item.value, label: item.name}))}
           onChange={val => updateField('projectStatus', val)}
@@ -44,11 +44,7 @@ export function ProjectStatusField() {
             background: '#ffffff',
           }}
         />
-        <FieldRuleNote
-          formCode="PRE-ANALYSIS-FORM"
-          fieldKey={'projectStatus'}
-          value={data.projectStatus === 'None' ? '' : data.projectStatus || ''}
-        />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS" value={data.projectStatus === 'None' ? '' : data.projectStatus || ''} />
 
         <div>
           <label
@@ -60,15 +56,15 @@ export function ProjectStatusField() {
               marginBottom: '3px',
             }}
           >
-            Project Status Remarks{reqMark('projectStatusRemarks')}
+            Project Status Remarks{reqMark('PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS-REMARKS')}
             {projectStatusNeedsRemarks && (
               <span style={{color: '#b91c1c'}}> * (required for this status)</span>
             )}
           </label>
-          <input
+          <input aria-label="Project status remarks"
             type="text"
             name="projectStatusRemarks"
-            data-field="projectStatusRemarks"
+            data-field="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS-REMARKS"
             value={data.projectStatusRemarks || ''}
             onChange={e => updateField('projectStatusRemarks', e.target.value)}
             onFocus={() => scrollToPreviewElement('preana-preview-cell-projectStatus')}
@@ -81,11 +77,7 @@ export function ProjectStatusField() {
               background: '#ffffff',
             }}
           />
-          <FieldRuleNote
-            formCode="PRE-ANALYSIS-FORM"
-            fieldKey={'projectStatusRemarks'}
-            value={data.projectStatusRemarks || ''}
-          />
+          <FieldRuleNote code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-STATUS-REMARKS" value={data.projectStatusRemarks || ''} />
         </div>
       </div>
     </>

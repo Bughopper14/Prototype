@@ -16,11 +16,11 @@ import {
 } from '@liugong/shared';
 
 test('a field has the value type of its input', () => {
-  assert.equal(ruleValueType('financingValue'), 'NUMBER');
-  assert.equal(ruleValueType('interestRate'), 'NUMBER');
-  assert.equal(ruleValueType('deedDate'), 'DATE');
-  assert.equal(ruleValueType('npwp'), 'TEXT'); // digits kept as a code
-  assert.equal(ruleValueType('companyName'), 'TEXT');
+  assert.equal(ruleValueType('FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE'), 'NUMBER');
+  assert.equal(ruleValueType('FAP-FORM.TERMS-AND-CONDITIONS.INTEREST-RATE'), 'NUMBER');
+  assert.equal(ruleValueType('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE'), 'DATE');
+  assert.equal(ruleValueType('FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NPWP'), 'TEXT'); // digits kept as a code
+  assert.equal(ruleValueType('FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME'), 'TEXT');
 });
 
 test('operators offered per type', () => {
@@ -83,23 +83,24 @@ test('messages and the one-line description', () => {
   assert.equal(ruleMessage({valueType: 'TEXT', operatorCode: 'NEQ', value: 'TBD'}), 'Cannot be "TBD"');
   assert.equal(describeRule({valueType: 'NUMBER', operatorCode: 'GTE', value: '100000000'}), '>= 100,000,000');
   assert.equal(describeRule({valueType: 'TEXT', operatorCode: 'LIKE', value: 'PT'}), 'Contains "PT"');
+  const FV = 'FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE';
   const rules = [
     {valueType: 'NUMBER' as const, operatorCode: 'GTE', value: '100'},
     {valueType: 'NUMBER' as const, operatorCode: 'LTE', value: '1000'},
     {valueType: 'TEXT' as const, operatorCode: 'EQ', value: 'x'}, // wrong type for this field: skipped
   ];
-  assert.equal(fieldRuleError('financingValue', rules, '500'), '');
-  assert.equal(fieldRuleError('financingValue', rules, '50'), 'Must be at least 100');
-  assert.equal(fieldRuleError('financingValue', rules, '5000'), 'Must be at most 1,000');
+  assert.equal(fieldRuleError(FV, rules, '500'), '');
+  assert.equal(fieldRuleError(FV, rules, '50'), 'Must be at least 100');
+  assert.equal(fieldRuleError(FV, rules, '5000'), 'Must be at most 1,000');
 });
 
 test('on save only changed values are checked; a stored value stays valid', async () => {
   const {changedRuleBreaks} = await import('../src/modules/crm/applications/workflow/business-rule-check');
   const base = {formCode: 'FAP-FORM', valueType: 'NUMBER' as const, code: 'x'};
   const rules = [
-    {...base, formFieldCode: 'FV', sectionCode: 'FINANCING-PROPOSAL', fieldKey: 'financingValueProp', operatorCode: 'GTE', value: '100000000', label: 'Financing Value', sectionName: 'Financing Proposal'},
-    {...base, formFieldCode: 'CF', sectionCode: 'BANK-FACILITIES-REFERENCES', fieldKey: 'creditFacility', operatorCode: 'LTE', value: '1000', label: 'Credit Facility', sectionName: 'Bank'},
-    {formCode: 'PRE-ANALYSIS-FORM', valueType: 'TEXT' as const, code: 'y', formFieldCode: 'DP', sectionCode: 'GENERAL-INFORMATION', fieldKey: 'dealerPic', operatorCode: 'LIKE', value: 'budi', label: 'Dealer PIC'},
+    {...base, formFieldCode: 'FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE', sectionCode: 'FACILITY-PROPOSED', operatorCode: 'GTE', value: '100000000', label: 'Financing Value', sectionName: 'Facility Proposed'},
+    {...base, formFieldCode: 'FAP-FORM.BANK-FACILITIES-REFERENCES.CREDIT-FACILITY', sectionCode: 'BANK-FACILITIES-REFERENCES', operatorCode: 'LTE', value: '1000', label: 'Credit Facility', sectionName: 'Bank'},
+    {formCode: 'PRE-ANALYSIS-FORM', valueType: 'TEXT' as const, code: 'y', formFieldCode: 'PRE-ANALYSIS-FORM.GENERAL-INFORMATION.DEALER-PIC', sectionCode: 'GENERAL-INFORMATION', operatorCode: 'LIKE', value: 'budi', label: 'Dealer PIC'},
   ];
   const fap = (fv: string, banks: string[]) => ({financingProposal: {facilityProposed: {financingValue: fv}}, bankReferences: banks.map(c => ({creditFacility: c}))});
   const before = fap('50000000', ['5000']);
@@ -107,7 +108,7 @@ test('on save only changed values are checked; a stored value stays valid', asyn
   assert.deepEqual(changedRuleBreaks(before, fap('50000000', ['5000']), rules, 'FAP_FORM'), []);
   // a changed value that breaks the rule is refused, with the field, section and row
   assert.deepEqual(changedRuleBreaks(before, fap('60000000', ['5000', '2000']), rules, 'FAP_FORM'), [
-    'Financing Value (Financing Proposal): Must be at least 100,000,000',
+    'Financing Value (Facility Proposed): Must be at least 100,000,000',
     'Credit Facility (Bank, bank 2): Must be at most 1,000',
   ]);
   assert.deepEqual(changedRuleBreaks(before, fap('150000000', ['5000', '900']), rules, 'FAP_FORM'), []);
@@ -119,14 +120,47 @@ test('on save only changed values are checked; a stored value stays valid', asyn
 });
 
 test('fieldKind separates single-value inputs from ticks, lists, notes, files and system fields', () => {
-  assert.equal(fieldKind('FINANCING-PROPOSAL', 'financingValueProp'), 'NUMBER');
-  assert.equal(fieldKind('LEGAL-DEEDS-AMENDMENTS', 'deedDate'), 'DATE');
-  assert.equal(fieldKind('DEBTOR-IDENTITY-CLASSIFICATION', 'customerCategory'), 'CHOICE');
-  assert.equal(fieldKind('DEBTOR-IDENTITY-CLASSIFICATION', 'companyName'), 'TEXT');
-  assert.equal(noRuleReason('DEBTOR-IDENTITY-CLASSIFICATION', 'companyName'), '');
-  assert.equal(fieldKind('FINANCING-PROPOSAL', 'COMPANY-PROFILE'), 'TICK');
-  assert.ok(noRuleReason('FINANCING-PROPOSAL', 'COMPANY-PROFILE').length > 0);
-  assert.equal(fieldKind('INDUSTRY-SEGMENTATION-ACTIVE-PROJECTS', 'projectOwner'), 'TEXT');
-  assert.equal(fieldKind('PROJECT-INFORMATION', 'projectOwner'), 'NOTES');
-  assert.ok(noRuleReason('PROJECT-INFORMATION', 'projectOwner').length > 0);
+  const kind = (form: string, section: string, part: string) => fieldKind(`${form}.${section}.${part}`);
+  assert.equal(kind('FAP-FORM', 'FACILITY-PROPOSED', 'FINANCING-VALUE'), 'NUMBER');
+  assert.equal(kind('FAP-FORM', 'TERMS-AND-CONDITIONS', 'PAYMENT-METHOD'), 'CHOICE');
+  assert.equal(kind('FAP-FORM', 'TERMS-AND-CONDITIONS', 'CURRENCY'), 'AUTO');
+  assert.equal(kind('FAP-FORM', 'LEGAL-DEEDS-AMENDMENTS', 'DEED-DATE'), 'DATE');
+  assert.equal(kind('FAP-FORM', 'DEBTOR-IDENTITY-CLASSIFICATION', 'CUSTOMER-CATEGORY'), 'CHOICE');
+  assert.equal(kind('FAP-FORM', 'DEBTOR-IDENTITY-CLASSIFICATION', 'COMPANY-NAME'), 'TEXT');
+  assert.equal(noRuleReason('FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME'), '');
+  assert.equal(kind('FAP-FORM', 'DOCUMENT-REQUIREMENTS', 'COMPANY-PROFILE'), 'TICK');
+  assert.ok(noRuleReason('FAP-FORM.DOCUMENT-REQUIREMENTS.COMPANY-PROFILE').length > 0);
+  assert.equal(kind('FAP-FORM', 'INDUSTRY-SEGMENTATION-ACTIVE-PROJECTS', 'PROJECT-OWNER'), 'TEXT');
+  assert.equal(kind('PRE-ANALYSIS-FORM', 'PROJECT-INFORMATION', 'PROJECT-OWNER'), 'NOTES');
+  assert.ok(noRuleReason('PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-OWNER').length > 0);
+});
+
+test('file type rules: value, code, text and which types an upload takes', async () => {
+  const {UPLOAD_FIELD, uploadFileTypes, uploadFileError} = await import('@liugong/shared');
+  assert.equal(ruleValueType(UPLOAD_FIELD.QA_DOCUMENT), 'FILE');
+  assert.equal(fieldKind(UPLOAD_FIELD.SIGNED_FAP), 'FILE');
+  assert.equal(noRuleReason(UPLOAD_FIELD.SIGNED_PRE_ANALYSIS), '');
+  assert.deepEqual(operatorsFor('FILE').map(o => o.code), ['IN']);
+  // aliases and order are cleaned; dangerous and unknown tokens are dropped
+  assert.equal(normalizeRuleValue('FILE', 'jpg, pdf ,png,exe,svg'), 'PDF,PNG,JPEG');
+  assert.equal(businessRuleError('FILE', 'IN', 'exe'), 'Choose at least one file type');
+  assert.equal(businessRuleError('FILE', 'EQ', 'PDF'), 'Equal cannot be used on file values');
+  assert.equal(businessRuleCode('FILE', 'IN', 'PDF,PNG,JPEG'), 'FILE_IN_PDF-PNG-JPEG');
+  const rule = {valueType: 'FILE' as const, operatorCode: 'IN', value: 'PDF,JPEG'};
+  assert.equal(describeRule(rule), 'Is one of PDF, JPG/JPEG');
+  assert.equal(ruleMessage(rule), 'Accepted files: PDF or JPG/JPEG');
+  // the saved form value of a file field is not checked against the rule (the upload is)
+  assert.equal(passesRule(rule, 'scan.zip'), true);
+  assert.equal(fieldRuleError(UPLOAD_FIELD.QA_DOCUMENT, [rule], 'scan.zip'), '');
+  // the field's rule replaces the default; several rules: every one must pass; none: the default, else PDF, PNG, JPEG
+  assert.deepEqual(uploadFileTypes([rule], ['PDF', 'PNG']), ['PDF', 'JPEG']);
+  assert.deepEqual(uploadFileTypes([rule, {...rule, value: 'JPEG,PNG'}], ['PDF']), ['JPEG']);
+  assert.deepEqual(uploadFileTypes([], ['DOCX', 'PDF']), ['PDF', 'DOCX']);
+  assert.deepEqual(uploadFileTypes([], []), ['PDF', 'PNG', 'JPEG']);
+  // what the screen says before sending
+  const mb = 1024 * 1024;
+  assert.equal(uploadFileError({name: 'scan.pdf', size: 25.3 * mb, type: 'application/pdf'}, ['PDF'], 20 * mb), 'scan.pdf is 25.3 MB. The limit is 20 MB.');
+  assert.equal(uploadFileError({name: 'a.zip', size: 10, type: 'application/zip'}, ['PDF', 'PNG', 'JPEG'], 20 * mb), 'a.zip: file type ZIP is not allowed. Accepted files: PDF, PNG or JPG/JPEG.');
+  assert.equal(uploadFileError({name: 'photo.JPG', size: 10, type: 'image/jpeg'}, ['PDF', 'JPEG'], 20 * mb), '');
+  assert.equal(uploadFileError({name: 'x.exe', size: 10, type: ''}, ['PDF'], 20 * mb), 'x.exe: file type EXE is not allowed. Accepted files: PDF.');
 });

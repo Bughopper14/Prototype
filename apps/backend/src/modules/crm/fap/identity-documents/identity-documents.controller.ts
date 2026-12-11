@@ -13,6 +13,7 @@ import {
 } from '@liugong/shared';
 import {StorageService} from '../../../../core/storage';
 import {validateUploadedDocumentFile} from '../../documents/document-file-validation';
+import {allowedUploadTypes} from '../../documents/upload-file-types';
 import {ApplicationsService} from '../../applications/applications.service';
 import {assertCanViewApplication} from '../../applications/application-visibility';
 import {DocumentsRepository} from '../../documents/documents.repository';
@@ -21,7 +22,6 @@ import {requireAuthority, type Actor} from '../../../users/auth/session';
 import {IDENTITY_FILE_PREFIX, IDENTITY_TYPES, IdentityDocumentsRepository} from './identity-documents.repository';
 import {userId, type UserId} from '../../../../core/db/user-id';
 import {ACTIVITY_ITEM, recordActivity} from '../../activity/activity-log';
-import {assertDocumentFile} from '../../../../core/http/upload-check';
 import {ocrChanges} from '../../activity/ocr-fields';
 import {submittedFiles} from '../../applications/workflow/file-approval';
 
@@ -220,11 +220,14 @@ export class IdentityDocumentsController {
     let jenisDoc = named![1];
     const detectedKeepType = detectDocumentFileType(info.originalName || name);
     const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
-    const validatedKeep = validateUploadedDocumentFile({
-      buffer: body,
-      originalname: info.originalName || name,
-      mimetype: keepMime,
-    });
+    const validatedKeep = validateUploadedDocumentFile(
+      {
+        buffer: body,
+        originalname: info.originalName || name,
+        mimetype: keepMime,
+      },
+      await allowedUploadTypes(this.db.pool),
+    );
     let stakeholderSeq: number | null = null;
     if (stakeholderId) {
       stakeholderSeq = await this.identities.stakeholderSequenceOf(stakeholderId);
@@ -337,7 +340,7 @@ export class IdentityDocumentsController {
       appNumber = appRows[0]?.application_number || appId;
     }
 
-    const validated = validateUploadedDocumentFile(file);
+    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool));
 
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.

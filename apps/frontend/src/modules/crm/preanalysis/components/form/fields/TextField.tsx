@@ -7,35 +7,34 @@ import {DateInput} from '@/shared/ui/DateInput';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {TextInput} from '@/shared/ui/TextInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
-import type {NumberField} from '@liugong/shared';
+import {fieldKeyOfCode, type NumberField} from '@liugong/shared';
 import type {CSSProperties} from 'react';
 
 /** Pre-Analysis amounts (equity, paid-up capital) are whole IDR, shown with thousand separators; the stored value stays plain digits. */
 const WHOLE_AMOUNT: NumberField = {kind: 'AMOUNT', min: 0};
 
 export function TextField({
-  name,
+  code,
   label,
   type = 'text',
   labelStyle = LABEL_PLAIN,
   inputStyle = INPUT_BASE,
   wrapperStyle,
-  required,
   emptyIfMissing = false,
 }: {
-  name: keyof PreAnalysisData & string;
+  /** The field code (crm_master_form_fields.code); the value is read and written under its field part in camelCase. */
+  code: string;
   label: string;
   /** amount: digits only (an IDR amount is never negative and has no letters; the server refuses them too) */
   type?: 'text' | 'date' | 'amount';
   labelStyle?: CSSProperties;
   inputStyle?: CSSProperties;
   wrapperStyle?: CSSProperties;
-  /** The field key looked up in the mandatory rules when it differs from `name`; the red asterisk shows when the workflow requires it. */
-  required?: string;
   /** Show an empty string instead of leaving the input uncontrolled when the value is missing. */
   emptyIfMissing?: boolean;
 }) {
   const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
+  const name = fieldKeyOfCode(code) as keyof PreAnalysisData & string;
   const value = data[name] as string;
   const inputValue =
     type === 'date'
@@ -48,13 +47,13 @@ export function TextField({
     <div style={wrapperStyle}>
       <label style={labelStyle}>
         {label}
-        {/* the mark follows the workflow's mandatory rules for this field; `required` only names another key / section to look up */}
-        {reqMark(required ?? name)}
+        {reqMark(code)}
       </label>
       {type === 'date' ? (
         <DateInput
           name={name}
-          data-field={name}
+          aria-label={label}
+          data-field={code}
           value={inputValue}
           onValueChange={v => updateField(name, v)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
@@ -64,7 +63,8 @@ export function TextField({
         <NumberInput
           field={WHOLE_AMOUNT}
           name={name}
-          data-field={name}
+          aria-label={label}
+          data-field={code}
           value={inputValue}
           onValueChange={v => updateField(name, v)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
@@ -74,7 +74,8 @@ export function TextField({
         <TextInput
           fieldKey={name}
           name={name}
-          data-field={name}
+          aria-label={label}
+          data-field={code}
           value={inputValue}
           onValueChange={v => updateField(name, v)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-' + name)}
@@ -82,7 +83,7 @@ export function TextField({
         />
       )}
       {/* business rule of this Pre-analysis field (Master Data > Business Rules), once the value changed */}
-      <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={name} value={inputValue} />
+      <FieldRuleNote code={code} value={inputValue} />
     </div>
   );
 }

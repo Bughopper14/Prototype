@@ -4,10 +4,10 @@ import {TextField} from '@/modules/crm/preanalysis/components/form/fields/TextFi
 export function ProjectNameLocationFields() {
   return (
     <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
-      <TextField name="projectName" label="Project Name" emptyIfMissing />
-      <TextField name="projectLocation" label="Project Location" emptyIfMissing />
+      <TextField code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-NAME" label="Project Name" emptyIfMissing />
+      <TextField code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-LOCATION" label="Project Location" emptyIfMissing />
       <TextField
-        name="projectAddress"
+        code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.PROJECT-ADDRESS"
         label="Project Address"
         emptyIfMissing
         wrapperStyle={{gridColumn: 'span 2'}}

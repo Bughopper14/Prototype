@@ -2,11 +2,9 @@
 import {deedNames} from '@/modules/crm/fap/legal/components/DeedViews';
 import {getDeedApproversText, getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {safeHtml} from '@/shared/lib/sanitize-html';
-import {stakeholderEditorValues} from '@/modules/crm/fap/legal/lib/stakeholder-values';
 import {date} from '@/shared/lib/format';
 import {Modal} from '@/shared/ui/Modal';
 import {SafeHtml} from '@/shared/ui/SafeHtml';
-import {stakeholderFields} from '@liugong/shared';
 import {Trash2, X} from 'lucide-react';
 
 import {DeedActionMenu} from '@/modules/crm/fap/legal/components/legal-editor/DeedActionMenu';
@@ -20,7 +18,6 @@ export function LegalEditor(props: LegalEditorProps) {
   const state = useLegalEditor(props);
   const {
     application,
-    formError,
     deleting,
     setDeleting,
     viewRemarkDeed,
@@ -29,7 +26,6 @@ export function LegalEditor(props: LegalEditorProps) {
     getDeedCategoryIds,
     deeds,
     rowsFor,
-    editorLocked,
     removeDeed,
     latestAmendmentDeed,
     draftDeeds,

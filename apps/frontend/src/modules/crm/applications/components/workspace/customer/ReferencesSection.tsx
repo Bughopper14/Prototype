@@ -59,7 +59,7 @@ export function ReferencesSection() {
         disabled={!canEdit}
         carousel
         section="banks"
-        ruleSection={FORM_SECTION.BANKS}
+        ruleSection={FORM_SECTION.FAP_BANKS}
         targetRowIndex={targetBankRow}
         onRowChange={setTargetBankRow}
         onFieldFocus={(k, s) => handleTriggerFieldSync(k, s || `banks-${targetBankRow || 0}`)}
@@ -106,7 +106,7 @@ export function ReferencesSection() {
       })()}
 
       {/* Comments Field */}
-      <div style={{marginTop: 14}} data-field="referenceComments">
+      <div style={{marginTop: 14}} data-field="FAP-FORM.BANK-FACILITIES-REFERENCES.REFERENCE-COMMENTS">
         <label
           style={{
             display: 'block',
@@ -117,11 +117,11 @@ export function ReferencesSection() {
           }}
         >
           Comments
-          <RequiredStar field="referenceComments" section={FORM_SECTION.BANKS} />
+          <RequiredStar code="FAP-FORM.BANK-FACILITIES-REFERENCES.REFERENCE-COMMENTS" />
         </label>
         <FapRichTextEditor
           id="fap-form-referenceComments"
-          dataField="referenceComments"
+          dataField="FAP-FORM.BANK-FACILITIES-REFERENCES.REFERENCE-COMMENTS"
           value={draft.referenceComments || ''}
           disabled={!canEdit}
           height={200}
@@ -141,11 +141,7 @@ export function ReferencesSection() {
             setDraft((prev: any) => ({...prev, referenceComments: val}));
           }}
         />
-        <FieldRuleNote
-          sectionCode={FORM_SECTION.BANKS}
-          fieldKey="referenceComments"
-          value={draft.referenceComments || ''}
-        />
+        <FieldRuleNote code="FAP-FORM.BANK-FACILITIES-REFERENCES.REFERENCE-COMMENTS" value={draft.referenceComments || ''} />
       </div>
     </AccordionSection>
   );

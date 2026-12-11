@@ -30,7 +30,7 @@ export function NibStreetField() {
           </button>
         )}
       </div>
-      <input
+      <input name="nibStreetAddress" aria-label="Street address"
         type="text"
         value={formData.streetAddress}
         placeholder=""

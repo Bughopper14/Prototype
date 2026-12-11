@@ -1,10 +1,10 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef} from 'react';
 import {Circle, CircleAlert, CircleCheck, Clock, ExternalLink, FileCheck, FileText, X} from 'lucide-react';
 import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {label} from '@liugong/shared';
-import {STATUS_OPTIONS, getStageTargetTab, type StageItem} from './stage-model';
+import {getStageTargetTab, type StageItem} from './stage-model';
 import {HalfCircleIcon} from './StageHoverCard';
-import {formatDisplayDate, resolveBranchName} from './table-helpers';
+import {formatDisplayDate} from './table-helpers';
 
 export function QuickViewPanel({
   app,

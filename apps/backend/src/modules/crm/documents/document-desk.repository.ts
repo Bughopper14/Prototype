@@ -1,5 +1,5 @@
 import {Injectable} from '@nestjs/common';
-import {approverLabel, COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SECTION, screenOfForm} from '@liugong/shared';
+import {approverLabel, COMPARISON_SECTION, comparisonProfileOfDocument} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {userNames} from '../../../core/db/user-names';

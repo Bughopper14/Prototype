@@ -1,4 +1,3 @@
-import {FORM_SECTION} from '@liugong/shared';
 /** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person, and 100% shares bar. */
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
@@ -117,6 +116,8 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                   <div>
                     <TextInput
                       kind="PERSON_NAME"
+                      name={`personName-${row.id || i}`}
+                      aria-label="Full name"
                       placeholder="Full name"
                       disabled={editorLocked}
                       value={nameVal}
@@ -135,24 +136,9 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                         {nameErr}
                       </small>
                     )}
-                    <FieldRuleNote
-                      key={`rule-fn-${i}`}
-                      sectionCode={FORM_SECTION.STAKEHOLDERS}
-                      fieldKey="firstName"
-                      value={row.firstName || ''}
-                    />
-                    <FieldRuleNote
-                      key={`rule-mn-${i}`}
-                      sectionCode={FORM_SECTION.STAKEHOLDERS}
-                      fieldKey="middleName"
-                      value={row.middleName || ''}
-                    />
-                    <FieldRuleNote
-                      key={`rule-ln-${i}`}
-                      sectionCode={FORM_SECTION.STAKEHOLDERS}
-                      fieldKey="lastName"
-                      value={row.lastName || ''}
-                    />
+                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.FIRST-NAME" value={row.firstName || ''} />
+                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.MIDDLE-NAME" value={row.middleName || ''} />
+                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.LAST-NAME" value={row.lastName || ''} />
                   </div>
                   <div className="deed-people-role-cell">
                     <MasterSelect
@@ -169,6 +155,8 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                     <>
                       <NumberInput
                         fieldKey="sharePercentage"
+                        name={`sharePercentage-${row.id || i}`}
+                        aria-label="Percentage share"
                         disabled={editorLocked}
                         value={
                           row.sharePercentage === '' || row.sharePercentage === undefined
@@ -180,16 +168,11 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                           updatePerson(i, {sharePercentage: v === '' ? 0 : Number(v) > 100 ? 100 : v})
                         }
                       />
-                      <FieldRuleNote
-                        key={`rule-${i}`}
-                        sectionCode={FORM_SECTION.STAKEHOLDERS}
-                        fieldKey="sharePercentage"
-                        value={
+                      <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE" value={
                           row.sharePercentage === '' || row.sharePercentage === undefined
                             ? ''
                             : row.sharePercentage
-                        }
-                      />
+                        } />
                     </>
                     <span>%</span>
                   </div>

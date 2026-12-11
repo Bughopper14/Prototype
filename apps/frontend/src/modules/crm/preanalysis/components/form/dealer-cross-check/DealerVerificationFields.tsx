@@ -17,13 +17,13 @@ export function DealerVerificationFields() {
             justifyContent: 'space-between',
           }}
         >
-          <span>Dealer Check{reqMark('dealerCheck')}</span>
+          <span>Dealer Check{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.DEALER-CHECK')}</span>
           <span style={{fontSize: '0.68rem', color: '#1e40af', fontWeight: 700}}>Dealer Verification</span>
         </label>
-        <input
+        <input aria-label="Dealer check"
           type="text"
           name="dealerCheck"
-          data-field="dealerCheck"
+          data-field="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.DEALER-CHECK"
           value={data.dealerCheck || ''}
           onChange={e => updateField('dealerCheck', e.target.value)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-dealerCheck')}
@@ -35,13 +35,13 @@ export function DealerVerificationFields() {
             border: '1px solid #cbd5e1',
           }}
         />
-        <FieldRuleNote formCode="PRE-ANALYSIS-FORM" fieldKey={'dealerCheck'} value={data.dealerCheck || ''} />
+        <FieldRuleNote code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.DEALER-CHECK" value={data.dealerCheck || ''} />
       </div>
       <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
-        <TextField name="topDealerToCustomer" label="TOP from Dealer to Customer" />
-        <TextField name="topLmiToDealer" label="TOP from LMI to Dealer" />
+        <TextField code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.TOP-DEALER-TO-CUSTOMER" label="TOP from Dealer to Customer" />
+        <TextField code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.TOP-LMI-TO-DEALER" label="TOP from LMI to Dealer" />
       </div>
-      <TextField name="lmiArCheck" label="LMI Internal AR Check" />
+      <TextField code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.LMI-AR-CHECK" label="LMI Internal AR Check" />
     </>
   );
 }

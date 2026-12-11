@@ -110,7 +110,7 @@ export function PaArchiveModal({
             {archives.length > 1 && (
               <div style={{display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', padding: '8px 12px', borderRadius: 6, border: '1px solid #e2e8f0'}}>
                 <span style={{fontSize: 12, fontWeight: 700, color: '#475569'}}>Select Version:</span>
-                <select
+                <select name="archiveVersion" aria-label="Select version"
                   value={selectedIndex}
                   onChange={e => onSelectIndex(Number(e.target.value))}
                   style={{padding: '4px 8px', fontSize: 13, borderRadius: 4, border: '1px solid #cbd5e1'}}

@@ -1,4 +1,5 @@
 /** TinyMCE editor used by every rich-text field of the Pre-Analysis form. */
+import {keyOfDataField} from '@/shared/lib/data-field';
 import {RICH_EDITOR_CONTENT_STYLE} from '@/modules/crm/preanalysis/lib/rich-editor';
 import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
 import {fullEditorInit} from '@/shared/ui/rich-editor/editor-config';
@@ -17,6 +18,7 @@ export function PreAnalysisRichEditor({
   onChange: (val: string) => void;
   onFocus?: () => void;
   height?: number;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -55,7 +57,7 @@ export function PreAnalysisRichEditor({
   return (
     <div
       ref={wrapperRef}
-      id={dataField ? `preana-form-${dataField}` : undefined}
+      id={dataField ? `preana-form-${keyOfDataField(dataField)}` : undefined}
       data-field={dataField}
       className="preana-rich-editor-wrapper crm-rich-editor-wrapper"
       onClick={() => triggerEditorFocus()}

@@ -19,7 +19,6 @@ import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {useMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
-import {label} from '@liugong/shared';
 import {DateRangeFilter} from './DateRangeFilter';
 import './ApplicationTable.css';
 import {formatNumberId} from '@/shared/lib/format';
@@ -647,7 +646,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
         {/* Search Name Input (First on the left, matching Image 2) */}
         <div className="app-table-search">
           <Search size={15} className="app-table-search-icon" />
-          <input
+          <input name="applicationSearch" aria-label="Search company or FAP number"
             type="text"
             placeholder="Search company or FAP number..."
             value={search}
@@ -735,7 +734,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                           className={`app-stage-status-item ${isChecked ? 'checked' : ''}`}
                           onClick={() => toggleTempStatus(st.key)}
                         >
-                          <input
+                          <input name={`status-${st.key}`} aria-label={`Filter status ${st.key}`}
                             type="checkbox"
                             className="app-table-checkbox"
                             checked={isChecked}
@@ -843,7 +842,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
             <tr>
               {!compact && (
                 <th className="th-checkbox">
-                  <input
+                  <input name="selectAllRows"
                     type="checkbox"
                     className="app-table-checkbox"
                     checked={allVisibleSelected}
@@ -903,7 +902,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 >
                   {!compact && (
                     <td className="td-checkbox" onClick={e => e.stopPropagation()}>
-                      <input
+                      <input name={`selectRow-${r.id}`}
                         type="checkbox"
                         className="app-table-checkbox"
                         checked={isSelected}
@@ -1066,7 +1065,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
           <div className="app-bulk-pic-search">
             <Search size={14} className="app-bulk-pic-search-icon" />
-            <input
+            <input name="marketingPicSearch" aria-label="Search Marketing PIC"
               type="text"
               placeholder="Search Marketing PIC..."
               value={picSearch}

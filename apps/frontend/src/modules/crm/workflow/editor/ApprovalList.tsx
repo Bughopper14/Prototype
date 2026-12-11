@@ -157,7 +157,7 @@ function ApprovalPicker({def, setDef, catalog, locked, target, onClose}: {def: D
   return (
     <Modal title="Choose an approval" onClose={onClose} className="wf-apl-modal">
       <div className="wf-apl-modal-body">
-        <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search an approval or an authority…" aria-label="Search approvals" autoFocus />
+        <input name="approvalSearch" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search an approval or an authority…" aria-label="Search approvals" autoFocus />
         {!catalog.approvals.length && <p className="wf-apl-warn block">No approval exists yet. Make one in Master Approval first.</p>}
         <ul className="wf-pick">
           {list.map(a => {

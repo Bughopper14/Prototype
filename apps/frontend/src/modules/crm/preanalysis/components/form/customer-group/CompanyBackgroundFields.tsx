@@ -10,14 +10,14 @@ export function CompanyBackgroundFields() {
       <UboEntriesField />
       <div>
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
-          Company Background (Entity, Group Profile & Key Milestones){reqMark('companyBackground')}
+          Company Background (Entity, Group Profile & Key Milestones){reqMark('PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.COMPANY-BACKGROUND')}
         </label>
         <PreAnalysisRichEditor
           value={data.companyBackground || ''}
           onChange={val => updateField('companyBackground', val)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-companyBackground')}
           height={280}
-          dataField="companyBackground"
+          dataField="PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.COMPANY-BACKGROUND"
         />
       </div>
     </>

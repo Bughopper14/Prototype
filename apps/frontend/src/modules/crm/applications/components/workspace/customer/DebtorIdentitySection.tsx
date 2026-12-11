@@ -197,7 +197,7 @@ export function DebtorIdentitySection() {
       </div>
       <div
         className="customer-category-selector-box"
-        data-field="customerCategory"
+        data-field="FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.CUSTOMER-CATEGORY"
         style={{marginBottom: 16, width: '100%'}}
       >
         <label
@@ -212,9 +212,9 @@ export function DebtorIdentitySection() {
           onClick={() => handleTriggerFieldSync('customerCategory', 'header')}
         >
           Customer Category
-          <RequiredStar field="customerCategory" section={FORM_SECTION.DEBTOR} />
+          <RequiredStar code="FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.CUSTOMER-CATEGORY" />
         </label>
-        <select
+        <select name="customerCategory" aria-label="Customer Category"
           className="customer-category-select-input"
           value={customerCategory}
           disabled={!canEditCustomerPic || (!draft.isNew && Boolean(a.customerId || a.customer_id))}
@@ -244,11 +244,7 @@ export function DebtorIdentitySection() {
           <option value="EXISTING">Existing Customer</option>
           <option value="NEW">New Customer</option>
         </select>
-        <FieldRuleNote
-          sectionCode={FORM_SECTION.DEBTOR}
-          fieldKey="customerCategory"
-          value={customerCategory}
-        />
+        <FieldRuleNote code="FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.CUSTOMER-CATEGORY" value={customerCategory} />
         {choosing && canEditCustomerPic && (
           <div style={{marginTop: 10}} data-field="existingCustomer">
             {chosen ? (
@@ -280,7 +276,7 @@ export function DebtorIdentitySection() {
               <>
                 <div style={{position: 'relative'}}>
                   <Search size={14} style={{position: 'absolute', left: 10, top: 12, color: '#64748b'}} />
-                  <input
+                  <input name="existingCustomerSearch" aria-label="Search existing customer"
                     type="search"
                     value={query}
                     placeholder="Search existing customer by company name, NIB or NPWP"
@@ -351,7 +347,7 @@ export function DebtorIdentitySection() {
           value={customerDraft}
           disabled={!canEditCustomerPic || !!chosen}
           section="customer"
-          ruleSection={FORM_SECTION.DEBTOR}
+          ruleSection={FORM_SECTION.FAP_DEBTOR}
           onFieldFocus={k => handleTriggerFieldSync(k, 'customer')}
           activeFieldKey={activeFieldKey}
           onChange={syncCustomer}

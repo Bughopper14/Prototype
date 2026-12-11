@@ -9,7 +9,7 @@ import type {
 } from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
-import {FORM_SECTION, numberField} from '@liugong/shared';
+import {numberField} from '@liugong/shared';
 
 const LABEL_STYLE = {
   fontSize: '11px',
@@ -104,17 +104,17 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
   return (
     <div
       className="field-group"
-      data-field={field.dataField}
+      data-field={field.code}
       style={{display: 'flex', flexDirection: 'column', width: '100%'}}
     >
       <label className="field-label" style={LABEL_STYLE}>
         {field.label}
-        <RequiredStar field={field.dataField} section={FORM_SECTION.PROPOSAL} />
+        <RequiredStar code={field.code} />
       </label>
       {selectOptions ? (
         <ClearableSelect
           id={`fap-form-${field.dataField}`}
-          dataField={field.dataField}
+          dataField={field.code}
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={normalizedValue}
@@ -130,8 +130,9 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
       ) : isNumber ? (
         <NumberInput
           fieldKey={field.key}
+          aria-label={field.label}
           id={`fap-form-${field.dataField}`}
-          data-field={field.dataField}
+          data-field={field.code}
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={value}
@@ -140,10 +141,10 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onValueChange={handleFieldChange}
         />
       ) : (
-        <input
+        <input name={`terms-${field.dataField}`} aria-label={field.label}
           type="text"
           id={`fap-form-${field.dataField}`}
-          data-field={field.dataField}
+          data-field={field.code}
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={value}
@@ -152,7 +153,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onChange={e => handleFieldChange(e.target.value)}
         />
       )}
-      <FieldRuleNote sectionCode={FORM_SECTION.PROPOSAL} fieldKey={field.dataField} value={value} />
+      <FieldRuleNote code={field.code} value={value} />
     </div>
   );
 }

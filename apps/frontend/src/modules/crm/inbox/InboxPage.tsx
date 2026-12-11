@@ -1,13 +1,13 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb, masterDisplayValue, useAllowedDocumentFileTypes, useMasterData} from '@/shared/master-data';
+import {checkUploadFile, currentUploadTypes, masterDisplayValue, useAttachedRules, useMasterData, useUploadRules} from '@/shared/master-data';
+import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
+import {UploadError} from '@/shared/ui/UploadError';
 import {
   comparisonProfileOfDocument,
   comparisonProfileOfSection,
-  detectDocumentFileType,
   documentAcceptAttr,
-  formatDocumentFileTypes,
 } from '@liugong/shared';
 import {
   AlertCircle,
@@ -29,7 +29,6 @@ import type {InboxTabKind} from '@/shared/lib/routes';
 import {buildInspectRow} from '@/modules/crm/applications/components/workspace/ApprovalSummary';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
-import {branchNameOf} from '@/shared/master-data';
 import './InboxPage.css';
 import {formatBytes} from '@/shared/lib/format';
 import {ApprovalsPanel} from './components/ApprovalsPanel';
@@ -68,6 +67,8 @@ export default function InboxPage() {
   const [docQuickFilter, setDocQuickFilter] = useState<DocQuickFilter>('ALL');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  /** Why the last file chosen for a document was not uploaded, by checklist id: shown in red under its drop zone. */
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{row: ChecklistRow; application: any; fileId: string} | null>(null);
@@ -83,7 +84,9 @@ export default function InboxPage() {
   const linkTargetRef = useRef<string | null>(null);
   const scrolledHighlightRef = useRef<string | null>(null);
   const master = useMasterData();
-  const allowedDocumentFileTypes = useAllowedDocumentFileTypes();
+  // the default file-type rule and the size limit (the hint under a drop zone); the signed FAP checks its own rule
+  const defaultUpload = useUploadRules();
+  useAttachedRules();
 
   const deepLink = useMemo(() => {
     const rawTab = searchParams.get('tab');
@@ -418,19 +421,10 @@ export default function InboxPage() {
     documentCode: string,
     file: File,
   ) {
-    const allowedTypes = allowedDocumentFileTypes;
-    const detected = detectDocumentFileType(file.name, file.type);
-    if (!detected || !allowedTypes.includes(detected)) {
-      setBanner({
-        type: 'error',
-        message: `Only ${formatDocumentFileTypes(allowedTypes)} files are supported.`,
-      });
-      return;
-    }
-    if (file.size > currentMaxDocumentFileSizeBytes()) {
-      setBanner({type: 'error', message: `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`});
-      return;
-    }
+    const showError = (message: string) => setUploadErrors(prev => ({...prev, [checklistId]: message}));
+    const refused = checkUploadFile(file, uploadFieldOf(documentCode));
+    showError(refused);
+    if (refused) return;
 
     setUploadingId(checklistId);
     setBanner(null);
@@ -443,7 +437,7 @@ export default function InboxPage() {
       await Promise.all([loadInbox(), reload(), refreshInboxCount()]);
       setBanner({type: 'success', message: `Uploaded "${file.name}" successfully.`});
     } catch (err: any) {
-      setBanner({type: 'error', message: err?.message || 'Failed to upload document.'});
+      showError(err?.message || 'Failed to upload the document.');
     } finally {
       setUploadingId(null);
     }
@@ -452,7 +446,7 @@ export default function InboxPage() {
   function triggerFilePicker(appId: string, checklistId: string, documentCode: string) {
     pendingChecklistRef.current = {appId, checklistId, documentCode};
     if (fileInputRef.current) {
-      fileInputRef.current.accept = documentAcceptAttr(allowedDocumentFileTypes);
+      fileInputRef.current.accept = documentAcceptAttr(currentUploadTypes(uploadFieldOf(documentCode)));
       fileInputRef.current.value = '';
       fileInputRef.current.click();
     }
@@ -539,7 +533,7 @@ export default function InboxPage() {
           name="inboxUploadFile"
           aria-label="Upload document file"
           type="file"
-          accept={documentAcceptAttr(allowedDocumentFileTypes)}
+          accept={defaultUpload.accept}
           style={{display: 'none'}}
           onChange={e => {
             const file = e.target.files?.[0];
@@ -943,6 +937,7 @@ export default function InboxPage() {
                                         </button>
                                       )}
                                     </div>
+                                    <UploadError message={uploadErrors[doc.id]} />
 
                                     {doc.approvalRemarks && (
                                       <div className="inbox-doc-remarks">{stripHtml(doc.approvalRemarks)}</div>
@@ -1031,12 +1026,10 @@ export default function InboxPage() {
                                               </span>
                                             )}
                                           </div>
-                                          <div className="inbox-dropzone-hint">
-                                            {formatDocumentFileTypes(allowedDocumentFileTypes)}
-                                            , max 20 MB
-                                          </div>
+                                          <div className="inbox-dropzone-hint">{defaultUpload.hint}</div>
                                         </div>
                                       )}
+                                      <UploadError message={uploadErrors[doc.id]} />
                                     </div>
                                   </div>
                                 );

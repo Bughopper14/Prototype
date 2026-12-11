@@ -2,6 +2,7 @@
 import {api} from '@/shared/lib/api';
 import {
   DEFAULT_DOCUMENT_FILE_TYPES,
+  DEFAULT_MAX_UPLOAD_MB,
   emptyMasterCatalog,
   normalizeDocumentFileTypes,
   validateMasterCatalog,
@@ -16,16 +17,14 @@ export const locationGroups = new Set(['province', 'city', 'district', 'village'
 let catalog = emptyMasterCatalog(),
   revision = 0,
   allowedDocumentFileTypes: string[] = [...DEFAULT_DOCUMENT_FILE_TYPES],
-  maxDocumentFileSizeMb = 20;
+  maxUploadBytes = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024;
 /** The current catalog outside React (helpers and plain functions). */
 export const currentMasterData = () => catalog;
 
-/** Global allowed upload file types read from backend .env outside React. */
+/** The default upload file types (the file-type business rule switched on as "Default for all uploads") outside React. */
 export const currentAllowedDocumentFileTypes = () => allowedDocumentFileTypes;
-
-/** Global max upload file size in MB / bytes read from backend .env outside React. */
-export const currentMaxDocumentFileSizeMb = () => maxDocumentFileSizeMb;
-export const currentMaxDocumentFileSizeBytes = () => Math.round(maxDocumentFileSizeMb * 1024 * 1024);
+/** The largest file an upload may be (MAX_UPLOAD_FILE_MB of the backend .env) outside React. */
+export const currentMaxUploadBytes = () => maxUploadBytes;
 
 /** The name of a branch from its code (the screens show the name, the code is only what is stored); the code itself when the branch is not in the list. */
 export const branchNameOf = (code?: string | null) => (code ? catalog.branchCode?.find(b => b.value === code)?.name || code : '');
@@ -34,24 +33,22 @@ function sameFileTypeList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-export function setMasterData(data: {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxDocumentFileSizeMb?: number}) {
+export function setMasterData(data: {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxUploadBytes?: number}) {
   catalog = {...emptyMasterCatalog(), ...data.catalog};
   revision = data.revision;
   if (data.allowedDocumentFileTypes?.length) {
     allowedDocumentFileTypes = normalizeDocumentFileTypes(data.allowedDocumentFileTypes);
   }
-  if (typeof data.maxDocumentFileSizeMb === 'number' && Number.isFinite(data.maxDocumentFileSizeMb) && data.maxDocumentFileSizeMb > 0) {
-    maxDocumentFileSizeMb = data.maxDocumentFileSizeMb;
-  }
+  if (Number(data.maxUploadBytes) > 0) maxUploadBytes = Number(data.maxUploadBytes);
   window.dispatchEvent(new Event('master-data-updated'));
 }
 
 /** The answer of a save: the list that was saved, the new revision; `refresh` when lists derived from it (ZIP codes) must be read again. */
-type SavedMasterData = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes?: string[]; maxDocumentFileSizeMb?: number; partial?: boolean; refresh?: boolean; /** the list holds only the item that was added or changed */ merge?: boolean};
+type SavedMasterData = {catalog: Partial<MasterCatalog>; revision: number; allowedDocumentFileTypes?: string[]; partial?: boolean; refresh?: boolean; /** the list holds only the item that was added or changed */ merge?: boolean};
 
 /** Puts the answer of a save in the in-memory catalog: only the saved list is replaced, so a save does not move the whole catalog around. */
 export function applySavedMasterData(result: SavedMasterData) {
-  if (!result.partial) return setMasterData(result as {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxDocumentFileSizeMb?: number});
+  if (!result.partial) return setMasterData(result as {catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]});
   if (result.merge) {
     // one item added or changed: replaced in its list by its value, or put at the end of it
     const next = {...catalog};
@@ -74,18 +71,18 @@ export function applySavedMasterData(result: SavedMasterData) {
   if (result.refresh || empty) void refreshMasterData(true, true).catch(() => {});
 }
 
-let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxDocumentFileSizeMb?: number}> | null = null;
+let inFlightRefresh: Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> | null = null;
 let lastRefreshAt = 0;
 
 /** Refreshes the in-memory master catalog from `/master-data` (deduplicated and lightly throttled). */
 export function refreshMasterData(
   force = false,
   replace = false,
-): Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]; maxDocumentFileSizeMb?: number}> {
+): Promise<{catalog: MasterCatalog; revision: number; allowedDocumentFileTypes?: string[]}> {
   const now = Date.now();
   if (inFlightRefresh) return inFlightRefresh;
   if (!force && revision > 0 && now - lastRefreshAt < 2_000) {
-    return Promise.resolve({catalog, revision, allowedDocumentFileTypes, maxDocumentFileSizeMb});
+    return Promise.resolve({catalog, revision, allowedDocumentFileTypes});
   }
   inFlightRefresh = api('/master-data')
     .then(data => {
@@ -93,11 +90,8 @@ export function refreshMasterData(
       const nextTypes = data.allowedDocumentFileTypes
         ? normalizeDocumentFileTypes(data.allowedDocumentFileTypes)
         : allowedDocumentFileTypes;
-      const nextMaxMb =
-        typeof data.maxDocumentFileSizeMb === 'number' && Number.isFinite(data.maxDocumentFileSizeMb) && data.maxDocumentFileSizeMb > 0
-          ? data.maxDocumentFileSizeMb
-          : maxDocumentFileSizeMb;
-      if (replace || data.revision !== revision || !sameFileTypeList(nextTypes, allowedDocumentFileTypes) || nextMaxMb !== maxDocumentFileSizeMb) {
+      const sizeChanged = Number(data.maxUploadBytes) > 0 && Number(data.maxUploadBytes) !== maxUploadBytes;
+      if (replace || data.revision !== revision || sizeChanged || !sameFileTypeList(nextTypes, allowedDocumentFileTypes)) {
         setMasterData(data);
       }
       return data;
@@ -117,6 +111,17 @@ export function useMasterData() {
   return data;
 }
 
+export function useMaxUploadBytes(): number {
+  const [bytes, setBytes] = useState(maxUploadBytes);
+  useEffect(() => {
+    const update = () => setBytes(maxUploadBytes);
+    window.addEventListener('master-data-updated', update);
+    return () => window.removeEventListener('master-data-updated', update);
+  }, []);
+  return bytes;
+}
+
+/** The default upload file types; an upload of a form field uses useUploadRules(fieldCode) instead (its own FILE rule first). */
 export function useAllowedDocumentFileTypes(): string[] {
   const [types, setTypes] = useState(allowedDocumentFileTypes);
   useEffect(() => {
@@ -125,16 +130,6 @@ export function useAllowedDocumentFileTypes(): string[] {
     return () => window.removeEventListener('master-data-updated', update);
   }, []);
   return types;
-}
-
-export function useMaxDocumentFileSizeMb(): number {
-  const [maxMb, setMaxMb] = useState(maxDocumentFileSizeMb);
-  useEffect(() => {
-    const update = () => setMaxMb(maxDocumentFileSizeMb);
-    window.addEventListener('master-data-updated', update);
-    return () => window.removeEventListener('master-data-updated', update);
-  }, []);
-  return maxMb;
 }
 
 /** Saves the catalog; with `groupKey` only that list is sent and stored (much faster than the whole catalog). */

@@ -9,6 +9,7 @@ export function ChecklistTable({
   rows,
   application,
   uploadingCode,
+  uploadErrors,
   deletingFileId,
   onUpload,
   onDelete,
@@ -19,6 +20,8 @@ export function ChecklistTable({
   rows: ChecklistRow[];
   application?: any;
   uploadingCode: string | null;
+  /** Upload refusals by row (chkId, else code). */
+  uploadErrors?: Record<string, string>;
   deletingFileId: string | null;
   onUpload: (code: string, chkId?: string) => void;
   onDelete: (fileId: string, code: string) => void;
@@ -51,6 +54,7 @@ export function ChecklistTable({
       key={row.chkId || `${row.stage}_${row.code}_${idx}`}
       row={row}
       isUploading={uploadingCode === (row.chkId || row.code)}
+      uploadError={uploadErrors?.[row.chkId || row.code]}
       onInspect={(r, options) => {
         setInspectHistory(!!options?.history);
         setInspectingRowKey(r.chkId || `${r.stage}_${r.code}`);
@@ -124,7 +128,7 @@ export function ChecklistTable({
             </span>
             <div style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
               <span style={{color: '#94a3b8'}}>Rows per page:</span>
-              <select
+              <select name="rowsPerPage" aria-label="Rows per page"
                 value={pageSize}
                 onChange={e => {
                   setPageSize(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));

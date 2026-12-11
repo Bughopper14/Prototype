@@ -27,7 +27,6 @@ function resolveSelectedStageCode(a: any, activeStage: string, activeStageCode: 
 export function DetailTabs() {
   const {a, tab, setTab, draft, setError, tabs, tabOrder, activeStage, activeStageCode, missingByStage} = useWorkspace();
   const stageProgress = (a?.stageProgress || []) as any[];
-  const wfStages = (a?.workflow?.stages || []) as any[];
   const selectedStageCode = resolveSelectedStageCode(a, activeStage, activeStageCode);
 
   // Badge counts follow the currently selected workflow stage in the top chevron stepper.

@@ -16,6 +16,7 @@ import type {Pool, PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {ensure, Problem} from '../../../../core/domain';
+import {dropUploadFileTypes} from '../../documents/upload-file-types';
 
 /**
  * Business rules (crm_master_business_rules: one value type + operator + value) and which form fields have them
@@ -28,7 +29,6 @@ export type RuleField = {
   formName: string;
   sectionCode: string;
   sectionName: string;
-  fieldKey: string;
   label: string;
   valueType: RuleValueType;
   /** How the field is filled in; FIELD_KINDS[kind].noRule says why some kinds take no rules. */
@@ -46,13 +46,14 @@ const toRule = (r: any): BusinessRuleRow => ({
   operatorCode: r.operator_code,
   value: r.value,
   isActive: !!r.is_active,
+  isUploadDefault: !!r.is_upload_default,
   usedBy: Number(r.used_by ?? 0),
 });
 
 /** The active rules attached to form fields, flat: what the application screens and the save check use. */
 export async function loadAttachedRules(db: Pool | PoolConnection): Promise<AttachedRule[]> {
   const [rows] = await db.query<any[]>(
-    `SELECT ff.code AS form_field_code, ff.form_code, ff.section_code, ff.field_key, ff.label, s.name AS section_name,
+    `SELECT ff.code AS form_field_code, ff.form_code, ff.section_code, ff.label, s.name AS section_name,
             br.code, br.value_type, br.operator_code, br.value
      FROM ${CRM.masterFormFieldBusinessRules} l
      JOIN ${CRM.masterBusinessRules} br ON br.id=l.business_rule_id AND br.is_active=1
@@ -64,7 +65,6 @@ export async function loadAttachedRules(db: Pool | PoolConnection): Promise<Atta
     formFieldCode: r.form_field_code,
     formCode: r.form_code,
     sectionCode: r.section_code,
-    fieldKey: r.field_key,
     label: r.label,
     sectionName: r.section_name,
     code: r.code,
@@ -82,7 +82,7 @@ export class BusinessRulesRepository {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT br.*, (SELECT COUNT(*) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.business_rule_id=br.id) AS used_by
        FROM ${CRM.masterBusinessRules} br
-       ORDER BY FIELD(br.value_type,'NUMBER','DATE','TEXT'), br.operator_code, br.value`,
+       ORDER BY FIELD(br.value_type,'NUMBER','DATE','TEXT','FILE'), br.operator_code, br.value`,
     );
     return rows.map(toRule);
   }
@@ -90,7 +90,7 @@ export class BusinessRulesRepository {
   /** Every form field with its value type and the ids of its rules (FAP form first, then Pre-analysis, in screen order). */
   async fields(): Promise<RuleField[]> {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT ff.code, ff.form_code, f.name AS form_name, ff.section_code, s.name AS section_name, ff.field_key, ff.label,
+      `SELECT ff.code, ff.form_code, f.name AS form_name, ff.section_code, s.name AS section_name, ff.label,
               (SELECT GROUP_CONCAT(l.business_rule_id ORDER BY l.created_at) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.form_field_code=ff.code) AS rule_ids
        FROM ${CRM.masterFormFields} ff
        JOIN ${CRM.masterForms} f ON f.code=ff.form_code
@@ -103,10 +103,9 @@ export class BusinessRulesRepository {
       formName: r.form_name,
       sectionCode: r.section_code,
       sectionName: r.section_name,
-      fieldKey: r.field_key,
       label: r.label,
-      valueType: ruleValueType(r.field_key),
-      kind: fieldKind(r.section_code, r.field_key),
+      valueType: ruleValueType(r.code),
+      kind: fieldKind(r.code),
       ruleIds: r.rule_ids ? String(r.rule_ids).split(',') : [],
     }));
   }
@@ -120,7 +119,14 @@ export class BusinessRulesRepository {
     const valueType = type as RuleValueType;
     const value = normalizeRuleValue(valueType, input.value);
     const name = String(input?.name ?? '').trim().slice(0, 150) || null;
-    return {valueType, operator, value, name, code: businessRuleCode(valueType, operator, value)};
+    const uploadDefault = !!input?.isUploadDefault;
+    ensure(!uploadDefault || valueType === 'FILE', 'Only a file type rule can be the default for all uploads.', 422, 'isUploadDefault');
+    return {valueType, operator, value, name, uploadDefault, code: businessRuleCode(valueType, operator, value)};
+  }
+
+  /** One active default file-type rule: switching one on switches the default off on the others (the table allows one, uk_business_rule_upload_default). */
+  private async clearOtherDefaults(conn: PoolConnection, id: string, by: number | null) {
+    await conn.query(`UPDATE ${CRM.masterBusinessRules} SET is_upload_default=0, updated_by=? WHERE is_upload_default=1 AND id<>?`, [by, id]);
   }
 
   private async byId(id: string, conn?: PoolConnection): Promise<BusinessRuleRow> {
@@ -142,13 +148,17 @@ export class BusinessRulesRepository {
     const c = this.columns(input);
     const id = crypto.randomUUID();
     try {
-      await this.db.pool.query(
-        `INSERT INTO ${CRM.masterBusinessRules} (id, code, name, value_type, operator_code, value, is_active, created_by) VALUES (?,?,?,?,?,?,1,?)`,
-        [id, c.code, c.name, c.valueType, c.operator, c.value, by],
-      );
+      await this.db.transaction(async conn => {
+        if (c.uploadDefault) await this.clearOtherDefaults(conn, id, by);
+        await conn.query(
+          `INSERT INTO ${CRM.masterBusinessRules} (id, code, name, value_type, operator_code, value, is_active, is_upload_default, created_by) VALUES (?,?,?,?,?,?,1,?,?)`,
+          [id, c.code, c.name, c.valueType, c.operator, c.value, c.uploadDefault ? 1 : 0, by],
+        );
+      });
     } catch (e) {
       this.duplicate(e);
     }
+    dropUploadFileTypes();
     return this.byId(id);
   }
 
@@ -157,26 +167,30 @@ export class BusinessRulesRepository {
    * the rule (a field of the old type would get a rule it cannot use). Values saved before stay valid: rules check input only.
    */
   async update(id: string, input: any, by: number | null): Promise<BusinessRuleRow> {
-    return this.db.transaction(async conn => {
+    const saved = await this.db.transaction(async conn => {
       const current = await this.byId(id, conn);
       const c = this.columns({
         valueType: input?.valueType ?? current.valueType,
         operatorCode: input?.operatorCode ?? current.operatorCode,
         value: input?.value ?? current.value,
         name: input?.name !== undefined ? input.name : current.name,
+        isUploadDefault: input?.isUploadDefault !== undefined ? input.isUploadDefault : current.isUploadDefault,
       });
       ensure(c.valueType === current.valueType || current.usedBy === 0, `The value type cannot change while ${current.usedBy} field(s) use this rule.`, 409, 'valueType');
       const active = input?.isActive === undefined ? current.isActive : !!input.isActive;
+      if (c.uploadDefault && active) await this.clearOtherDefaults(conn, id, by);
       try {
         await conn.query(
-          `UPDATE ${CRM.masterBusinessRules} SET code=?, name=?, value_type=?, operator_code=?, value=?, is_active=?, updated_by=? WHERE id=?`,
-          [c.code, c.name, c.valueType, c.operator, c.value, active ? 1 : 0, by, id],
+          `UPDATE ${CRM.masterBusinessRules} SET code=?, name=?, value_type=?, operator_code=?, value=?, is_active=?, is_upload_default=?, updated_by=? WHERE id=?`,
+          [c.code, c.name, c.valueType, c.operator, c.value, active ? 1 : 0, c.uploadDefault ? 1 : 0, by, id],
         );
       } catch (e) {
         this.duplicate(e);
       }
       return this.byId(id, conn);
     });
+    dropUploadFileTypes();
+    return saved;
   }
 
   /** Deletes a rule no field uses; a rule in use can only be switched off. */
@@ -184,6 +198,7 @@ export class BusinessRulesRepository {
     const current = await this.byId(id);
     ensure(current.usedBy === 0, `This rule is used by ${current.usedBy} field(s). Remove it from those fields first, or switch it off.`, 409);
     await this.db.pool.query(`DELETE FROM ${CRM.masterBusinessRules} WHERE id=?`, [id]);
+    dropUploadFileTypes();
   }
 
   /** Replaces the rules of one form field. Every rule must exist, be active (or already on the field) and have the field's value type. */
@@ -191,11 +206,11 @@ export class BusinessRulesRepository {
     ensure(Array.isArray(ruleIds) && ruleIds.every(x => typeof x === 'string'), 'ruleIds must be a list of rule ids');
     const ids = [...new Set(ruleIds as string[])];
     await this.db.transaction(async conn => {
-      const [fields] = await conn.query<any[]>(`SELECT code, section_code, field_key FROM ${CRM.masterFormFields} WHERE code=?`, [fieldCode]);
+      const [fields] = await conn.query<any[]>(`SELECT code, section_code FROM ${CRM.masterFormFields} WHERE code=?`, [fieldCode]);
       ensure(fields[0], 'Form field not found', 404);
-      const noRule = noRuleReason(fields[0].section_code, fields[0].field_key);
+      const noRule = noRuleReason(fieldCode);
       ensure(!ids.length || !noRule, noRule, 422);
-      const type = ruleValueType(fields[0].field_key);
+      const type = ruleValueType(fieldCode);
       const [had] = await conn.query<any[]>(`SELECT business_rule_id FROM ${CRM.masterFormFieldBusinessRules} WHERE form_field_code=?`, [fieldCode]);
       const already = new Set(had.map(r => r.business_rule_id));
       if (ids.length) {
@@ -211,6 +226,7 @@ export class BusinessRulesRepository {
         await conn.query(`INSERT INTO ${CRM.masterFormFieldBusinessRules} (id, form_field_code, business_rule_id, created_by) VALUES (?,?,?,?)`, [crypto.randomUUID(), fieldCode, id, by]);
       }
     });
+    dropUploadFileTypes();
     return (await this.fields()).find(f => f.code === fieldCode)!;
   }
 

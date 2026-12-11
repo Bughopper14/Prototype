@@ -1,8 +1,8 @@
-/** The attached QA document, with rename and remove. */
+/** The attached QA document, with change and remove. Its name is the stored name (PREANALYSIS_QA_<application number>_NNN) and cannot be edited. */
 import {FileText, CheckCircle2, Upload} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
-import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
-import {QaPickError} from './QaPickError';
+import {DeleteEntryButton} from '@/shared/ui/EntryControls';
+import {UploadError} from '@/shared/ui/UploadError';
 import {useQaFilePick} from './useQaFilePick';
 
 export function QaDocumentCard() {
@@ -48,26 +48,20 @@ export function QaDocumentCard() {
           <FileText size={20} />
         </div>
         <div style={{minWidth: 0, flex: 1}}>
-          <EntryInput
-            value={data.qaDocumentName || data.qaIlinkComment || ''}
-            onChange={val => {
-              setData(prev => ({
-                ...prev,
-                qaDocumentName: val,
-                qaIlinkComment: val,
-              }));
-            }}
-            onFocus={() => scrollToPreviewElement('preana-preview-cell-qaIlinkComment')}
+          <div
             style={{
               fontSize: '0.8rem',
               fontWeight: 700,
               color: '#0f172a',
               padding: '3px 6px',
-              background: '#ffffff',
-              borderRadius: '4px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
-            title="Edit document name"
-          />
+            title={data.qaDocumentName || data.qaIlinkComment || ''}
+          >
+            {data.qaDocumentName || data.qaIlinkComment || ''}
+          </div>
           <div
             style={{
               fontSize: '0.68rem',
@@ -81,7 +75,7 @@ export function QaDocumentCard() {
           >
             <CheckCircle2 size={12} /> Document attached
           </div>
-          <QaPickError message={error} />
+          <UploadError message={error} />
         </div>
       </div>
 

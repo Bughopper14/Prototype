@@ -1,5 +1,5 @@
 import {Injectable, Logger} from '@nestjs/common';
-import {screenOfForm} from '@liugong/shared';
+import {UPLOAD_FIELD, screenOfForm} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem, ensure} from '../../../core/domain';
@@ -14,6 +14,7 @@ import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
 import {userId} from '../../../core/db/user-id';
 import {validateUploadedDocumentFile} from './document-file-validation';
+import {allowedUploadTypes} from './upload-file-types';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
 
 export type UploadScreen = 'CHECKLIST' | 'COMPARISON' | 'PA_COMPARISON' | 'LEGAL';
@@ -89,8 +90,10 @@ export class DocumentUploadService {
     const subType = String(req.body.subType || req.body.sub_type || '').trim().toUpperCase();
     let row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
-    const validated = validateUploadedDocumentFile(file);
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
+    // the signed FAP and the signed Pre-analysis are form fields with their own file-type rule; every other document uses the default
+    const uploadField = checklistCode === FAP_DOCUMENT_CODE ? UPLOAD_FIELD.SIGNED_FAP : checklistCode === PA_DOCUMENT ? UPLOAD_FIELD.SIGNED_PRE_ANALYSIS : undefined;
+    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, uploadField));
     await this.assertAllowed(id, current, row, code, checklistCode);
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
     const mappings = await this.documents.mappings();

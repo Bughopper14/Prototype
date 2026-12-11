@@ -4,7 +4,7 @@ import {useMasterData} from '@/shared/master-data';
 import type {MasterItem} from '@liugong/shared';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION} from '@liugong/shared';
+import {FORM_SECTION, fieldCodeOf} from '@liugong/shared';
 
 function OptionList({
   field,
@@ -18,12 +18,12 @@ function OptionList({
   const {draft, setDraft, handleTriggerFieldSync, canEditCustomerPic} = useWorkspace();
   const current = String(draft[field] || '');
   return (
-    <div data-field={field}>
+    <div data-field={fieldCodeOf(FORM_SECTION.FAP_SEGMENTATION, field)}>
       <label
         style={{display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', marginBottom: 8}}
       >
         {title}
-        <RequiredStar field={field} section={FORM_SECTION.SEGMENTATION} />
+        <RequiredStar code={fieldCodeOf(FORM_SECTION.FAP_SEGMENTATION, field)} />
       </label>
       <div style={{display: 'flex', flexDirection: 'column', gap: 5}}>
         {options
@@ -83,7 +83,7 @@ function OptionList({
             );
           })}
       </div>
-      <FieldRuleNote sectionCode={FORM_SECTION.SEGMENTATION} fieldKey={field} value={current} />
+      <FieldRuleNote code={fieldCodeOf(FORM_SECTION.FAP_SEGMENTATION, field)} value={current} />
     </div>
   );
 }

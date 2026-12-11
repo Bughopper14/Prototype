@@ -36,12 +36,12 @@ export function ApplicationIdentityBox() {
       <div
         className="intake-fap-number"
         id="preana-input-preAnalysisNo"
-        data-field="preAnalysisNo"
+        data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PRE-ANALYSIS-NO"
         style={{cursor: 'pointer'}}
         onClick={() => scrollToPreviewElement('preana-preview-cell-preAnalysisNo')}
         title="Click to show it in the document"
       >
-        <span style={LABEL}>Pre-Analysis Number{reqMark('preAnalysisNo')}</span>
+        <span style={LABEL}>Pre-Analysis Number{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PRE-ANALYSIS-NO')}</span>
         <b style={VALUE}>{data.preAnalysisNo || 'Not generated yet'}</b>
         {!data.preAnalysisNo && !props.isNew && (
           <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
@@ -59,12 +59,12 @@ export function ApplicationIdentityBox() {
       <div
         className="intake-fap-number"
         id="preana-input-fapNumber"
-        data-field="fapNumber"
+        data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.FAP-NUMBER"
         style={{cursor: 'pointer'}}
         onClick={() => scrollToPreviewElement('preana-preview-cell-fapNumber')}
         title="Click to show it in the document"
       >
-        <span style={LABEL}>FAP Registration Number{reqMark('fapNumber')}</span>
+        <span style={LABEL}>FAP Registration Number{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.FAP-NUMBER')}</span>
         <b style={VALUE}>{fapNumber || 'Not generated yet'}</b>
         {!fapNumber && !props.isNew && props.onApplicationChange && (
           <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>

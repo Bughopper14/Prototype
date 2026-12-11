@@ -5,7 +5,6 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {highlightFormElement} from '@/modules/crm/applications/hooks/useFapPreviewSync';
 import {FapRichTextEditor} from '@/modules/crm/fap/components/FapRichTextEditor';
 import {FileText} from 'lucide-react';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function ProposalNotesCard() {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
@@ -21,12 +20,12 @@ export function ProposalNotesCard() {
         flexDirection: 'column',
         cursor: 'pointer',
       }}
-      data-field="proposalNotes"
+      data-field="FAP-FORM.PROPOSAL-NOTES.NOTES"
       onClick={() => {
         handleTriggerFieldSync('proposalNotes', 'proposal');
         highlightFormElement(
           document.getElementById('fap-form-proposalNotes') ||
-            document.querySelector('[data-field="proposalNotes"]'),
+            document.querySelector('[data-field="FAP-FORM.PROPOSAL-NOTES.NOTES"]'),
         );
       }}
     >
@@ -45,7 +44,7 @@ export function ProposalNotesCard() {
       >
         <FileText size={15} style={{color: '#0284c7'}} />
         Notes
-        <RequiredStar field="proposalNotes" section={FORM_SECTION.PROPOSAL} />
+        <RequiredStar code="FAP-FORM.PROPOSAL-NOTES.NOTES" />
       </h5>
       <p style={{fontSize: '12px', color: '#64748b', marginBottom: '12px'}}>
         Additional notes or specific terms for this financing application proposal
@@ -53,7 +52,7 @@ export function ProposalNotesCard() {
       <div>
         <FapRichTextEditor
           id="fap-form-proposalNotes"
-          dataField="proposalNotes"
+          dataField="FAP-FORM.PROPOSAL-NOTES.NOTES"
           value={draft.financingProposal?.notes || ''}
           disabled={!canProposal}
           height={220}
@@ -79,10 +78,7 @@ export function ProposalNotesCard() {
             }));
           }}
         />
-        <FieldRuleNote
-          sectionCode={FORM_SECTION.PROPOSAL}
-          fieldKey="proposalNotes"
-          value={draft.financingProposal?.notes || ''}
+        <FieldRuleNote code="FAP-FORM.PROPOSAL-NOTES.NOTES" value={draft.financingProposal?.notes || ''}
         />
       </div>
     </div>

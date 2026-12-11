@@ -3,19 +3,19 @@ import {FileText} from 'lucide-react';
 import {QaDocumentCard} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaDocumentCard';
 import {QaUploadDropzone} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaUploadDropzone';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
-import {useAllowedDocumentFileTypes} from '@/shared/master-data';
-import {formatDocumentFileTypes} from '@liugong/shared';
+import {useUploadRules} from '@/shared/master-data';
+import {UPLOAD_FIELD} from '@liugong/shared';
 
 export function QaIlinkCommentField() {
   const {data, reqMark} = usePreAnalysisContext();
-  // the file types of ALLOWED_DOCUMENT_FILE_TYPES (backend .env), the same list the upload takes
-  const typesText = formatDocumentFileTypes(useAllowedDocumentFileTypes());
+  // the file types of the QA field's file-type rule and the size limit, the same the upload takes
+  const typesText = useUploadRules(UPLOAD_FIELD.QA_DOCUMENT).hint;
   return (
     <>
       {/* QA Comment — iLink/GPS Performance Check (Document Upload Only) */}
       <div
         id="preana-form-qaIlinkComment"
-        data-field="qaIlinkComment"
+        data-field="PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT"
         tabIndex={-1}
         style={{
           border: '1px solid #cbd5e1',
@@ -48,7 +48,7 @@ export function QaIlinkCommentField() {
               }}
             >
               <FileText size={15} color="#2563eb" />
-              <span>QA Comment — iLink/GPS Performance Check{reqMark('qaIlinkComment')}</span>
+              <span>QA Comment — iLink/GPS Performance Check{reqMark('PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT')}</span>
             </label>
             <div style={{fontSize: '0.68rem', color: '#64748b', marginTop: '2px'}}>
               Upload official QA / iLink GPS performance check document ({typesText})

@@ -44,6 +44,7 @@ export function AuthorityForm({
       <label className="pt-field" style={{width: '100%'}}>
         <span className="pt-form-label">Application</span>
         <select
+          name="appId"
           className="pt-select"
           style={{width: '100%'}}
           value={appId}
@@ -63,6 +64,7 @@ export function AuthorityForm({
       <label className="pt-field" style={{width: '100%'}}>
         <span className="pt-form-label">Authority name</span>
         <input
+          name="authorityName"
           className="pt-input"
           style={{width: '100%'}}
           list="authority-suggestions"

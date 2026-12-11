@@ -4,7 +4,6 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {FileSpreadsheet} from 'lucide-react';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function UnitRealizationPlanCard() {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
@@ -133,13 +132,14 @@ export function UnitRealizationPlanCard() {
                   >
                     Liugong
                   </td>
-                  <td style={{padding: '4px'}} data-field="propAssetLgHe">
-                    <RequiredStar field="propAssetLgHe" section={FORM_SECTION.PROPOSAL} />
+                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE">
+                    <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE" />
                     <>
                       <NumberInput
                         fieldKey="lgHe"
+                        aria-label="Liugong heavy equipment units"
                         id="fap-form-propAssetLgHe"
-                        data-field="propAssetLgHe"
+                        data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE"
                         className="input-field"
                         style={{
                           width: '100%',
@@ -153,20 +153,18 @@ export function UnitRealizationPlanCard() {
                         onFocus={() => handleTriggerFieldSync('propAssetLgHe', 'proposal')}
                         onValueChange={v => updatePlan({lgHe: parseQty(v)})}
                       />
-                      <FieldRuleNote
-                        sectionCode={FORM_SECTION.PROPOSAL}
-                        fieldKey="propAssetLgHe"
-                        value={rPlan.lgHe ?? ''}
+                      <FieldRuleNote code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE" value={rPlan.lgHe ?? ''}
                       />
                     </>
                   </td>
-                  <td style={{padding: '4px'}} data-field="propAssetLgTruck">
-                    <RequiredStar field="propAssetLgTruck" section={FORM_SECTION.PROPOSAL} />
+                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK">
+                    <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK" />
                     <>
                       <NumberInput
                         fieldKey="lgTruck"
+                        aria-label="Liugong truck units"
                         id="fap-form-propAssetLgTruck"
-                        data-field="propAssetLgTruck"
+                        data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK"
                         className="input-field"
                         style={{
                           width: '100%',
@@ -180,10 +178,7 @@ export function UnitRealizationPlanCard() {
                         onFocus={() => handleTriggerFieldSync('propAssetLgTruck', 'proposal')}
                         onValueChange={v => updatePlan({lgTruck: parseQty(v)})}
                       />
-                      <FieldRuleNote
-                        sectionCode={FORM_SECTION.PROPOSAL}
-                        fieldKey="propAssetLgTruck"
-                        value={rPlan.lgTruck ?? ''}
+                      <FieldRuleNote code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK" value={rPlan.lgTruck ?? ''}
                       />
                     </>
                   </td>
@@ -216,13 +211,14 @@ export function UnitRealizationPlanCard() {
                   >
                     Non Liugong
                   </td>
-                  <td style={{padding: '4px'}} data-field="propAssetNlgHe">
-                    <RequiredStar field="propAssetNlgHe" section={FORM_SECTION.PROPOSAL} />
+                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE">
+                    <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE" />
                     <>
                       <NumberInput
                         fieldKey="nlgHe"
+                        aria-label="Non Liugong heavy equipment units"
                         id="fap-form-propAssetNlgHe"
-                        data-field="propAssetNlgHe"
+                        data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE"
                         className="input-field"
                         style={{
                           width: '100%',
@@ -236,20 +232,18 @@ export function UnitRealizationPlanCard() {
                         onFocus={() => handleTriggerFieldSync('propAssetNlgHe', 'proposal')}
                         onValueChange={v => updatePlan({nlgHe: parseQty(v)})}
                       />
-                      <FieldRuleNote
-                        sectionCode={FORM_SECTION.PROPOSAL}
-                        fieldKey="propAssetNlgHe"
-                        value={rPlan.nlgHe ?? ''}
+                      <FieldRuleNote code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE" value={rPlan.nlgHe ?? ''}
                       />
                     </>
                   </td>
-                  <td style={{padding: '4px'}} data-field="propAssetNlgTruck">
-                    <RequiredStar field="propAssetNlgTruck" section={FORM_SECTION.PROPOSAL} />
+                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK">
+                    <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK" />
                     <>
                       <NumberInput
                         fieldKey="nlgTruck"
+                        aria-label="Non Liugong truck units"
                         id="fap-form-propAssetNlgTruck"
-                        data-field="propAssetNlgTruck"
+                        data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK"
                         className="input-field"
                         style={{
                           width: '100%',
@@ -263,10 +257,7 @@ export function UnitRealizationPlanCard() {
                         onFocus={() => handleTriggerFieldSync('propAssetNlgTruck', 'proposal')}
                         onValueChange={v => updatePlan({nlgTruck: parseQty(v)})}
                       />
-                      <FieldRuleNote
-                        sectionCode={FORM_SECTION.PROPOSAL}
-                        fieldKey="propAssetNlgTruck"
-                        value={rPlan.nlgTruck ?? ''}
+                      <FieldRuleNote code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK" value={rPlan.nlgTruck ?? ''}
                       />
                     </>
                   </td>

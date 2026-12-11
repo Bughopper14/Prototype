@@ -1,7 +1,7 @@
-import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight, Check, Circle, CircleAlert, CircleCheck, Clock, HelpCircle, X} from 'lucide-react';
-import {STATUS_OPTIONS, type StageItem} from './stage-model';
+import type {StageItem} from './stage-model';
 import {formatDisplayDate} from './table-helpers';
 
 export function HalfCircleIcon({

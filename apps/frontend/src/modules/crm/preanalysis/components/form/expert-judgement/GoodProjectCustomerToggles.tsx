@@ -3,6 +3,7 @@ import {PreAnalysisRichEditor} from '@/modules/crm/preanalysis/components/PreAna
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {FORM_SECTION, fieldCodeOf} from '@liugong/shared';
 
 /** The two choices side by side; the chosen one is filled (green for Yes, red for No). */
 function YesNo({value, onChange}: {value: boolean; onChange: (next: boolean) => void}) {
@@ -46,7 +47,7 @@ export function GoodProjectCustomerToggles() {
     const yes = Boolean(data[key]);
     return (
       <div
-        data-field={key}
+        data-field={fieldCodeOf(FORM_SECTION.PA_EXPERT, key)}
         style={{
           padding: '10px',
           borderRadius: '6px',
@@ -64,7 +65,7 @@ export function GoodProjectCustomerToggles() {
         >
           <span style={{fontSize: '0.8rem', fontWeight: 700, color: yes ? '#15803d' : '#b91c1c'}}>
             {label}
-            {reqMark(key)}?
+            {reqMark(fieldCodeOf(FORM_SECTION.PA_EXPERT, key))}?
           </span>
           <YesNo
             value={yes}
@@ -74,11 +75,11 @@ export function GoodProjectCustomerToggles() {
             }}
           />
         </div>
-        <span style={{fontSize: '0.7rem', color: '#475569'}}>Note{reqMark(noteKey)}</span>
-        <input
+        <span style={{fontSize: '0.7rem', color: '#475569'}}>Note{reqMark(fieldCodeOf(FORM_SECTION.PA_EXPERT, noteKey))}</span>
+        <input aria-label="Note"
           type="text"
           name={noteKey}
-          data-field={noteKey}
+          data-field={fieldCodeOf(FORM_SECTION.PA_EXPERT, noteKey)}
           value={data[noteKey as keyof PreAnalysisData] as string}
           onChange={e => updateField(noteKey, e.target.value)}
           onFocus={() => scrollToPreviewElement(`preana-preview-cell-${key}`)}
@@ -91,8 +92,7 @@ export function GoodProjectCustomerToggles() {
           }}
         />
         <FieldRuleNote
-          formCode="PRE-ANALYSIS-FORM"
-          fieldKey={noteKey}
+          code={fieldCodeOf(FORM_SECTION.PA_EXPERT, noteKey)}
           value={(data[noteKey as keyof PreAnalysisData] as string) || ''}
         />
       </div>
@@ -107,14 +107,14 @@ export function GoodProjectCustomerToggles() {
 
       <div>
         <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#475569'}}>
-          Brief Note{reqMark('briefNote')}
+          Brief Note{reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.BRIEF-NOTE')}
         </label>
         <PreAnalysisRichEditor
           value={data.briefNote || ''}
           onChange={val => updateField('briefNote', val)}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-briefNote')}
           height={160}
-          dataField="briefNote"
+          dataField="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.BRIEF-NOTE"
         />
       </div>
     </>

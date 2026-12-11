@@ -3,7 +3,6 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {usePurposeSelection} from '@/modules/crm/applications/hooks/usePurposeSelection';
 import {useMasterData} from '@/shared/master-data';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {FORM_SECTION} from '@liugong/shared';
 
 export function FinancingPurposeColumn() {
   const {canEdit, handleTriggerFieldSync} = useWorkspace();
@@ -40,7 +39,7 @@ export function FinancingPurposeColumn() {
         }}
       >
         <span style={{color: '#2563eb'}}>●</span> Tujuan Pembiayaan / Financing Purpose
-        <RequiredStar field="financingPurposeDetail" section={FORM_SECTION.PURPOSE} />
+        <RequiredStar code="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.FINANCING-PURPOSE-DETAIL" />
       </div>
 
       {groups.map(({purpose, options: groupOptions}) => (
@@ -63,7 +62,7 @@ export function FinancingPurposeColumn() {
               return (
                 <label
                   key={item.value}
-                  data-field={item.value}
+                  data-field="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.FINANCING-PURPOSE-DETAIL"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -80,7 +79,7 @@ export function FinancingPurposeColumn() {
                   }}
                   onClick={() => item.paramKey && handleTriggerFieldSync(item.paramKey, 'purpose')}
                 >
-                  <input
+                  <input name={`financingPurpose-${item.value}`}
                     type="checkbox"
                     checked={checked}
                     disabled={!canEdit}

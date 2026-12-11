@@ -1,4 +1,5 @@
 /** Select dropdown with blank initial display, no empty option in the menu, and double-click to clear. */
+import {keyOfDataField} from '@/shared/lib/data-field';
 import {ChevronDown} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
@@ -27,6 +28,7 @@ export function ClearableSelect({
   name?: string;
   /** Accessible name when there is no visible label around the select. */
   ariaLabel?: string;
+  /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
   className?: string;
   style?: CSSProperties;
@@ -146,7 +148,7 @@ export function ClearableSelect({
       <button
         ref={triggerRef}
         id={id ?? `select-${autoId}`}
-        name={name ?? dataField ?? id ?? `select-${autoId}`}
+        name={name ?? (dataField ? keyOfDataField(dataField) : id) ?? `select-${autoId}`}
         aria-label={ariaLabel}
         type="button"
         role="combobox"

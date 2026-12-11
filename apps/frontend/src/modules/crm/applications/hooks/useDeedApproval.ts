@@ -38,9 +38,22 @@ export function useDeedApproval({
             ...target,
             stakeholders: Array.isArray(target.stakeholders) ? target.stakeholders : draft.stakeholders || [],
           });
-          const v = await api(`/applications/${a.id}/deeds/${id}/draft`, 'PUT', {deed});
-          onChange(v);
-          setDraft(structuredClone(v));
+          // A deed that is already stored and was not changed is not written again (closing the editor alone must not save anything)
+          const stored = ((a?.legal?.deeds || []) as any[]).find(d => d.id === id);
+          const unchanged =
+            !!stored &&
+            JSON.stringify(deed) ===
+              JSON.stringify(
+                deedData({
+                  ...stored,
+                  stakeholders: Array.isArray(stored.stakeholders) ? stored.stakeholders : a?.stakeholders || [],
+                }),
+              );
+          if (!unchanged) {
+            const v = await api(`/applications/${a.id}/deeds/${id}/draft`, 'PUT', {deed});
+            onChange(v);
+            setDraft(structuredClone(v));
+          }
         }
       }
       setApprovalDeedId(id);

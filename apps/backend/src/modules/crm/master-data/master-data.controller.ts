@@ -26,7 +26,7 @@ export class MasterDataController {
   async catalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireCrmAccess(req.actor);
     const data = await this.masterData.load();
-    const etag = `W/"master-${data.revision}-${data.allowedDocumentFileTypes.join(',')}-${data.maxDocumentFileSizeMb}-${this.masterData.gzip(data).length}"`;
+    const etag = `W/"master-${data.revision}-${data.allowedDocumentFileTypes.join(',')}-${this.masterData.gzip(data).length}"`;
     res.setHeader('ETag', etag).setHeader('Cache-Control', 'private, no-cache');
     if (req.headers.get('if-none-match') === etag) return res.status(304).end();
     if (String(req.headers.get('accept-encoding') || '').includes('gzip')) {
@@ -94,23 +94,29 @@ export class MasterDataController {
   }
 
   @Post('master-data/business-rules')
-  addBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  async addBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
     res.status(201);
-    return this.businessRules.create(req.body || {}, userId(req.actor));
+    const rule = await this.businessRules.create(req.body || {}, userId(req.actor));
+    // the default file-type rule goes out with the master data (allowedDocumentFileTypes)
+    this.masterData.invalidate();
+    return rule;
   }
 
   /** Edits a rule (type, operator, value, name, active). Values saved before stay valid: rules check input only. */
   @Patch('master-data/business-rules/:id')
-  editBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  async editBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
-    return this.businessRules.update(idParam(req.params.id), req.body || {}, userId(req.actor));
+    const rule = await this.businessRules.update(idParam(req.params.id), req.body || {}, userId(req.actor));
+    this.masterData.invalidate();
+    return rule;
   }
 
   @Delete('master-data/business-rules/:id')
   async deleteBusinessRule(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
     await this.businessRules.remove(idParam(req.params.id));
+    this.masterData.invalidate();
     return {ok: true};
   }
 

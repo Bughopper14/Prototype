@@ -47,7 +47,7 @@ export function NibNumberField() {
           </button>
         )}
       </div>
-      <input
+      <input name="nibNumber" aria-label="NIB number"
         type="text"
         value={formData.nib}
         maxLength={13}

@@ -2,13 +2,17 @@
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {currentAllowedDocumentFileTypes, currentMaxDocumentFileSizeBytes, currentMaxDocumentFileSizeMb} from '@/shared/master-data';
-import {detectDocumentFileType, formatDocumentFileTypes} from '@liugong/shared';
+import {checkUploadFile} from '@/shared/master-data';
+import {UPLOAD_FIELD} from '@liugong/shared';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
 
+/** The form field a document's upload fills: the signed FAP has its own file-type rule; other documents use the default. */
+export const uploadFieldOf = (code?: string) => (code === FAP_CODE ? UPLOAD_FIELD.SIGNED_FAP : undefined);
+
 export function useDocumentFileActions({
+  setUploadError,
   setActiveFileUrl,
   activeFile,
   setActiveFile,
@@ -25,6 +29,7 @@ export function useDocumentFileActions({
   onChange,
   notify,
 }: {
+  setUploadError: React.Dispatch<React.SetStateAction<string>>;
   setActiveFileUrl: React.Dispatch<React.SetStateAction<string>>;
   activeFile: any;
   setActiveFile: React.Dispatch<any>;
@@ -55,21 +60,15 @@ export function useDocumentFileActions({
     }
   }
 
+  /** Checks type and size before anything is sent (or asked): the red message at the upload box, '' when the file can go. */
+  function refuseFile(item: any, file: File) {
+    const message = checkUploadFile(file, uploadFieldOf(item?.code));
+    setUploadError(message);
+    return message;
+  }
+
   async function handleFileUpload(item: any, file: File) {
-    const allowed = currentAllowedDocumentFileTypes();
-    const detected = detectDocumentFileType(file.name, file.type);
-    if (!detected || !allowed.includes(detected)) {
-      const msg = `Only ${formatDocumentFileTypes(allowed)} files are allowed.`;
-      setError(msg);
-      notify(msg);
-      return;
-    }
-    if (file.size > currentMaxDocumentFileSizeBytes()) {
-      const msg = `Maximum file size is ${currentMaxDocumentFileSizeMb()} MB.`;
-      setError(msg);
-      notify(msg);
-      return;
-    }
+    if (refuseFile(item, file)) return;
     setBusy(true);
     setError('');
     try {
@@ -111,7 +110,7 @@ export function useDocumentFileActions({
         previewFile(updatedChk.files[updatedChk.files.length - 1]);
       }
     } catch (e: any) {
-      setError(e.message || 'Failed to upload evidence: ' + e.message);
+      setUploadError(e?.message || 'The file could not be uploaded.');
     } finally {
       setBusy(false);
     }
@@ -209,6 +208,7 @@ export function useDocumentFileActions({
   return {
     previewFile,
     handleFileUpload,
+    refuseFile,
     handleDeleteFile,
     handleSaveFapRemarks,
     handleRunFapComparison,
