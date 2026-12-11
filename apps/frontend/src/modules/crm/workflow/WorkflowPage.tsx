@@ -3,10 +3,9 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
 import {formatDate} from '@/shared/lib/format';
 import {refreshMandatoryRules} from '@/shared/master-data';
-import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
-import {Check, Plus, AlertCircle, X} from 'lucide-react';
+import {ArrowDown, ArrowUp, ArrowUpDown, Check, Plus, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
@@ -296,14 +295,15 @@ function WorkflowListSkeleton({
 
       <div className="wf-table-card">
         <div className="wf-table-head">
+          <span>APPLICATIONS</span>
           <span>WORKFLOW</span>
           <span>STEPS &amp; STAGES</span>
-          <span>APPLICATIONS</span>
           <span>LAST SAVED</span>
-          <span className="wf-th-actions" aria-label="Actions" />
+          <span className="wf-th-actions">ACTION</span>
         </div>
         {[1, 2, 3].map(i => (
           <div key={i} className="wf-table-row wf-skel-row">
+            <div><span className="wf-skel wf-skel-pill w-35" /></div>
             <div className="wf-skel-lines">
               <span className="wf-skel wf-skel-line w-65" />
               <span className="wf-skel wf-skel-line w-85" />
@@ -313,7 +313,6 @@ function WorkflowListSkeleton({
               <span className="wf-skel wf-skel-line w-80" />
               <span className="wf-skel wf-skel-line w-45" />
             </div>
-            <div><span className="wf-skel wf-skel-pill w-35" /></div>
             <div><span className="wf-skel wf-skel-line w-60" /></div>
             <div className="wf-skel-end"><span className="wf-skel wf-skel-btn" /></div>
           </div>
@@ -350,6 +349,7 @@ function WorkflowList({
   // Reading a workflow needs CRM_WORKFLOW_VIEW; creating, changing, deleting and switching the active one need CRM_WORKFLOW_EDIT
   const canEdit = hasAuthority(user, 'CRM_WORKFLOW_EDIT');
   const [statusFilter, setStatusFilter] = useState<'ALL' | keyof typeof STATUS_LABEL>('ALL');
+  const [savedSort, setSavedSort] = useState<'none' | 'desc' | 'asc'>('none');
   const [confirmAsk, confirmDialog] = useConfirm();
   const [history, setHistory] = useState<WorkflowHeader | null>(null);
   const [logAll, setLogAll] = useState(false);
@@ -384,11 +384,26 @@ function WorkflowList({
   const remove = async (w: WorkflowHeader) =>
     (await confirmAsk({
       title: 'Delete workflow',
-      message: `"${w.name}" is deleted. Applications that already run on it keep their version and are not affected.`,
+      message: `"${w.name}" is going to be deleted. Applications that already run on it keep their version and are not affected.`,
       confirmLabel: 'Delete',
       tone: 'danger',
       icon: 'trash',
     })) && run(() => workflowApi.remove(w.id), `${w.name} deleted`);
+
+  const stateOf = (w: WorkflowHeader) => (w.isActive ? 'ACTIVE' : 'INACTIVE');
+  const activeWorkflow = rows.find(w => w.isActive) ?? null;
+  const activeCount = rows.filter(w => w.isActive).length;
+  const inactiveCount = rows.length - activeCount;
+  const filtered = rows.filter(w => statusFilter === 'ALL' || stateOf(w) === statusFilter);
+  const shown = useMemo(() => {
+    if (savedSort === 'none') return filtered;
+    const dir = savedSort === 'desc' ? -1 : 1;
+    return [...filtered].sort((a, b) => {
+      const ta = a.frozenAt ? new Date(a.frozenAt).getTime() : 0;
+      const tb = b.frozenAt ? new Date(b.frozenAt).getTime() : 0;
+      return (ta - tb) * dir;
+    });
+  }, [filtered, savedSort]);
 
   if (loading) {
     return (
@@ -398,12 +413,6 @@ function WorkflowList({
       </>
     );
   }
-
-  const stateOf = (w: WorkflowHeader) => (w.isActive ? 'ACTIVE' : 'INACTIVE');
-  const activeWorkflow = rows.find(w => w.isActive) ?? null;
-  const activeCount = rows.filter(w => w.isActive).length;
-  const inactiveCount = rows.length - activeCount;
-  const shown = rows.filter(w => statusFilter === 'ALL' || stateOf(w) === statusFilter);
 
   return (
     <>
@@ -430,23 +439,25 @@ function WorkflowList({
       </header>
 
       <div className={`wf-start-banner ${activeWorkflow ? 'has-active' : 'no-active'}`}>
-        <span className={`wf-start-icon ${activeWorkflow ? 'ok' : 'warn'}`}>
-          {activeWorkflow ? <Check size={14} strokeWidth={2.75} /> : <AlertCircle size={15} />}
-        </span>
-        <div className="wf-start-text">
-          <p className="wf-start-title">
-            {activeWorkflow ? (
-              <>
+        {activeWorkflow ? (
+          <>
+            <span className="wf-start-icon ok">
+              <Check size={14} strokeWidth={2.75} />
+            </span>
+            <div className="wf-start-text">
+              <p className="wf-start-title">
                 New applications start in <b>{activeWorkflow.name} · v{activeWorkflow.freezeVersion ?? 0}</b>
-              </>
-            ) : (
-              <b>No active workflow — set one active so new applications can start.</b>
-            )}
-          </p>
-          <p className="wf-start-sub">
-            Steps run left to right and groups in the same step run together. Every save makes a new version; applications that are already running stay on the version they started with.
-          </p>
-        </div>
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="wf-start-text">
+            <p className="wf-start-title warn">No workflow is active</p>
+            <p className="wf-start-sub warn">
+              New applications cannot be created until another workflow is set active. Running applications are not affected.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="wf-filter-bar" role="tablist" aria-label="Filter workflows by status">
@@ -481,11 +492,25 @@ function WorkflowList({
 
       <div className="wf-table-card">
         <div className="wf-table-head">
+          <span>APPLICATIONS</span>
           <span>WORKFLOW</span>
           <span>STEPS &amp; STAGES</span>
-          <span>APPLICATIONS</span>
-          <span>LAST SAVED</span>
-          <span className="wf-th-actions" aria-label="Actions" />
+          <button
+            type="button"
+            className={`wf-th-sort ${savedSort !== 'none' ? 'active' : ''}`}
+            onClick={() => setSavedSort(s => (s === 'none' ? 'desc' : s === 'desc' ? 'asc' : 'none'))}
+            title={
+              savedSort === 'desc'
+                ? 'Sorted newest first (click for oldest first)'
+                : savedSort === 'asc'
+                  ? 'Sorted oldest first (click to reset)'
+                  : 'Sort by Last Saved'
+            }
+          >
+            <span>LAST SAVED</span>
+            {savedSort === 'desc' ? <ArrowDown size={12} /> : savedSort === 'asc' ? <ArrowUp size={12} /> : <ArrowUpDown size={12} />}
+          </button>
+          <span className="wf-th-actions">ACTION</span>
         </div>
 
         {shown.length === 0 ? (
@@ -498,6 +523,10 @@ function WorkflowList({
             const appCount = w.applications ?? 0;
             return (
               <div key={w.id} className="wf-table-row">
+                <div className="wf-col-apps">
+                  <span className="wf-metric-val">{appCount}</span>
+                </div>
+
                 <div className="wf-col-main">
                   <div className="wf-col-title-line">
                     <span className="wf-row-name">{w.name}</span>
@@ -513,10 +542,6 @@ function WorkflowList({
                 </div>
                 <div className="wf-col-steps">
                   <StepsSummary flow={w.flow || []} />
-                </div>
-
-                <div className="wf-col-apps">
-                  <span className="wf-metric-val">{appCount}</span>
                 </div>
 
                 <div className="wf-col-saved">
@@ -560,15 +585,6 @@ function WorkflowList({
               </div>
             );
           })
-        )}
-
-        {canEdit && (
-          <div className="wf-table-footer">
-            <button type="button" className="wf-dashed-new" onClick={onNew}>
-              <span className="wf-dashed-title"><Plus size={15} /> Create new workflow</span>
-              <span className="wf-dashed-sub">Start empty, then add groups, stages and documents</span>
-            </button>
-          </div>
         )}
       </div>
 
@@ -698,11 +714,8 @@ export default function WorkflowRoute() {
       />
     );
   return (
-    <>
-      <PageHeading page="Workflow" />
-      <AccessGate authority="CRM_WORKFLOW_VIEW">
-        <WorkflowSetup onLoadError={onLoadError} />
-      </AccessGate>
-    </>
+    <AccessGate authority="CRM_WORKFLOW_VIEW">
+      <WorkflowSetup onLoadError={onLoadError} />
+    </AccessGate>
   );
 }

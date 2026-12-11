@@ -13,6 +13,7 @@
   align-items: stretch !important;
   padding: 0 !important;
   overflow: hidden !important;
+  animation: modalDrawerScrimIn 0.2s ease-out;
 }
 .modal.modal-drawer {
   width: min(540px, 95vw);
@@ -21,6 +22,25 @@
   margin: 0 !important;
   border-radius: 0 !important;
   box-shadow: -12px 0 36px rgba(15, 23, 42, 0.18);
+  animation: modalDrawerSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes modalDrawerScrimIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modalDrawerSlideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 .modal.modal-drawer.modal-size-sm {
   width: min(400px, 95vw);

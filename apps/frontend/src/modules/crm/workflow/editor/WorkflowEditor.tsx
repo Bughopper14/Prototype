@@ -13,7 +13,6 @@ import {
   Plus,
   Power,
   PowerOff,
-  Save,
   ShieldCheck,
   Trash2,
   XCircle,
@@ -247,40 +246,40 @@ export function WorkflowEditor({
   return (
     <div className="wf-editor">
       <header className="wf-bar">
-        <button type="button" className="wf-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
-          <ArrowLeft size={18} /> Workflows
+        <button type="button" className="wf-btn wf-back-btn" onClick={async () => (!dirty || (await confirmAsk({title: 'Leave without saving?', message: 'Your changes to this workflow have not been saved.', confirmLabel: 'Leave', tone: 'danger'}))) && onBack()}>
+          <ArrowLeft size={15} /> Workflows
         </button>
+        <span className="wf-bar-sep" aria-hidden="true" />
         <div className="wf-title">
           <div className="wf-title-row">
-          {canEdit ? (
-            <input name="workflowTitle" className="wf-title-input" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
-          ) : (
-            <h2 className="wf-title-text">{workflow.name}</h2>
-          )}
-          <span className={`wf-badge ${workflow.isActive ? 'active' : 'inactive'}`}>{workflow.isActive ? 'Active' : 'Not active'}</span>
+            {canEdit ? (
+              <input name="workflowTitle" className="wf-title-input" size={Math.max(16, name.length || 16)} value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Workflow name" />
+            ) : (
+              <h2 className="wf-title-text">{workflow.name}</h2>
+            )}
+            <span className={`wf-badge ${workflow.isActive ? 'active' : 'inactive'}`}>{workflow.isActive ? 'Active' : 'Not active'}</span>
           </div>
         </div>
         <span className="wf-spacer" />
         <span className="wf-info" title="The newest version and the number of applications that run on this workflow">
-          <span>v{workflow.freezeVersion ?? 0}</span>
-          <span>{workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}</span>
+          v{workflow.freezeVersion ?? 0} · {workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}
         </span>
-        <button type="button" className="wf-btn" onClick={openHistory}>
-          <History size={18} /> History
+        <button type="button" className="wf-btn wf-bar-btn" onClick={openHistory}>
+          <History size={15} /> History
         </button>
         {canEdit && !workflow.isActive && (
-          <button type="button" className="wf-btn" disabled={busy || saving} onClick={activate}>
-            <Power size={18} /> Set active
+          <button type="button" className="wf-btn wf-bar-btn green" disabled={busy || saving} onClick={activate}>
+            <Power size={15} /> Set active
           </button>
         )}
         {canEdit && workflow.isActive && (
-          <button type="button" className="wf-btn" disabled={busy || saving} onClick={deactivate}>
-            <PowerOff size={18} /> Switch off
+          <button type="button" className="wf-btn wf-bar-btn danger" disabled={busy || saving} onClick={deactivate}>
+            <PowerOff size={15} /> Switch off
           </button>
         )}
         {!locked && (
-          <button type="button" className="wf-btn primary" disabled={!dirty || saving} onClick={save}>
-            <Save size={18} /> {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
+          <button type="button" className="wf-btn wf-bar-btn primary" disabled={!dirty || saving} onClick={save}>
+            {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </button>
         )}
       </header>
