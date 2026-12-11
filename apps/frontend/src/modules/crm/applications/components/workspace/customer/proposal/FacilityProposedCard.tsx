@@ -108,6 +108,7 @@ export function FacilityProposedCard() {
             <div
               style={{
                 display: 'inline-flex',
+                flexShrink: 0,
                 borderRadius: '6px',
                 border: '1px solid #cbd5e1',
                 overflow: 'hidden',
@@ -169,6 +170,7 @@ export function FacilityProposedCard() {
                           padding: '6px 12px',
                           fontSize: '12px',
                           fontWeight: 700,
+                          whiteSpace: 'nowrap',
                           cursor: 'pointer',
                           border: 'none',
                           background: isSel ? '#002c5f' : '#ffffff',
@@ -184,7 +186,7 @@ export function FacilityProposedCard() {
               })()}
             </div>
             <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.CURRENCY-CHOICE" />
-            <div style={{flex: 1, display: 'flex', flexDirection: 'column'}}>
+            <div style={{flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column'}}>
               <NumberInput
                 fieldKey="financingValue"
                 aria-label="Financing value"
