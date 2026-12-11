@@ -7,7 +7,7 @@
  * frozen copy), and the stage submit does not check rules.
  *
  * FILE rules ("Is one of PDF, PNG, JPG/JPEG") say which file types an upload takes. A file field uses its own FILE rules; every other
- * upload uses the one active rule switched on as "Default for all uploads" (is_upload_default), else DEFAULT_DOCUMENT_FILE_TYPES.
+ * upload uses DEFAULT_UPLOAD_FILE_TYPES of the backend .env (PDF when it is empty).
  */
 import {
   DEFAULT_DOCUMENT_FILE_TYPES,
@@ -71,6 +71,40 @@ export const RULE_OPERATORS: RuleOperator[] = [
     types: ['TEXT'],
     check: (a, b) => String(a).includes(String(b)),
   },
+  // length of a text or of a number typed as digits (RT, RW, NIB): : the rule value is a whole number of characters
+  {code: 'LEN_EQ', symbol: 'LENGTH =', label: 'Length equal', types: ['TEXT', 'NUMBER'], check: (a, b) => String(a).length === Number(b)},
+  {code: 'LEN_GTE', symbol: 'LENGTH >=', label: 'Length at least', types: ['TEXT', 'NUMBER'], check: (a, b) => String(a).length >= Number(b)},
+  {code: 'LEN_LTE', symbol: 'LENGTH <=', label: 'Length at most', types: ['TEXT', 'NUMBER'], check: (a, b) => String(a).length <= Number(b)},
+  // special characters: the characters that are not a letter, a digit or a space. The rule value is the list of characters (one after the other).
+  {
+    code: 'CHAR_ALLOW',
+    symbol: 'SPECIAL ONLY',
+    label: 'Special characters allowed',
+    types: ['TEXT'],
+    check: (a, b) => [...String(a)].every(c => !isSpecialChar(c) || String(b).includes(c)),
+  },
+  {
+    code: 'CHAR_DENY',
+    symbol: 'SPECIAL NOT',
+    label: 'Special characters refused',
+    types: ['TEXT'],
+    check: (a, b) => ![...String(a)].some(c => isSpecialChar(c) && String(b).includes(c)),
+  },
+  {
+    code: 'CHAR_NONE',
+    symbol: 'NO SPECIAL',
+    label: 'No special characters',
+    types: ['TEXT'],
+    check: a => ![...String(a)].some(isSpecialChar),
+  },
+  // the total of a field over all its rows (the share percentages of one deed): checked on the total, never on one value
+  {code: 'SUM_LTE', symbol: 'TOTAL <=', label: 'Total of all rows at most', types: ['NUMBER'], check: (a, b) => Number(a) <= Number(b) + 0.005},
+  {code: 'SUM_EQ', symbol: 'TOTAL =', label: 'Total of all rows equals', types: ['NUMBER'], check: (a, b) => Math.abs(Number(a) - Number(b)) < 0.005},
+  // rules on a list of rows (the fiscal years): the number of rows, and one value that may not repeat
+  {code: 'ROWS_LTE', symbol: 'ROWS <=', label: 'At most this many rows', types: ['NUMBER'], check: (a, b) => Number(a) <= Number(b)},
+  {code: 'UNIQUE', symbol: 'UNIQUE', label: 'Different in every row', types: ['NUMBER', 'DATE', 'TEXT'], check: () => true},
+  // the value equals the sum of other fields of the same row (the balance sheet totals): the fields are on the rule (sumFieldCodes)
+  {code: 'IS_SUM', symbol: '= SUM', label: 'Equals the sum of', types: ['NUMBER'], check: () => true},
   {
     code: 'IN',
     symbol: 'IN',
@@ -83,6 +117,34 @@ export const RULE_OPERATORS: RuleOperator[] = [
 
 const OPERATOR_BY_CODE = new Map(RULE_OPERATORS.map(o => [o.code, o]));
 export const ruleOperator = (code: string) => OPERATOR_BY_CODE.get(code);
+export const isLengthOperator = (code: unknown) => String(code ?? '').startsWith('LEN_');
+/** Rules on the total of all rows. SUM_LTE refuses a save that goes over; SUM_EQ says when the rows are complete (progress and approval), it never blocks typing. */
+export const isTotalOperator = (code: unknown) => String(code ?? '').startsWith('SUM_');
+/** Rules on the rows of a list: ROWS_LTE (how many rows) and UNIQUE (no value twice). Never judge one value. */
+export const isRowsOperator = (code: unknown) => String(code ?? '').startsWith('ROWS_') || code === 'UNIQUE';
+/** Rules that are checked on the whole list of rows, not on one value. */
+export const isListOperator = (code: unknown) => isTotalOperator(code) || isRowsOperator(code);
+/** A field label without its group prefix: "Balance Sheet (Neraca) | Equity" becomes "Equity". */
+const shortLabel = (label: string) => (label.includes(' | ') ? label.slice(label.lastIndexOf(' | ') + 3) : label);
+
+export const isSumOfOperator = (code: unknown) => code === 'IS_SUM';
+/** Operators that have no value of their own (the rule value is stored as 'none'). */
+export const hasNoValue = (code: unknown) => code === 'CHAR_NONE' || code === 'UNIQUE' || code === 'IS_SUM';
+export const isSpecialOperator = (code: unknown) => String(code ?? '').startsWith('CHAR_');
+/** Special character operators that carry a list of characters (all but CHAR_NONE, which refuses every special character). */
+export const hasCharList = (code: unknown) => isSpecialOperator(code) && code !== 'CHAR_NONE';
+/** Operators that read the typed text as it is (no case change, no number conversion): the length and the special characters. */
+export const isRawOperator = (code: unknown) => isLengthOperator(code) || isSpecialOperator(code);
+/** A special character is anything that is not a letter, a digit or a space. */
+export function isSpecialChar(c: string): boolean {
+  return !/[\p{L}\p{N}\s]/u.test(c);
+}
+/** The list of characters of a special characters rule: spaces dropped, each character once, in the order typed. */
+export function normalizeSpecialChars(raw: unknown): string {
+  return [...new Set([...String(raw ?? '').replace(/\s+/g, '')])].join('');
+}
+/** Operators that can compare a field with another field (not a fixed value): the ones that order or equal two numbers or two dates. */
+export const FIELD_COMPARE_OPERATORS: ReadonlySet<string> = new Set(['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ']);
 export const operatorsFor = (type: RuleValueType) => RULE_OPERATORS.filter(o => o.types.includes(type));
 export const isRuleValueType = (v: unknown): v is RuleValueType => RULE_VALUE_TYPES.some(t => t.code === v);
 
@@ -93,14 +155,29 @@ export type BusinessRule = {
   name: string | null;
   valueType: RuleValueType;
   operatorCode: string;
+  /** '' when the rule compares with another field (compareFieldCode) instead of a fixed value. */
   value: string;
   isActive: boolean;
-  /** FILE rules only: the rule every upload without its own field rule uses (one active at a time). */
-  isUploadDefault: boolean;
+  /** The form field this rule compares the value with (crm_master_form_fields.code), or null for a fixed value. */
+  compareFieldCode?: string | null;
+  /** That field's label, for messages and lists. */
+  compareLabel?: string | null;
+  /** The rule applies only when this other field (of the same row) has conditionValue: for example ID Type is KTP - NPWP. null: always. */
+  conditionFieldCode?: string | null;
+  conditionValue?: string | null;
+  conditionLabel?: string | null;
+  /** IS_SUM: the fields (of the same row) the value must be the sum of, with their labels. */
+  sumFieldCodes?: string[];
+  sumLabels?: string[];
 };
 
 /** A rule attached to a form field, as the application screens load it. */
-export type AttachedRule = Pick<BusinessRule, 'code' | 'valueType' | 'operatorCode' | 'value'> & {
+export type AttachedRule = Pick<BusinessRule, 'code' | 'valueType' | 'operatorCode' | 'value' | 'compareFieldCode' | 'compareLabel' | 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'> & {
+  /** With compareFieldCode: where that other field lives, so its value can be read. */
+  compareFormCode?: string | null;
+  compareSectionCode?: string | null;
+  /** Where every other field the rule reads (the compared, condition and sum fields) lives, so its value can be read. */
+  refs?: Record<string, {formCode: string; sectionCode: string; label: string}>;
   /** The form field the rule is on (crm_master_form_fields.code), with its form and section. */
   formFieldCode: string;
   formCode: string;
@@ -132,23 +209,29 @@ export function ruleValueType(code: string): RuleValueType {
   return DATE_FIELD_KEYS.has(key) ? 'DATE' : 'TEXT';
 }
 
+/** The rule value types a field takes: a code kept as digits (RT, RW, NIB, NPWP, phone) takes text and number rules, any other field its own type. */
+export function ruleValueTypesOf(code: string): RuleValueType[] {
+  const nf = numberField(fieldKeyOfCode(code));
+  return nf && nf.kind === 'DIGITS' ? ['TEXT', 'NUMBER'] : [ruleValueType(code)];
+}
+
 /**
- * How a form field is filled in on screen. Text, number and date inputs, dropdowns and single-choice buttons hold one value, so they can
- * take business rules; the other kinds cannot, and FIELD_KINDS[kind].noRule says why (shown in Master Data > Form Field Rules).
+ * How a form field is filled in on screen. Text, number and date inputs hold one value, so they can
+ * take business rules; the other kinds (a dropdown or choice too: only the listed options can be saved) cannot, and FIELD_KINDS[kind].noRule says why (shown in Master Data > Form Field Rules).
  */
 export type FieldKind = 'TEXT' | 'NUMBER' | 'DATE' | 'CHOICE' | 'TICK' | 'LIST' | 'NOTES' | 'FILE' | 'AUTO';
 export const FIELD_KINDS: Record<FieldKind, {label: string; noRule?: string}> = {
-  TEXT: {label: 'Text input'},
-  NUMBER: {label: 'Number input'},
+  TEXT: {label: 'Text'},
+  NUMBER: {label: 'Number'},
   DATE: {label: 'Date'},
-  CHOICE: {label: 'Dropdown or choice'},
+  CHOICE: {label: 'Dropdown or choice', noRule: 'The value is picked from a list: only the listed options can be saved.'},
   TICK: {label: 'Tick boxes', noRule: 'Ticks are on or off: there is no value to compare.'},
   LIST: {label: 'List of rows', noRule: 'A list holds many rows: one value cannot be compared.'},
   NOTES: {
     label: 'Rich text notes',
     noRule: 'Formatted notes are free writing: they are not checked by rules.',
   },
-  FILE: {label: 'File upload'},
+  FILE: {label: 'File'},
   AUTO: {label: 'Filled in by the system', noRule: 'Users do not type this value: the system fills it in.'},
 };
 
@@ -286,13 +369,31 @@ export function normalizeRuleValue(type: RuleValueType, raw: unknown): string {
   return text;
 }
 
-/** Why a rule cannot be saved ('' when it can). */
-export function businessRuleError(type: unknown, operatorCode: unknown, raw: unknown): string {
+/** Why a rule cannot be saved ('' when it can). `compareFieldCode`: the rule compares with another field, so there is no fixed value. */
+export function businessRuleError(type: unknown, operatorCode: unknown, raw: unknown, compareFieldCode?: unknown, sumFieldCount = 1): string {
   if (!isRuleValueType(type)) return 'Choose a value type';
   const op = ruleOperator(String(operatorCode ?? ''));
   if (!op) return 'Choose an operator';
   if (!op.types.includes(type)) return `${op.label} cannot be used on ${type.toLowerCase()} values`;
+  if (String(compareFieldCode ?? '').trim()) {
+    if (type !== 'NUMBER' && type !== 'DATE') return 'Only a number or a date can be compared with another field';
+    if (!FIELD_COMPARE_OPERATORS.has(op.code)) return `${op.label} cannot compare two fields`;
+    return '';
+  }
+  if (op.code === 'IS_SUM') return sumFieldCount >= 1 ? '' : 'Choose the fields to add up';
+  if (op.code === 'CHAR_NONE' || op.code === 'UNIQUE') return '';
+  if (op.code === 'ROWS_LTE') return /^\d{1,3}$/.test(String(raw ?? '').trim()) && Number(String(raw).trim()) >= 1 ? '' : 'Enter a whole number of rows';
   if (String(raw ?? '').trim() === '') return 'Enter a value';
+  if (isSpecialOperator(op.code)) {
+    const list = normalizeSpecialChars(raw);
+    if (!list) return 'Enter at least one character';
+    if ([...list].some(c => !isSpecialChar(c))) return 'Only special characters can be listed: letters and digits are not special characters';
+    return '';
+  }
+  if (isLengthOperator(op.code)) {
+    const n = String(raw).trim();
+    return /^\d{1,4}$/.test(n) ? '' : 'Enter a whole number of characters';
+  }
   const value = normalizeRuleValue(type, raw);
   if (!value)
     return type === 'NUMBER'
@@ -305,10 +406,6 @@ export function businessRuleError(type: unknown, operatorCode: unknown, raw: unk
   if (value.length > 255) return 'The value is too long (max 255 characters)';
   return '';
 }
-
-/** The code of a rule, made from the rule itself: NUMBER_GTE_100000000, DATE_LTE_2026-12-31, TEXT_LIKE_PT, FILE_IN_PDF-PNG-JPEG. */
-export const businessRuleCode = (type: RuleValueType, operatorCode: string, value: string) =>
-  `${type}_${operatorCode}_${type === 'FILE' ? value.split(',').join('-') : value}`;
 
 /**
  * A value read for its type: a number, a YYYY-MM-DD date, or text without HTML tags, trimmed and in lower case (text compares ignore case).
@@ -333,16 +430,37 @@ export function readRuleValue(type: RuleValueType, raw: unknown): Compared | nul
   return text || null;
 }
 
-/** True when the value passes the rule. An empty value always passes (whether it is required is the mandatory rules' job). */
-export function passesRule(
-  rule: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>,
-  value: unknown,
-): boolean {
+type RuleLike = Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'> &
+  Partial<Pick<BusinessRule, 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'>> & {compareFieldCode?: string | null; compareLabel?: string | null};
+
+/**
+ * What a rule compares with when it compares two fields: the other field's value read for the rule's type. A number against a date is
+ * compared with the YEAR of that date (bank "year started" against the NIB date). null when it cannot be read: the rule then passes.
+ */
+export function readAgainst(rule: RuleLike, other: unknown): Compared | null {
+  if (!rule.compareFieldCode) return null;
+  const otherType = ruleValueType(rule.compareFieldCode);
+  if (rule.valueType === 'NUMBER' && otherType === 'DATE') {
+    const d = isoDate(other);
+    return d ? Number(d.slice(0, 4)) : null;
+  }
+  return otherType === rule.valueType ? readRuleValue(rule.valueType, other) : null;
+}
+
+/**
+ * True when the value passes the rule. An empty value always passes (whether it is required is the mandatory rules' job).
+ * `other` is the value of the rule's other field, when the rule compares two fields.
+ */
+export function passesRule(rule: RuleLike, value: unknown, other?: unknown): boolean {
   const op = ruleOperator(rule.operatorCode);
   // FILE rules are checked when a file is uploaded (uploadFileTypes), not on the saved form value
-  if (!op || rule.valueType === 'FILE') return true;
+  if (!op || rule.valueType === 'FILE' || isListOperator(rule.operatorCode) || isSumOfOperator(rule.operatorCode)) return true;
+  if (isRawOperator(rule.operatorCode)) {
+    const text = String(value ?? '').trim();
+    return !text || op.check(text, String(rule.value));
+  }
   const a = readRuleValue(rule.valueType, value);
-  const b = readRuleValue(rule.valueType, rule.value);
+  const b = rule.compareFieldCode ? readAgainst(rule, other) : readRuleValue(rule.valueType, rule.value);
   if (a === null || b === null) return true;
   return op.check(a, b);
 }
@@ -365,17 +483,69 @@ export function shownRuleValue(type: RuleValueType, value: string): string {
   return `"${value}"`;
 }
 
-/** The rule in one line, for lists and dropdowns: ">= 100,000,000", "Contains "PT"". */
-export function describeRule(rule: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>): string {
+/** The rule in one line, for lists and dropdowns: ">= 100,000,000", "Contains "PT"", "LENGTH = 13", ">= NIB Established Date". */
+export function describeRule(rule: RuleLike): string {
   const op = ruleOperator(rule.operatorCode);
+  const when = rule.conditionFieldCode ? ` (when ${rule.conditionLabel || rule.conditionFieldCode} is ${conditionValueLabel(rule.conditionFieldCode, rule.conditionValue)})` : '';
+  return describeCore(rule, op) + when;
+}
+
+function describeCore(rule: RuleLike, op: ReturnType<typeof ruleOperator>): string {
+  if (rule.operatorCode === 'UNIQUE') return 'Different in every row';
+  if (rule.operatorCode === 'ROWS_LTE') return `At most ${rule.value} rows`;
+  if (isSumOfOperator(rule.operatorCode)) return `= SUM of ${(rule.sumLabels?.length ? rule.sumLabels : rule.sumFieldCodes || []).join(' + ')}`;
+  if (rule.compareFieldCode) return `${op?.symbol ?? rule.operatorCode} ${rule.compareLabel || rule.compareFieldCode}`;
+  if (rule.operatorCode === 'CHAR_NONE') return 'No special characters';
+  if (isTotalOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode} ${shownRuleValue('NUMBER', rule.value)}`;
+  if (isSpecialOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode}: ${rule.value}`;
+  if (isLengthOperator(rule.operatorCode)) return `${op?.symbol ?? rule.operatorCode} ${rule.value}`;
   const v = shownRuleValue(rule.valueType, rule.value);
   if (!op) return `${rule.operatorCode} ${v}`;
   if (op.code === 'IN') return `Is one of ${v}`;
   return op.code === 'LIKE' ? `Contains ${v}` : `${op.symbol} ${v}`;
 }
 
-/** The message under a field that breaks the rule, e.g. "Must be at least 100,000,000" or "Must be on or before 10 Dec 2026". */
-export function ruleMessage(rule: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>): string {
+/** The message under a field that breaks the rule, e.g. "Must be at least 100,000,000", "Must be exactly 13 characters". */
+export function ruleMessage(rule: RuleLike): string {
+  if (rule.operatorCode === 'UNIQUE') return 'The same value cannot be used twice';
+  if (rule.operatorCode === 'ROWS_LTE') {
+    const n = Number(rule.value);
+    return `At most ${n} ${n === 1 ? 'row' : 'rows'} allowed`;
+  }
+  if (isSumOfOperator(rule.operatorCode)) return `Must equal the sum of ${(rule.sumLabels?.length ? rule.sumLabels.map(shortLabel) : rule.sumFieldCodes || []).join(' and ')}`;
+  if (isTotalOperator(rule.operatorCode)) return `${rule.operatorCode === 'SUM_EQ' ? 'The total of all rows must be' : 'The total of all rows must be at most'} ${shownRuleValue('NUMBER', rule.value)}`;
+  if (rule.operatorCode === 'CHAR_NONE') return 'Special characters are not allowed (only letters, digits and spaces)';
+  if (isSpecialOperator(rule.operatorCode)) {
+    const list = [...String(rule.value)].join(' ');
+    return rule.operatorCode === 'CHAR_ALLOW' ? `Only these special characters are allowed: ${list}` : `These characters are not allowed: ${list}`;
+  }
+  if (isLengthOperator(rule.operatorCode)) {
+    const n = Number(rule.value);
+    const chars = `${n} ${n === 1 ? 'character' : 'characters'}`;
+    return rule.operatorCode === 'LEN_EQ' ? `Must be exactly ${chars}` : rule.operatorCode === 'LEN_GTE' ? `Must be at least ${chars}` : `Must be at most ${chars}`;
+  }
+  if (rule.compareFieldCode) {
+    const label = rule.compareLabel || rule.compareFieldCode;
+    const date = rule.valueType === 'DATE';
+    const year = rule.valueType === 'NUMBER' && ruleValueType(rule.compareFieldCode) === 'DATE';
+    const what = year ? `the year of ${label}` : label;
+    switch (rule.operatorCode) {
+      case 'GTE':
+        return date ? `Must be on or after ${what}` : year ? `Must be ${what} or later` : `Must be at least ${what}`;
+      case 'GT':
+        return date ? `Must be after ${what}` : year ? `Must be later than ${what}` : `Must be more than ${what}`;
+      case 'LTE':
+        return date ? `Must be on or before ${what}` : year ? `Must be ${what} or earlier` : `Must be at most ${what}`;
+      case 'LT':
+        return date ? `Must be before ${what}` : year ? `Must be earlier than ${what}` : `Must be less than ${what}`;
+      case 'EQ':
+        return `Must be the same as ${what}`;
+      case 'NEQ':
+        return `Cannot be the same as ${what}`;
+      default:
+        return 'Does not meet the business rule';
+    }
+  }
   const v = shownRuleValue(rule.valueType, rule.value);
   const date = rule.valueType === 'DATE';
   switch (rule.operatorCode) {
@@ -402,26 +572,39 @@ export function ruleMessage(rule: Pick<BusinessRule, 'valueType' | 'operatorCode
 
 /**
  * The message of the first rule the value breaks, '' when it passes all of them. `rules` are the rules of this one field; a rule whose
- * value type does not match the field is skipped (the link screen never allows it).
+ * value type does not match the field is skipped (the link screen never allows it). `valueOf` gives the current value of another form
+ * field by its code, for the rules that compare two fields (without it those rules are skipped).
  */
-export function fieldRuleError(
-  code: string,
-  rules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
-  value: unknown,
-): string {
+export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, valueOf?: (fieldCode: string) => unknown): string {
   if (!rules.length) return '';
-  const type = ruleValueType(code);
+  const allowed = ruleValueTypesOf(code);
   for (const r of rules) {
-    if (r.valueType !== type) continue;
-    if (!passesRule(r, value)) return ruleMessage(r);
+    if (!allowed.includes(r.valueType)) continue;
+    if (r.conditionFieldCode) {
+      // the rule applies only while the other field of the row has the value
+      if (!valueOf) continue;
+      if (String(valueOf(r.conditionFieldCode) ?? '').trim().toUpperCase() !== String(r.conditionValue ?? '').trim().toUpperCase()) continue;
+    }
+    if (isSumOfOperator(r.operatorCode)) {
+      if (!valueOf || !r.sumFieldCodes?.length) continue;
+      const own = readRuleValue('NUMBER', value);
+      const parts = r.sumFieldCodes.map(c => readRuleValue('NUMBER', valueOf(c)));
+      // nothing to check until this value and every part are filled in
+      if (own === null || parts.some(n => n === null)) continue;
+      const sum = parts.reduce<number>((a, n) => a + (typeof n === 'number' ? n : 0), 0);
+      if (Math.abs(Number(own) - sum) >= 0.005) return ruleMessage(r);
+      continue;
+    }
+    if (r.compareFieldCode && !valueOf) continue;
+    if (!passesRule(r, value, r.compareFieldCode ? valueOf!(r.compareFieldCode) : undefined)) return ruleMessage(r);
   }
   return '';
 }
 
 /**
  * The file types an upload takes. `fieldRules` are the active FILE rules of the upload's form field (none for an upload that is not a
- * form field); with several, a file must pass all of them. Without field rules: the default list (the active "Default for all uploads"
- * rule, sent by the server), else DEFAULT_DOCUMENT_FILE_TYPES.
+ * form field); with several, a file must pass all of them. Without field rules: the default list (DEFAULT_UPLOAD_FILE_TYPES of the
+ * backend .env, sent by the server), else DEFAULT_DOCUMENT_FILE_TYPES.
  */
 export function uploadFileTypes(
   fieldRules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
@@ -444,3 +627,34 @@ export const UPLOAD_FIELD = {
   SIGNED_PRE_ANALYSIS: 'PRE-ANALYSIS-FORM.PA-DOCUMENT-COMPARISON.SIGNED-PRE-ANALYSIS-DOCUMENT',
   QA_DOCUMENT: 'PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT',
 } as const;
+
+/** The total rules of a field (SUM_LTE: the most the rows may add up to; SUM_EQ: what they must add up to when complete). null: no such rule. */
+export function totalLimits(rules: Pick<BusinessRule, 'operatorCode' | 'value' | 'isActive'>[] | Pick<AttachedRule, 'operatorCode' | 'value'>[]): {max: number | null; exact: number | null} {
+  const read = (op: string) => {
+    const values = (rules as {operatorCode: string; value: string}[]).filter(r => r.operatorCode === op).map(r => Number(r.value)).filter(Number.isFinite);
+    return values.length ? Math.min(...values) : null;
+  };
+  return {max: read('SUM_LTE'), exact: read('SUM_EQ')};
+}
+
+/** True when the total passes every total rule; `complete` also applies SUM_EQ (the rows are said to be finished). */
+export function passesTotal(rules: {operatorCode: string; value: string}[], total: number, complete = false): boolean {
+  const {max, exact} = totalLimits(rules as any);
+  return (max === null || total <= max + 0.005) && (!complete || exact === null || Math.abs(total - exact) < 0.005);
+}
+
+/** The Share percentage field of a stakeholder: its total rules decide how much the shares of one deed may and must add up to. */
+export const SHARE_FIELD = 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE';
+
+/** Fields a rule condition can be set on, with the values to pick from (the field key of the form field code). */
+export const CONDITION_OPTIONS: Record<string, {value: string; label: string}[]> = {
+  idType: [
+    {value: 'KTP_NPWP', label: 'KTP - NPWP'},
+    {value: 'PASSPORT_KITAS', label: 'PASSPORT - KITAS'},
+  ],
+};
+export const conditionOptionsOf = (fieldCode: string) => CONDITION_OPTIONS[fieldKeyOfCode(fieldCode)] || null;
+export function conditionValueLabel(fieldCode: string, value: unknown): string {
+  const v = String(value ?? '');
+  return conditionOptionsOf(fieldCode)?.find(o => o.value === v)?.label ?? v;
+}

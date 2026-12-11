@@ -11,7 +11,7 @@ import {fieldKeyOfCode, type NumberField} from '@liugong/shared';
 import type {CSSProperties} from 'react';
 
 /** Pre-Analysis amounts (equity, paid-up capital) are whole IDR, shown with thousand separators; the stored value stays plain digits. */
-const WHOLE_AMOUNT: NumberField = {kind: 'AMOUNT', min: 0};
+const WHOLE_AMOUNT: NumberField = {kind: 'AMOUNT'};
 
 export function TextField({
   code,

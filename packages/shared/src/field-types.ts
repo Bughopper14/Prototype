@@ -1,10 +1,11 @@
 /**
- * The one list of number fields (form field key -> what may be typed). The inputs, the checks in input-validation.ts and
+ * The one list of number fields (form field key -> what may be typed). It has no limits (minimum, maximum, range of years): a limit is a
+ * business rule of the field (Master Data > Business Rules), never a value in the code. The inputs, the checks in input-validation.ts and
  * the server read it from here: a new number field is one line in NUMBER_FIELDS.
  *
  * DIGITS   a code made of digits (NIB, NPWP, phone, RT/RW): kept as text, so leading zeros stay
  * INTEGER  a whole number (quantity, tenor, months)
- * YEAR     a year, 1900 up to this year (4 digits)
+ * YEAR     a year (4 digits)
  * DECIMAL  a number with up to 2 decimals (rates, percentages, tons); a typed comma is the decimal point (11,5 = 11.5)
  * AMOUNT   money in whole units, shown with thousand separators while typing (1,500,000); `signed` lets it be negative (a loss).
  *          Whole on purpose: users type thousands with dots ("1.500.000"), so a decimal point would turn that into 1.50.
@@ -14,15 +15,13 @@ export type NumberField = {
   kind: NumberKind;
   /** DIGITS: most digits that can be typed. */
   maxLength?: number;
-  min?: number | string;
-  max?: number | string;
   signed?: boolean;
 };
 
 const digits = (maxLength?: number): NumberField => ({kind: 'DIGITS', ...(maxLength ? {maxLength} : {})});
-const integer = (min = 0, max = 1000000): NumberField => ({kind: 'INTEGER', min, max});
+const integer = (): NumberField => ({kind: 'INTEGER'});
 const year: NumberField = {kind: 'YEAR'};
-const amount: NumberField = {kind: 'AMOUNT', min: 0};
+const amount: NumberField = {kind: 'AMOUNT'};
 const signedAmount: NumberField = {kind: 'AMOUNT', signed: true};
 
 export const NUMBER_FIELDS: Record<string, NumberField> = {
@@ -30,20 +29,21 @@ export const NUMBER_FIELDS: Record<string, NumberField> = {
   phone: digits(),
   mobilePhone: digits(),
   phoneFax: digits(),
-  rt: digits(3),
-  rw: digits(3),
-  npwp: digits(16),
-  nib: digits(13),
+  // the number of digits that can be typed is what the column holds (rt, rw varchar(5), nib, npwp varchar(32)); the length a form takes is a business rule
+  rt: digits(5),
+  rw: digits(5),
+  npwp: digits(32),
+  nib: digits(32),
   establishmentActNo: digits(),
   deedNumber: digits(),
   // whole numbers
-  quantity: integer(1),
-  tenorMonths: integer(0, 120),
+  quantity: integer(),
+  tenorMonths: integer(),
   tenor: integer(),
   experienceYears: integer(),
-  experienceMonths: integer(0, 11),
+  experienceMonths: integer(),
   ageYears: integer(),
-  ageMonths: integer(0, 11),
+  ageMonths: integer(),
   assetSummaryHeLiuGong: integer(),
   assetSummaryTruckLiuGong: integer(),
   assetSummaryHeNonLiuGong: integer(),
@@ -57,9 +57,9 @@ export const NUMBER_FIELDS: Record<string, NumberField> = {
   years: year,
   fiscalYear: year,
   // decimals
-  interestRate: {kind: 'DECIMAL', min: 0, max: 100},
-  sharePercentage: {kind: 'DECIMAL', min: 0, max: 100},
-  classTon: {kind: 'DECIMAL', min: '0.01', max: 1000000},
+  interestRate: {kind: 'DECIMAL'},
+  sharePercentage: {kind: 'DECIMAL'},
+  classTon: {kind: 'DECIMAL'},
   // money
   creditFacility: amount,
   monthlyInstallment: amount,

@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  businessRuleCode,
   businessRuleError,
   describeRule,
   fieldKind,
@@ -13,6 +12,9 @@ import {
   passesRule,
   ruleMessage,
   ruleValueType,
+  ruleValueTypesOf,
+  passesTotal,
+  totalLimits,
 } from '@liugong/shared';
 
 test('a field has the value type of its input', () => {
@@ -24,8 +26,8 @@ test('a field has the value type of its input', () => {
 });
 
 test('operators offered per type', () => {
-  assert.deepEqual(operatorsFor('NUMBER').map(o => o.code), ['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ']);
-  assert.deepEqual(operatorsFor('TEXT').map(o => o.code), ['EQ', 'NEQ', 'LIKE']);
+  assert.deepEqual(operatorsFor('TEXT').map(o => o.code), ['EQ', 'NEQ', 'LIKE', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'CHAR_ALLOW', 'CHAR_DENY', 'CHAR_NONE', 'UNIQUE']);
+  assert.deepEqual(operatorsFor('NUMBER').map(o => o.code), ['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'SUM_LTE', 'SUM_EQ', 'ROWS_LTE', 'UNIQUE', 'IS_SUM']);
 });
 
 test('rule values are stored the same way however they are typed', () => {
@@ -50,7 +52,6 @@ test('a rule that cannot be saved says why', () => {
   assert.equal(businessRuleError('NUMBER', 'GTE', 'abc'), 'Enter a number');
   assert.equal(businessRuleError('TEXT', 'EQ', '   '), 'Enter a value');
   assert.equal(businessRuleError('TEXT', 'EQ', '""'), 'Enter a value');
-  assert.equal(businessRuleCode('NUMBER', 'GTE', '100000000'), 'NUMBER_GTE_100000000');
 });
 
 test('each operator', () => {
@@ -145,7 +146,6 @@ test('file type rules: value, code, text and which types an upload takes', async
   assert.equal(normalizeRuleValue('FILE', 'jpg, pdf ,png,exe,svg'), 'PDF,PNG,JPEG');
   assert.equal(businessRuleError('FILE', 'IN', 'exe'), 'Choose at least one file type');
   assert.equal(businessRuleError('FILE', 'EQ', 'PDF'), 'Equal cannot be used on file values');
-  assert.equal(businessRuleCode('FILE', 'IN', 'PDF,PNG,JPEG'), 'FILE_IN_PDF-PNG-JPEG');
   const rule = {valueType: 'FILE' as const, operatorCode: 'IN', value: 'PDF,JPEG'};
   assert.equal(describeRule(rule), 'Is one of PDF, JPG/JPEG');
   assert.equal(ruleMessage(rule), 'Accepted files: PDF or JPG/JPEG');
@@ -156,11 +156,119 @@ test('file type rules: value, code, text and which types an upload takes', async
   assert.deepEqual(uploadFileTypes([rule], ['PDF', 'PNG']), ['PDF', 'JPEG']);
   assert.deepEqual(uploadFileTypes([rule, {...rule, value: 'JPEG,PNG'}], ['PDF']), ['JPEG']);
   assert.deepEqual(uploadFileTypes([], ['DOCX', 'PDF']), ['PDF', 'DOCX']);
-  assert.deepEqual(uploadFileTypes([], []), ['PDF', 'PNG', 'JPEG']);
+  assert.deepEqual(uploadFileTypes([], []), ['PDF']);
   // what the screen says before sending
   const mb = 1024 * 1024;
   assert.equal(uploadFileError({name: 'scan.pdf', size: 25.3 * mb, type: 'application/pdf'}, ['PDF'], 20 * mb), 'scan.pdf is 25.3 MB. The limit is 20 MB.');
   assert.equal(uploadFileError({name: 'a.zip', size: 10, type: 'application/zip'}, ['PDF', 'PNG', 'JPEG'], 20 * mb), 'a.zip: file type ZIP is not allowed. Accepted files: PDF, PNG or JPG/JPEG.');
   assert.equal(uploadFileError({name: 'photo.JPG', size: 10, type: 'image/jpeg'}, ['PDF', 'JPEG'], 20 * mb), '');
   assert.equal(uploadFileError({name: 'x.exe', size: 10, type: ''}, ['PDF'], 20 * mb), 'x.exe: file type EXE is not allowed. Accepted files: PDF.');
+});
+
+test('length rules count characters', () => {
+  const nib = {valueType: 'TEXT', operatorCode: 'LEN_EQ', value: '13'} as const;
+  assert.equal(passesRule(nib, '1234567890123'), true);
+  assert.equal(passesRule(nib, '123456789012'), false);
+  assert.equal(passesRule(nib, '12345678901234'), false);
+  assert.equal(passesRule(nib, ''), true);
+  assert.equal(passesRule({valueType: 'TEXT', operatorCode: 'LEN_GTE', value: '15'}, '123456789012345'), true);
+  assert.equal(passesRule({valueType: 'TEXT', operatorCode: 'LEN_LTE', value: '3'}, '0001'), false);
+  assert.equal(ruleMessage(nib), 'Must be exactly 13 characters');
+  assert.equal(ruleMessage({valueType: 'TEXT', operatorCode: 'LEN_LTE', value: '3'}), 'Must be at most 3 characters');
+  assert.equal(describeRule(nib), 'LENGTH = 13');
+  assert.equal(businessRuleError('TEXT', 'LEN_EQ', '13'), '');
+  assert.equal(businessRuleError('TEXT', 'LEN_EQ', 'abc'), 'Enter a whole number of characters');
+  assert.equal(businessRuleError('NUMBER', 'LEN_EQ', '3'), '');
+});
+
+test('a rule against another field compares with that field, a number with the year of a date', () => {
+  const deed = {valueType: 'DATE', operatorCode: 'GTE', value: '', compareFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', compareLabel: 'Deed Date'} as const;
+  assert.equal(passesRule(deed, '2020-05-01', '2020-04-01'), true);
+  assert.equal(passesRule(deed, '2020-03-01', '2020-04-01'), false);
+  assert.equal(passesRule(deed, '2020-03-01', ''), true); // nothing to compare with
+  assert.equal(ruleMessage(deed), 'Must be on or after Deed Date');
+  assert.equal(describeRule(deed), '>= Deed Date');
+  const year = {valueType: 'NUMBER', operatorCode: 'GTE', value: '', compareFieldCode: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB-DATE', compareLabel: 'NIB Established Date'} as const;
+  assert.equal(passesRule(year, '2015', '2016-07-01'), false);
+  assert.equal(passesRule(year, '2016', '2016-07-01'), true);
+  assert.equal(ruleMessage(year), 'Must be the year of NIB Established Date or later');
+  // without a way to read the other field the rule is skipped; with it the message shows
+  assert.equal(fieldRuleError('FAP-FORM.BANK-FACILITIES-REFERENCES.YEAR-STARTED', [year], 2015), '');
+  assert.equal(fieldRuleError('FAP-FORM.BANK-FACILITIES-REFERENCES.YEAR-STARTED', [year], 2015, () => '2016-07-01'), 'Must be the year of NIB Established Date or later');
+  assert.equal(businessRuleError('DATE', 'GTE', '', 'X'), '');
+  assert.match(businessRuleError('TEXT', 'EQ', '', 'X'), /number or a date/);
+  assert.match(businessRuleError('DATE', 'LIKE', '', 'X'), /cannot be used|cannot compare/);
+});
+
+test('a number typed as digits takes length rules, with its leading zeros', () => {
+  const rt = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RT';
+  assert.deepEqual(ruleValueTypesOf(rt), ['TEXT', 'NUMBER']);
+  assert.deepEqual(ruleValueTypesOf('FAP-FORM.TERMS-AND-CONDITIONS.TENOR'), ['NUMBER']);
+  const len = {valueType: 'NUMBER', operatorCode: 'LEN_LTE', value: '3'} as const;
+  assert.equal(fieldRuleError(rt, [len], '123'), '');
+  assert.equal(fieldRuleError(rt, [len], '0123'), 'Must be at most 3 characters');
+});
+
+test('special characters: allowed list and refused list', () => {
+  const allow = {valueType: 'TEXT', operatorCode: 'CHAR_ALLOW', value: '-.'} as const;
+  assert.equal(passesRule(allow, 'PT Maju-Jaya 2.0'), true);
+  assert.equal(passesRule(allow, 'PT Maju & Jaya'), false);
+  assert.equal(ruleMessage(allow), 'Only these special characters are allowed: - .');
+  const deny = {valueType: 'TEXT', operatorCode: 'CHAR_DENY', value: '<>"'} as const;
+  assert.equal(passesRule(deny, 'a & b'), true);
+  assert.equal(passesRule(deny, 'a<b'), false);
+  assert.equal(passesRule(deny, ''), true);
+  assert.equal(describeRule(allow), 'Special characters allowed: -.');
+  assert.equal(businessRuleError('TEXT', 'CHAR_ALLOW', '-. '), '');
+  assert.equal(businessRuleError('TEXT', 'CHAR_ALLOW', 'ab'), 'Only special characters can be listed: letters and digits are not special characters');
+  assert.equal(businessRuleError('TEXT', 'CHAR_DENY', '  '), 'Enter a value');
+  assert.match(businessRuleError('NUMBER', 'CHAR_ALLOW', '-'), /cannot be used on number/);
+});
+
+test('no special characters', () => {
+  const none = {valueType: 'TEXT', operatorCode: 'CHAR_NONE', value: 'none'} as const;
+  assert.equal(passesRule(none, 'PT Maju Jaya 2'), true);
+  assert.equal(passesRule(none, 'PT-Maju'), false);
+  assert.equal(businessRuleError('TEXT', 'CHAR_NONE', ''), '');
+  assert.equal(describeRule(none), 'No special characters');
+});
+
+test('total rules add the rows up and never judge one value', () => {
+  const most = {valueType: 'NUMBER', operatorCode: 'SUM_LTE', value: '100'} as const;
+  const equals = {valueType: 'NUMBER', operatorCode: 'SUM_EQ', value: '100'} as const;
+  assert.equal(passesRule(most, 500), true); // one value is never judged by a total rule
+  assert.deepEqual(totalLimits([most, equals] as any), {max: 100, exact: 100});
+  assert.equal(passesTotal([most, equals], 100.004, true), true);
+  assert.equal(passesTotal([most, equals], 100.5), false);
+  assert.equal(passesTotal([most, equals], 60), true);
+  assert.equal(passesTotal([most, equals], 60, true), false);
+  assert.equal(passesTotal([], 500, true), true);
+  assert.equal(describeRule(most), 'Total of all rows at most 100');
+  assert.equal(ruleMessage(most), 'The total of all rows must be at most 100');
+  assert.equal(businessRuleError('NUMBER', 'SUM_LTE', '100'), '');
+  assert.equal(businessRuleError('TEXT', 'SUM_LTE', '100'), 'Total of all rows at most cannot be used on text values');
+  assert.match(businessRuleError('NUMBER', 'SUM_LTE', '100', 'X.Y.Z'), /cannot compare two fields/);
+});
+
+test('a condition, a sum of fields and the rows of a list', () => {
+  const ID = 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.ID-TYPE';
+  const ktp = {valueType: 'TEXT', operatorCode: 'LEN_EQ', value: '16', conditionFieldCode: ID, conditionValue: 'KTP_NPWP', conditionLabel: 'ID Type'} as const;
+  const code = 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.ID-NUMBER';
+  assert.equal(fieldRuleError(code, [ktp], '123', () => 'KTP_NPWP'), 'Must be exactly 16 characters');
+  assert.equal(fieldRuleError(code, [ktp], '123', () => 'PASSPORT_KITAS'), '');
+  assert.equal(fieldRuleError(code, [ktp], '123'), ''); // without the other field the rule waits
+  assert.equal(describeRule(ktp), 'LENGTH = 16 (when ID Type is KTP - NPWP)');
+  const FS = 'FAP-FORM.FINANCIAL-STATEMENTS.';
+  const sum = {valueType: 'NUMBER', operatorCode: 'IS_SUM', value: 'none', sumFieldCodes: [FS + 'CURRENT-ASSETS', FS + 'NON-CURRENT-ASSETS'], sumLabels: ['Current Assets', 'Non-current Assets']} as const;
+  const row: Record<string, number> = {[FS + 'CURRENT-ASSETS']: 60, [FS + 'NON-CURRENT-ASSETS']: 40};
+  assert.equal(fieldRuleError(FS + 'TOTAL-ASSETS', [sum], 100, c => row[c]), '');
+  assert.equal(fieldRuleError(FS + 'TOTAL-ASSETS', [sum], 90, c => row[c]), 'Must equal the sum of Current Assets and Non-current Assets');
+  assert.equal(passesRule(sum, 5), true);
+  assert.equal(businessRuleError('NUMBER', 'IS_SUM', '', undefined, 0), 'Choose the fields to add up');
+  assert.equal(businessRuleError('NUMBER', 'IS_SUM', '', undefined, 2), '');
+  assert.equal(businessRuleError('NUMBER', 'ROWS_LTE', '3'), '');
+  assert.equal(businessRuleError('NUMBER', 'ROWS_LTE', '0'), 'Enter a whole number of rows');
+  assert.equal(businessRuleError('NUMBER', 'UNIQUE', ''), '');
+  assert.equal(ruleMessage({valueType: 'NUMBER', operatorCode: 'ROWS_LTE', value: '3'}), 'At most 3 rows allowed');
+  assert.equal(passesRule({valueType: 'NUMBER', operatorCode: 'UNIQUE', value: 'none'}, 2020), true); // judged on the list, never on one value
 });

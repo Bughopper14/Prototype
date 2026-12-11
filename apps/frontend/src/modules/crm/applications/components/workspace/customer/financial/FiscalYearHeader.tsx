@@ -2,6 +2,7 @@
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {Trash2} from 'lucide-react';
+import {rowValueOf} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 
 export function FiscalYearHeader({
@@ -11,6 +12,7 @@ export function FiscalYearHeader({
   removeFiscalYear,
   updateField,
   handleTriggerFieldSync,
+  duplicateYear = false,
 }: {
   canFinance: boolean;
   currentIndex: number;
@@ -18,6 +20,8 @@ export function FiscalYearHeader({
   removeFiscalYear: (index: number) => void;
   updateField: (index: number, key: string, value: any) => void;
   handleTriggerFieldSync: (field: string, section?: string, extra?: any) => void;
+  /** The fiscal year is already used by another year and a rule says it may not repeat. */
+  duplicateYear?: boolean;
 }) {
   return (
     <div
@@ -67,7 +71,12 @@ export function FiscalYearHeader({
                 })
               }
             />
-            <FieldRuleNote code="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR" value={r.fiscalYear ?? ''} />
+            <FieldRuleNote code="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR" value={r.fiscalYear ?? ''} valueOf={rowValueOf(r)} />
+            {duplicateYear && (
+              <small className="input-validation-error" role="alert">
+                The same value cannot be used twice
+              </small>
+            )}
           </div>
         </div>
       </div>

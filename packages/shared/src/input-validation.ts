@@ -83,19 +83,12 @@ const names: Record<string, string> = {
   lastName: 'Last Name',
   placeOfBirth: 'Place of Birth',
 };
-export function inputLimits(
-  key: string,
-  now = new Date(),
-): {min?: number | string; max?: number | string; step?: number | string} {
-  const today = businessToday(now),
-    year = Number(today.slice(0, 4));
-  if (key === 'dateOfBirth') return {min: '1900-01-01', max: today};
-  if (historicalDateKeys.has(key)) return {min: '1900-01-01', max: today};
+/** What an input takes by its kind (the step of a number). Limits are not here: they are the business rules of the field (Master Data). */
+export function inputLimits(key: string): {step?: number | string} {
   const nf = numberField(key);
   if (!nf || nf.kind === 'DIGITS') return {};
-  if (nf.kind === 'YEAR') return {min: 1900, max: year, step: 1};
-  const step = nf.kind === 'DECIMAL' ? '0.01' : 1;
-  return {...(nf.min !== undefined ? {min: nf.min} : {}), ...(nf.max !== undefined ? {max: nf.max} : {}), step};
+  if (nf.kind === 'YEAR') return {step: 1};
+  return {step: nf.kind === 'DECIMAL' ? '0.01' : 1};
 }
 function dateInputError(key: string, value: any, now = new Date()): string {
   if (!historicalDateKeys.has(key) && key !== 'expiredDate') return '';
@@ -120,11 +113,9 @@ function dateInputError(key: string, value: any, now = new Date()): string {
   if (
     !match ||
     Number.isNaN(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== raw ||
-    raw < '1900-01-01'
+    date.toISOString().slice(0, 10) !== raw
   )
-    return `${name}: invalid date (min 1900)`;
-  if (historicalDateKeys.has(key) && raw > businessToday(now)) return `${name} cannot be future date`;
+    return `${name}: invalid date`;
   return '';
 }
 
@@ -205,19 +196,11 @@ export function stakeholderIdError(stakeholder: any): Record<string, string> {
   const isKtpNpwp = rawType === 'KTP_NPWP' || rawType === 'KTP' || rawType === 'NPWP';
   if (!isKtpNpwp) return errors;
 
+  // the length of the number is a business rule (Master Data); here only digits are checked
   const id = String(stakeholder.idNumber ?? '').trim();
-  if (id) {
-    if (rawType === 'NPWP') {
-      if (!/^\d{15,16}$/.test(id)) errors.idNumber = 'NPWP number must be 15 or 16 digits (numbers only).';
-    } else if (!/^\d{16}$/.test(id)) {
-      errors.idNumber = 'KTP number (NIK) must be exactly 16 digits (numbers only).';
-    }
-  }
-
+  if (id && !/^\d+$/.test(id)) errors.idNumber = 'The number must use digits only.';
   const secId = String(stakeholder.idNumberSecondary ?? '').trim();
-  if (secId && !/^\d{15,16}$/.test(secId)) {
-    errors.idNumberSecondary = 'NPWP number must be 15 or 16 digits (numbers only).';
-  }
+  if (secId && !/^\d+$/.test(secId)) errors.idNumberSecondary = 'The NPWP number must use digits only.';
   return errors;
 }
 
@@ -270,38 +253,6 @@ export function validateProposalTermsDigits(value: any): void {
     }
   }
   checkRecord(value);
-}
-
-export function bankYearStartedError(yearStarted: unknown, nibDate?: unknown, now = new Date()): string {
-  if (yearStarted === undefined || yearStarted === null) return '';
-  const text = String(yearStarted).trim();
-  if (!text || text === '-') return '';
-  const n = Number(text);
-  if (!Number.isFinite(n)) return 'Invalid number';
-  if (!Number.isInteger(n)) return 'Must be a whole number';
-  const currentYear = Number(businessToday(now).slice(0, 4));
-  let nibYear: number | null = null;
-  if (nibDate !== undefined && nibDate !== null) {
-    const nibStr =
-      nibDate instanceof Date
-        ? Number.isNaN(nibDate.getTime())
-          ? ''
-          : nibDate.toISOString().slice(0, 10)
-        : String(nibDate).trim();
-    const m = /^(\d{4})/.exec(nibStr);
-    if (m) {
-      const y = Number(m[1]);
-      if (y >= 1900 && y <= currentYear) nibYear = y;
-    }
-  }
-  const minYear = nibYear ?? 1900;
-  if (n < minYear) {
-    return nibYear
-      ? `Cannot be earlier than company NIB year (${nibYear})`
-      : 'Min: 1900';
-  }
-  if (n > currentYear) return `Max: ${currentYear}`;
-  return '';
 }
 
 export function isValidWebsite(raw: string): boolean {
@@ -384,13 +335,10 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
   if (dateError) return dateError;
   const nf = numberField(key);
   if (nf && nf.kind !== 'DIGITS') {
-    const number = Number(text),
-      limits = inputLimits(key, now);
+    const number = Number(text);
     if (!Number.isFinite(number) || Math.abs(number) >= 1e16) return 'Invalid number';
     if ((yearKeys.has(key) || integerKeys.has(key)) && !Number.isInteger(number))
       return 'Must be a whole number';
-    if (limits.min !== undefined && number < Number(limits.min)) return `Min: ${limits.min}`;
-    if (limits.max !== undefined && number > Number(limits.max)) return `Max: ${limits.max}`;
     if (moneyKeys.has(key) && !/^[-]?\d{1,16}(\.\d{1,2})?$/.test(text)) return 'Max 2 decimal places';
     if (!Number.isInteger(number) && Math.abs(number * 100 - Math.round(number * 100)) > 0.0001)
       return 'Max 2 decimal places';
@@ -403,16 +351,9 @@ export function fieldInputError(key: string, value: any, now = new Date()): stri
   if (key === 'website' && !isValidWebsite(text))
     return 'Website must be a valid URL or domain (e.g. https://company.com or www.company.com).';
   if (key === 'companyName') return companyNameError(text);
-  if (
-    ['phone', 'mobilePhone', 'phoneFax'].includes(key) &&
-    (!/^\+?[\d\s().-]+$/.test(text) ||
-      text.replace(/\D/g, '').length < 7 ||
-      text.replace(/\D/g, '').length > 15)
-  )
-    return 'Use 7-15 digits';
-  if (['rt', 'rw'].includes(key) && !/^\d{1,3}$/.test(text)) return 'Must be 1–3 digits';
-  if (key === 'nib' && !/^\d{13}$/.test(text)) return 'Must be 13 digits';
-  if (key === 'npwp' && !/^\d{15,16}$/.test(text)) return 'Must be 15 or 16 digits';
+  // how many digits a phone has is a business rule (Master Data); here only what a phone number can be made of
+  if (['phone', 'mobilePhone', 'phoneFax'].includes(key) && !/^\+?[\d\s().-]+$/.test(text))
+    return 'Use digits only (a leading + and ( ) . - are allowed)';
   if (nf?.kind === 'DIGITS' && !['phone', 'mobilePhone', 'phoneFax'].includes(key) && !/^\d+$/.test(text))
     return 'Must contain digits only';
   return '';
@@ -429,7 +370,7 @@ const PART_NAMES: Record<string, string> = {
 /**
  * Server check of every number field (the keys of field-types.ts) anywhere in a saved body: throws "<where>: <Field>: <problem>"
  * for the first value that is not a number of its kind (letters, too many decimals, a minus where none is allowed). Empty values
- * and "-" pass; min/max limits are shown under the field and do not stop a draft from saving.
+ * and "-" pass; limits come from business rules.
  */
 export function validateNumberInputs(value: any): void {
   function walk(node: any, path: string) {
@@ -501,82 +442,20 @@ export function validateInput(value: any, now = new Date(), requireCompleteOwner
       node.units.forEach((r: any) =>
         required(r, ['quantity', 'unitCategory', 'brand', 'modelName'], 'Equipment unit'),
       );
+    // how long an ID number is, is a business rule (Master Data); here only the kind of characters is checked
     if (node.idNumber) {
       const id = String(node.idNumber).trim();
       const rawType = String(node.idType || '').toUpperCase();
-      const idType = rawType === 'PASSPORT_KITAS' ? 'PASSPORT' : rawType === 'KTP_NPWP' ? 'KTP' : rawType;
-      if (idType === 'NPWP') {
-        if (!/^\d{15,16}$/.test(id))
-          throw Error('NPWP stakeholder must be 15 or 16 digits.');
-      } else if (idType === 'PASSPORT') {
-        if (!/^[A-Za-z0-9]{5,20}$/.test(id))
-          throw Error('Passport number must be 5–20 alphanumeric characters.');
-      } else if (idType === 'KITAS') {
-        if (!/^[A-Za-z0-9]{5,25}$/.test(id.replace(/\s/g, '')))
-          throw Error('KITAS number must be 5–25 alphanumeric characters.');
-      } else if (idType === 'KTP') {
-        if (!/^\d{16}$/.test(id))
-          throw Error('KTP stakeholder must be exactly 16 digits.');
+      if (rawType === 'PASSPORT_KITAS' || rawType === 'PASSPORT' || rawType === 'KITAS') {
+        if (!/^[A-Za-z0-9]+$/.test(id.replace(/\s/g, ''))) throw Error('Passport and KITAS numbers use letters and digits only.');
+      } else if (rawType === 'KTP_NPWP' || rawType === 'KTP' || rawType === 'NPWP') {
+        if (!/^\d+$/.test(id)) throw Error('KTP and NPWP numbers use digits only.');
       }
     }
     if (node.idNumberSecondary) {
-      const secId = String(node.idNumberSecondary).trim();
       const rawType = String(node.idType || '').toUpperCase();
-      if (rawType === 'KTP_NPWP' || rawType === 'NPWP') {
-        if (!/^\d{15,16}$/.test(secId))
-          throw Error('NPWP stakeholder must be 15 or 16 digits.');
-      }
-    }
-    if (
-      node.deedDate &&
-      node.ministerialDecreeDate &&
-      String(node.ministerialDecreeDate).slice(0, 10) < String(node.deedDate).slice(0, 10)
-    )
-      throw Error('Ministerial Decree date cannot be earlier than the deed date.');
-    if (
-      node.registrationDate &&
-      node.expiredDate &&
-      String(node.expiredDate).slice(0, 10) < String(node.registrationDate).slice(0, 10)
-    )
-      throw Error('Expiry date cannot be earlier than the registration date.');
-    if (
-      node.financingValue !== undefined &&
-      node.downPaymentValue !== undefined &&
-      Number(node.financingValue) > 0 &&
-      Number(node.downPaymentValue) >= Number(node.financingValue)
-    )
-      throw Error('Down payment must be less than the financing value.');
-    if (Array.isArray(node.financialStatements)) {
-      const years = node.financialStatements.map((r: any) => Number(r.fiscalYear));
-      if (new Set(years).size !== years.length) throw Error('Fiscal years must not contain duplicates.');
-      if (years.length > 3) throw Error('Maximum 3 fiscal years allowed.');
-      const cents = (v: any) => {
-        const text = String(v ?? 0),
-          negative = text.startsWith('-'),
-          [whole, part = ''] = text.replace(/^-/, '').split('.');
-        return (negative ? -1n : 1n) * (BigInt(whole || '0') * 100n + BigInt(part.padEnd(2, '0')));
-      };
-      for (const r of node.financialStatements) {
-        const assets = cents(r.currentAssets) + cents(r.nonCurrentAssets),
-          liabilities = cents(r.currentLiabilities) + cents(r.nonCurrentLiabilities);
-        if (
-          assets !== cents(r.totalAssets) ||
-          liabilities !== cents(r.totalLiabilities) ||
-          assets !== liabilities + cents(r.equity) ||
-          assets !== cents(r.totalLiabAndEquity)
-        )
-          throw Error(`Financial statement ${r.fiscalYear}: balance sheet does not balance.`);
-      }
-    }
-    if (Array.isArray(node.stakeholders) && node.stakeholders.length) {
-      const total = node.stakeholders.reduce(
-        (sum: number, r: any) => sum + Number(r.sharePercentage || 0),
-        0,
-      );
-      if (total > 100.01)
-        throw Error(`Total share ownership cannot exceed 100%. Currently ${total.toFixed(2)}%.`);
-      if (requireCompleteOwnership && Math.abs(total - 100) > 0.01)
-        throw Error(`Total share ownership must equal 100%. Currently ${total.toFixed(2)}%.`);
+      if ((rawType === 'KTP_NPWP' || rawType === 'NPWP') && !/^\d+$/.test(String(node.idNumberSecondary).trim()))
+        throw Error('NPWP numbers use digits only.');
     }
   }
   walk(value, '');

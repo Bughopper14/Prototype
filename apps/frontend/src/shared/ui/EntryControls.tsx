@@ -7,7 +7,7 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {TextInput} from '@/shared/ui/TextInput';
 import type {NumberField, TextKind} from '@liugong/shared';
 
-const WHOLE_NUMBER: NumberField = {kind: 'INTEGER', min: 0};
+const WHOLE_NUMBER: NumberField = {kind: 'INTEGER'};
 
 type AddVariant = 'solid' | 'light' | 'compact' | 'dashed';
 

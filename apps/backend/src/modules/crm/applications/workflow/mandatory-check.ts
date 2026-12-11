@@ -16,7 +16,8 @@ import {customerFields, DEED_SECTION, FORM_SECTION, fieldKeyOfCode, fieldPartOfC
 export type FieldRule = {stageCode: string; formCode: string; sectionCode: string; section: string; code: string; fieldLabel: string; enforceable: boolean};
 export type Gap = {target: 'FAP_FORM' | 'PRE_ANALYSIS' | 'LEGAL' | 'DOCUMENTS'; label: string; detail?: string};
 
-export type Entry = {item: string | null; value: unknown};
+/** `group`: entries of one group are added up together by the total rules (the stakeholders of one deed). */
+export type Entry = {item: string | null; value: unknown; group?: string};
 type Section = {
   /** Where the screen should send the user. */
   target: Gap['target'];
@@ -53,14 +54,15 @@ const list = (
   name: (item: any, i: number) => string,
   rename: (k: string) => string = k => k,
   target: Gap['target'] = 'FAP_FORM',
+  group?: (item: any) => string,
 ): Section => ({
   target,
-  read: (d, key) => items(d).map((it, i) => ({item: name(it, i), value: get(it, rename(key))})),
+  read: (d, key) => items(d).map((it, i) => ({item: name(it, i), value: get(it, rename(key)), group: group?.(it)})),
   noRows: d => items(d).length === 0,
 });
 
 const stakeholdersOf = (d: any): any[] =>
-  (d.legal?.deeds || []).flatMap((deed: any) => (deed.stakeholders || []).map((s: any) => ({...s, __deed: deed.deedNumber})));
+  (d.legal?.deeds || []).flatMap((deed: any) => (deed.stakeholders || []).map((s: any) => ({...s, __deed: deed.deedNumber, __deedId: deed.id ?? deed.deedNumber})));
 
 /** The financing proposal (financingProposal of the detail): one section per card of the screen. */
 const proposalOf = (d: any) => d.financingProposal || {};
@@ -123,10 +125,20 @@ const SECTIONS: Record<string, Section> = {
     'LEGAL',
   ),
   'SHAREHOLDERS-MANAGEMENT': {
-    ...list(stakeholdersOf, (it, i) => `${it.firstName || it.name || `stakeholder ${i + 1}`} (deed ${it.__deed || '-'})`, undefined, 'LEGAL'),
+    ...list(stakeholdersOf, (it, i) => `${it.firstName || it.name || `stakeholder ${i + 1}`} (deed ${it.__deed || '-'})`, undefined, 'LEGAL', it => String(it.__deedId ?? '')),
     // "Minimum items" of this section is per deed: every deed needs that many stakeholders.
   },
 };
+// A stakeholder without an ID type has the one that goes with the citizenship (the editor does the same), so rules that depend on the ID type can read it.
+{
+  const base = SECTIONS['SHAREHOLDERS-MANAGEMENT'].read;
+  SECTIONS['SHAREHOLDERS-MANAGEMENT'].read = (d, key, code) => {
+    const entries = base(d, key, code);
+    if (key !== 'idType') return entries;
+    const people = stakeholdersOf(d);
+    return entries.map((e, i) => ({...e, value: e.value || (people[i]?.citizenship === 'FOREIGN' ? 'PASSPORT_KITAS' : 'KTP_NPWP')}));
+  };
+}
 // The section's own financingPurposeDetail field lives on the detail.
 SECTIONS['PURPOSE-OF-FINANCING-FIXED-ASSETS'].read = (d, key) => [
   {item: null, value: key === 'financingPurposeDetail' ? d.financingPurposeDetail : [d.customer || {}, d].map((s: any) => s[key]).find(v => v !== undefined && v !== null && String(v).trim() !== '')},

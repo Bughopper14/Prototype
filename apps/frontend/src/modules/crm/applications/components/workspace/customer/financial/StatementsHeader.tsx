@@ -25,7 +25,7 @@ export function StatementsHeader({
           className="muted repeater-description"
           style={{margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b'}}
         >
-          Historical financial statements (Max. 3 fiscal years). All figures in IDR.
+          Historical financial statements{Number.isFinite(maxRows) ? ` (Max. ${maxRows} fiscal years)` : ''}. All figures in IDR.
         </p>
       </div>
       {canFinance && rows.length < maxRows && (
@@ -35,7 +35,7 @@ export function StatementsHeader({
           onClick={addFiscalYear}
           style={{display: 'inline-flex', alignItems: 'center', gap: 6}}
         >
-          <Plus size={15} /> Add fiscal year ({rows.length}/3)
+          <Plus size={15} /> Add fiscal year ({Number.isFinite(maxRows) ? `${rows.length}/${maxRows}` : rows.length})
         </button>
       )}
     </div>

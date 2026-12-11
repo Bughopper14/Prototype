@@ -27,10 +27,12 @@ import {
   useMandatoryRules,
   useUploadRules,
   useMasterData,
+  useTotalLimits,
 } from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {
   documentFileBadgeInfo,
+  SHARE_FIELD,
   FORM_SECTION,
   stakeholderIdError,
   isImageDocumentFile,
@@ -306,20 +308,22 @@ export function DeedEditorStepPersonDetail({
     onChangePerson({...next, name: fullName || next.name});
   };
 
+  const {max: maxTotal} = useTotalLimits(SHARE_FIELD);
   const otherTotalShare = allPeople
     .filter((_, i) => i !== personIndex)
     .reduce((sum, x) => sum + (parseFloat(String(x.sharePercentage || 0)) || 0), 0);
   const currentShare = parseFloat(String(curVal.sharePercentage || 0)) || 0;
   const roundedTotal = Math.round((otherTotalShare + currentShare) * 100) / 100;
   const roundedOther = Math.round(otherTotalShare * 100) / 100;
-  const maxAvailable = Math.max(0, Math.round((100 - roundedOther) * 100) / 100);
-  const shareExceeded = roundedTotal > 100 || currentShare > 100;
+  const maxAvailable = maxTotal === null ? 0 : Math.max(0, Math.round((maxTotal - roundedOther) * 100) / 100);
+  // the most the shares of one deed may add up to is a rule on Share percentage (Master Data > Business Rules)
+  const shareExceeded = maxTotal !== null && roundedTotal > maxTotal + 0.005;
 
   const fieldCustomErrors: Record<string, string> = {
     ...stakeholderIdError(curVal),
     ...(shareExceeded
       ? {
-          sharePercentage: `Total shares exceed 100% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
+          sharePercentage: `Total shares exceed ${formatPercent(maxTotal ?? 0)}% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
         }
       : {}),
     ...(missingPrompt ? {[missingPrompt.key]: `${missingPrompt.label} must be filled`} : {}),

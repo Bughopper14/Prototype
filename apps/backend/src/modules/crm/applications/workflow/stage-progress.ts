@@ -29,6 +29,8 @@ export interface StageProgressInput {
   /** The same three facts for the Pre-analysis document and its Pre-analysis Document Comparison section. */
   pa?: {comparisonRequiredOnStage: boolean; hasOwnApproval: boolean; comparisonStale: boolean};
   mergedGapsCount: number;
+  /** What the shares of one deed must add up to (the "Total of all rows equals" rule on Share percentage); null: no such rule. */
+  shareTotal?: number | null;
 }
 
 /** Where each comparison section keeps its approval in the application detail. */
@@ -52,12 +54,12 @@ function approvalRoundSteps(detail: any, scope: string, sectionCode: string, sub
   return Array.isArray(match?.steps) ? match.steps : [];
 }
 
-function scoreDeed(deed: any, hasDeedApproval: boolean, detail: any): number {
+function scoreDeed(deed: any, hasDeedApproval: boolean, detail: any, shareTotal: number | null): number {
   const stakeholders: any[] = Array.isArray(deed.stakeholders) ? deed.stakeholders : [];
   if (deed.type === 'establishment' && stakeholders.length === 0) return 0.2;
 
   const totalShare = stakeholders.reduce((sum, s) => sum + Number(s.sharePercentage || 0), 0);
-  if (stakeholders.length > 0 && Math.abs(totalShare - 100) > 0.01) return 0.3;
+  if (shareTotal !== null && stakeholders.length > 0 && Math.abs(totalShare - shareTotal) > 0.01) return 0.3;
 
   if (!hasDeedApproval) return 1;
 
@@ -90,7 +92,7 @@ function scoreLegalPillar(input: StageProgressInput, hasDeedApproval: boolean): 
   const deeds: any[] = Array.isArray(detail?.legal?.deeds) ? detail.legal.deeds : [];
   let deedsScore = 0;
   if (deeds.length > 0) {
-    const avg = deeds.reduce((sum, d) => sum + scoreDeed(d, hasDeedApproval, detail), 0) / deeds.length;
+    const avg = deeds.reduce((sum, d) => sum + scoreDeed(d, hasDeedApproval, detail, input.shareTotal ?? null), 0) / deeds.length;
     const hasEstablishment = deeds.some(d => d.type === 'establishment');
     // Without at least one Establishment Deed the stage stays blocked even if Amendment Deeds exist.
     deedsScore = hasEstablishment ? avg : Math.min(0.4, avg);

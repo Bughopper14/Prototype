@@ -4,11 +4,14 @@ import {CRM} from '../../../core/db/crm-tables';
 
 /**
  * Which file types an upload takes, from the FILE business rules (packages/shared/src/field-rules.ts): the rules of the upload's form field,
- * else the active rule switched on as "Default for all uploads", else DEFAULT_DOCUMENT_FILE_TYPES. Kept in memory; a rule change drops it
+ * else DEFAULT_UPLOAD_FILE_TYPES of the .env (PDF when empty). Kept in memory; a rule change drops it
  * (dropUploadFileTypes), and it is read again at most every 30 seconds in case the table was changed outside the app.
  */
 type FileRule = Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>;
-type Cache = {defaultTypes: string[]; byField: Map<string, FileRule[]>; at: number};
+type Cache = {byField: Map<string, FileRule[]>; at: number};
+
+/** DEFAULT_UPLOAD_FILE_TYPES of apps/backend/.env, read once at start; empty or unknown types: PDF only. */
+const DEFAULT_TYPES = parseDocumentFileTypes(process.env.DEFAULT_UPLOAD_FILE_TYPES ?? '');
 
 const MAX_AGE_MS = 30_000;
 let cache: Cache | null = null;
@@ -23,13 +26,10 @@ export function dropUploadFileTypes() {
 }
 
 async function load(pool: Pool): Promise<Cache> {
-  const [defaults] = await pool.query<any[]>(
-    `SELECT value FROM ${CRM.masterBusinessRules} WHERE value_type='FILE' AND is_active=1 AND is_upload_default=1 LIMIT 1`,
-  );
   const [links] = await pool.query<any[]>(
     `SELECT l.form_field_code, br.value_type, br.operator_code, br.value
      FROM ${CRM.masterFormFieldBusinessRules} l
-     JOIN ${CRM.masterBusinessRules} br ON br.id=l.business_rule_id AND br.is_active=1 AND br.value_type='FILE'`,
+     JOIN ${CRM.masterBusinessRules} br ON br.code=l.business_rule_code AND br.is_active=1 AND br.value_type='FILE'`,
   );
   const byField = new Map<string, FileRule[]>();
   for (const r of links) {
@@ -37,7 +37,7 @@ async function load(pool: Pool): Promise<Cache> {
     list.push({valueType: r.value_type, operatorCode: r.operator_code, value: r.value});
     byField.set(r.form_field_code, list);
   }
-  return {defaultTypes: parseDocumentFileTypes(defaults[0]?.value ?? ''), byField, at: Date.now()};
+  return {byField, at: Date.now()};
 }
 
 async function current(pool: Pool): Promise<Cache> {
@@ -56,5 +56,5 @@ async function current(pool: Pool): Promise<Cache> {
 /** The file types an upload takes: of the form field `fieldCode` when it has FILE rules, else the default. */
 export async function allowedUploadTypes(pool: Pool, fieldCode?: string): Promise<string[]> {
   const c = await current(pool);
-  return uploadFileTypes((fieldCode && c.byField.get(fieldCode)) || [], c.defaultTypes);
+  return uploadFileTypes((fieldCode && c.byField.get(fieldCode)) || [], DEFAULT_TYPES);
 }

@@ -3,12 +3,12 @@
  * rejected), the approval levels that run after submission below it, and beside it what happens to the group of the stage: its stages, the
  * group approval when the workflow has one, and what opens next.
  */
-import {comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
+import {SHARE_FIELD, comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
 import {useMemo} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {SCREEN} from '@/shared/master-data';
+import {SCREEN, useTotalLimits} from '@/shared/master-data';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
@@ -236,6 +236,8 @@ const plainText = (html?: string | null) =>
     .trim();
 
 export function ApprovalPanel() {
+  // what the shares of one deed must add up to: the rule on Share percentage
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
   const {
     a,
     user,
@@ -378,7 +380,7 @@ export function ApprovalPanel() {
       const stakeholdersList = Array.isArray(d.stakeholders) ? d.stakeholders : [];
       const missingEstStakeholder = d.type === 'establishment' && stakeholdersList.length === 0;
       const totalShare = stakeholdersList.reduce((sum: number, s: any) => sum + Number(s.sharePercentage || 0), 0);
-      const badShare = stakeholdersList.length > 0 && Math.abs(totalShare - 100) > 0.01;
+      const badShare = shareTotal !== null && stakeholdersList.length > 0 && Math.abs(totalShare - shareTotal) > 0.01;
       const approvalStatus = String(d.approval?.status || 'NOT_SUBMITTED').toUpperCase();
 
       const approvalGap = deedSpecificGaps.find(g => Boolean(approvalWord(g)));
@@ -396,7 +398,7 @@ export function ApprovalPanel() {
       } else if (missingEstStakeholder) {
         statusLabel = 'Requires at least 1 stakeholder';
       } else if (badShare) {
-        statusLabel = `Shareholding ${totalShare.toFixed(2)}% (must total 100%)`;
+        statusLabel = `Shareholding ${totalShare.toFixed(2)}% (must total ${shareTotal}%)`;
       } else if (hasDeedApproval && approvalStatus !== 'APPROVED') {
         statusLabel =
           approvalStatus === 'IN_APPROVAL'
@@ -454,7 +456,7 @@ export function ApprovalPanel() {
     }
 
     return rows;
-  }, [showLegalDeeds, a.legal?.deeds, a.documentChecks, selectedStage?.stage, deedSectionPlace, legalGaps, stageLabel]);
+  }, [showLegalDeeds, a.legal?.deeds, a.documentChecks, selectedStage?.stage, deedSectionPlace, legalGaps, stageLabel, shareTotal]);
 
 
   const groupedLevels = useMemo(() => levelsOf(stagePlace), [stagePlace]);

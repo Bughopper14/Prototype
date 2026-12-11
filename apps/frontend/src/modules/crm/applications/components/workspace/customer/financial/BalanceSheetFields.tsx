@@ -1,6 +1,6 @@
 /** Balance sheet (Neraca) inputs of the active year. */
 import {NumberInput} from '@/shared/ui/NumberInput';
-import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {FieldRuleNote, rowValueOf} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FORM_SECTION, fieldCodeOf} from '@liugong/shared';
 
@@ -99,6 +99,7 @@ export function BalanceSheetFields({
               <FieldRuleNote
                 key={`rule-${currentIndex}`}
                 code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
+                valueOf={rowValueOf(r)}
                 value={
                   r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
                     ? ''

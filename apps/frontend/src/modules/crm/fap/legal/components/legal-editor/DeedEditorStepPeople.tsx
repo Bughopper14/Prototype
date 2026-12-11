@@ -3,10 +3,10 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {TextInput} from '@/shared/ui/TextInput';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
-import {MasterSelect} from '@/shared/master-data';
+import {MasterSelect, useTotalLimits} from '@/shared/master-data';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
-import {cleanTextInput, stakeholderNameError, toTitleCase} from '@liugong/shared';
+import {SHARE_FIELD, cleanTextInput, stakeholderNameError, toTitleCase} from '@liugong/shared';
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
@@ -25,6 +25,8 @@ function splitNameParts(raw: string) {
 export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) => void}) {
   const {editing, setEditing, editorLocked, safeUUID, activeAmendmentDeed, primaryEstablishmentDeed} =
     useLegalEditorContext();
+  // what the shares may and must add up to comes from the rules on Share percentage (Master Data > Business Rules)
+  const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
   if (!editing) return null;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
@@ -80,10 +82,11 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
 
   const rawTotal = people.reduce((sum, r) => sum + (parseFloat(String(r.sharePercentage || 0)) || 0), 0);
   const totalShares = Math.round(rawTotal * 100) / 100;
-  const isComplete = people.length > 0 && Math.abs(totalShares - 100) < 0.01;
-  const isExceeded = totalShares > 100.005;
-  const missingShares = Math.max(0, Math.round((100 - totalShares) * 100) / 100);
-  const extraShares = Math.max(0, Math.round((totalShares - 100) * 100) / 100);
+  const isExceeded = maxTotal !== null && totalShares > maxTotal + 0.005;
+  const isComplete = people.length > 0 && !isExceeded && (exactTotal === null || Math.abs(totalShares - exactTotal) < 0.01);
+  const missingShares = exactTotal === null ? 0 : Math.max(0, Math.round((exactTotal - totalShares) * 100) / 100);
+  const extraShares = maxTotal === null ? 0 : Math.max(0, Math.round((totalShares - maxTotal) * 100) / 100);
+  const mustTotal = exactTotal === null ? '' : ` Shares must add up to ${formatPercent(exactTotal)}% before you can save.`;
 
   return (
     <div className="deed-editor-step">
@@ -163,9 +166,9 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                             ? ''
                             : row.sharePercentage
                         }
-                        // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat, above 100 becomes 100
+                        // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat
                         onValueChange={v =>
-                          updatePerson(i, {sharePercentage: v === '' ? 0 : Number(v) > 100 ? 100 : v})
+                          updatePerson(i, {sharePercentage: v === '' ? 0 : v})
                         }
                       />
                       <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE" value={
@@ -210,18 +213,18 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
           <strong>Total shares: {formatPercent(totalShares)}%</strong>
           <span>
             {people.length === 0
-              ? 'Add at least one shareholder. Shares must add up to 100% before you can save.'
+              ? `Add at least one shareholder.${mustTotal}`
               : isComplete
-                ? 'Adds up to 100%. Ready to save.'
+                ? exactTotal === null ? 'Ready to save.' : `Adds up to ${formatPercent(exactTotal)}%. Ready to save.`
                 : isExceeded
-                  ? `Exceeds by ${formatPercent(extraShares)}%. Shares must add up to 100% before you can save.`
-                  : `${formatPercent(missingShares)}% is missing. Shares must add up to 100% before you can save.`}
+                  ? `Exceeds by ${formatPercent(extraShares)}%.${mustTotal}`
+                  : `${formatPercent(missingShares)}% is missing.${mustTotal}`}
           </span>
         </div>
         <div className="deed-shares-bar-track">
           <div
             className="deed-shares-bar-fill"
-            style={{width: `${Math.min(100, Math.max(0, totalShares))}%`}}
+            style={{width: `${Math.min(100, Math.max(0, exactTotal ? (totalShares / exactTotal) * 100 : totalShares))}%`}}
           />
         </div>
       </div>

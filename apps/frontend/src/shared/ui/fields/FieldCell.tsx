@@ -12,6 +12,7 @@ import {
 import {
   fieldCodeOf,
   fieldInputError,
+  fieldKeyOfCode,
   formatCompanyName,
   inputLimits,
   label,
@@ -60,6 +61,7 @@ export function FieldCell({
   disableMandatoryRules,
   customFieldHeaders,
   customFieldFooters,
+  outsideValues,
 }: {
   f: Field;
   fields: Field[];
@@ -79,6 +81,8 @@ export function FieldCell({
   disableMandatoryRules: boolean;
   customFieldHeaders?: Record<string, React.ReactNode>;
   customFieldFooters?: Record<string, React.ReactNode>;
+  /** Values of other form fields, by field code, for the rules that compare with a field that is not in this row. */
+  outsideValues?: Record<string, unknown>;
 }) {
   const master = useMasterData();
   // stable id and name for the control; the wrapping <label> ties the visible label to it, aria-label repeats it for assistive tools
@@ -114,7 +118,12 @@ export function FieldCell({
     : undefined;
   // business rules of this field (Master Data > Business Rules): a message once the user changed the value
   const businessRules = rulesOf(useAttachedRules(), code);
-  const ruleCheck = useRuleError(businessRules, fieldValue);
+  // a rule that compares with another field reads it from this row, else from the values the form passes in (`outsideValues`, by field code)
+  const otherValue = (otherCode: string) => {
+    const k = fieldKeyOfCode(otherCode);
+    return value && typeof value === 'object' && k in value ? value[k] : outsideValues?.[otherCode];
+  };
+  const ruleCheck = useRuleError(businessRules, fieldValue, otherValue);
   const update = (raw: string) => {
     if (isAgeField) return;
     ruleCheck.markChanged();

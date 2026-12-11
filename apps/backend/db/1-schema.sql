@@ -1656,6 +1656,21 @@ CREATE TABLE IF NOT EXISTS `crm_master_business_partners` (
   CONSTRAINT `fk_mbp_province` FOREIGN KEY (`province_id`) REFERENCES `crm_master_provinces` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_mbp_village` FOREIGN KEY (`village_id`) REFERENCES `crm_master_villages` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_master_business_rule_sum_fields` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `business_rule_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `form_field_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sort_order` int NOT NULL DEFAULT '0',
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_business_rule_sum_field` (`business_rule_code`,`form_field_code`),
+  KEY `idx_business_rule_sum_field_field` (`form_field_code`),
+  CONSTRAINT `fk_business_rule_sum_field` FOREIGN KEY (`form_field_code`) REFERENCES `crm_master_form_fields` (`code`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_business_rule_sum_rule` FOREIGN KEY (`business_rule_code`) REFERENCES `crm_master_business_rules` (`code`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_business_rules` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1663,21 +1678,26 @@ CREATE TABLE IF NOT EXISTS `crm_master_business_rules` (
   `value_type` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `operator_code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `value` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `compare_field_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `condition_field_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `condition_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
-  `is_upload_default` tinyint(1) NOT NULL DEFAULT '0',
-  `upload_default_slot` tinyint GENERATED ALWAYS AS (if(((`is_upload_default` = 1) and (`is_active` = 1)),1,NULL)) STORED,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_master_business_rule_code` (`code`),
-  UNIQUE KEY `uk_business_rule_upload_default` (`upload_default_slot`),
-  CONSTRAINT `chk_business_rule_operator` CHECK ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT',_utf8mb4'EQ',_utf8mb4'NEQ',_utf8mb4'LIKE',_utf8mb4'IN'))),
-  CONSTRAINT `chk_business_rule_operator_type` CHECK ((((`operator_code` in (_utf8mb4'EQ',_utf8mb4'NEQ')) and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE',_utf8mb4'TEXT'))) or ((`operator_code` = _utf8mb4'LIKE') and (`value_type` = _utf8mb4'TEXT')) or ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT')) and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE'))) or ((`operator_code` = _utf8mb4'IN') and (`value_type` = _utf8mb4'FILE')))),
+  KEY `idx_business_rule_compare_field` (`compare_field_code`),
+  KEY `idx_business_rule_condition_field` (`condition_field_code`),
+  CONSTRAINT `fk_business_rule_compare_field` FOREIGN KEY (`compare_field_code`) REFERENCES `crm_master_form_fields` (`code`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_business_rule_condition_field` FOREIGN KEY (`condition_field_code`) REFERENCES `crm_master_form_fields` (`code`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_business_rule_compare` CHECK (((`compare_field_code` is null) or ((`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE')) and (`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT',_utf8mb4'EQ',_utf8mb4'NEQ'))))),
+  CONSTRAINT `chk_business_rule_condition` CHECK ((((`condition_field_code` is null) and (`condition_value` is null)) or ((`condition_field_code` is not null) and (trim(`condition_value`) <> _utf8mb4'')))),
+  CONSTRAINT `chk_business_rule_operator` CHECK ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT',_utf8mb4'EQ',_utf8mb4'NEQ',_utf8mb4'LIKE',_utf8mb4'IN',_utf8mb4'LEN_EQ',_utf8mb4'LEN_GTE',_utf8mb4'LEN_LTE',_utf8mb4'CHAR_ALLOW',_utf8mb4'CHAR_DENY',_utf8mb4'CHAR_NONE',_utf8mb4'SUM_LTE',_utf8mb4'SUM_EQ',_utf8mb4'ROWS_LTE',_utf8mb4'UNIQUE',_utf8mb4'IS_SUM'))),
+  CONSTRAINT `chk_business_rule_operator_type` CHECK ((((`operator_code` in (_utf8mb4'EQ',_utf8mb4'NEQ')) and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE',_utf8mb4'TEXT'))) or ((`operator_code` = _utf8mb4'LIKE') and (`value_type` = _utf8mb4'TEXT')) or ((`operator_code` in (_utf8mb4'GTE',_utf8mb4'GT',_utf8mb4'LTE',_utf8mb4'LT')) and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE'))) or ((`operator_code` = _utf8mb4'IN') and (`value_type` = _utf8mb4'FILE')) or ((`operator_code` in (_utf8mb4'LEN_EQ',_utf8mb4'LEN_GTE',_utf8mb4'LEN_LTE')) and (`value_type` in (_utf8mb4'TEXT',_utf8mb4'NUMBER'))) or ((`operator_code` in (_utf8mb4'CHAR_ALLOW',_utf8mb4'CHAR_DENY',_utf8mb4'CHAR_NONE')) and (`value_type` = _utf8mb4'TEXT')) or ((`operator_code` in (_utf8mb4'SUM_LTE',_utf8mb4'SUM_EQ',_utf8mb4'ROWS_LTE',_utf8mb4'IS_SUM')) and (`value_type` = _utf8mb4'NUMBER')) or ((`operator_code` = _utf8mb4'UNIQUE') and (`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE',_utf8mb4'TEXT'))))),
   CONSTRAINT `chk_business_rule_type` CHECK ((`value_type` in (_utf8mb4'NUMBER',_utf8mb4'DATE',_utf8mb4'TEXT',_utf8mb4'FILE'))),
-  CONSTRAINT `chk_business_rule_upload_default` CHECK (((`is_upload_default` = 0) or (`value_type` = _utf8mb4'FILE'))),
-  CONSTRAINT `chk_business_rule_value` CHECK ((trim(`value`) <> _utf8mb4''))
+  CONSTRAINT `chk_business_rule_value` CHECK (((trim(`value`) <> _utf8mb4'') or (`compare_field_code` is not null)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_cities` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1901,16 +1921,16 @@ CREATE TABLE IF NOT EXISTS `crm_master_financing_purpose_options` (
 CREATE TABLE IF NOT EXISTS `crm_master_form_field_business_rules` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `form_field_code` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `business_rule_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `business_rule_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_form_field_business_rule` (`form_field_code`,`business_rule_id`),
-  KEY `idx_form_field_business_rule_rule` (`business_rule_id`),
+  UNIQUE KEY `uk_form_field_business_rule` (`form_field_code`,`business_rule_code`),
+  KEY `idx_form_field_business_rule_rule` (`business_rule_code`),
   CONSTRAINT `fk_form_field_business_rule_field` FOREIGN KEY (`form_field_code`) REFERENCES `crm_master_form_fields` (`code`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_form_field_business_rule_rule` FOREIGN KEY (`business_rule_id`) REFERENCES `crm_master_business_rules` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_form_field_business_rule_rule` FOREIGN KEY (`business_rule_code`) REFERENCES `crm_master_business_rules` (`code`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_form_fields` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

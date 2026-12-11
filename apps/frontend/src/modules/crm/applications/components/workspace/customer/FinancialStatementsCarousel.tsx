@@ -7,11 +7,11 @@ import {EmptyStatements} from '@/modules/crm/applications/components/workspace/c
 import {FiscalYearTabs} from '@/modules/crm/applications/components/workspace/customer/financial/FiscalYearTabs';
 import {AuditedToggle} from '@/modules/crm/applications/components/workspace/customer/financial/AuditedToggle';
 import {StatementsHeader} from '@/modules/crm/applications/components/workspace/customer/financial/StatementsHeader';
+import {useRowsRules} from '@/shared/master-data';
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {
   byFiscalYear,
   editStatementRow,
-  MAX_FISCAL_YEARS,
   newFiscalYearRow,
   statementRatios,
 } from '@/modules/crm/applications/lib/financial-statements';
@@ -20,7 +20,9 @@ export function FinancialStatementsCarousel() {
   const {draft, setDraft, canFinance, financialActiveIndex, setFinancialActiveIndex, handleTriggerFieldSync} =
     useWorkspace();
   const rows = draft.financialStatements || [];
-  const maxRows = MAX_FISCAL_YEARS;
+  // how many fiscal years are allowed, and whether a year may repeat, are rules on Fiscal Year (Master Data > Business Rules)
+  const {maxRows: ruleMaxRows, unique: uniqueYears} = useRowsRules('FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR');
+  const maxRows = ruleMaxRows ?? Number.POSITIVE_INFINITY;
   const currentIndex = Math.min(financialActiveIndex, Math.max(rows.length - 1, 0));
 
   const addFiscalYear = () => {
@@ -79,6 +81,7 @@ export function FinancialStatementsCarousel() {
             removeFiscalYear={removeFiscalYear}
             updateField={updateField}
             handleTriggerFieldSync={handleTriggerFieldSync}
+            duplicateYear={uniqueYears && r.fiscalYear !== undefined && r.fiscalYear !== '' && rows.some((x: any, j: number) => j !== currentIndex && String(x.fiscalYear) === String(r.fiscalYear))}
           />
 
           {/* Inputs: 2-Column Responsive Grid (Neraca & Laba Rugi) */}
