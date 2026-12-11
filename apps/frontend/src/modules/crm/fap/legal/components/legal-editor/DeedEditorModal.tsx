@@ -5,6 +5,8 @@ import {DeedEditorStepPersonDetail} from '@/modules/crm/fap/legal/components/leg
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {date} from '@/shared/lib/format';
+import {useTotalLimits} from '@/shared/master-data';
+import {SHARE_FIELD} from '@liugong/shared';
 import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {Check, ChevronRight, Send, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
@@ -84,6 +86,7 @@ export function DeedEditorModal() {
     }
   }, [editing, editorLocked, safeUUID, setEditing]);
 
+  const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
   if (!editing) return null;
 
   const isExisting = deeds.some((x: any) => x.id === editing.id);
@@ -109,7 +112,7 @@ export function DeedEditorModal() {
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
   const totalShares =
     Math.round(people.reduce((sum, r) => sum + (parseFloat(String(r.sharePercentage || 0)) || 0), 0) * 100) / 100;
-  const isTotalValid = people.length > 0 && Math.abs(totalShares - 100) < 0.01;
+  const isTotalValid = people.length > 0 && (maxTotal === null || totalShares <= maxTotal + 0.005) && (exactTotal === null || Math.abs(totalShares - exactTotal) < 0.01);
 
   const goStep2 = () => {
     if (!validateDeedStep1()) return;

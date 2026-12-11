@@ -127,11 +127,11 @@ export class MasterDataController {
     return this.businessRules.fields();
   }
 
-  /** Replaces the rules of one form field: {ruleIds: [...]}. */
+  /** Replaces the rules of one form field: {ruleCodes: [...]}. */
   @Put('master-data/form-field-rules/:fieldCode')
   setFormFieldRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
-    return this.businessRules.setFieldRules(fieldCodeParam(req.params.fieldCode), req.body?.ruleIds, userId(req.actor));
+    return this.businessRules.setFieldRules(fieldCodeParam(req.params.fieldCode), req.body?.ruleCodes, userId(req.actor));
   }
 
   /** The active rules of every form field, for the red message under a field on the application screens. */

@@ -1,6 +1,5 @@
 /** Pure helpers of the financial statements section (FAP 09): new year, auto-sums and ratios. */
 
-export const MAX_FISCAL_YEARS = 3;
 
 /** The three years a statement starts with: the last three finished years, oldest first (2023, 2024, 2025 in 2026). The user can change them. */
 export function defaultFiscalYears(now = new Date().getFullYear()): number[] {

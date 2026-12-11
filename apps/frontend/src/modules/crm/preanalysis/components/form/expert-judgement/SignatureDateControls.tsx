@@ -6,36 +6,12 @@ import {
 } from '@/modules/crm/preanalysis/lib/defaults';
 import {DateInput} from '@/shared/ui/DateInput';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
-import {businessToday} from '@liugong/shared';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
-const toIsoDay = (raw: unknown): string | null => {
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(raw ?? '').trim());
-  return match ? match[1] : null;
-};
-
 export function SignatureDateControls() {
-  const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark, props} =
+  const {signatureDateToDisplay, updateField, highlightAllSignatureDates, todayDateStr, reqMark} =
     usePreAnalysisContext();
   const dateInputValue = toIsoSignatureDate(signatureDateToDisplay);
-  const todayIso = businessToday();
-  const companyEstablishedDate =
-    toIsoDay(props.application?.establishmentDate) ||
-    toIsoDay(props.application?.customer?.establishmentDate) ||
-    toIsoDay(props.customer?.establishmentDate) ||
-    toIsoDay(props.application?.nibDate) ||
-    toIsoDay(props.application?.customer?.nibDate) ||
-    toIsoDay(props.customer?.nibDate);
-  const minIso =
-    companyEstablishedDate && companyEstablishedDate >= '1900-01-01' ? companyEstablishedDate : '1900-01-01';
-  const dateError =
-    dateInputValue && dateInputValue > todayIso
-      ? 'Signature Date cannot be future date'
-      : dateInputValue && dateInputValue < minIso
-        ? companyEstablishedDate
-          ? `Signature Date cannot be earlier than company establishment date (${minIso})`
-          : 'Signature Date cannot be before 1900-01-01'
-        : '';
   const todayDisplay = formatSignatureDateDisplay(todayDateStr);
   return (
     <div
@@ -60,8 +36,6 @@ export function SignatureDateControls() {
           name="signatureDate"
           aria-label="Default signature date"
           data-field="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATURE-DATE"
-          min={minIso}
-          max={todayIso}
           value={dateInputValue}
           onValueChange={v => updateField('signatureDate', v)}
           onFocus={highlightAllSignatureDates}
@@ -78,11 +52,6 @@ export function SignatureDateControls() {
           }}
         />
         <FieldRuleNote code="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATURE-DATE" value={dateInputValue} />
-        {dateError && (
-          <small className="input-validation-error" role="alert">
-            {dateError}
-          </small>
-        )}
       </div>
       <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
         <span

@@ -21,7 +21,7 @@ let catalog = emptyMasterCatalog(),
 /** The current catalog outside React (helpers and plain functions). */
 export const currentMasterData = () => catalog;
 
-/** The default upload file types (the file-type business rule switched on as "Default for all uploads") outside React. */
+/** The default upload file types (DEFAULT_UPLOAD_FILE_TYPES of the backend .env) outside React. */
 export const currentAllowedDocumentFileTypes = () => allowedDocumentFileTypes;
 /** The largest file an upload may be (MAX_UPLOAD_FILE_MB of the backend .env) outside React. */
 export const currentMaxUploadBytes = () => maxUploadBytes;

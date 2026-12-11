@@ -3,7 +3,6 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import type {UboItem} from '@/modules/crm/preanalysis/lib/types';
 import {EntryCards, type EntryCardField} from '@/shared/ui/EntryCards';
 import {normalizeBirthDate} from '@/shared/lib/dates';
-import {businessToday} from '@liugong/shared';
 
 const FIELDS: EntryCardField[] = [
   {key: 'name', label: 'Name', textKind: 'PERSON_NAME'},
@@ -11,14 +10,6 @@ const FIELDS: EntryCardField[] = [
     key: 'dateOfBirth',
     label: 'Date of Birth',
     type: 'date',
-    min: '1900-01-01',
-    max: businessToday(),
-    validate: v => {
-      if (!v) return '';
-      if (v < '1900-01-01') return 'Date of Birth cannot be before 1900-01-01';
-      if (v > businessToday()) return 'Date of Birth cannot be future date';
-      return '';
-    },
   },
 ];
 const asDate = (raw?: string) =>

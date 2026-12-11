@@ -3,7 +3,7 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {FapRichTextEditor} from '@/modules/crm/fap/components/FapRichTextEditor';
 import {Repeater} from '@/shared/ui/Repeater';
 import {money} from '@/shared/lib/format';
-import {bankFields, bankYearStartedError, FORM_SECTION} from '@liugong/shared';
+import {bankFields, FORM_SECTION} from '@liugong/shared';
 import {Eye} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
@@ -64,11 +64,9 @@ export function ReferencesSection() {
         onRowChange={setTargetBankRow}
         onFieldFocus={(k, s) => handleTriggerFieldSync(k, s || `banks-${targetBankRow || 0}`)}
         activeFieldKey={activeFieldKey}
-        rowErrors={(r): Record<string, string> => {
-          const nibDate =
-            customerDraft?.nibDate || draft.customer?.nibDate || draft.nibDate || a?.customer?.nibDate;
-          const err = bankYearStartedError(r?.yearStarted, nibDate);
-          return err ? {yearStarted: err} : {};
+        outsideValues={{
+          'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB-DATE':
+            customerDraft?.nibDate || draft.customer?.nibDate || draft.nibDate || a?.customer?.nibDate,
         }}
         onChange={bankReferences => setDraft({...draft, bankReferences})}
       />

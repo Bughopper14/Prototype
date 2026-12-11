@@ -20,6 +20,7 @@ export function Fields({
   disableMandatoryRules = false,
   customFieldHeaders,
   customFieldFooters,
+  outsideValues,
 }: {
   fields: Field[];
   value: any;
@@ -43,6 +44,8 @@ export function Fields({
   customFieldHeaders?: Record<string, React.ReactNode>;
   /** Hint shown under a field when it has no error, by field key. */
   customFieldFooters?: Record<string, React.ReactNode>;
+  /** Values of other form fields by field code (a rule that compares with a field outside this row). */
+  outsideValues?: Record<string, unknown>;
 }) {
   return (
     <div className={`formgrid ${className || ''}`}>
@@ -66,6 +69,7 @@ export function Fields({
           disableMandatoryRules={disableMandatoryRules}
           customFieldHeaders={customFieldHeaders}
           customFieldFooters={customFieldFooters}
+          outsideValues={outsideValues}
         />
       ))}
     </div>

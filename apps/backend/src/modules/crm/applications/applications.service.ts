@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {SHARE_FIELD, totalLimits, approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -2863,6 +2863,7 @@ export class ApplicationsService {
       comparisonStale,
       pa: {comparisonRequiredOnStage: checkData.paComparisonRequired, hasOwnApproval: paHasOwnApproval, comparisonStale: paComparisonStale},
       mergedGapsCount: merged.length,
+      shareTotal: totalLimits((await loadAttachedRules(this.db.pool)).filter(r => r.formFieldCode === SHARE_FIELD)).exact,
     });
     return {missing: merged, progress};
   }

@@ -21,8 +21,9 @@ const f = (key: string) => NUMBER_FIELDS[key];
 
 test('typing keeps only what the field takes', () => {
   assert.equal(cleanNumberInput(f('nib'), '12ab34'), '1234');
-  assert.equal(cleanNumberInput(f('nib'), '12345678901234567'), '1234567890123', 'NIB stops at 13 digits');
-  assert.equal(cleanNumberInput(f('rt'), '01234'), '012', 'RT keeps its leading zero and stops at 3');
+  assert.equal(cleanNumberInput(f('nib'), '12345678901234567'), '12345678901234567', 'how many digits a NIB has is a business rule, not a typing limit');
+  assert.equal(cleanNumberInput(f('nib'), '1'.repeat(40)), '1'.repeat(32), 'only what the column holds stops the typing');
+  assert.equal(cleanNumberInput(f('rt'), '0123456'), '01234', 'RT keeps its leading zero and stops at what its column holds');
   assert.equal(cleanNumberInput(f('interestRate'), '9.255'), '9.25', 'a rate keeps 2 decimals');
   assert.equal(cleanNumberInput(f('interestRate'), '9.2.5'), '9.25', 'only the first point counts');
   assert.equal(cleanNumberInput(f('interestRate'), '11,5'), '11.5', 'a decimal comma is the point');
@@ -83,16 +84,23 @@ test('validateNumberInputs finds a bad value deep in a saved body and names wher
   assert.throws(() => validateNumberInputs({'Bank facilities': [{}, {interestRate: 'abc'}]}), /Bank facilities row 2: Interest Rate: Must be a number$/);
 });
 
-test('the old checks now read the same list: a rate takes decimals, limits are unchanged', () => {
+test('the old checks now read the same list: a rate takes decimals, and no limit is written in the code (limits are business rules)', () => {
   assert.doesNotThrow(() => validateProposalTermsDigits({financingProposal: {termsFinancialLease: {interestRate: '9.25'}}}));
   assert.throws(() => validateProposalTermsDigits({financingProposal: {termsFinancialLease: {downPayment: 'abc'}}}), /Down Payment/);
-  assert.equal(fieldInputError('nib', '12ab'), 'Must be 13 digits');
-  assert.equal(fieldInputError('quantity', '0'), 'Min: 1');
-  assert.equal(fieldInputError('experienceMonths', '12'), 'Max: 11');
-  assert.deepEqual(inputLimits('tenorMonths'), {min: 0, max: 120, step: 1});
+  assert.equal(fieldInputError('nib', '12ab'), 'Must contain digits only');
+  assert.equal(fieldInputError('nib', '123'), '', 'the length is a business rule');
+  assert.equal(fieldInputError('quantity', '0'), '');
+  assert.equal(fieldInputError('experienceMonths', '12'), '');
+  assert.equal(fieldInputError('interestRate', '250'), '');
+  assert.equal(fieldInputError('fiscalYear', '1850'), '');
+  assert.equal(fieldInputError('dateOfBirth', '1850-01-01'), '');
+  assert.equal(fieldInputError('dateOfBirth', '2999-01-01'), '');
+  assert.match(fieldInputError('dateOfBirth', '2023-02-31'), /invalid date/);
+  assert.deepEqual(inputLimits('tenorMonths'), {step: 1});
   assert.deepEqual(inputLimits('equity'), {step: 1});
-  assert.deepEqual(inputLimits('totalAssets'), {min: 0, step: 1});
-  assert.deepEqual(inputLimits('interestRate'), {min: 0, max: 100, step: '0.01'});
+  assert.deepEqual(inputLimits('totalAssets'), {step: 1});
+  assert.deepEqual(inputLimits('interestRate'), {step: '0.01'});
+  assert.deepEqual(inputLimits('dateOfBirth'), {});
 });
 
 test('money is shown with thousand separators, a loss keeps its minus, a stored .00 is dropped', async () => {

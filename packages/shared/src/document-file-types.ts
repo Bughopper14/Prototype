@@ -1,6 +1,6 @@
 /**
  * The file types an upload can be. Which ones are allowed is a business rule (value type FILE, Master Data > Business Rules): the rule of
- * the upload's form field, else the rule switched on as "Default for all uploads", else DEFAULT_DOCUMENT_FILE_TYPES below.
+ * the upload's form field, else DEFAULT_UPLOAD_FILE_TYPES of the backend .env (DEFAULT_DOCUMENT_FILE_TYPES below when that is empty).
  */
 export const DOCUMENT_FILE_TYPE_OPTIONS = [
   {key: 'PDF', label: 'PDF', exts: ['.pdf'], mimes: ['application/pdf']},
@@ -62,8 +62,8 @@ export const KNOWN_DOCUMENT_FILE_TYPES: readonly FileTypeOption[] = [
 
 export type DocumentFileTypeKey = string;
 
-/** The file types allowed when no default file-type business rule is switched on. */
-export const DEFAULT_DOCUMENT_FILE_TYPES: string[] = ['PDF', 'PNG', 'JPEG'];
+/** The file types an upload takes when its form field has no file-type rule and the backend .env has no DEFAULT_UPLOAD_FILE_TYPES. */
+export const DEFAULT_DOCUMENT_FILE_TYPES: string[] = ['PDF'];
 
 /** The largest file an upload may be when the backend .env has no MAX_UPLOAD_FILE_MB. */
 export const DEFAULT_MAX_UPLOAD_MB = 20;

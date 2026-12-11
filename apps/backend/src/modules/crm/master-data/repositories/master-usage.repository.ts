@@ -103,6 +103,7 @@ const OVERVIEW_CHANGE_TABLES = [
   CRM.masterPaymentTimings,
   CRM.masterBusinessRules,
   CRM.masterFormFieldBusinessRules,
+  CRM.masterBusinessRuleSumFields,
   CRM.masterFapDocumentRequirements,
   CRM.masterLegalRemarkCategories,
   CRM.masterLegalRepresentativeTypes,

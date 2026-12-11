@@ -6,23 +6,34 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanManageMasterData';
 import {api} from '@/shared/lib/api';
 import {refreshAttachedRules} from '@/shared/master-data';
-import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {DateInput} from '@/shared/ui/DateInput';
+import {Select} from '@/shared/ui/Select';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {
   businessRuleError,
   describeRule,
+  FIELD_COMPARE_OPERATORS,
+  isLengthOperator,
+  isRawOperator,
+  isSpecialOperator,
+  isTotalOperator,
+  isRowsOperator,
+  isSumOfOperator,
+  hasNoValue,
+  conditionOptionsOf,
+  hasCharList,
   documentFileTypeLabel,
   KNOWN_DOCUMENT_FILE_TYPES,
   parseDocumentFileTypes,
   normalizeRuleValue,
   operatorsFor,
   RULE_VALUE_TYPES,
+  toCode,
   type BusinessRule,
   type NumberField,
   type RuleValueType,
 } from '@liugong/shared';
-import {Pencil, Search, Trash2, X} from 'lucide-react';
+import {Pencil, Search, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -30,6 +41,7 @@ export type BusinessRuleRow = BusinessRule & {usedBy: number};
 
 /** A rule value may be negative and have decimals. */
 const RULE_NUMBER: NumberField = {kind: 'DECIMAL', signed: true};
+type RuleField = {code: string; label: string; valueType: RuleValueType; formName: string; sectionName: string};
 const typeLabel = (t: RuleValueType) => RULE_VALUE_TYPES.find(x => x.code === t)?.label || t;
 
 export function BusinessRulesView({
@@ -41,12 +53,12 @@ export function BusinessRulesView({
 }) {
   const {notify} = useCrm();
   const canManage = useCanManageMasterData();
-  const [confirm, confirmElement] = useConfirm();
   const [rules, setRules] = useState<BusinessRuleRow[] | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<BusinessRuleRow | null | undefined>(undefined);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [usedBy, setUsedBy] = useState<BusinessRuleRow | null>(null);
   const prevTrigger = useRef(externalAddTrigger);
 
   const load = useCallback(async () => {
@@ -83,27 +95,6 @@ export function BusinessRulesView({
       void refreshAttachedRules();
     } catch (e: any) {
       notify(e?.message || 'The rule could not be changed.', 'error');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function remove(r: BusinessRuleRow) {
-    const ok = await confirm({
-      title: 'Delete business rule',
-      message: `Delete ${r.code}? This cannot be undone.`,
-      confirmLabel: 'Delete',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    setBusyId(r.id);
-    try {
-      await api(`/master-data/business-rules/${r.id}`, 'DELETE');
-      notify(`${r.code} deleted`);
-      await load();
-      onChanged?.();
-    } catch (e: any) {
-      notify(e?.message || 'The rule could not be deleted.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -156,14 +147,15 @@ export function BusinessRulesView({
                   <td className="master-cell-muted">{typeLabel(r.valueType)}</td>
                   <td>
                     {describeRule(r)}
-                    {r.isUploadDefault && (
-                      <span className="master-default-badge" title="Used by every upload whose form field has no file type rule of its own">
-                        Default for all uploads
-                      </span>
-                    )}
                   </td>
                   <td className={r.usedBy > 0 ? 'master-cell-used' : 'master-cell-muted'}>
-                    {r.usedBy} {r.usedBy === 1 ? 'field' : 'fields'}
+                    {r.usedBy > 0 ? (
+                      <button type="button" className="master-rule-used-btn" onClick={() => setUsedBy(r)} aria-label={`Fields that use ${r.name || r.code}`}>
+                        {r.usedBy} {r.usedBy === 1 ? 'field' : 'fields'}
+                      </button>
+                    ) : (
+                      '0 fields'
+                    )}
                   </td>
                   <td>
                     <button
@@ -189,21 +181,6 @@ export function BusinessRulesView({
                         >
                           <Pencil size={13} />
                           <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="master-row-action-btn"
-                          aria-label={`Delete ${r.code}`}
-                          disabled={r.usedBy > 0 || busyId === r.id}
-                          title={
-                            r.usedBy > 0
-                              ? 'Used by fields: remove it from those fields first, or switch it off'
-                              : undefined
-                          }
-                          onClick={() => void remove(r)}
-                        >
-                          <Trash2 size={13} />
-                          <span>Delete</span>
                         </button>
                       </div>
                     </td>
@@ -235,8 +212,55 @@ export function BusinessRulesView({
           }}
         />
       )}
-      {confirmElement}
+      {usedBy && <UsedByDrawer rule={usedBy} onClose={() => setUsedBy(null)} />}
     </div>
+  );
+}
+
+/** The form fields that have this rule. */
+function UsedByDrawer({rule, onClose}: {rule: BusinessRuleRow; onClose: () => void}) {
+  const [fields, setFields] = useState<(RuleField & {ruleCodes: string[]})[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api('/master-data/form-field-rules')
+      .then((all: (RuleField & {ruleCodes: string[]})[]) => setFields(all.filter(f => f.ruleCodes.includes(rule.code))))
+      .catch((e: any) => setError(e?.message || 'The fields could not be loaded.'));
+  }, [rule.code]);
+  return createPortal(
+    <div className="modal-scrim master-drawer-scrim" onClick={e => e.target === e.currentTarget && onClose()}>
+      <aside className="master-item-drawer" role="dialog" aria-modal="true" aria-label={`Fields that use ${rule.name || rule.code}`}>
+        <div className="master-drawer-head">
+          <div>
+            <h2>Fields using this rule</h2>
+            <p className="master-drawer-sub">{rule.name || rule.code}</p>
+          </div>
+          <button type="button" className="master-drawer-close" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="master-drawer-body">
+          {error ? (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          ) : !fields ? (
+            <p className="master-rules-none">Loading...</p>
+          ) : (
+            <ul className="master-rule-used-list">
+              {fields.map(f => (
+                <li key={f.code}>
+                  <strong>{f.label}</strong>
+                  <span>
+                    {f.formName} &gt; {f.sectionName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </aside>
+    </div>,
+    document.body,
   );
 }
 
@@ -253,16 +277,43 @@ function BusinessRuleDrawer({
   const [operatorCode, setOperatorCode] = useState(rule?.operatorCode || '');
   const [value, setValue] = useState(rule?.value || '');
   const [name, setName] = useState(rule?.name || '');
-  const [uploadDefault, setUploadDefault] = useState(!!rule?.isUploadDefault);
+  // a number or date rule can compare with another field instead of a fixed value
+  const [against, setAgainst] = useState(!!rule?.compareFieldCode);
+  const [compareFieldCode, setCompareFieldCode] = useState(rule?.compareFieldCode || '');
+  // "applies only when": the rule is checked only while another field of the row has a value (ID Type is KTP - NPWP)
+  const [conditionFieldCode, setConditionFieldCode] = useState(rule?.conditionFieldCode || '');
+  const [conditionValue, setConditionValue] = useState(rule?.conditionValue || '');
+  const [conditioned, setConditioned] = useState(!!rule?.conditionFieldCode);
+  // a rule that adds up other fields of the row
+  const [sumFieldCodes, setSumFieldCodes] = useState<string[]>(rule?.sumFieldCodes || []);
+  const [formFields, setFormFields] = useState<RuleField[]>([]);
+  const needFields = against || conditioned || isSumOfOperator(operatorCode);
+  useEffect(() => {
+    if (!needFields || formFields.length) return;
+    void api('/master-data/form-field-rules').then(f => setFormFields(f)).catch(() => undefined);
+  }, [needFields, formFields.length]);
+  const canCompare = valueType === 'NUMBER' || valueType === 'DATE';
+  const lengthRule = isLengthOperator(operatorCode);
+  const specialRule = hasCharList(operatorCode);
+  const noValue = hasNoValue(operatorCode);
+  const sumRule = isSumOfOperator(operatorCode);
+  const rowsCount = operatorCode === 'ROWS_LTE';
   const fileTypes = valueType === 'FILE' ? parseDocumentFileTypes(value) : [];
   const toggleFileType = (key: string) =>
     setValue((fileTypes.includes(key) ? fileTypes.filter(k => k !== key) : [...fileTypes, key]).join(','));
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [touched, setTouched] = useState(false);
-  const operators = operatorsFor(valueType);
+  const operators = operatorsFor(valueType).filter(o => !(canCompare && against) || FIELD_COMPARE_OPERATORS.has(o.code));
   const typeLocked = !!rule && rule.usedBy > 0;
-  const validation = businessRuleError(valueType, operatorCode, value);
+  const validation =
+    businessRuleError(valueType, operatorCode, value, against && canCompare ? compareFieldCode || '?' : '', sumFieldCodes.length) ||
+    (conditioned && (!conditionFieldCode || !conditionValue) ? 'Choose the field and the value of the condition' : '') ||
+    (against && canCompare && !compareFieldCode ? 'Choose the field to compare with' : '');
+  // a number is compared with a number field or with the year of a date field; a date with a date field
+  const comparable = formFields.filter(f => (valueType === 'DATE' ? f.valueType === 'DATE' : f.valueType === 'NUMBER' || f.valueType === 'DATE'));
+  const compareLabel = formFields.find(f => f.code === compareFieldCode)?.label || rule?.compareLabel || compareFieldCode;
+  const conditionLabel = formFields.find(f => f.code === conditionFieldCode)?.label || rule?.conditionLabel || conditionFieldCode;
 
   function changeType(t: RuleValueType) {
     setValueType(t);
@@ -270,17 +321,28 @@ function BusinessRuleDrawer({
     // a file type rule has one operator (Is one of): it is chosen at once
     if (fits.length === 1) setOperatorCode(fits[0].code);
     else if (!fits.some(o => o.code === operatorCode)) setOperatorCode('');
-    if (t !== 'FILE') setUploadDefault(false);
     setValue('');
+    setAgainst(false);
+    setCompareFieldCode('');
+    setSumFieldCodes([]);
   }
 
   async function save() {
     setTouched(true);
-    if (validation) return;
+    if (validation || !name.trim()) return;
     setBusy(true);
     setSubmitError('');
     try {
-      const body = {valueType, operatorCode, value, name, isUploadDefault: valueType === 'FILE' && uploadDefault};
+      const body = {
+        valueType,
+        operatorCode,
+        value: against && canCompare ? '' : value,
+        name,
+        compareFieldCode: against && canCompare ? compareFieldCode : null,
+        conditionFieldCode: conditioned ? conditionFieldCode : null,
+        conditionValue: conditioned ? conditionValue : null,
+        sumFieldCodes: sumRule ? sumFieldCodes : [],
+      };
       const saved = rule
         ? await api(`/master-data/business-rules/${rule.id}`, 'PATCH', body)
         : await api('/master-data/business-rules', 'POST', body);
@@ -327,46 +389,109 @@ function BusinessRuleDrawer({
         >
           <div className="master-drawer-body">
             <div className="master-drawer-field">
+              <label htmlFor="rule-name" className="is-required">
+                Name
+              </label>
+              <input name="ruleName"
+                id="rule-name"
+                aria-required="true"
+                maxLength={150}
+                value={name}
+                readOnly={!!rule}
+                className={touched && !name.trim() ? 'is-invalid' : undefined}
+                onChange={e => setName(e.target.value)}
+                placeholder="e.g. Minimum financing value"
+              />
+              {touched && !name.trim() && <span className="master-field-error">Name is required.</span>}
+              <span className="master-field-hint">
+                {rule ? 'The name cannot be changed: the code is made from it.' : `Code: ${toCode(name) || 'made from the name'}`}
+              </span>
+            </div>
+            <div className="master-drawer-field">
               <label htmlFor="rule-type">Value type</label>
-              <select name="ruleValueType"
+              <Select
+                name="ruleValueType"
                 id="rule-type"
                 value={valueType}
                 disabled={typeLocked}
-                onChange={e => changeType(e.target.value as RuleValueType)}
-              >
-                {RULE_VALUE_TYPES.map(t => (
-                  <option key={t.code} value={t.code}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onChange={v => changeType(v as RuleValueType)}
+                options={RULE_VALUE_TYPES.map(t => ({value: t.code, label: t.label}))}
+              />
               <span className="master-field-hint">
                 {typeLocked
                   ? `Used by ${rule!.usedBy} field(s), so the value type cannot change.`
                   : 'A rule can only be added to fields of the same type.'}
               </span>
             </div>
+            {canCompare && !isSumOfOperator(operatorCode) && !isRowsOperator(operatorCode) && !isTotalOperator(operatorCode) && operatorCode !== 'UNIQUE' && (
+              <div className="master-drawer-field">
+                <label htmlFor="rule-against">Compare with</label>
+                <Select
+                  name="ruleAgainst"
+                  id="rule-against"
+                  value={against ? 'field' : 'value'}
+                  onChange={v => {
+                    setAgainst(v === 'field');
+                    setOperatorCode('');
+                    setValue('');
+                  }}
+                  options={[
+                    {value: 'value', label: 'A fixed value'},
+                    {value: 'field', label: 'Another form field'},
+                  ]}
+                />
+                <span className="master-field-hint">
+                  {against
+                    ? valueType === 'DATE'
+                      ? 'The field the rule is on must be compared with a date field, for example not before the deed date.'
+                      : 'A number is compared with another number field, or with the year of a date field.'
+                    : 'The same value for every field the rule is added to.'}
+                </span>
+              </div>
+            )}
             <div className="master-drawer-field">
               <label htmlFor="rule-operator">Operator</label>
-              <select name="ruleOperator"
+              <Select
+                name="ruleOperator"
                 id="rule-operator"
                 value={operatorCode}
-                onChange={e => setOperatorCode(e.target.value)}
-                className={touched && !operatorCode ? 'is-invalid' : undefined}
-              >
-                <option value="" hidden>
-                  Choose an operator
-                </option>
-                {operators.map(o => (
-                  <option key={o.code} value={o.code}>
-                    {o.code === 'LIKE' ? 'Contains' : o.code === 'IN' ? o.label : `${o.symbol}  ${o.label}`}
-                  </option>
-                ))}
-              </select>
+                onChange={setOperatorCode}
+                invalid={touched && !operatorCode}
+                placeholder="Choose an operator"
+                options={operators.map(o => ({
+                  value: o.code,
+                  label: o.code === 'LIKE' ? 'Contains' : o.code === 'IN' || isRawOperator(o.code) || isTotalOperator(o.code) || isRowsOperator(o.code) || isSumOfOperator(o.code) ? o.label : `${o.symbol}  ${o.label}`,
+                  group: isSumOfOperator(o.code) ? 'Add up' : isRowsOperator(o.code) ? 'Rows' : isTotalOperator(o.code) ? 'Total of all rows' : isLengthOperator(o.code) ? 'Length' : isSpecialOperator(o.code) ? 'Special characters' : o.code === 'IN' ? 'File types' : 'Value',
+                }))}
+              />
             </div>
+            {!noValue && (
             <div className="master-drawer-field">
-              <label htmlFor="rule-value">{valueType === 'FILE' ? 'File types' : 'Value'}</label>
-              {valueType === 'FILE' ? (
+              <label htmlFor="rule-value">{against && canCompare ? 'Field' : valueType === 'FILE' ? 'File types' : rowsCount ? 'Rows' : lengthRule ? 'Characters' : specialRule ? 'Special characters' : 'Value'}</label>
+              {against && canCompare ? (
+                <Select
+                  name="ruleCompareField"
+                  id="rule-value"
+                  value={compareFieldCode}
+                  onChange={setCompareFieldCode}
+                  invalid={touched && !compareFieldCode}
+                  placeholder="Choose a field"
+                  options={[
+                    ...comparable.map(f => ({value: f.code, label: f.label, hint: `${f.formName}, ${f.sectionName}`})),
+                    ...(!formFields.length && compareFieldCode ? [{value: compareFieldCode, label: compareLabel}] : []),
+                  ]}
+                />
+              ) : lengthRule || rowsCount ? (
+                <NumberInput
+                  id="rule-value"
+                  field={{kind: 'INTEGER'}}
+                  value={value}
+                  onValueChange={setValue}
+                  placeholder="e.g. 13"
+                />
+              ) : specialRule ? (
+                <input name="ruleValue" id="rule-value" maxLength={100} value={value} onChange={e => setValue(e.target.value)} placeholder="e.g. -.,/&()" />
+              ) : valueType === 'FILE' ? (
                 <div id="rule-value" className="master-file-type-grid" role="group" aria-label="File types">
                   {KNOWN_DOCUMENT_FILE_TYPES.map(t => (
                     <label key={t.key} className={`master-rule-option ${fileTypes.includes(t.key) ? 'is-picked' : ''}`}>
@@ -395,10 +520,18 @@ function BusinessRuleDrawer({
                 />
               )}
               <span className="master-field-hint">
-                {valueType === 'TEXT'
+                {against && canCompare
+                  ? 'The value typed in the field is compared with the value of this field, in the same row when both are in one list.'
+                  : specialRule
+                    ? 'Type the special characters one after the other. A special character is anything that is not a letter, a digit or a space; letters, digits and spaces are always allowed.'
+                    : lengthRule
+                    ? 'The number of characters, spaces included. A number typed as digits (RT, RW, NIB) counts its digits.'
+                    : valueType === 'TEXT'
                   ? 'Compared without case. Quotes around the text are not needed; % is a plain character.'
                   : valueType === 'NUMBER'
-                    ? 'Type digits only: a dot or comma starts the decimals.'
+                    ? isTotalOperator(operatorCode)
+                      ? 'The values of this field in all rows are added up (the shares of one deed). "At most" refuses a save that goes over; "equals" is what the rows must add up to before the deed can be saved and approved.'
+                      : 'Type digits only: a dot or comma starts the decimals.'
                     : valueType === 'FILE'
                       ? 'Tick the file types the upload takes. Programs, scripts and web pages are never allowed.'
                       : 'A calendar date.'}
@@ -407,35 +540,108 @@ function BusinessRuleDrawer({
                 <span className="master-field-hint">
                   Rule:{' '}
                   <strong>
-                    {describeRule({valueType, operatorCode, value: normalizeRuleValue(valueType, value)})}
+                    {describeRule({valueType, operatorCode, value: isRawOperator(operatorCode) || (against && canCompare) ? value : normalizeRuleValue(valueType, value), compareFieldCode: against && canCompare ? compareFieldCode : null, compareLabel})}
                   </strong>
                 </span>
               )}
               {touched && validation && <span className="master-field-error">{validation}</span>}
             </div>
-            {valueType === 'FILE' && (
+            )}
+            {noValue && !sumRule && (
               <div className="master-drawer-field">
-                <label className="master-rule-option">
-                  <input name="ruleUploadDefault" type="checkbox" checked={uploadDefault} onChange={e => setUploadDefault(e.target.checked)} />
-                  <span>Default for all uploads</span>
-                </label>
                 <span className="master-field-hint">
-                  Used by every upload whose form field has no file type rule of its own (document checklist, deeds, inbox, OCR). Only one
-                  rule can be the default: switching it on here switches it off on the other rule. With no active default, uploads take
-                  PDF, PNG or JPG/JPEG.
+                  {operatorCode === 'UNIQUE'
+                    ? 'No value can be used in two rows of the list.'
+                    : 'Letters, digits and spaces are allowed; any other character is refused.'}{' '}
+                  Rule: <strong>{describeRule({valueType, operatorCode, value: 'none', conditionFieldCode: conditioned ? conditionFieldCode : null, conditionValue: conditioned ? conditionValue : null, conditionLabel})}</strong>
                 </span>
               </div>
             )}
-            <div className="master-drawer-field">
-              <label htmlFor="rule-name">Name (optional)</label>
-              <input name="ruleName"
-                id="rule-name"
-                maxLength={150}
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="e.g. Minimum financing value"
-              />
-            </div>
+            {sumRule && (
+              <div className="master-drawer-field">
+                <label htmlFor="rule-sum">Fields to add up</label>
+                <div className="master-sum-fields">
+                  {sumFieldCodes.map(c => (
+                    <span key={c} className="master-sum-chip">
+                      {formFields.find(f => f.code === c)?.label || rule?.sumLabels?.[(rule?.sumFieldCodes || []).indexOf(c)] || c}
+                      <button type="button" aria-label="Remove field" onClick={() => setSumFieldCodes(sumFieldCodes.filter(x => x !== c))}>
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <Select
+                  id="rule-sum"
+                  name="ruleSumField"
+                  value=""
+                  placeholder="Add a field"
+                  invalid={touched && !sumFieldCodes.length}
+                  onChange={v => v && setSumFieldCodes(prev => (prev.includes(v) ? prev : [...prev, v]))}
+                  options={formFields
+                    .filter(f => f.valueType === 'NUMBER' && !sumFieldCodes.includes(f.code))
+                    .map(f => ({value: f.code, label: f.label, hint: `${f.formName}, ${f.sectionName}`}))}
+                />
+                <span className="master-field-hint">
+                  The value of the field the rule is on must equal the sum of these fields of the same row, for example Total Assets = Current Assets + Non-current Assets.
+                  {!validation && sumFieldCodes.length > 0 && (
+                    <>
+                      {' '}Rule: <strong>{describeRule({valueType, operatorCode, value: 'none', sumFieldCodes, sumLabels: sumFieldCodes.map(c => formFields.find(f => f.code === c)?.label || c)})}</strong>
+                    </>
+                  )}
+                </span>
+                {touched && validation && <span className="master-field-error">{validation}</span>}
+              </div>
+            )}
+            {valueType !== 'FILE' && !isRowsOperator(operatorCode) && !isSumOfOperator(operatorCode) && !against && (
+              <div className="master-drawer-field">
+                <label htmlFor="rule-when">Applies</label>
+                <Select
+                  id="rule-when"
+                  name="ruleWhen"
+                  value={conditioned ? 'when' : 'always'}
+                  onChange={v => {
+                    setConditioned(v === 'when');
+                    if (v !== 'when') {
+                      setConditionFieldCode('');
+                      setConditionValue('');
+                    }
+                  }}
+                  options={[
+                    {value: 'always', label: 'Always'},
+                    {value: 'when', label: 'Only when another field has a value'},
+                  ]}
+                />
+                {conditioned && (
+                  <>
+                    <Select
+                      name="ruleConditionField"
+                      value={conditionFieldCode}
+                      placeholder="Choose a field"
+                      invalid={touched && !conditionFieldCode}
+                      onChange={v => {
+                        setConditionFieldCode(v);
+                        setConditionValue('');
+                      }}
+                      options={[
+                        ...formFields.filter(f => conditionOptionsOf(f.code)).map(f => ({value: f.code, label: f.label, hint: `${f.formName}, ${f.sectionName}`})),
+                        ...(!formFields.length && conditionFieldCode ? [{value: conditionFieldCode, label: conditionLabel}] : []),
+                      ]}
+                    />
+                    <Select
+                      name="ruleConditionValue"
+                      value={conditionValue}
+                      placeholder="Choose the value"
+                      invalid={touched && !!conditionFieldCode && !conditionValue}
+                      onChange={setConditionValue}
+                      options={(conditionOptionsOf(conditionFieldCode) || []).map(o => ({value: o.value, label: o.label}))}
+                    />
+                  </>
+                )}
+                <span className="master-field-hint">
+                  {conditioned ? 'The rule is checked only while that field of the same row has this value. Only fields with a list of values can be chosen.' : 'The rule is always checked.'}
+                </span>
+              </div>
+            )}
             {rule && (
               <p className="master-field-hint">
                 Values saved before keep their value: a rule checks what is typed or changed from now on.

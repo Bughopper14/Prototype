@@ -9,7 +9,7 @@ import type {
 } from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
-import {numberField} from '@liugong/shared';
+import {fieldKeyOfCode, numberField} from '@liugong/shared';
 
 const LABEL_STYLE = {
   fontSize: '11px',
@@ -153,7 +153,11 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onChange={e => handleFieldChange(e.target.value)}
         />
       )}
-      <FieldRuleNote code={field.code} value={value} />
+      <FieldRuleNote
+        code={field.code}
+        value={value}
+        valueOf={code => (fieldKeyOfCode(code) === 'financingValue' ? draft.financingProposal?.facilityProposed?.financingValue ?? draft.proposal?.financingValue : undefined)}
+      />
     </div>
   );
 }
