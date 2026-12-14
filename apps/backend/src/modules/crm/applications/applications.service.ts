@@ -2399,8 +2399,7 @@ export class ApplicationsService {
 
   /**
    * The rows of a repeating section with an approval in this stage (the deeds): every row that was submitted for approval must be approved
-   * (a waiting one holds the stage back), and at least one must be approved. A rejected row does not hold it back (user decision 2026-12-14):
-   * it stays rejected and only the "at least one approved" counts. A row added after the stage was submitted must be
+   * (a waiting or rejected one holds the stage back), and at least one must be approved. A row added after the stage was submitted must be
    * asked for too: with the stage approved it would be locked without any approval. One that was there at the submit and never asked is ignored
    * when the stage is decided; to submit the stage, `every` row has to be approved.
    */
@@ -2476,7 +2475,14 @@ export class ApplicationsService {
             });
             continue;
           }
-          if (rowStatus === 'REJECTED') continue;
+          if (rowStatus === 'REJECTED') {
+            open.push({
+              target: 'LEGAL',
+              label: `${deedTitle} was rejected`,
+              detail: 'Revise and resubmit for approval in the Legal tab',
+            });
+            continue;
+          }
           if (rowStatus === 'APPROVED') {
             approved++;
             continue;
@@ -2501,8 +2507,13 @@ export class ApplicationsService {
         const blockingSteps = activePending.length ? activePending : unapproved;
         const who = approverList(blockingSteps.map(stepApprover));
 
-        if (isRej) continue;
-        if (unapproved.length > 0) {
+        if (isRej) {
+          open.push({
+            target: 'LEGAL',
+            label: `${deedTitle} was rejected`,
+            detail: 'Revise and resubmit for approval in the Legal tab',
+          });
+        } else if (unapproved.length > 0) {
           open.push({
             target: 'LEGAL',
             label: `${deedTitle} is still in approval`,
