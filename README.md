@@ -111,8 +111,12 @@ system says.
    equal letters when its numbers are equal. There is a table view, a focus view (one section with the page next to it) and a
    side-by-side view of the system form and the signed file.
 4. **Notes.** The verification remarks are written under the table and saved with **Save remarks**; they are kept with the file.
-5. **Archive.** Every upload, submit and decision freezes a version. The archive lists them, newest first: the form exactly as it
-   was, the signed file, the differences and the remarks. An archived version can be read but never changed.
+5. **Archive.** A version is frozen when the Pre-Analysis stage is submitted, rejected at any level, or approved by the last
+   level (an approval in between makes none), and when the group the stage belongs to (Marketing) is approved or rejected. The **Pre-analysis Stage Archive** lists them, newest first: the form exactly as it
+   was, the signed file, the differences, the remarks and, for a decided stage, who decided it at which level, why, and what every
+   level of that round did. The rounds of the document comparison approval itself make no version; they stay in the Approvals
+   tab history. An archived version can be read but never changed: a later Re-scan or remarks edit of
+   the same file does not change it.
 6. **Submit.** **Submit Pre-analysis Document** locks the file and its comparison and hands it to the approvers (the
    comparison section of the Pre-Analysis stage, or the document approval when the workflow has no section for it). Unsaved
    remarks are saved first.
@@ -179,8 +183,11 @@ have their own history and versions and can be cloned, activated and deactivated
 
 ## Freeze and versions
 
-An immutable copy (a new version, the earlier one stays) is made when a signed FAP file is uploaded, when a stage is submitted
-and when its approval is decided. A freeze holds the FAP form data, the Pre-Analysis form, the approval steps of every round,
+An immutable copy (a new version, the earlier one stays) is made when a signed FAP or Pre-Analysis file is uploaded, when a stage
+is submitted, and when its approval is decided (rejected at any level, or approved by the last level). A group decision (Marketing,
+approved or rejected) makes a version of every stage of the group. The copy made at an upload
+is the data the file is compared with; it is not listed in the FAP Stage Archive or the Pre-analysis Stage Archive, which show the
+stage versions only. A freeze holds the FAP form data, the Pre-Analysis form, the approval steps of every round,
 the document checklist with its files, and the workflow version the application ran on. Master values are stored as literal
 codes and names, so later master data changes do not alter a snapshot. Workflows and Master Approvals keep their own version
 history, with the applications that ran on each version. The API refuses any change to a frozen FAP archive.

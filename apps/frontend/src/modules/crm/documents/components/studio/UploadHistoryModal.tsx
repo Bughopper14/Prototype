@@ -1,6 +1,7 @@
 /** Pop-up with the upload history of the selected stage. */
 import {Modal} from '@/shared/ui/Modal';
 import {api} from '@/shared/lib/api';
+import {formatDateTime} from '@/shared/lib/format';
 import {documentFileBadgeInfo} from '@liugong/shared';
 import {Download, ExternalLink, Eye, FileText, Trash2} from 'lucide-react';
 
@@ -58,15 +59,8 @@ export function UploadHistoryModal() {
                     sizeNum > 1024 * 1024
                       ? `${(sizeNum / (1024 * 1024)).toFixed(1)} MB`
                       : `${Math.max(1, Math.round(sizeNum / 1024))} KB`;
-                  const dateStr = f.createdAt
-                    ? new Date(f.createdAt).toLocaleDateString('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                    : '';
+                  // the app's date format (English), the same as the Pre-analysis upload history
+                  const dateStr = f.createdAt ? formatDateTime(f.createdAt) : '';
 
                   return (
                     <div

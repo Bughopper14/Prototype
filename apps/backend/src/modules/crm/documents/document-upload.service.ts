@@ -64,7 +64,7 @@ export class DocumentUploadService {
     }
     // a signed FAP or Pre-analysis taken off the checklist comes back with its upload, but not once its stage is submitted
     if (!row && code === FAP_DOCUMENT_CODE) ensure(!(current.fapStageApproved || current.fapFormLocked), 'The FAP stage is submitted, so no FAP file can be uploaded.', 409, undefined, 'LOCKED');
-    if (!row && code === PA_DOCUMENT) ensure(!(current as any).paComparisonLocked, 'The Pre-analysis is submitted, so no file can be uploaded.', 409, undefined, 'LOCKED');
+    if (!row && code === PA_DOCUMENT) ensure(!((current as any).paStageApproved || (current as any).paFormLocked), 'The Pre-analysis is submitted, so no file can be uploaded.', 409, undefined, 'LOCKED');
     if (row && row.approval_status === 'IN_APPROVAL') {
       throw new Problem(409, 'The document is in approval, so no new file can be uploaded.', [], undefined, 'LOCKED');
     }
@@ -76,9 +76,10 @@ export class DocumentUploadService {
     if (checklistCode === FAP_DOCUMENT_CODE && (await this.documents.comparisonRunning(id))) {
       throw new Problem(409, 'The document is in approval, so no new file can be uploaded.', [], undefined, 'LOCKED');
     }
-    // the signed Pre-analysis has one file too: it is not replaced while it is submitted, in approval or approved
-    if (checklistCode === PA_DOCUMENT && ((current as any).paComparisonLocked || (current.documentChecks as any[]).some(d => d.documentCode === PA_DOCUMENT && d.replaceLocked))) {
-      throw new Problem(409, 'The Pre-analysis document is submitted or approved, so it cannot be replaced.', [], undefined, 'LOCKED');
+    // the signed Pre-analysis has one file too, the same rule as the FAP: not replaced while an approval about it runs, nor after its stage is
+    // submitted or approved; a rejected stage opens it again
+    if (checklistCode === PA_DOCUMENT && (current.documentChecks as any[]).some(d => d.documentCode === PA_DOCUMENT && d.replaceLocked)) {
+      throw new Problem(409, 'The Pre-analysis document is in approval or the Pre-analysis stage is submitted or approved, so it cannot be replaced.', [], undefined, 'LOCKED');
     }
   }
 
@@ -200,14 +201,17 @@ export class DocumentUploadService {
 
     // the audit entries and the restart of the stage approval are logged when they fail: the file is saved, the answer must say so
     try {
+      // the entry names the file as the user chose it, the name it is stored under in brackets (for support), and the document by its name
+      const checklistRow = (current.documentChecks as any[]).find(d => d.id === saved.checklistId);
+      const original = String(file.originalname || '').trim() || fileName;
       await recordActivity(
         {
           applicationId: id,
-          stageCode: (current.documentChecks as any[]).find(d => d.id === saved.checklistId)?.stageCode || current.workflowStage?.code,
+          stageCode: checklistRow?.stageCode || current.workflowStage?.code,
           ...itemOfDocument(saved.documentCode),
           actionType: 'UPDATE',
-          title: `Document uploaded: ${fileName}`,
-          details: `${saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
+          title: `Document uploaded: ${original === fileName ? fileName : `${original} (${fileName})`}`,
+          details: `${checklistRow?.documentName || saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
           previousStatus: current.status,
           newStatus: current.status,
         },
@@ -244,7 +248,7 @@ export class DocumentUploadService {
     if (saved.documentCode === FAP_DOCUMENT_CODE) {
       // the FAP form as it is now is frozen with the new file: the file is compared with this, also when the form changes later
       const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
-      await this.db.transaction(conn => this.freezes.freeze(conn, id, fapStage, req.actor, null, 'UPLOADED'));
+      await this.db.transaction(conn => this.freezes.freeze(conn, id, fapStage, req.actor, 'UPLOADED'));
       // Give the OCR comparison a few seconds (reuses preExtractedFap when already validated above).
       fapComparison = await this.withinMoment(this.comparisons.run(id, req.actor, undefined, preExtractedFap), {isFap: true, status: 'processing', diffs: []});
     }

@@ -1225,6 +1225,7 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_preanalysis_forms` (
   `status_code_at_freeze` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `application_freeze_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `signed_document_file_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `comparison_remarks` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `frozen_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `frozen_by_user_id` int DEFAULT NULL,
   `frozen_by_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,

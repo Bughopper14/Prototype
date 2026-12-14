@@ -80,10 +80,11 @@ export class IdentityDocumentsRepository {
   }
 
   /** The stage and document code a stored file was filed under, or undefined (also when the lookup fails: the file is already filed). */
-  async filedChecklistOf(applicationId: string, storagePath: string): Promise<{stage_code: string; document_code: string} | undefined> {
+  async filedChecklistOf(applicationId: string, storagePath: string): Promise<{stage_code: string; document_code: string; document_name: string | null} | undefined> {
     try {
       const [[row]] = await this.db.pool.query<any[]>(
-        `SELECT c.stage_code,c.document_code FROM ${CRM.applicationDocumentFiles} f JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+        `SELECT c.stage_code,c.document_code,t.name AS document_name FROM ${CRM.applicationDocumentFiles} f JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id
+         LEFT JOIN ${CRM.masterDocumentTypes} t ON t.code=c.document_code
          WHERE f.application_id=? AND f.storage_path=? LIMIT 1`,
         [applicationId, storagePath],
       );

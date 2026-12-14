@@ -7,7 +7,7 @@
 import {PA_SIGN_OFF_LABEL, paSignatoryExtraLabel} from '@liugong/shared';
 import type {DocSection, DocPiece} from './pa-doc-fields';
 import type {DocumentAlignment} from './align-document';
-import {letters, onlyHeaderWords, type PieceResult} from './letter-diff';
+import {isSpeck, letters, onlyHeaderWords, type PieceResult} from './letter-diff';
 import {ocrCompare, slipEqual, withoutThinWords} from './ocr-equal';
 
 /** Free text counts as the same from this share of equal letters (numbers and dates inside it must still be equal). */
@@ -393,7 +393,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
       if (before) shownBefore.set(p.key, before.key);
     });
   for (const e of alignment.extras) {
-    if (listExtras.has(e) || e.letters < 3 || onlyHeaderWords(e.text) || labelTexts.has(letters(e.text))) continue;
+    if (listExtras.has(e) || isSpeck(e) || onlyHeaderWords(e.text) || labelTexts.has(letters(e.text))) continue;
     const section = (e.after && sectionOf.get(e.after)) || sections[0]?.id || '1';
     const after = (e.after && shownBefore.get(e.after)) || e.after;
     const extra = (label: string, newValue: string) => {

@@ -10,6 +10,7 @@ import {num, pct} from '../../../core/domain/normalize';
 import {UsersNamesLookup} from '../approvals/users-names.lookup';
 import {userNames} from '../../../core/db/user-names';
 import {frozenBy, insert} from './freeze-helpers';
+import {frozenDecision} from '../freeze/frozen-decision';
 import {ApplicationFreezeRepository, type FreezeActor, type FreezeResult} from '../freeze/application-freeze.repository';
 
 export type {FreezeActor, FreezeResult};
@@ -54,7 +55,6 @@ export class FapFreezeRepository {
     applicationId: string,
     stageCode: string,
     actor: FreezeActor,
-    remarks?: string | null,
     result: FreezeResult = 'SUBMITTED',
     applicationFreezeId?: string,
   ) {
@@ -72,7 +72,7 @@ export class FapFreezeRepository {
     const freezeId = crypto.randomUUID();
     const appFreezeId = applicationFreezeId ?? (await this.applicationFreeze.freeze(conn, applicationId, stageCode, actor, result)).freezeId;
 
-    const comparison = await this.freezeHeader(conn, app, applicationId, freezeId, version, stageCode, actor, remarks, result, appFreezeId);
+    const comparison = await this.freezeHeader(conn, app, applicationId, freezeId, version, stageCode, actor, result, appFreezeId);
     await this.freezeContacts(conn, applicationId, freezeId);
     await this.freezePurposes(conn, applicationId, freezeId);
     await this.freezeProjects(conn, applicationId, freezeId);
@@ -89,7 +89,7 @@ export class FapFreezeRepository {
   }
 
   /** The frozen header (crm_frozen_fap_applications): the profile, the signed FAP file and its comparison. Returns the comparison (or undefined). */
-  private async freezeHeader(conn: Conn, app: any, applicationId: string, freezeId: string, version: number, stageCode: string, actor: FreezeActor, remarks: string | null | undefined, result: FreezeResult, appFreezeId: string) {
+  private async freezeHeader(conn: Conn, app: any, applicationId: string, freezeId: string, version: number, stageCode: string, actor: FreezeActor, result: FreezeResult, appFreezeId: string) {
     const [[p = {}]] = await conn.query<any[]>(
       `SELECT p.*,bc.code AS bc_code,bc.name AS bc_name,ps.code AS ps_code,ps.name AS ps_name,
               ind.code AS ind_code,ind.name AS ind_name,ro.code AS ro_code,ro.name AS ro_name,${LOCATION_COLUMNS('p')}
@@ -153,8 +153,8 @@ export class FapFreezeRepository {
       uploaded_fap_file_id: fapFile?.id,
       uploaded_fap_file_name: fapFile?.file_name,
       uploaded_fap_file_path: fapFile?.path,
-      // Remarks given at submit win over the comparison remarks (as in the old archive).
-      comparison_remarks: remarks?.trim() ? remarks.trim() : comparison?.remarks,
+      // the verification remarks of the comparison as they are now, the same as the Pre-analysis: a submit or decision note is not one of them
+      comparison_remarks: comparison?.remarks ?? null,
       company_name: p.company_name ?? '',
       business_category_code: p.bc_code,
       business_category_name: p.bc_name,
@@ -698,10 +698,13 @@ export class FapFreezeRepository {
     });
   }
 
-  /** Every freeze of an application, newest first, each with its sections. */
+  /**
+   * Every submitted or decided freeze of an application, newest first, each with its sections. The freezes made at an upload (UPLOADED) are not
+   * listed: they are the data a signed FAP is compared with, not a version of the archive.
+   */
   async list(applicationId: string) {
     const [heads] = await this.db.pool.query<any[]>(
-      `SELECT * FROM ${CRM.frozenFapApplications} WHERE source_application_id=? ORDER BY freeze_version DESC`,
+      `SELECT * FROM ${CRM.frozenFapApplications} WHERE source_application_id=? AND status_code_at_freeze<>'UPLOADED' ORDER BY freeze_version DESC`,
       [applicationId],
     );
     return Promise.all(heads.map(h => this.assemble(h)));
@@ -744,25 +747,17 @@ export class FapFreezeRepository {
       appRows(CRM.frozenApplicationStageProgress, 'sort_order'),
       appRows(CRM.frozenApplicationApprovalSteps, 'scope_type,round_no,sort_order,code'),
     ]);
-    // The snapshot made at the upload is taken before the file is scanned, so its own copy of the differences is always empty:
-    // the differences of that file's stored comparison are its result (the file was compared with exactly this snapshot).
-    let shown = discrepancies.map((x: any) => ({section: x.section_name, field: x.cell_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
-    let remarks = head.comparison_remarks;
-    let compared = false;
-    if (head.uploaded_fap_file_id) {
+    // only the frozen copy is read: a later Re-scan or remarks edit of the same file never changes an archived version
+    const shown = discrepancies.map((x: any) => ({section: x.section_name, field: x.cell_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
+    const remarks = head.comparison_remarks;
+    let compared = shown.length > 0;
+    if (head.uploaded_fap_file_id && !compared) {
+      // no difference frozen: MATCHED when the file had been scanned, NOT_COMPARED when it had not
       const [[stored]] = await this.db.pool.query<any[]>(
-        `SELECT id,remarks FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? ORDER BY created_at DESC LIMIT 1`,
-        [head.uploaded_fap_file_id],
+        `SELECT id FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND created_at<=? LIMIT 1`,
+        [head.uploaded_fap_file_id, head.frozen_at],
       );
-      compared = !!stored || shown.length > 0;
-      if (stored && head.status_code_at_freeze === 'UPLOADED') {
-        const [live] = await this.db.pool.query<any[]>(
-          `SELECT * FROM ${CRM.fapDocumentOcrDiscrepancies} WHERE comparison_id=? AND cell_key<>? ORDER BY created_at,id`,
-          [stored.id, SHEET_MARKER],
-        );
-        shown = live.map((x: any) => ({section: x.section_name, field: x.cell_key, label: x.field_label, systemValue: x.system_value, ocrValue: x.ocr_value, resolution: x.resolution_status}));
-        remarks = stored.remarks || remarks;
-      }
+      compared = !!stored;
     }
     return {
       id: head.id,
@@ -775,6 +770,7 @@ export class FapFreezeRepository {
       stageCode: head.stage_code_at_freeze,
       statusCode: head.status_code_at_freeze,
       comparisonRemarks: remarks,
+      decision: frozenDecision(head.status_code_at_freeze, approvalSteps, groupProgress),
       fapFile: head.uploaded_fap_file_name
         ? {id: head.uploaded_fap_file_id, name: head.uploaded_fap_file_name, path: head.uploaded_fap_file_path}
         : null,

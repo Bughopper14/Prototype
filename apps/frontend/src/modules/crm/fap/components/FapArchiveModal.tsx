@@ -41,7 +41,7 @@ export function FapArchiveModal({
 
   return (
     <Modal
-      title="FAP Stage Submission Archive (Read-only Records)"
+      title="FAP Stage Archive (Read-only Records)"
       onClose={onClose}
       className="modal-fap-comparison"
     >
@@ -64,13 +64,14 @@ export function FapArchiveModal({
               {application.fapNumber || 'FAP Intake'}
             </div>
             <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
-              Snapshots saved when a signed FAP is uploaded, when the FAP stage is submitted, and when its approval is decided.
-              A snapshot made at upload is removed if the file is replaced before the stage is submitted.
+              Saved at every FAP stage submit, reject and final approval.
             </div>
           </div>
           <span
             className="subtle-chip"
             style={{
+              flexShrink: 0,
+              marginLeft: 12,
               background: '#ecfdf5',
               color: '#047857',
               borderColor: '#a7f3d0',
@@ -102,8 +103,8 @@ export function FapArchiveModal({
             <Archive size={28} style={{color: '#94a3b8', margin: '0 auto 8px'}} />
             <h4 style={{margin: '0 0 4px', color: '#334155'}}>No snapshots yet for this application</h4>
             <p style={{margin: 0, fontSize: 13, color: '#64748b'}}>
-              A snapshot of the FAP data, the comparison remarks and the OCR comparison is saved when a signed FAP is
-              uploaded, when the FAP stage is submitted, and when its approval is decided.
+              A snapshot of the FAP data, the comparison remarks and the OCR comparison is saved when the FAP stage is
+              submitted, rejected, or approved by the last level.
             </p>
           </div>
         ) : (

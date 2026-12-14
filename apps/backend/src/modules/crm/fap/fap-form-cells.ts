@@ -5,7 +5,7 @@
  * be highlighted on the sheet. System values come from the FAP form frozen at the upload.
  */
 import {businessToday, fapCellSectionId, fapSectionTitle} from '@liugong/shared';
-import {htmlToPlain, parseAmount, str} from '../../../core/domain/normalize';
+import {htmlToPlain, parseAmount, parseReadAmount, str} from '../../../core/domain/normalize';
 import type {FapDiff} from './fap-diff';
 
 /** Marks a stored comparison made with the cell-by-cell comparison (older comparisons never read these cells). */
@@ -215,7 +215,9 @@ export function computeSheetFields(fields: SheetField[], cells: Record<string, s
     const read = cells[f.key];
     if (read === undefined) continue;
     const normal = NORMAL[f.kind];
-    const matched = normal(f.value) === normal(read) || (!!f.also && normal(f.also) === normal(read));
+    // a number the scan gives with mixed thousands marks or look-alike letters ("4,400.000.000", "1O") is read the way a scan writes it
+    const readNumber = f.kind === 'number' && normal(f.value) !== normal(read) ? String(parseReadAmount(read) || '') : null;
+    const matched = normal(f.value) === normal(read) || readNumber === normal(f.value) || (!!f.also && normal(f.also) === normal(read));
     // an empty template cell may carry placeholder print (20…., PT.): when both are nothing, show nothing
     const shown = matched && (!normal(read) || normal(f.value) !== normal(read)) ? f.value : read.trim();
     out.push({...base, oldValue: f.value, newValue: shown, matched});

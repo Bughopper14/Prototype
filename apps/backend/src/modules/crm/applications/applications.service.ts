@@ -1032,6 +1032,9 @@ export class ApplicationsService {
       fapSubmit,
       paSubmit,
       // the signed Pre-analysis stays as it is once it was handed in: the stage was submitted or approved, its approval runs or is done, or it was submitted without one
+      // the Pre-analysis stage is submitted (a rejection opens it again) / approved: no new signed paper then, the same as the FAP
+      paFormLocked: paStage.locked,
+      paStageApproved: paStage.closed,
       paComparisonLocked: !!Number(paTouchedRows[0]?.is_preanalysis_form_locked) || this.comparisonLocked(raw.templates, approval.current, paDocument, paSubmit, paStage.closed, PA_PROFILE),
       // what was submitted is locked: each file says whether it can still be removed, the document whether its file can be replaced
       documentChecks: this.withoutFileNotApproved(
@@ -1883,6 +1886,8 @@ export class ApplicationsService {
   async submitPaDocument(id: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    // who cannot see the application learns nothing about its workflow (403 before any check of the document), the same as the FAP
+    await assertCanViewApplication(this.db.pool, actor, app);
     const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
     const docs = await this.documents.read(id);
     const pa = docs.find(d => d.documentCode === PA_DOCUMENT);
@@ -1918,7 +1923,7 @@ export class ApplicationsService {
     ensure(state.hasFile, 'Upload the signed FAP document first.', 422);
     ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
     ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
-    await this.db.transaction(conn => this.closeFapReview(conn, id, undefined, actor));
+    await this.db.transaction(conn => this.closeFapReview(conn, id, actor));
     await recordActivity(
       {applicationId: id, ...ACTIVITY_ITEM.comparison, actionType: 'SUBMIT', title: 'Signed FAP submitted', details: 'No approval step for this document.'},
       actor,
@@ -2201,9 +2206,10 @@ export class ApplicationsService {
           : `${stage.name} cannot be submitted before these are approved (${combined.length}): ${combined.map(g => `${g.label} (${g.detail})`).join('; ')}`;
         throw new Problem(422, msg, [], combined);
       }
-      // Submitting the stage that shows the FAP form accepts the signed FAP document: the differences stay recorded in its remarks and the review closes
-      // (inside this transaction, before the freeze copies the differences: a refused submit leaves the review as it was).
-      if (shows(stage)) await this.closeFapReview(conn, id, remarks, actor);
+      // Submitting the stage that shows the FAP form accepts the signed FAP document: the differences stay recorded and the review closes
+      // (inside this transaction, before the freeze copies the differences: a refused submit leaves the review as it was). The submit note
+      // goes to the activity log only: it never replaces the verification remarks the approvers read.
+      if (shows(stage)) await this.closeFapReview(conn, id, actor);
       await this.apps.saveStageProgress(conn, id, stage.code, {isLocked: true, submitted: true, clearCompleted: true}, actor);
       if (shows(stage)) await this.apps.updateFap(conn, id, {is_fap_form_locked: 1}, by(actor));
       if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') {
@@ -2228,7 +2234,7 @@ export class ApplicationsService {
       // The submitted stage is frozen in the same transaction: a submitted stage always has its snapshot (the application with its approvals and documents, and the form of the stage: FAP or
       // Pre-Analysis). After the loop, so it holds the approval that just started.
       const snapshot = await this.appFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED');
-      if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, remarks, 'SUBMITTED', snapshot.freezeId);
+      if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
       if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
       await this.assertReadyIfFinished(conn, id, app, finalGaps);
     });
@@ -2250,7 +2256,7 @@ export class ApplicationsService {
   }
 
   /** Closes the OCR review of the current signed FAP file as APPROVED: open differences are kept as NOTED, the remarks (when given) replace the saved ones. */
-  private async closeFapReview(conn: any, id: string, remarks: string | undefined, actor: Actor) {
+  private async closeFapReview(conn: any, id: string, actor: Actor) {
     // the current file first, then its review: an earlier file's review is history and never changes
     const [rows] = await conn.query(
       `SELECT c.id FROM ${CRM.fapDocumentOcrComparisons} c
@@ -2264,8 +2270,8 @@ export class ApplicationsService {
     );
     for (const r of rows as any[]) {
       await conn.query(
-        `UPDATE ${CRM.fapDocumentOcrComparisons} SET comparison_status='APPROVED',has_differences=0,remarks=COALESCE(?,remarks),reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`,
-        [remarks?.trim() ? remarks : null, by(actor), by(actor), r.id],
+        `UPDATE ${CRM.fapDocumentOcrComparisons} SET comparison_status='APPROVED',has_differences=0,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=?`,
+        [by(actor), by(actor), r.id],
       );
       await conn.query(`UPDATE ${CRM.fapDocumentOcrDiscrepancies} SET resolution_status='NOTED' WHERE comparison_id=? AND resolution_status='OPEN'`, [r.id]);
     }
@@ -2894,14 +2900,15 @@ export class ApplicationsService {
       ensure(chosen.length > 0 && chosen.every(code => inGroup.includes(code)), 'Choose at least one stage of this group to open again.', 422);
       return [...new Set(chosen)];
     };
-    // When the approval of a stage is decided (by its own steps or by its group), the outcome is frozen too: one new application snapshot per decision, and the form snapshot of
-    // every FAP or Pre-Analysis stage it decided. A decision on a document or a deed alone decides no stage and makes no version.
+    // When the approval of a stage is decided, the outcome is frozen too: one new application snapshot per decision, and the form snapshot of the FAP or Pre-Analysis
+    // stage it decided. A group (Marketing) decision is a version of its stages too: a reject of each stage it opens, an approval of every stage of the group.
+    // A decision on a document or a deed alone decides no stage and makes no version.
     const freezeDecision = async (conn: any, stageCodes: string[], outcome: 'APPROVED' | 'REJECTED') => {
       if (!stageCodes.length) return;
       const screenOf = (code: string) => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode ?? null);
       const snapshot = await this.appFreeze.freeze(conn, id, stageCodes[0], actor, outcome);
       const fapStage = stageCodes.find(code => screenOf(code) === 'FAP');
-      if (fapStage) await this.freezes.freeze(conn, id, fapStage, actor, null, outcome, snapshot.freezeId);
+      if (fapStage) await this.freezes.freeze(conn, id, fapStage, actor, outcome, snapshot.freezeId);
       for (const code of stageCodes) if (screenOf(code) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, code, actor, outcome, snapshot.freezeId);
     };
     // read before the transaction (see assertReadyIfFinished): the state of the deed about to be approved, and what a final approval still lacks

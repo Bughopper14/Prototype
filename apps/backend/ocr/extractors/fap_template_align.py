@@ -637,5 +637,7 @@ def extract_fap_aligned(
         "currency": currency,
         "stakeholders": stakeholders,
         "raw_text": "",
+        # the pages of the master FAP found in the file (a photo of page 1 only gives [1])
+        "alignedPages": sorted(warped_pages),
     }
     return data, len(pages)

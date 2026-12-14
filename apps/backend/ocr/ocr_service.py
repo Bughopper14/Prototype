@@ -622,6 +622,10 @@ def process_document(file_path: Optional[str], doc_type: str = "auto", data: Opt
         sys.stderr.flush()
 
 
+# The messages of PyMuPDF and Pillow for a file that cannot be opened (the server maps them in toOcrProblem).
+_UNREADABLE = re.compile(r"failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|closed or encrypted|password", re.I)
+
+
 def _process_preanalysis(path: Optional[Path], data: Optional[bytes], filename: str, quick: bool = False) -> Dict[str, Any]:
     """Pre-analysis document: one clean token stream (see extractors/preanalysis.py). Result {status:'ok', data:{pages,tokens,sections,images,labels,quality}}."""
     from extractors import preanalysis as pa
@@ -683,6 +687,9 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
         except DocumentTooLarge:
             raise
         except Exception as error:
+            # a file that cannot be opened at all (cut off, broken, password-protected) is not "not a FAP": the server says it could not be read
+            if _UNREADABLE.search(str(error)):
+                raise
             _log(f"FAP template alignment error: {scrub_paths(error)}")
         return {
             "status": "wrong_document",

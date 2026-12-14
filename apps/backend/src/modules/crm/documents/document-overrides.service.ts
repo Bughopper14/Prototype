@@ -75,18 +75,22 @@ export class DocumentOverridesService {
         by: userId(actor),
       });
     });
+    const options = await this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+    // the entry names the document (its name, not its code): the override just saved is the newest of this stage and action
+    const saved = [...(options.overrides as any[])].reverse().find(o => o.stageCode === stage.code && o.action === body.action);
+    const name = body.customName || saved?.name || body.documentCode || body.workflowDocumentCode;
     await recordActivity(
       {
         applicationId: app.id,
         stageCode: stage.code,
         ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
-        title: body.action === 'ADD' ? 'Document added to the checklist' : 'Document removed from the checklist',
-        details: [body.customName || body.documentCode, body.reason].filter(Boolean).join(', '),
+        title: body.action === 'ADD' ? `Document added to the checklist: ${name}` : `Document removed from the checklist: ${name}`,
+        details: [`Stage ${stage.name}`, body.reason ? `Reason: ${body.reason}` : null].filter(Boolean).join('. '),
       },
       actor,
     );
-    return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
+    return options;
   }
 
   async cancel(applicationId: string, overrideId: string, actor: Actor) {
@@ -94,7 +98,11 @@ export class DocumentOverridesService {
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
     const [[ov]] = await this.db.pool.query<any[]>(
-      `SELECT stage_code,action,custom_name,document_code,added_by_user_id FROM ${CRM.applicationDocumentOverrides} WHERE id=? AND application_id=? AND is_active=1 LIMIT 1`,
+      `SELECT o.stage_code,o.action,o.custom_name,o.document_code,o.added_by_user_id,COALESCE(o.custom_name,t.name,t2.name,o.document_code) AS name
+       FROM ${CRM.applicationDocumentOverrides} o
+       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=o.document_type_id
+       LEFT JOIN ${CRM.masterDocumentTypes} t2 ON t2.code=o.document_code
+       WHERE o.id=? AND o.application_id=? AND o.is_active=1 LIMIT 1`,
       [overrideId, app.id],
     );
     await this.db.transaction(async conn => {
@@ -108,7 +116,7 @@ export class DocumentOverridesService {
         ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
         title: 'Checklist customization cancelled',
-        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.custom_name || ov?.document_code || ''}`,
+        details: `${ov?.action === 'ADD' ? 'Added document taken off' : 'Removed document put back'}: ${ov?.name || ''}`,
       },
       actor,
     );

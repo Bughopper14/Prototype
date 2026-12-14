@@ -258,7 +258,8 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
     add('4', `unitComposition-${i}-brand`, `Unit ${i + 1}, brand`, 'text', str(u.brand), {group: 'unitComposition'});
     add('4', `unitComposition-${i}-qty`, `Unit ${i + 1}, qty`, 'number', str(u.qty), {group: 'unitComposition'});
   });
-  if (units.length) add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition'});
+  // the printed table always ends with its TOTAL row, an empty table too ("TOTAL 0")
+  add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition'});
   row('4', 'priorLiugongExperience', 'Prior LiuGong Experience', 'rich', plain(form.priorLiugongExperience), 'Prior LiuGong Experience');
   row('4', 'serviceAgreementFmc', 'Have Service Agreement / FMC', 'rich', plain(form.serviceAgreementFmc), 'Have Service Agreement / FMC');
 

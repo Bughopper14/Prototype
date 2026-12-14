@@ -103,6 +103,8 @@ export class FapComparisonService {
     const {fap, file: current} = await this.documents.currentFapFile(id);
     // an earlier file (in the history) has its own comparison too
     const file = fileId ? [...(fap?.files || []), ...(fap?.historicalFiles || [])].find((f: any) => f.id === fileId) : current;
+    // a file id that is not a FAP file of this application is not found (not an empty comparison)
+    ensure(!fileId || file, 'File not found', 404);
     return {file, current};
   }
 

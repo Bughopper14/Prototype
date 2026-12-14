@@ -9,17 +9,17 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {ApprovalStepper} from '@/modules/crm/documents/components/checklist/ApprovalStepper';
 import {SubmitApprovalConfirmModal} from '@/modules/crm/documents/components/checklist/SubmitApprovalConfirmModal';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
+import {OpenApprovalsButton, RejectionReasons, canActOn, type RejectionReason} from '@/modules/crm/documents/components/studio/ComparisonActionParts';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
-import {date} from '@/shared/lib/format';
-import {AlertTriangle, ArrowRight, Loader2, Save, Send} from 'lucide-react';
+import {Loader2, Save, Send} from 'lucide-react';
 import {useState} from 'react';
 
 const SECTION = COMPARISON_SECTION;
 
 export function FapDiffActions() {
   const {a, busy, fapComparison, setFapComparison, handleSaveFapRemarks, remarksSaveStatus} = useDocumentsStudioContext();
-  const {user, onChange, notify, setTab} = useWorkspace();
+  const {user, onChange, notify} = useWorkspace();
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +54,7 @@ export function FapDiffActions() {
 
   const rejectedStep = state === 'REJECTED' ? round?.steps.find((s: any) => s.status === 'REJECTED' && !s.reopened) : null;
   const rejection = rejectedStep?.decisions?.find((d: any) => d.decision === 'REJECTED');
-  const reasons: {key: string; title: string; remarks?: string | null; on?: string | null}[] =
+  const reasons: RejectionReason[] =
     state === 'REOPENED'
       ? reopenCauses(round?.steps || []).map(c => ({key: c.decidedAt, title: `${rejectedPart(c)} was rejected by ${c.by}`, remarks: c.remarks, on: c.decidedAt}))
       : rejection
@@ -63,7 +63,7 @@ export function FapDiffActions() {
 
   const canSubmit =
     hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && (plain ? !plain.submitted : !!approval && ['NONE', 'REJECTED', 'REOPENED'].includes(state));
-  const mayDecide = state === 'OPEN' && !!round?.steps.some((s: any) => s.canAct);
+  const mayDecide = state === 'OPEN' && canActOn(round);
 
   const submit = async () => {
     setSubmitting(true);
@@ -110,12 +110,7 @@ export function FapDiffActions() {
             <span>Save remarks</span>
           </button>
         )}
-        {mayDecide && (
-          <button type="button" className="doc-inspect-btn" onClick={() => setTab(10)}>
-            <span>Open Approvals</span>
-            <ArrowRight size={13} />
-          </button>
-        )}
+        <OpenApprovalsButton show={mayDecide} />
         {canSubmit && (
           <button
             type="button"
@@ -135,24 +130,7 @@ export function FapDiffActions() {
           {error}
         </div>
       )}
-      {reasons.map(r => {
-        const text = String(r.remarks || '')
-          .replace(/<[^>]*>/g, '')
-          .replace(/&nbsp;/gi, ' ')
-          .trim();
-        return (
-          <div key={r.key} className="ap-rejected fap-submit-reason">
-            <AlertTriangle size={14} />
-            <div>
-              <b>
-                {r.title}
-                {r.on ? ` on ${date(r.on)}` : ''}
-              </b>
-              {text && <p>{text}</p>}
-            </div>
-          </div>
-        );
-      })}
+      <RejectionReasons reasons={reasons} />
       {confirming && (
         <SubmitApprovalConfirmModal
           title="Submit FAP Document?"

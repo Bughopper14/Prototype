@@ -1,5 +1,5 @@
 import {experienceFromEstablishmentDate, extractStreetAddress} from '@liugong/shared';
-import {parseAmount, toIsoDate} from '../../../core/domain/normalize';
+import {lookalikeDigits, parseAmount, parseReadAmount, toIsoDate} from '../../../core/domain/normalize';
 import {NOT_READ} from './fap-form-cells';
 
 /** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
@@ -36,12 +36,20 @@ function formatStakeholders(v: any): string {
 const DATE_KEYS = new Set(['applicationDate', 'establishmentDate', 'latestDeedDate']);
 const DIGITS_KEYS = new Set(['nib', 'npwp']);
 const PHONE_KEYS = new Set(['phoneFax', 'picPhone']);
+/** The branch prints as "JKT (HQ)"; the reader often drops the space before the bracket. */
+const BRANCH_KEYS = new Set(['branchCode']);
 const PROVINCE_KEYS = new Set(['province', 'picProvince']);
 const ADDRESS_KEYS = new Set(['companyAddress', 'picAddress']);
 const DEED_KEYS = new Set(['establishmentActNo', 'latestDeedNo', 'latestDeedDate']);
 const PURPOSE_KEYS = new Set(['facilityPurpose']);
 const METHOD_KEYS = new Set(['financingMethod', 'paymentMethod']);
 const PAYMENT_KEYS = new Set(['paymentMethod', 'repaymentSource']);
+
+/** The digits of a phone number with the country code +62 / 62 written as the leading 0 ("+62 21-555" -> "021555"). */
+export function phoneDigits(s: string): string {
+  const d = lookalikeDigits(s).replace(/\D/g, '');
+  return d.startsWith('62') ? `0${d.slice(2)}` : d;
+}
 
 /** True when the system value and the document value of one FAP field are not the same (after normalising). */
 export function differs(key: string, system: string, document: string, isNumber: boolean) {
@@ -52,7 +60,10 @@ export function differs(key: string, system: string, document: string, isNumber:
     // the system value is a database decimal (the dot is the decimal point); the document value is read the way it is printed
     const a = parseAmount(system, {machine: true});
     const b = parseAmount(document);
-    return !(a !== null && b !== null && a === b);
+    if (a !== null && b !== null && a === b) return false;
+    // a scan mixes the thousands marks or reads a 0 as O: read it the way a scan gives it
+    const read = parseReadAmount(document);
+    return !(a !== null && read !== null && a === read);
   }
   const upper = (s: string) => s.replace(/\s+/g, ' ').toUpperCase();
   if (upper(system) === upper(document)) return false;
@@ -62,12 +73,10 @@ export function differs(key: string, system: string, document: string, isNumber:
     return !!a && a === norm(document);
   };
   if (DATE_KEYS.has(key) && same(toIsoDate)) return false;
-  if (DIGITS_KEYS.has(key) && same(s => s.replace(/\D/g, ''))) return false;
-  if (PHONE_KEYS.has(key)) {
-    const a = system.replace(/\D/g, '');
-    const b = document.replace(/\D/g, '');
-    if (a && b && (a === b || a.endsWith(b) || b.endsWith(a))) return false;
-  }
+  if (DIGITS_KEYS.has(key) && same(s => lookalikeDigits(s).replace(/\D/g, ''))) return false;
+  // a phone is the same number when every digit is the same, the country code +62 / 62 written as the leading 0; a number cut short is not
+  if (PHONE_KEYS.has(key) && same(phoneDigits)) return false;
+  if (BRANCH_KEYS.has(key) && same(s => s.replace(/\s+/g, '').toUpperCase())) return false;
   if (PROVINCE_KEYS.has(key) && same(s => upper(s).replace(/TIMU\b/g, 'TIMUR').trim())) return false;
   if (
     ADDRESS_KEYS.has(key) &&
@@ -81,7 +90,7 @@ export function differs(key: string, system: string, document: string, isNumber:
     )
   )
     return false;
-  if (DEED_KEYS.has(key) && same(s => s.replace(/[\s\-_/.]/g, '').toUpperCase())) return false;
+  if (DEED_KEYS.has(key) && same(s => lookalikeDigits(s.replace(/[\s\-_/.]/g, '')).toUpperCase())) return false;
   if (PURPOSE_KEYS.has(key)) {
     const purpose = (s: string) => {
       const u = s.toUpperCase();
@@ -217,8 +226,8 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
   const diffs: FapDiff[] = [];
   const unread = new Set<string>(extracted.unread || []);
   for (const f of FIELDS) {
-    // a cell the reader could not locate is reported, never counted as a match
-    if (extracted.cells && unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
+    // a cell the reader could not locate (or a field of a page that is not in the file) is reported, never counted as a match
+    if (unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
       const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
       diffs.push(withRule(f, rule, {field: f.key, label: f.label, oldValue: system, newValue: NOT_READ, matched: false}));
       continue;
@@ -233,7 +242,7 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
       f.key === 'branchCode' &&
       !!app.branchRawCode &&
       !!document &&
-      document.replace(/\s+/g, ' ').toUpperCase() === text(app.branchRawCode).replace(/\s+/g, ' ').toUpperCase();
+      document.replace(/\s+/g, '').toUpperCase() === text(app.branchRawCode).replace(/\s+/g, '').toUpperCase();
     diffs.push(
       withRule(f, rule, {
         field: f.key,

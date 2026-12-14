@@ -1,3 +1,5 @@
+import {decisionSummary} from './ArchiveDecision';
+
 /** Picks which archived submission to look at when there is more than one. */
 
 export function ArchiveVersionSelector({
@@ -32,7 +34,7 @@ export function ArchiveVersionSelector({
             {archives.map((arc, idx) => (
               <option key={arc.id || idx} value={idx}>
                 Snapshot #{archives.length - idx} —{' '}
-                {arc.statusCode === 'APPROVED' ? 'Approved' : arc.statusCode === 'REJECTED' ? 'Rejected' : arc.statusCode === 'UPLOADED' ? 'FAP uploaded' : 'Submitted'}{' '}
+                {decisionSummary(arc.decision) || (arc.statusCode === 'APPROVED' ? 'Approved' : arc.statusCode === 'REJECTED' ? 'Rejected' : 'Submitted')}{' '}
                 {new Date(arc.frozenAt).toLocaleString('en-GB')} by{' '}
                 {arc.frozenByName}
               </option>

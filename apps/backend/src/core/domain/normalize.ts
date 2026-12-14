@@ -27,6 +27,25 @@ export const pct = (part: number, total: number): number => (total ? Math.round(
  *    anything else is the decimal separator ("12,5", "11.5", "0,500").
  * `machine`: the text comes from the system (a database decimal): '.' is always the decimal separator and ',' a thousands separator.
  */
+/** O read for 0 and I / l / | read for 1: the look-alikes a scan or photo gives in a number or a code. */
+export function lookalikeDigits(s: string): string {
+  return s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
+}
+
+/**
+ * An amount as the reader gives it from a scan or photo of a printed form: look-alike letters as digits, and a "." or "," followed by exactly
+ * three digits is a thousands mark even when the scan mixes them ("4,400.000.000", "17.600,000.000", "2.500,.000.000"). Anything else is read
+ * by parseAmount. Only for what the reader returned, never for a stored value (a stored "500.000" is a decimal).
+ */
+export function parseReadAmount(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const text = lookalikeDigits(String(val ?? '').trim().replace(/^(rp|idr|usd)\b\.?/i, ''))
+    .replace(/\s+/g, '')
+    .replace(/[.,]{2,}/g, m => m[m.length - 1]);
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(text)) return Number(text.replace(/[.,]/g, ''));
+  return parseAmount(text);
+}
+
 export function parseAmount(val: unknown, options: {machine?: boolean} = {}): number | null {
   if (typeof val === 'number') return Number.isFinite(val) ? val : null;
   let text = String(val ?? '')

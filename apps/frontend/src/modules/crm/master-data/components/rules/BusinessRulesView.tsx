@@ -120,7 +120,7 @@ export function BusinessRulesView({
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search code, name or rule"
+              placeholder="Search name, code or rule"
               aria-label="Search business rules"
             />
           </div>
@@ -131,8 +131,8 @@ export function BusinessRulesView({
           <table className="master-modern-table">
             <thead>
               <tr>
-                <th>CODE</th>
                 <th>NAME</th>
+                <th>CODE</th>
                 <th>TYPE</th>
                 <th>RULE</th>
                 <th>USED BY</th>
@@ -143,11 +143,11 @@ export function BusinessRulesView({
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} className={r.isActive ? undefined : 'is-inactive'}>
-                  <td>
-                    <code className="master-code-pill">{r.code}</code>
-                  </td>
                   <td className="master-cell-name">
                     <span>{r.name || '—'}</span>
+                  </td>
+                  <td>
+                    <code className="master-code-pill">{r.code}</code>
                   </td>
                   <td className="master-cell-muted">{typeLabel(r.valueType)}</td>
                   <td>

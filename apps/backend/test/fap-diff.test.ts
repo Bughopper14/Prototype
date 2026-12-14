@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {computeFapFields, differs} from '../src/modules/crm/fap/fap-diff';
+import {parseReadAmount} from '../src/core/domain/normalize';
 
 const same = (key: string, a: string, b: string, num = false) => assert.equal(differs(key, a, b, num), false, `${key}: "${a}" vs "${b}" should match`);
 const diff = (key: string, a: string, b: string, num = false) => assert.equal(differs(key, a, b, num), true, `${key}: "${a}" vs "${b}" should differ`);
@@ -32,9 +33,19 @@ test('nib and npwp compare digits only', () => {
   diff('companyName', '0123', '01 23x');
 });
 
-test('phone rule: phoneFax and picPhone match on a shared tail', () => {
+test('branch rule: a space the reader drops before the bracket is not a difference', () => {
+  same('branchCode', 'JKT (HQ)', 'JKT(HQ)');
+  same('branchCode', 'JKT (HQ)', 'jkt ( hq )');
+  diff('branchCode', 'JKT (HQ)', 'SBY (HQ)');
+});
+
+test('phone rule: the same digits, +62 / 62 read as the leading 0; a number cut short differs', () => {
   same('phoneFax', '0215551234', '021-5551234');
-  same('picPhone', '081234567890', '1234567890');
+  same('picPhone', '081234567890', '+62 812-3456-7890');
+  same('picPhone', '081234567890', '6281234567890');
+  same('phoneFax', '(021) 555 1234', '021-5551234');
+  diff('picPhone', '081234567890', '1234567890');
+  diff('picPhone', '081234567890', '0812345678');
   diff('picPhone', '081234567890', '081234567899');
   diff('picEmail', '081234567890', '1234567890');
 });
@@ -123,4 +134,31 @@ test('computeFapFields: matched flags, unread cells and the branch raw code', ()
   const unread = computeFapFields(app, {cells: true, unread: ['fap-cell-companyName']}, rule);
   assert.equal(unread[0].newValue, 'Not read');
   assert.equal(unread[0].matched, false);
+});
+
+test('scan tolerance (BUG-09): mixed thousands marks and look-alike digits in number and code fields only', () => {
+  assert.equal(parseReadAmount('4,400.000.000'), 4400000000);
+  assert.equal(parseReadAmount('17.600,000.000'), 17600000000);
+  assert.equal(parseReadAmount('2.500,.000.000'), 2500000000);
+  assert.equal(parseReadAmount('1,000,000.000'), 1000000000);
+  assert.equal(parseReadAmount('1O.5OO.OOO'), 10500000);
+  assert.notEqual(parseReadAmount('78.000.00'), 78000000); // a digit lost by the scan stays a difference
+  same('npwp', '01.234.567.8-901.000', 'O1.234.567.8-9O1.OOO');
+  same('nib', '1234567890123', 'l234567890l23');
+  same('picPhone', '081234567890', 'O8l234567890');
+  same('latestDeedNo', '10', 'lO');
+  diff('companyName', 'PT ABC 10', 'PT ABC lO');
+  diff('npwp', '01.234.567.8-901.000', '01.234.567.8-901.008');
+});
+
+test('computeFapFields: a page that is not in the file (BUG-18) gives Not read, never a blank paper value', () => {
+  const app: any = {companyName: 'PT A', proposal: {financingValue: '1500000.00', interestRate: '11.50'}};
+  const rule = () => undefined;
+  // the template reader without the cell reader: page 2 missing, its fields left out and listed as unread
+  const out = computeFapFields(app, {companyName: 'PT A', financingValue: null, interestRate: null, currency: null, unread: ['fap-cell-prop-val', 'fap-cell-interestRate', 'fap-cell-currency'], missingPages: [2]}, rule);
+  const byField = Object.fromEntries(out.map(d => [d.field, d]));
+  assert.equal(byField.companyName.matched, true);
+  assert.equal(byField.financingValue.newValue, 'Not read');
+  assert.equal(byField.financingValue.matched, false);
+  assert.equal(byField.interestRate.newValue, 'Not read');
 });

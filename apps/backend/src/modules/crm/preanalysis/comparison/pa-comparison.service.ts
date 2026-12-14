@@ -52,6 +52,8 @@ export class PaComparisonService {
     const doc = docs.find(d => d.documentCode === PA_DOCUMENT);
     const current = doc?.files.find(f => f.isCurrent) || doc?.files[doc.files.length - 1];
     const file = fileId ? [...(doc?.files || []), ...(doc?.historicalFiles || [])].find((f: any) => f.id === fileId) : current;
+    // a file id that is not a Pre-analysis file of this application is not found (not an empty comparison)
+    ensure(!fileId || file, 'File not found', 404);
     return {file, current};
   }
 

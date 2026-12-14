@@ -1,8 +1,11 @@
-/** Who submitted the archive, when, and the key facts of the submission. */
+import {ArchiveDecision} from './ArchiveDecision';
+
+/** Who submitted the archive, when, and the key facts of the submission; for a decided round, who decided it and why. */
 
 export function ArchiveMetadataBanner({current}: {current: any}) {
   const happened = current.statusCode === 'APPROVED' ? 'Approved' : current.statusCode === 'REJECTED' ? 'Rejected' : current.statusCode === 'UPLOADED' ? 'FAP uploaded' : 'Submitted';
   return (
+    <>
     <div
       style={{
         display: 'grid',
@@ -72,15 +75,12 @@ export function ArchiveMetadataBanner({current}: {current: any}) {
         >
           Archive Reference
         </span>
-        <strong style={{fontSize: 13, color: '#0f172a'}}>
-          {current.freezeVersion ? `Snapshot v${current.freezeVersion}` : current.version ? `v${current.version}` : 'Snapshot Archive'}
+        <strong style={{fontSize: 13, color: '#0f172a', fontFamily: 'monospace'}}>
+          {current.id ? `Ref #${String(current.id).slice(0, 8)}` : '-'}
         </strong>
-        {current.id && (
-          <span style={{fontSize: 10, color: '#94a3b8', display: 'block', fontFamily: 'monospace'}}>
-            Ref #{String(current.id).slice(0, 8)}
-          </span>
-        )}
       </div>
     </div>
+    <ArchiveDecision decision={current.decision} />
+    </>
   );
 }

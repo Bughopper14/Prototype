@@ -65,10 +65,10 @@ export function CustomerTab() {
                   gap: 6,
                 }}
                 onClick={openArchiveViewer}
-                title="View immutable FAP submission archive, OCR differences, notes, and document storage path"
+                title="View the read-only snapshots of the FAP stage: the FAP data, the OCR differences, the remarks and the storage path of the signed file"
               >
                 <Archive size={14} />
-                <span>Submission Archive &amp; OCR</span>
+                <span>FAP Stage Archive</span>
               </button>
               <div className="fap-tab-layout-toggle" style={{margin: 0}}>
                 <button

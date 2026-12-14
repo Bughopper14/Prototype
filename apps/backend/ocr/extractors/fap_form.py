@@ -95,6 +95,27 @@ def _main_fields(cells: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
+# the fields printed on page 2 of the FAP (Facility Proposed and its terms)
+PAGE_2_FIELDS = ("financingValue", "financingMethod", "applicationSource", "currency", "interestRate", "tenorMonths", "paymentMethod",
+                 "facilityPurpose", "downPaymentValue", "securityDeposit")
+
+
+def _without_missing_pages(aligned: Optional[Tuple[Dict[str, Any], int]]) -> Optional[Tuple[Dict[str, Any], int]]:
+    """A page of the FAP that is not in the file is not read: its fields are left out and listed in `unread` (shown as Not read,
+    never as a blank paper value), and `missingPages` names the page."""
+    if aligned is None:
+        return None
+    out, pages = aligned
+    found = out.pop("alignedPages", [1, 2])
+    if 2 in found:
+        return out, pages
+    for key in PAGE_2_FIELDS:
+        out[key] = None
+    out["unread"] = [f"fap-cell-{SHEET_CELL.get(key, key)}" for key in PAGE_2_FIELDS]
+    out["missingPages"] = [2]
+    return out, pages
+
+
 def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: str = "", extra_checkboxes: Optional[list] = None) -> Optional[Tuple[Dict[str, Any], int]]:
     """(data, page count), or None when the file is not a FAP form."""
     try:
@@ -103,7 +124,7 @@ def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: st
         sys.stderr.write(f"[fap-cells] failed: {error!r}\n")
         read = None
     if read is None:
-        return extract_fap_aligned(path, data=data, filename=filename)
+        return _without_missing_pages(extract_fap_aligned(path, data=data, filename=filename))
     out = _main_fields(read["cells"])
     unread = read["unread"]
     if read["scanned"]:
@@ -111,7 +132,7 @@ def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: st
         # reader still gives every other cell
         aligned = extract_fap_aligned(path, data=data, filename=filename)
         if aligned is not None:
-            found = {key: value for key, value in aligned[0].items() if value not in (None, "", []) and key != "raw_text"}
+            found = {key: value for key, value in aligned[0].items() if value not in (None, "", []) and key not in ("raw_text", "alignedPages")}
             out.update(found)
             read_now = {f"fap-cell-{SHEET_CELL.get(key, key)}" for key in found}
             unread = [cell for cell in unread if cell not in read_now]

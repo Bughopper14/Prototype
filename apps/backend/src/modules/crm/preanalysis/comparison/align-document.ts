@@ -9,7 +9,7 @@
  * its own part. A label the reader did not find joins its part with the part before it.
  */
 import type {DocPiece, DocSection} from './pa-doc-fields';
-import {alignLetters, letters, newBudget, onlyHeaderWords, type AlignBudget, type Extra, type ObsToken, type PieceResult} from './letter-diff';
+import {alignLetters, isSpeck, letters, newBudget, onlyHeaderWords, type AlignBudget, type Extra, type ObsToken, type PieceResult} from './letter-diff';
 import {ENTITY_LINE, SIGN_OFF_LINE, slikEntityParts} from './pa-diff';
 
 export type ReadSection = {id: string; start: number; page?: number};
@@ -52,10 +52,15 @@ export function trustedCuts(all: DocPiece[], cuts: {piece: number; start: number
   const whole = alignLetters(main.map(p => ({key: p.key, text: p.text})), slice, newBudget());
   const where = new Map<string, {first: number; last: number}>();
   for (const r of whole.pieces) if (r.total && r.tokens.length && r.similarity >= SURE_SIMILARITY) where.set(r.key, {first: r.tokens[0] + from, last: r.tokens[r.tokens.length - 1] + from});
+  // A piece whose text is part of the text of a piece on the other side of the cut (a Project Owner "PT A" and a Bowheer "PT A, contract 3
+  // years") is not found with certainty: the words it got may be the other piece's, so it does not overrule the label.
+  const text = all.map(p => (p.kind === 'image' || p.printedLabel ? '' : letters(p.text)));
+  const sharedAcross = (k: number, cut: number) =>
+    text[k].length > 0 && text.some((t, j) => j !== k && (k < cut ? j >= cut : j < cut) && t.length > text[k].length && t.includes(text[k]));
   const fits = (cut: {piece: number; start: number}) => {
     for (let k = 0; k < all.length; k++) {
       const w = where.get(all[k].key);
-      if (!w) continue;
+      if (!w || sharedAcross(k, cut.piece)) continue;
       if (k < cut.piece ? w.last >= cut.start : w.first < cut.start) return false;
     }
     return true;
@@ -75,6 +80,12 @@ export function trustedCuts(all: DocPiece[], cuts: {piece: number; start: number
 /** A field that is one value: everything read in its part is its reading. Lists, tables and fixed text are aligned piece by piece. */
 const single = (pieces: DocPiece[]) => pieces.length === 1 && !pieces[0].group && pieces[0].kind !== 'fixed' && pieces[0].kind !== 'image';
 
+/** The extra text with the mean read confidence of its words (a word without one counts as read). */
+function withConfidence(e: Extra, tokens: ObsToken[]): Extra {
+  if (e.confidence === undefined && e.tokens.length) e.confidence = e.tokens.reduce((s, i) => s + (tokens[i]?.c ?? 1), 0) / e.tokens.length;
+  return e;
+}
+
 /** Gives the one piece of a part every word of the part that is not a table header (`r` is its alignment with the part, token numbers absolute). */
 function absorb(r: PieceResult, extras: Extra[], tokens: ObsToken[], labelTexts: Set<string>): Extra[] {
   const rest: Extra[] = [];
@@ -82,7 +93,7 @@ function absorb(r: PieceResult, extras: Extra[], tokens: ObsToken[], labelTexts:
   let more = 0;
   for (const e of extras) {
     // a speck read as a letter or two (a photo) is not text; a table header is not a value
-    if (e.letters < 3 || onlyHeaderWords(e.text) || labelTexts.has(letters(e.text))) {
+    if (isSpeck(withConfidence(e, tokens)) || onlyHeaderWords(e.text) || labelTexts.has(letters(e.text))) {
       rest.push(e);
       continue;
     }
@@ -467,7 +478,11 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
     // The sign-off block is a grid of boxes (one per signatory); the order a scan gives them depends on how the lines were found. Its pieces are
     // aligned one by one with the end of the part, after the rest of the part has been aligned.
     const sign = all.filter(p => p.group === 'signoff').map(p => ({key: p.key, text: p.text}));
-    const align = (list: DocPiece[]) => alignLetters(list.filter(p => p.group !== 'signoff').map(p => ({key: p.key, text: p.text})), slice, budget);
+    // The other pieces of the part never reach into the sign-off: they are aligned with the words before its first head ("Propose by"), so an
+    // empty competition table on the paper stays empty instead of taking the heads and stamp boxes of the sign-off.
+    const signHead = sign.length ? readerLines(range(from, from + slice.length), tokens).find(l => SIGN_OFF_LINE.test(l.t.trim())) : undefined;
+    const body = signHead ? slice.slice(0, Math.min(...signHead.ids) - from) : slice;
+    const align = (list: DocPiece[]) => alignLetters(list.filter(p => p.group !== 'signoff').map(p => ({key: p.key, text: p.text})), body, budget);
     let there = all;
     let result = align(there);
     // A text printed under its own title is not on the paper when the title is not there and the words it got are mostly not its text: it takes
@@ -489,7 +504,7 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
     for (const e of result.extras) e.tokens = e.tokens.map(t => t + from);
     let rest = result.extras.filter(e => !sign.length || e.tokens[0] < tail + from);
     joinHeads(result.pieces, there, tokens, budget);
-    rest = tableByRows(result.pieces, part, slice, from, tokens, rest, budget);
+    rest = tableByRows(result.pieces, part, body, from, tokens, rest, budget);
     rest = slikByEntities(result.pieces, part, from, from + slice.length, tokens, rest, budget);
     rest = bulletsByLines(result.pieces, part, tokens, rest, budget);
     if (bounded && !sign.length && (one || single(there)) && result.pieces.length === 1) rest = absorb(result.pieces[0], rest, tokens, labelTexts);
@@ -583,5 +598,6 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
     const lines = readerLines(r.tokens, tokens);
     if (lines.length > 1 && HEAD_LETTER.test(lines[0].t)) r.found = `${lines[0].t}\n${lines.slice(1).map(l => l.t).join(' ')}`;
   }
+  for (const e of extras) withConfidence(e, tokens);
   return {pieces, extras, merged};
 }

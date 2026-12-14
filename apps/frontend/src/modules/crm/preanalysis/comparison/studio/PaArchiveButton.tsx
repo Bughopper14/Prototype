@@ -1,4 +1,4 @@
-/** The "Submission Archive & OCR" button of the Pre Analysis Form tab (the counterpart of the button in the FAP Form tab) and its modal. */
+/** The "Pre-analysis Stage Archive" button of the Pre Analysis Form tab (the counterpart of the button in the FAP Form tab) and its modal. */
 import {useState} from 'react';
 import {Archive} from 'lucide-react';
 import {api} from '@/shared/lib/api';
@@ -33,10 +33,10 @@ export function PaArchiveButton({a, notify}: {a: any; notify: (msg: string, tone
         className="button small"
         style={{background: '#f8fafc', color: '#002c5f', borderColor: '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: 6}}
         onClick={openArchive}
-        title="View the saved versions of the signed Pre-analysis document, OCR differences, notes, and document storage path"
+        title="View the read-only snapshots of the Pre-analysis stage: the Pre-analysis data, the OCR differences, the remarks and the storage path of the signed document"
       >
         <Archive size={14} />
-        <span>Submission Archive &amp; OCR</span>
+        <span>Pre-analysis Stage Archive</span>
       </button>
       {open && (
         <PaArchiveModal application={a} archives={archives} loading={loading} error={error} selectedIndex={idx} onSelectIndex={setIdx} onClose={() => setOpen(false)} notify={notify} />

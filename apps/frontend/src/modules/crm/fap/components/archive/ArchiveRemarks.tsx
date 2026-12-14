@@ -1,5 +1,6 @@
 /** Remarks written during the document comparison. */
 import {FileText} from 'lucide-react';
+import {renderRichHtml} from '@/modules/crm/preanalysis/components/RichHtml';
 
 export function ArchiveRemarks({current}: {current: any}) {
   return (
@@ -27,11 +28,10 @@ export function ArchiveRemarks({current}: {current: any}) {
           borderRadius: 6,
           border: '1px solid #fef08a',
           minHeight: 40,
-          whiteSpace: 'pre-wrap',
         }}
       >
-        {current.comparisonRemarks ||
-          'No remarks were written for this snapshot.'}
+        {/* the remarks are rich text from the editor: shown as formatted text, the same way as in the Pre-analysis archive */}
+        {renderRichHtml(current.comparisonRemarks) || <em>No remarks were written for this snapshot.</em>}
       </div>
     </div>
   );

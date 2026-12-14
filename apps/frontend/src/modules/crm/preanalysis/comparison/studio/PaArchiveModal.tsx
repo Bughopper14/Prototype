@@ -1,11 +1,12 @@
 /**
- * Read-only archive of the signed Pre-analysis document (the counterpart of FapArchiveModal): every frozen version (uploaded, submitted, approved), with its
+ * Read-only archive of the signed Pre-analysis document (the counterpart of FapArchiveModal): every frozen version (submitted, approved, rejected), with its
  * signed file, who and when, the comparison rows and the frozen system document. Shape of the answer of GET applications/:id/pre-analysis-archive: the FAP archive shape
  * `{archives: [{id, statusCode, frozenAt, frozenByName, stageCode, freezeVersion, form: {data, names}, discrepancies, comparisonState, comparisonRemarks, signedFile: {name, path, ...}}]}`
  * (see '### PA archive API' in md/plans/plan-2026-12-05.md).
  */
 import {Archive, Check, CheckCheck, Copy, FileText, FolderCheck, Loader2, ScanLine, ShieldCheck} from 'lucide-react';
 import {useMemo, useState} from 'react';
+import {ArchiveDecision, decisionSummary} from '@/modules/crm/fap/components/archive/ArchiveDecision';
 import {renderRichHtml} from '@/modules/crm/preanalysis/components/RichHtml';
 import {Modal} from '@/shared/ui/Modal';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
@@ -72,7 +73,7 @@ export function PaArchiveModal({
   };
 
   return (
-    <Modal title="Pre-analysis Submission Archive (Read-only Records)" onClose={onClose} className="modal-fap-comparison">
+    <Modal title="Pre-analysis Stage Archive (Read-only Records)" onClose={onClose} className="modal-fap-comparison">
       <div className="modal-body" style={{maxHeight: '80vh', overflowY: 'auto'}}>
         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, background: '#f1f5f9', padding: '12px 16px', borderRadius: 8, border: '1px solid #e2e8f0'}}>
           <div>
@@ -80,10 +81,10 @@ export function PaArchiveModal({
               {application.customer?.companyName || application.companyName || 'Application'}, {application.preAnalysisNumber || 'Pre-analysis'}
             </div>
             <div style={{fontSize: 12, color: '#64748b', marginTop: 2}}>
-              Versions saved when a signed Pre-analysis document is uploaded, submitted and approved. If you replace the file before the stage is submitted, the version saved at its upload is deleted, because it was never submitted.
+              Saved at every Pre-analysis stage submit, reject and final approval.
             </div>
           </div>
-          <span className="subtle-chip" style={{background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4}}>
+          <span className="subtle-chip" style={{flexShrink: 0, marginLeft: 12, background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4}}>
             <ShieldCheck size={14} /> Read-only snapshot
           </span>
         </div>
@@ -102,7 +103,7 @@ export function PaArchiveModal({
             <Archive size={28} style={{color: '#94a3b8', margin: '0 auto 8px'}} />
             <h4 style={{margin: '0 0 4px', color: '#334155'}}>No saved versions yet for this application</h4>
             <p style={{margin: 0, fontSize: 13, color: '#64748b'}}>
-              A version of the Pre-analysis data and its comparison with the signed document is saved when the signed document is uploaded, submitted and approved.
+              A version of the Pre-analysis data and its comparison with the signed document is saved when the Pre-analysis stage is submitted, rejected, or approved by the last level.
             </p>
           </div>
         ) : (
@@ -117,7 +118,7 @@ export function PaArchiveModal({
                 >
                   {archives.map((arc, idx) => (
                     <option key={arc.id || idx} value={idx}>
-                      Version #{archives.length - idx} - {happened(arc.statusCode)} {when(arc.frozenAt)} by {arc.frozenByName || '-'}
+                      Version #{archives.length - idx} - {decisionSummary(arc.decision) || happened(arc.statusCode)} {when(arc.frozenAt)} by {arc.frozenByName || '-'}
                       {typeof arc.differenceCount === 'number' ? ` (${arc.differenceCount} differences)` : ''}
                     </option>
                   ))}
@@ -140,10 +141,11 @@ export function PaArchiveModal({
               </div>
               <div>
                 <span style={label}>Archive Reference</span>
-                <strong style={{fontSize: 13, color: '#0f172a'}}>{current.freezeVersion ? `Version v${current.freezeVersion}` : current.version ? `v${current.version}` : 'Archive'}</strong>
-                {current.id && <span style={{fontSize: 10, color: '#94a3b8', display: 'block', fontFamily: 'monospace'}}>Ref #{String(current.id).slice(0, 8)}</span>}
+                <strong style={{fontSize: 13, color: '#0f172a', fontFamily: 'monospace'}}>{current.id ? `Ref #${String(current.id).slice(0, 8)}` : '-'}</strong>
               </div>
             </div>
+
+            <ArchiveDecision decision={current.decision} />
 
             <div style={{...card, background: '#f8fafc'}}>
               <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8}}>

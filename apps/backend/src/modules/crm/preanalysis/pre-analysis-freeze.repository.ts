@@ -9,6 +9,7 @@ import {frozenBy, insert} from '../fap/freeze-helpers';
 import {newestSignedFileId} from './newest-signed-file';
 import {readRows} from './store/form-reader';
 import {readFrozenFormById, readFrozenFormOf} from './store/frozen-reader';
+import {frozenDecision} from '../freeze/frozen-decision';
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
 type Row = Record<string, any>;
@@ -69,6 +70,10 @@ export class PreAnalysisFreezeRepository {
 
     await conn.execute(`UPDATE ${CRM.frozenPreanalysisForms} SET is_latest_freeze=0 WHERE source_application_id=? AND is_latest_freeze=1`, [applicationId]);
     const signedId: string | null = signedFileId ?? (await newestSignedFileId(conn, applicationId));
+    // the verification remarks of that file's comparison, as they are at this moment (an upload freeze is made before the scan: none yet)
+    const [[review]] = signedId
+      ? await conn.query<any[]>(`SELECT remarks FROM ${CRM.preanalysisDocumentOcrComparisons} WHERE document_file_id=? ORDER BY created_at DESC LIMIT 1`, [signedId])
+      : [[undefined]];
     const h = stored?.rows.header;
     const status = h?.project_status_id ? statuses.get(h.project_status_id) : undefined;
     const recommendation = h?.recommendation_id ? recommendations.get(h.recommendation_id) : undefined;
@@ -84,6 +89,7 @@ export class PreAnalysisFreezeRepository {
       status_code_at_freeze: result,
       application_freeze_id: applicationFreezeId,
       signed_document_file_id: signedId,
+      comparison_remarks: review?.remarks ?? null,
       ...frozenBy(actor),
       fap_registration_number: context?.fap_registration_number,
       company_name: context?.company_name,
@@ -214,15 +220,24 @@ export class PreAnalysisFreezeRepository {
 
   // ------------------------------------------------------------------ archive (the frozen versions as the screen lists them)
 
-  /** Every freeze of an application, newest first: the signed file, the differences of its comparison, the frozen form and the application snapshot. */
+  /**
+   * Every submitted or decided freeze of an application, newest first: the signed file, the differences of its comparison, the frozen form and the
+   * application snapshot. The freezes made at an upload (UPLOADED) are not listed: they are the data a file is compared with, not a version of the archive.
+   */
   async list(applicationId: string) {
-    const [heads] = await this.db.pool.query<any[]>(`SELECT * FROM ${CRM.frozenPreanalysisForms} WHERE source_application_id=? ORDER BY frozen_at DESC, freeze_version DESC`, [applicationId]);
+    const [heads] = await this.db.pool.query<any[]>(
+      `SELECT * FROM ${CRM.frozenPreanalysisForms} WHERE source_application_id=? AND status_code_at_freeze<>'UPLOADED' ORDER BY frozen_at DESC, freeze_version DESC`,
+      [applicationId],
+    );
     return Promise.all(heads.map(h => this.assemble(h)));
   }
 
-  /** One freeze of an application (null when it is not one of its freezes). */
+  /** One archived freeze of an application (null when it is not one of its archived freezes). */
   async one(applicationId: string, freezeId: string) {
-    const [heads] = await this.db.pool.query<any[]>(`SELECT * FROM ${CRM.frozenPreanalysisForms} WHERE id=? AND source_application_id=?`, [freezeId, applicationId]);
+    const [heads] = await this.db.pool.query<any[]>(
+      `SELECT * FROM ${CRM.frozenPreanalysisForms} WHERE id=? AND source_application_id=? AND status_code_at_freeze<>'UPLOADED'`,
+      [freezeId, applicationId],
+    );
     return heads[0] ? this.assemble(heads[0]) : null;
   }
 
@@ -259,11 +274,8 @@ export class PreAnalysisFreezeRepository {
       };
       stored = (await q(`SELECT * FROM ${CRM.preanalysisDocumentOcrComparisons} WHERE document_file_id=? ORDER BY created_at DESC LIMIT 1`, [head.signed_document_file_id]))[0];
     }
-    // The snapshot made at the upload is taken before the file is scanned, so its own copy of the differences is empty: the stored comparison of that file is its result.
-    let rows: Row[] = frozenDiffs;
-    if (stored && head.status_code_at_freeze === 'UPLOADED')
-      rows = await q(`SELECT * FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`, [stored.id]);
-    const discrepancies = rows.map(x => ({
+    // only the frozen copy is read: a later Re-scan or remarks edit of the same file never changes an archived version
+    const discrepancies = (frozenDiffs as Row[]).map(x => ({
       section: x.section_name,
       field: x.cell_key,
       label: x.field_label,
@@ -293,7 +305,8 @@ export class PreAnalysisFreezeRepository {
       differencesCount: differences.length,
       openCount: discrepancies.filter(d => d.resolution === 'OPEN').length,
       notReadCount: discrepancies.filter(d => d.statusDetail === 'NOT_READ').length,
-      comparisonRemarks: stored?.remarks ?? null,
+      comparisonRemarks: head.comparison_remarks ?? null,
+      decision: frozenDecision(head.status_code_at_freeze, approvalSteps, groupProgress),
       discrepancies,
       form: form ? {data: form.form, names: form.names} : null,
       snapshot: {

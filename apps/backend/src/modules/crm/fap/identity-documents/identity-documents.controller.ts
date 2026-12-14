@@ -266,8 +266,9 @@ export class IdentityDocumentsController {
         stageCode: row?.stage_code,
         ...ACTIVITY_ITEM.checklist,
         actionType: 'UPDATE',
-        title: `Document uploaded: ${stored.fileName}`,
-        details: `${row?.document_code || jenisDoc}, filed from a scan${info.originalName ? ` of ${info.originalName}` : ''}`,
+        // the file as the user chose it, the name it is stored under in brackets, the document by its name (the same as any upload)
+        title: `Document uploaded: ${info.originalName && info.originalName !== stored.fileName ? `${info.originalName} (${stored.fileName})` : stored.fileName}`,
+        details: `${row?.document_name || row?.document_code || jenisDoc}, filed from a scan`,
       },
       actor,
     );

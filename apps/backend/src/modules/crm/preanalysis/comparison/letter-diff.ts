@@ -41,7 +41,20 @@ export type Extra = {
   lineLeft?: number[];
   /** a signatory box only the signed document has (its number from 0): `lines` are its head, name, position and date */
   signatory?: number;
+  /** the mean read confidence of its words (0..1); unknown when the reader gives none */
+  confidence?: number;
 };
+
+/** The read confidence two letters need to count as a word: the same bar as a value that counts as read (pa-diff NOT_READ_CONFIDENCE). */
+const SPECK_CONFIDENCE = 0.6;
+
+/**
+ * A speck read as a letter or two (a photo, a stamp edge) is not text. Two letters read with confidence are a word ("OK", "No"); one letter,
+ * or two read with low confidence, is a speck.
+ */
+export function isSpeck(e: Pick<Extra, 'letters' | 'confidence'>): boolean {
+  return e.letters < 2 || (e.letters < 3 && (e.confidence ?? 0) < SPECK_CONFIDENCE);
+}
 
 /** Words further apart than this (part of the page width) are in another column, not the next word of a sentence. */
 const COLUMN_GAP = 0.05;

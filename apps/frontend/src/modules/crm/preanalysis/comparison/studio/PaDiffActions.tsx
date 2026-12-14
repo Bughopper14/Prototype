@@ -2,12 +2,12 @@
  * Below the comparison: where the signed Pre-analysis document stands, saving the remarks and "Submit Pre-analysis Document" (the counterpart of FapDiffActions).
  * Nobody decides here: approvers approve or reject on the Approvals tab or in the Inbox. A rejection shows why.
  */
-import {AlertTriangle, Loader2, Save, Send} from 'lucide-react';
+import {Loader2, Save, Send} from 'lucide-react';
 import {useState} from 'react';
 import {SubmitApprovalConfirmModal} from '@/modules/crm/documents/components/checklist/SubmitApprovalConfirmModal';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
+import {OpenApprovalsButton, RejectionReasons, canActOn, type RejectionReason} from '@/modules/crm/documents/components/studio/ComparisonActionParts';
 import {hasAuthority} from '@/shared/lib/auth';
-import {date} from '@/shared/lib/format';
 import {PA_COMPARISON_SECTION} from '@liugong/shared';
 import {rejectedPart, reopenCauses} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {ApprovalStepper} from '@/modules/crm/documents/components/checklist/ApprovalStepper';
@@ -59,7 +59,7 @@ export function PaDiffActions() {
     (section ? ['NONE', 'REJECTED', 'REOPENED'].includes(state) : plain ? !plain.submitted : ['NOT_STARTED', 'REJECTED'].includes(approvalStatus));
   const rejectedStep = state === 'REJECTED' ? round?.steps?.find((s: any) => s.status === 'REJECTED' && !s.reopened) : null;
   const rejectionDecision = rejectedStep?.decisions?.find((d: any) => d.decision === 'REJECTED');
-  const reasons: {key: string; title: string; remarks?: string | null; on?: string | null}[] = !rejected
+  const reasons: RejectionReason[] = !rejected
     ? []
     : section
       ? state === 'REOPENED'
@@ -68,6 +68,10 @@ export function PaDiffActions() {
           ? [{key: rejectionDecision.decidedAt, title: `Rejected by ${rejectionDecision.by}`, remarks: rejectionDecision.remarks, on: rejectionDecision.decidedAt}]
           : [{key: 'rejected', title: 'Rejected', remarks: null, on: null}]
       : [{key: 'rejected', title: 'Rejected', remarks: preDoc?.approvalRemarks, on: null}];
+
+  // the approver sees the way to the Approvals tab, the same as on the FAP: the comparison section's round, else the round of the document itself
+  const documentRound: any = (a.approval?.current || []).find((c: any) => c.scope === 'DOCUMENT' && c.documentCode === preDoc?.documentCode);
+  const mayDecide = section ? state === 'OPEN' && canActOn(round) : approvalStatus === 'IN_APPROVAL' && canActOn(documentRound);
 
   if (!comparison || comparison.isCurrent === false) return null;
 
@@ -93,6 +97,7 @@ export function PaDiffActions() {
             <span>Save remarks</span>
           </button>
         )}
+        <OpenApprovalsButton show={mayDecide} />
         {canSubmit && (
           <button
             type="button"
@@ -107,21 +112,7 @@ export function PaDiffActions() {
           </button>
         )}
       </div>
-      {reasons.map(r => {
-        const text = String(r.remarks || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim();
-        return (
-          <div key={r.key} className="ap-rejected fap-submit-reason">
-            <AlertTriangle size={14} />
-            <div>
-              <b>
-                {r.title}
-                {r.on ? ` on ${date(r.on)}` : ''}
-              </b>
-              {text && <p>{text}</p>}
-            </div>
-          </div>
-        );
-      })}
+      <RejectionReasons reasons={reasons} />
       {confirming && (
         <SubmitApprovalConfirmModal
           title="Submit Pre-analysis Document?"
