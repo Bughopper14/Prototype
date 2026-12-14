@@ -23,6 +23,8 @@ import {FapOcrRepository} from '../fap/fap-ocr.repository';
 import {PaOcrRepository} from '../preanalysis/comparison/pa-ocr.repository';
 import {PaScanTracker} from '../preanalysis/comparison/pa-scan-tracker';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
+import {systemValues} from '../fap/fap-diff';
+import {paDocumentSections} from '../preanalysis/comparison/pa-doc-fields';
 import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
 import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.repository';
 import {readPreAnalysisForm} from '../preanalysis/store/form-reader';
@@ -34,7 +36,7 @@ import {ApplicationProfileRepository} from './repositories/application-profile.r
 import {ApplicationsRepository} from './repositories/applications.repository';
 import {MasterIdLookup} from './repositories/master-ids';
 import {MktPicLookup} from './mkt-pic.lookup';
-import {addedAfter, withFileApproval, type Round} from './workflow/file-approval';
+import {addedAfter, comparisonFileSubmittedInRounds, submittedFiles, withFileApproval, type Round} from './workflow/file-approval';
 import {deedFrozen, lockDocument, type FapStage} from './workflow/file-locks';
 import {checklistStatus} from './workflow/checklist-status';
 import {evaluateMandatoryRules} from './workflow/mandatory-check';
@@ -933,10 +935,11 @@ export class ApplicationsService {
     const fapStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'FAP')?.code;
     const fapStageProgress: any = progress.find((p: any) => p.stage_code === fapStageCode);
     const paStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'PRE_ANALYSIS')?.code;
+    const fapDocument = (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT);
     const paDocument = (documentChecks as any[]).find(d => d.documentCode === PA_DOCUMENT);
     const paStageProgress: any = progress.find((p: any) => p.stage_code === paStageCode);
     const paSubmit = await this.paSubmitState(id, raw.templates, paDocument, progress.find((p: any) => p.stage_code === paStageCode));
-    const fapSubmit = await this.fapSubmitState(id, raw.templates, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapStageProgress);
+    const fapSubmit = await this.fapSubmitState(id, raw.templates, fapDocument, fapStageProgress);
     const customer: Record<string, any> = {...(saved?.customer || {}), id: app.business_partner_id};
     const profile = {
       ...(saved?.profile || {}),
@@ -969,6 +972,13 @@ export class ApplicationsService {
       ),
     ]);
     const paStage = {locked: !!Number(paTouchedRows[0]?.is_preanalysis_form_locked), lockedAt: paStageProgress?.submitted_at ?? null, closed: !!paStageProgress?.completed_at};
+    const comparisonLocked = this.comparisonLocked(raw.templates, approval.current, fapDocument, fapSubmit, fapStage.closed);
+    const paComparisonLocked = !!Number(paTouchedRows[0]?.is_preanalysis_form_locked) || this.comparisonLocked(raw.templates, approval.current, paDocument, paSubmit, paStage.closed, PA_PROFILE);
+    const allRounds = [...approval.history, ...approval.current];
+    const [comparisonReviewLocked, paComparisonReviewLocked] = await Promise.all([
+      this.isComparisonFileSubmitted(fapDocument, fapStageCode, allRounds, FAP_PROFILE, comparisonLocked),
+      this.isComparisonFileSubmitted(paDocument, paStageCode, allRounds, PA_PROFILE, paComparisonLocked),
+    ]);
     const hasAnyWork =
       progress.some((p: any) => p.updated_by != null || p.is_locked || p.submitted_at || p.completed_at) ||
       documentsWithApproval.some((d: any) => (d.files || []).length > 0 || (d.approvalStatus && d.approvalStatus !== 'NOT_STARTED')) ||
@@ -1016,8 +1026,9 @@ export class ApplicationsService {
       fapFormLocked: !!Number(app.is_fap_form_locked),
       // once approved nothing new goes to the Document Comparison or Legal either
       fapStageApproved: fapStage.closed,
-      comparisonApproval: this.comparisonApproval(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT)),
-      comparisonLocked: this.comparisonLocked(raw.templates, approval.current, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapSubmit, fapStage.closed),
+      comparisonApproval: this.comparisonApproval(raw.templates, approval.current, fapDocument),
+      comparisonLocked,
+      comparisonReviewLocked,
       paComparisonApproval: this.comparisonApproval(raw.templates, approval.current, paDocument, PA_PROFILE),
       mktPic: app.mkt_pic_id ? {id: Number(app.mkt_pic_id), ...(picUser ?? {name: '', username: ''})} : null,
       createdBy: await userName(app.created_by),
@@ -1034,7 +1045,8 @@ export class ApplicationsService {
       // the Pre-analysis stage is submitted (a rejection opens it again) / approved: no new signed paper then, the same as the FAP
       paFormLocked: paStage.locked,
       paStageApproved: paStage.closed,
-      paComparisonLocked: !!Number(paTouchedRows[0]?.is_preanalysis_form_locked) || this.comparisonLocked(raw.templates, approval.current, paDocument, paSubmit, paStage.closed, PA_PROFILE),
+      paComparisonLocked,
+      paComparisonReviewLocked,
       // what was submitted is locked: each file says whether it can still be removed, the document whether its file can be replaced
       documentChecks: this.withoutFileNotApproved(
         this.fileApprovals(
@@ -1847,6 +1859,25 @@ export class ApplicationsService {
     return fap?.approvalStatus === 'IN_APPROVAL' || fap?.approvalStatus === 'APPROVED';
   }
 
+  /**
+   * True when the current signed file's Re-scan OCR and verification remarks are permanently locked because that file has already been
+   * submitted (even if rejected later — only uploading a new file starts an unlocked comparison).
+   */
+  private async isComparisonFileSubmitted(
+    doc: any,
+    stageCode: string | undefined,
+    rounds: any[],
+    profile: ComparisonProfile,
+    locked: boolean,
+  ): Promise<boolean> {
+    if (locked) return true;
+    const files: any[] = doc?.files || [];
+    const file = files.find(f => f.isCurrent) || files[files.length - 1];
+    if (!file?.id) return false;
+    if (comparisonFileSubmittedInRounds(doc, profile.section, stageCode, rounds)) return true;
+    return this.documents.wasSubmitted(this.db.pool, file.id);
+  }
+
   /** A document linked to a form or section shows that approval only once it has a file: nothing is approved for a document that is not there. */
   private withoutFileNotApproved(documents: any[]) {
     return documents.map(d => {
@@ -2254,7 +2285,11 @@ export class ApplicationsService {
       ensure(await this.paScans.settle(id, 20_000), 'The signed Pre-analysis is still being read. Try again in a moment.', 409, undefined, 'LOCKED');
     let pending: AppStep[] = [];
     // What this stage still lacks (its required fields, mandatory documents, and the deeds when they belong to it), read before the transaction
-    const gaps = await this.approvalGaps(id, app0, stage.code);
+    const gaps: {target: string; label: string; detail?: string}[] = [
+      ...(await this.approvalGaps(id, app0, stage.code)),
+      // read before the transaction: the read of the form as it is now locks the application row in a transaction of its own
+      ...(await this.comparisonStaleGaps(id, stage.formCode, stage.code, actor)).map(({message: _m, ...g}) => g),
+    ];
     // The FAP number is no longer a precondition of any stage. Submitting the stage that shows the FAP form makes the number when the application has none yet
     // (the frozen FAP needs one); it can also be generated earlier with the button of the FAP form.
     // ... but only when nothing else stops this submit (a refused submit must not use up a number)
@@ -2937,7 +2972,9 @@ export class ApplicationsService {
     const checkData = await this.collectStageCheckData(id, app, stageCode);
     // and what still waits for its approval (a document or missing deed already listed is not listed twice)
     const waiting = await this.submitBlockers(this.db.pool, id, app.workflow_freeze_id, stageCode);
-    const merged = this.mergeSubmitBlockers(checkData.gaps, waiting);
+    // a Document Comparison that is not up to date with the form stops the submit until a newly signed document is uploaded (2026-12-15)
+    const stale = await this.comparisonStaleGaps(id, cfg.stageByCode.get(stageCode)!.formCode, stageCode, actor);
+    const merged = this.mergeSubmitBlockers([...checkData.gaps, ...stale.map(({message: _m, ...g}) => g)], waiting);
     const [comparisonStale, fapHasOwnApproval, paComparisonStale, paHasOwnApproval] = await Promise.all([
       this.documents.comparisonStale(this.db.pool, id),
       this.fapHasOwnApproval(this.db.pool, app.workflow_freeze_id),
@@ -2956,7 +2993,50 @@ export class ApplicationsService {
       mergedGapsCount: merged.length,
       legalRuleGaps: checkData.gaps.filter((g): g is RuleGap => g.target === 'LEGAL' && 'ruleCode' in g),
     });
-    return {missing: merged, progress};
+    return {missing: merged, progress, notices: stale.map(g => ({label: g.label, detail: g.message}))};
+  }
+
+  /**
+   * A Document Comparison that is not up to date: what it compares (the values the comparison screen lists: for the FAP the named fields and
+   * the cells of the form, for the Pre-analysis the printed pieces) is no longer what the form says. Read from the form as it is now (frozen in
+   * a transaction that is rolled back) and from the form the current signed file was compared with. Only a newly signed upload clears it.
+   */
+  private async comparisonStaleGaps(id: string, formCode: string | null | undefined, stageCode: string, actor?: Actor): Promise<{target: string; label: string; detail: string; message: string}[]> {
+    const profile = COMPARISON_PROFILES.find(p => p.screen === screenOfForm(formCode));
+    if (!profile) return [];
+    try {
+      const {file} = await this.documents.currentFapFile(id, profile.document);
+      if (!file?.id) return [];
+      const who = actor ?? {};
+      let was: string | null;
+      let now: string | null;
+      if (profile.key === 'fap') {
+        const values = (f: any) => (f ? JSON.stringify([...systemValues(f).map(x => [x.key, x.value]), ...((f.sheet || []) as any[]).map(x => [x.key, x.value])]) : null);
+        const before = await this.freezes.formOf(file.id);
+        if (!before) return [];
+        was = values(before);
+        now = values(await this.freezes.liveForm(id, stageCode, who));
+      } else {
+        const values = (f: any) =>
+          f ? JSON.stringify(paDocumentSections(f.form, f.names).flatMap(s => s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed' && p.kind !== 'image').map(p => [p.key, p.text.trim()]))) : null;
+        const before = await this.paFreeze.formOf(file.id);
+        if (!before) return [];
+        was = values(before);
+        now = values(await this.paFreeze.liveForm(id, stageCode, who));
+      }
+      if (!now || was === now) return [];
+      return [
+        {
+          target: 'DOCUMENTS',
+          label: profile.label,
+          detail: `Not up to date with the ${profile.documentName} form: upload the newly signed ${profile.documentName}`,
+          message: `The ${profile.documentName} form was changed after the signed ${profile.documentName} was uploaded. Upload the newly signed ${profile.documentName} and have its comparison approved before submitting.`,
+        },
+      ];
+    } catch (e) {
+      console.error('Comparison check failed:', (e as Error).message);
+      return [];
+    }
   }
 
   /** What would stop the final approval right now: the same list the last Approve refuses with. */

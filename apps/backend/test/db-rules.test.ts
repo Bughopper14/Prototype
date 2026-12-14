@@ -73,7 +73,10 @@ describe('checklist: removing a default document (BE-2)', () => {
       );
       assert.equal(after.length, 0, 'the removed document is not on the checklist');
       // taking the customisation back puts it on the checklist again
-      const [[ov]] = await conn.query<any[]>('SELECT id FROM crm_application_document_overrides WHERE application_id=? AND action=? AND is_active=1', [r.application_id, 'REMOVE']);
+      const [[ov]] = await conn.query<any[]>(
+        'SELECT id FROM crm_application_document_overrides WHERE application_id=? AND stage_code=? AND document_code=? AND action=? AND is_active=1',
+        [r.application_id, r.stage_code, r.document_code, 'REMOVE'],
+      );
       await documents.cancelOverride(conn, r.application_id, r.workflow_freeze_id, ov.id, null);
       const [back] = await conn.query<any[]>(
         'SELECT id FROM crm_application_document_checklists WHERE application_id=? AND stage_code=? AND document_code=?',

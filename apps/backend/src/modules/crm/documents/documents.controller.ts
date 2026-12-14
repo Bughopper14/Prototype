@@ -90,7 +90,8 @@ export class DocumentsController {
     // a file can be taken back by anyone as long as it was not submitted: a submitted or approved one is locked for everyone
     if (
       (current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked)) ||
-      submittedFiles(current.documentChecks || []).has(fileId)
+      submittedFiles(current.documentChecks || []).has(fileId) ||
+      (await this.documents.wasSubmitted(this.db.pool, fileId))
     ) {
       throw new Problem(409, 'The file is submitted or approved, so it cannot be deleted.', [], undefined, 'LOCKED');
     }

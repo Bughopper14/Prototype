@@ -58,3 +58,28 @@ export function submittedFiles(documents: any[]): Set<string> {
         out.add(f.id);
   return out;
 }
+
+/**
+ * True when the current active file of a signed document (FAP or Pre-analysis) was already submitted in an approval round
+ * (its document approval, comparison section approval, or stage approval), even if that round was later rejected.
+ */
+export function comparisonFileSubmittedInRounds(
+  doc: any,
+  sectionCode: string,
+  stageCode: string | undefined,
+  rounds: (Round & {scope?: string; checklistId?: string | null; sectionCode?: string | null; stageCode?: string | null})[],
+): boolean {
+  const files: any[] = doc?.files || [];
+  const file = files.find(f => f.isCurrent) || files[files.length - 1];
+  if (!file?.id) return false;
+  if (submittedFiles([doc]).has(file.id)) return true;
+  const uploadedAt = ms(file.createdAt);
+  if (Number.isNaN(uploadedAt)) return false;
+  return rounds.some(
+    r =>
+      roundStart(r) >= uploadedAt &&
+      ((r.scope === 'DOCUMENT' && r.checklistId === doc.id) ||
+        (r.scope === 'SECTION' && r.sectionCode === sectionCode && !r.subjectId) ||
+        (!!stageCode && r.scope === 'STAGE' && r.stageCode === stageCode)),
+  );
+}

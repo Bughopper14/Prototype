@@ -7,8 +7,11 @@ import {ensure} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {notifyUsers} from '../activity/notifications';
+import {holdersOf} from '../activity/users/recipients';
 import {ApplicationsRepository} from '../applications/repositories/applications.repository';
 import {assertCanViewApplication} from '../applications/application-visibility';
+import {ApprovalsService} from '../approvals/approvals.service';
+import {ApprovalsRepository} from '../approvals/approvals.repository';
 import {WorkflowConfigRepository} from '../applications/workflow/workflow-config.repository';
 import {WorkflowsService} from '../workflows/workflows.service';
 import {DocumentsRepository} from './documents.repository';
@@ -34,7 +37,21 @@ export class DocumentOverridesService {
     private readonly documents: DocumentsRepository,
     private readonly workflowRepo: WorkflowConfigRepository,
     private readonly workflows: WorkflowsService,
+    private readonly approvals: ApprovalsService,
+    private readonly approvalSteps: ApprovalsRepository,
   ) {}
+
+  /**
+   * Who may change the checklist of an application: Marketing (CRM_DOCUMENT_MANAGE), or an approver while a step of this
+   * application waits for their decision (they can request a document, or take one off with a reason). Returns true for the approver.
+   */
+  private async assertMayChange(app: {id: string; workflow_freeze_id: string}, actor: Actor) {
+    if ((actor.authorities || []).includes('CRM_DOCUMENT_MANAGE')) return false;
+    const wf = await this.workflowRepo.load(app.workflow_freeze_id);
+    const view = await this.approvals.view(app.id, app.workflow_freeze_id, actor, undefined, g => wf.stages.filter(x => x.groupCode === g).map(x => x.code));
+    ensure(view.actionable, 'Only Marketing, or an approver while a step of this application waits for them, can change its documents.', 403);
+    return true;
+  }
 
   async options(applicationId: string, actor?: Actor) {
     const app = await this.apps.get(applicationId);
@@ -55,6 +72,7 @@ export class DocumentOverridesService {
     const app = await this.apps.get(applicationId);
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
+    const byApprover = await this.assertMayChange(app, actor);
     const wf = await this.workflowRepo.load(app.workflow_freeze_id);
     const stage = wf.stageByCode.get(body.stageCode);
     ensure(stage, 'Stage not found in the workflow of this application', 422);
@@ -90,6 +108,27 @@ export class DocumentOverridesService {
       },
       actor,
     );
+    if (body.action === 'REMOVE') {
+      // Marketing hears of every removal; the approvers of the stage when the document is mandatory or an approver took it off
+      const actorLabel = actor.name || actor.username || 'Team member';
+      const notice = {
+        applicationId: app.id,
+        stageCode: stage.code,
+        type: 'DOCUMENT',
+        action: 'INFO',
+        title: `${saved?.wasMandatory ? 'Mandatory document removed' : 'Document removed from checklist'}: ${name}`,
+        message: `${name} was removed from ${stage.name} by ${actorLabel}. Reason: ${body.reason}`,
+      };
+      const approvers =
+        saved?.wasMandatory || byApprover
+          ? await holdersOf([
+              ...new Set((await this.approvalSteps.templatesOf(wf.id)).filter(t => t.scope === 'STAGE' && t.stageCode === stage.code && !t.isPicMarketing).map(t => t.authorityName)),
+            ])
+          : [];
+      // one notice per person (someone holding several of the stage's authorities gets it once), never to the one who removed it
+      const recipients = [...new Set([app.mkt_pic_id, app.created_by, ...approvers].map(Number).filter(n => Number.isInteger(n) && n > 0))];
+      await notifyUsers(recipients, actor, notice);
+    }
     if (body.action === 'ADD') {
       const actorLabel = actor.name || actor.username || 'Team member';
       const docLabel = body.customName || body.documentCode || body.workflowDocumentCode || 'Document';
@@ -110,6 +149,7 @@ export class DocumentOverridesService {
     const app = await this.apps.get(applicationId);
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
+    await this.assertMayChange(app, actor);
     const [[ov]] = await this.db.pool.query<any[]>(
       `SELECT o.stage_code,o.action,o.custom_name,o.document_code,o.added_by_user_id,COALESCE(o.custom_name,t.name,t2.name,o.document_code) AS name
        FROM ${CRM.applicationDocumentOverrides} o

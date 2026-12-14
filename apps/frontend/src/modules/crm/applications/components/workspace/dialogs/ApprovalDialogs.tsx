@@ -10,6 +10,7 @@ import {ChecklistCustomizeDialog} from '@/modules/crm/documents/components/check
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {SCREEN} from '@/shared/master-data';
+import {comparisonProfileOfSection} from '@liugong/shared';
 import {Modal} from '@/shared/ui/Modal';
 import {ArrowRight, Check, FilePlus2, Loader2, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
@@ -118,6 +119,8 @@ export function ApprovalDecisionDialog() {
   const [kind, setKind] = useState<'APPROVED' | 'REJECTED'>('APPROVED');
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [requesting, setRequesting] = useState(false);
+  /** Mandatory documents of the stages this decision is about that were taken off this application, with the reason. */
+  const [removedMandatory, setRemovedMandatory] = useState<{id: string; name: string; reason: string | null; by: string}[]>([]);
 
   const activeRound = (a.approval?.current || []).find((c: any) => c.steps.some((s: any) => s.id === decision?.stepId));
   const groupRound = activeRound?.scope === 'GROUP' ? activeRound : null;
@@ -140,6 +143,26 @@ export function ApprovalDecisionDialog() {
       .filter((i: any) => i.id);
 
   const stageItems = stageRound ? itemsOf(stageRound.stageCode) : [];
+  /**
+   * The approved Document Comparison of a stage. A stage rejection leaves it approved; a group rejection opens it again with its stage. Either
+   * way Marketing can upload a newly signed document while the stage is open, which starts its comparison again, and the stage submit is
+   * refused while it is not up to date with the form.
+   */
+  const comparisonsOf = (stageCode: string) =>
+    (a.approval?.current || [])
+      .filter((c: any) => c.scope === 'SECTION' && !c.subjectId && c.stageCode === stageCode && c.steps.length > 0 && c.steps.every((st: any) => st.status === 'APPROVED'))
+      .map((c: any) => ({section: c.sectionCode as string, name: String(c.scopeName).replace(/^Section\s+/, ''), document: comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'}));
+  const comparisonInfo = (c: {section: string; name: string; document: string}, reopens: boolean) => (
+    <div key={c.section} className="r1-check-card" style={{cursor: 'default', background: '#f8fafc', ...(reopens ? {padding: '8px 10px', fontSize: 12.5} : {})}}>
+      <span style={{flex: 1}}>
+        {c.name}
+        <span style={{display: 'block', fontSize: 11.5, color: '#64748b', fontWeight: 500}}>
+          {reopens ? `Marketing uploads a newly signed ${c.document} to compare it again.` : `Marketing can upload a newly signed ${c.document} to compare it again.`}
+        </span>
+      </span>
+      <span style={{fontSize: 11.5, color: '#64748b', fontWeight: 500}}>{reopens ? 'Opens again' : 'Stays approved'}</span>
+    </div>
+  );
 
   useEffect(() => {
     if (decision) {
@@ -152,11 +175,25 @@ export function ApprovalDecisionDialog() {
     setReopen(groupStages.map((s: any) => s.stage));
   }, [decision?.stepId, decision?.kind]);
 
+  useEffect(() => {
+    setRemovedMandatory([]);
+    if (!decision?.stepId || !activeRound) return;
+    const stages = groupRound ? groupStages.map((s: any) => s.stage) : [activeRound.stageCode].filter(Boolean);
+    let live = true;
+    api(`/applications/${a.id}/document-options`)
+      .then((o: any) => live && setRemovedMandatory((o?.overrides || []).filter((x: any) => x.action === 'REMOVE' && x.wasMandatory && stages.includes(x.stageCode))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [decision?.stepId, a.id]);
+
   if (!decision) return null;
 
   const reject = kind === 'REJECTED';
   const pickStages = reject && groupStages.length > 0;
-  const canRequestDocuments = hasAuthority(user, 'CRM_DOCUMENT_MANAGE');
+  // Marketing, or the approver this step waits for (the server checks the same)
+  const canRequestDocuments = hasAuthority(user, 'CRM_DOCUMENT_MANAGE') || !!activeRound?.steps.find((s: any) => s.id === decision.stepId)?.canAct;
   const requested = (a.documentChecks || []).filter((d: any) => d.source === 'ADDED');
 
   const close = () => {
@@ -270,6 +307,16 @@ export function ApprovalDecisionDialog() {
         </div>
 
         <div className="r1-modal-body">
+          {removedMandatory.length > 0 && (
+            <div role="note" style={{padding: '10px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fcd34d', fontSize: 12.5, color: '#78350f'}}>
+              {removedMandatory.map(r => (
+                <div key={r.id}>
+                  <strong>Mandatory document removed: {r.name}</strong>
+                  {r.reason ? `, reason: ${r.reason}` : ''} ({r.by})
+                </div>
+              ))}
+            </div>
+          )}
           {reject ? (
             <>
               {/* Reason quick-chips */}
@@ -324,8 +371,9 @@ export function ApprovalDecisionDialog() {
                               {on ? 'Opens again' : 'Stays approved'}
                             </span>
                           </label>
-                          {on && items.length > 0 && (
+                          {on && items.length + comparisonsOf(s.stage).length > 0 && (
                             <div style={{paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 5}}>
+                              {comparisonsOf(s.stage).map((c: any) => comparisonInfo(c, true))}
                               {items.map((i: any) => {
                                 const reopensWithStage = !keep.includes(i.id);
                                 return (
@@ -364,6 +412,7 @@ export function ApprovalDecisionDialog() {
                       <span style={{flex: 1}}>{scopeLabel} Form data</span>
                       <span style={{fontSize: 11.5, color: '#64748b', fontWeight: 500}}>Always reopens</span>
                     </label>
+                    {comparisonsOf(stageRound.stageCode).map((c: any) => comparisonInfo(c, false))}
                     {stageItems.map((i: any) => {
                       const on = also.includes(i.id);
                       return (
@@ -500,6 +549,8 @@ export function SubmitStageDialog() {
   const [modalError, setModalError] = useState('');
   const [checking, setChecking] = useState(false);
   const [checkTick, setCheckTick] = useState(0);
+  /** A Document Comparison that is not up to date with the form: the submit is refused until a newly signed document is uploaded. */
+  const [notices, setNotices] = useState<{label: string; detail: string}[]>([]);
 
   useEffect(() => {
     if (!submitStageCode) return;
@@ -512,6 +563,7 @@ export function SubmitStageDialog() {
     setModalError('');
     const cached = Array.isArray(missingByStage?.[submitStageCode]) ? missingByStage[submitStageCode] : [];
     setGaps(cached);
+    setNotices([]);
     let alive = true;
     setChecking(true);
     api(`/applications/${a.id}/stages/${encodeURIComponent(submitStageCode)}/check`)
@@ -519,6 +571,7 @@ export function SubmitStageDialog() {
         if (!alive) return;
         const list: Gap[] = Array.isArray(r?.missing) ? r.missing : [];
         setGaps(list);
+        setNotices(Array.isArray(r?.notices) ? r.notices : []);
       })
       .catch((e: any) => {
         if (!alive) return;
@@ -615,6 +668,12 @@ export function SubmitStageDialog() {
               <li>You will be notified when it is approved or rejected.</li>
             </ul>
           </div>
+
+          {notices.map(n => (
+            <div key={n.label} role="alert" style={{padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 12.5, color: '#991b1b'}}>
+              <strong>{n.label} is not up to date.</strong> {n.detail}
+            </div>
+          ))}
 
           <div>
             <label htmlFor="r1-submit-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>

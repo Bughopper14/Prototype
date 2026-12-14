@@ -12,6 +12,7 @@ import {PaOcrRepository} from '../src/modules/crm/preanalysis/comparison/pa-ocr.
 import type {PaRow} from '../src/modules/crm/preanalysis/comparison/pa-diff';
 import {newestSignedFileId} from '../src/modules/crm/preanalysis/newest-signed-file';
 import {PreAnalysisFreezeRepository} from '../src/modules/crm/preanalysis/pre-analysis-freeze.repository';
+import {DocumentsRepository} from '../src/modules/crm/documents/documents.repository';
 
 let up = false;
 before(async () => {
@@ -175,6 +176,23 @@ describe('Pre-analysis comparison storage', () => {
       await ocr.saveResult(file.application_id, file.id, [row('x')], null as any, 1, true);
       assert.equal(await ocr.saveRemarks(file.application_id, file.id, '<p>x</p><script>alert(1)</script>', null as any), true);
       assert.equal((await ocr.read(file.application_id, file.id))?.remarks, '<p>x</p>');
+    });
+  });
+
+  it('refuses remarks edits once the review is closed (APPROVED) and marks the file as submitted', async t => {
+    const file = up ? await signedFile() : undefined;
+    if (!file) return t.skip('database not reachable or no signed Pre-analysis file');
+    await rolledBack(async (conn, db) => {
+      const ocr = new PaOcrRepository(db);
+      const docs = new DocumentsRepository(db);
+      await noComparison(conn, file.id);
+      await conn.query('UPDATE crm_preanalysis_forms SET is_preanalysis_form_locked=0,updated_at=updated_at WHERE application_id=?', [file.application_id]);
+      await ocr.saveResult(file.application_id, file.id, [row('x')], null as any, 1);
+      await ocr.saveRemarks(file.application_id, file.id, '<p>initial</p>', null as any);
+      await ocr.close(file.application_id, file.id, undefined, null as any);
+      assert.equal(await ocr.saveRemarks(file.application_id, file.id, '<p>changed</p>', null as any), false);
+      assert.equal((await ocr.read(file.application_id, file.id))?.remarks, '<p>initial</p>');
+      assert.equal(await docs.wasSubmitted(conn, file.id), true);
     });
   });
 });

@@ -100,7 +100,7 @@ export function FapDiffActions() {
         <div className="doc-chk-status-sub">{detail}</div>
       </div>
       <div className="fap-submit-bar-actions">
-        {!a.comparisonLocked && canEditComparison && (
+        {!a.comparisonLocked && !a.comparisonReviewLocked && canEditComparison && (
           <button
             type="button"
             className="doc-inspect-btn"

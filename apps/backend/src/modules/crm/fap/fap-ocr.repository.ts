@@ -120,7 +120,7 @@ export class FapOcrRepository {
 
   async saveRemarks(applicationId: string, fileId: string, remarks: string, by: UserId) {
     await this.db.pool.execute(
-      `UPDATE ${CRM.fapDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=?`,
+      `UPDATE ${CRM.fapDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=? AND comparison_status<>'APPROVED'`,
       [cleanRichText(remarks), by, applicationId, fileId],
     );
   }

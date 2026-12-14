@@ -121,7 +121,7 @@ export class PaOcrRepository {
   /** Saves the remarks of a file's comparison; false when the file has no comparison (nothing was scanned yet), so nothing was stored. */
   async saveRemarks(applicationId: string, fileId: string, remarks: string, by: UserId): Promise<boolean> {
     const [done] = await this.db.pool.execute<any>(
-      `UPDATE ${CRM.preanalysisDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=?`,
+      `UPDATE ${CRM.preanalysisDocumentOcrComparisons} SET remarks=?,updated_by=?,updated_at=updated_at WHERE application_id=? AND document_file_id=? AND comparison_status<>'APPROVED'`,
       [cleanRichText(remarks), by, applicationId, fileId],
     );
     return Number(done.affectedRows) > 0;

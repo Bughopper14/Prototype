@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 import {lockDocument} from '../src/modules/crm/applications/workflow/file-locks';
+import {comparisonFileSubmittedInRounds} from '../src/modules/crm/applications/workflow/file-approval';
 
 const doc = (over: any = {}) => ({files: [{id: 'f1', createdAt: '2026-12-01T10:00:00Z', approvalStatus: null}], ...over});
 const submitted = {locked: true, lockedAt: '2026-12-02T10:00:00Z', closed: false};
@@ -30,5 +31,51 @@ describe('addLocked when the stage is submitted', () => {
   });
   it('a document without a stage state (nothing known) stays open', () => {
     assert.equal(lockDocument(doc(), {ownApproval: false, stageSubmittedAt: []}).addLocked, false);
+  });
+});
+
+describe('comparisonFileSubmittedInRounds (Re-scan OCR and remarks lock)', () => {
+  const fileAt = (id: string, createdAt: string) => ({id, isCurrent: true, createdAt});
+  const roundAt = (scope: string, startedAt: string, extra: Record<string, any> = {}) => ({
+    scope,
+    ...extra,
+    steps: [{code: 'L1', status: 'REJECTED', startedAt}],
+  });
+
+  it('stays false before any round covers the uploaded file', () => {
+    const d = {id: 'chk-1', files: [fileAt('f1', '2026-12-01T10:00:00Z')]};
+    assert.equal(comparisonFileSubmittedInRounds(d, 'DOCUMENT-COMPARISON', 'FAP-STAGE', []), false);
+  });
+
+  it('locks once a comparison section, document, or stage round started on the file, even if rejected', () => {
+    const f1 = fileAt('f1', '2026-12-01T10:00:00Z');
+    assert.equal(
+      comparisonFileSubmittedInRounds({id: 'chk-1', files: [f1]}, 'DOCUMENT-COMPARISON', 'FAP-STAGE', [
+        roundAt('SECTION', '2026-12-01T10:05:00Z', {sectionCode: 'DOCUMENT-COMPARISON'}),
+      ]),
+      true,
+    );
+    assert.equal(
+      comparisonFileSubmittedInRounds({id: 'chk-1', files: [f1]}, 'PA-DOCUMENT-COMPARISON', 'PRE-ANALYSIS', [
+        roundAt('DOCUMENT', '2026-12-01T10:05:00Z', {checklistId: 'chk-1'}),
+      ]),
+      true,
+    );
+    assert.equal(
+      comparisonFileSubmittedInRounds({id: 'chk-1', files: [f1]}, 'PA-DOCUMENT-COMPARISON', 'PRE-ANALYSIS', [
+        roundAt('STAGE', '2026-12-01T10:05:00Z', {stageCode: 'PRE-ANALYSIS'}),
+      ]),
+      true,
+    );
+  });
+
+  it('unlocks again as soon as a newer file is uploaded after the rejected round', () => {
+    const f2 = fileAt('f2', '2026-12-01T10:10:00Z');
+    assert.equal(
+      comparisonFileSubmittedInRounds({id: 'chk-1', files: [f2]}, 'DOCUMENT-COMPARISON', 'FAP-STAGE', [
+        roundAt('SECTION', '2026-12-01T10:05:00Z', {sectionCode: 'DOCUMENT-COMPARISON'}),
+      ]),
+      false,
+    );
   });
 });

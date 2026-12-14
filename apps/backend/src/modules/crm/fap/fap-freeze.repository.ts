@@ -593,11 +593,28 @@ export class FapFreezeRepository {
    * uploaded, else the first one made while it was the current file. Null when the file has none.
    */
   async formOf(fileId: string) {
-    const q = async (sql: string, args: unknown[]) => (await this.db.pool.query<any[]>(sql, args))[0];
-    const [h] = await q(
-      `SELECT * FROM ${CRM.frozenFapApplications} WHERE uploaded_fap_file_id=? ORDER BY status_code_at_freeze='UPLOADED' DESC, freeze_version LIMIT 1`,
-      [fileId],
-    );
+    return this.readForm(this.db.pool, `uploaded_fap_file_id=? ORDER BY status_code_at_freeze='UPLOADED' DESC, freeze_version LIMIT 1`, fileId);
+  }
+
+  /**
+   * The FAP form as it is now, in the same shape as formOf (what a signed FAP is compared with): frozen inside a transaction that is
+   * always rolled back, so nothing is kept.
+   */
+  async liveForm(applicationId: string, stageCode: string, actor: FreezeActor) {
+    const conn = await this.db.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const {freezeId} = await this.freeze(conn, applicationId, stageCode, actor, 'UPLOADED');
+      return await this.readForm(conn, 'id=? LIMIT 1', freezeId);
+    } finally {
+      await conn.rollback().catch(() => undefined);
+      conn.release();
+    }
+  }
+
+  private async readForm(conn: Conn, where: string, arg: string) {
+    const q = async (sql: string, args: unknown[]) => (await conn.query<any[]>(sql, args))[0];
+    const [h] = await q(`SELECT * FROM ${CRM.frozenFapApplications} WHERE ${where}`, [arg]);
     if (!h) return null;
     const day = (v: any) => (v ? businessToday(new Date(v)) : '');
     const amount = (v: any) => (v === null || v === undefined ? '' : String(v).replace(/\.0+$/, ''));

@@ -166,13 +166,25 @@ export class DocumentUploadService {
         const targetRow =
           row || (code === DEED_DOCUMENT || code === FAP_DOCUMENT_CODE || code === PA_DOCUMENT ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
         const targetKey = targetRow?.id || String(req.body.checklistId || req.body.documentCode || '');
+        const submitted = isSingleDoc ? submittedFiles(current.documentChecks || []) : undefined;
+        if (submitted) {
+          for (const [docCode, locked] of [
+            [FAP_DOCUMENT_CODE, current.comparisonReviewLocked],
+            [PA_DOCUMENT, current.paComparisonReviewLocked],
+          ] as const) {
+            if (!locked) continue;
+            const doc = (current.documentChecks as any[]).find(d => String(d.documentCode).toUpperCase() === docCode);
+            const cur = doc?.files?.find((x: any) => x.isCurrent) || doc?.files?.[doc.files.length - 1];
+            if (cur?.id) submitted.add(cur.id);
+          }
+        }
         const added = await this.documents.addFile(
           conn,
           id,
           targetKey,
           {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
           by,
-          isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted: submittedFiles(current.documentChecks || [])} : undefined,
+          isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted} : undefined,
         );
         // a signed FAP or Pre-analysis: the form it is compared with is frozen with the file, in this transaction
         await this.signed.freezeUpload(conn, added.documentCode, id, current, req.actor, added.id);
