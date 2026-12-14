@@ -1,5 +1,5 @@
 import {Injectable, Logger} from '@nestjs/common';
-import {UPLOAD_FIELD, screenOfForm} from '@liugong/shared';
+import {UPLOAD_FIELD} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem, ensure} from '../../../core/domain';
@@ -10,12 +10,12 @@ import {ApplicationsService} from '../applications/applications.service';
 import {DEED_DOCUMENT, NPWP_COMPANY_KIND, PA_DOCUMENT} from '../applications/constants';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FapComparisonService} from '../fap/fap-comparison.service';
-import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
 import {userId} from '../../../core/db/user-id';
 import {validateUploadedDocumentFile} from './document-file-validation';
 import {allowedUploadTypes} from './upload-file-types';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
+import {SignedDocumentFreeze} from './signed-document-freeze';
 
 export type UploadScreen = 'CHECKLIST' | 'COMPARISON' | 'PA_COMPARISON' | 'LEGAL';
 
@@ -30,8 +30,8 @@ export class DocumentUploadService {
     private readonly documents: DocumentsRepository,
     private readonly comparisons: FapComparisonService,
     private readonly storage: StorageService,
-    private readonly freezes: FapFreezeRepository,
     private readonly paComparisons: PaComparisonService,
+    private readonly signed: SignedDocumentFreeze,
   ) {}
 
   /** The result of `work` when it comes within 6 seconds, else `fallback`; a failure of `work` also gives `fallback`. The timer is cleared, so none stays alive. */
@@ -160,7 +160,6 @@ export class DocumentUploadService {
     const storagePath = stored.key;
     const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || checklistCode === PA_DOCUMENT;
-    const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
     let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]; binMoves: {id: string; storagePath: string}[]};
     try {
       saved = await this.db.transaction(async conn => {
@@ -175,10 +174,8 @@ export class DocumentUploadService {
           by,
           isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted: submittedFiles(current.documentChecks || [])} : undefined,
         );
-        if (added.documentCode === FAP_DOCUMENT_CODE) {
-          // Freeze the FAP form atomically with the new file so concurrent edits cannot slip in between.
-          await this.freezes.freeze(conn, id, fapStage, req.actor, 'UPLOADED');
-        }
+        // a signed FAP or Pre-analysis: the form it is compared with is frozen with the file, in this transaction
+        await this.signed.freezeUpload(conn, added.documentCode, id, current, req.actor, added.id);
         return added;
       });
     } catch (e) {
@@ -192,17 +189,12 @@ export class DocumentUploadService {
     // the signed file it replaced was never submitted: its comparison and its upload snapshot go with it (the activity log keeps what happened)
     for (const old of saved.removed) {
       try {
-        if (saved.documentCode === PA_DOCUMENT) {
-          await this.paComparisons.forget(old);
-          continue;
-        }
-        await this.comparisons.forget(old);
-        await this.freezes.dropUploaded(old);
+        await this.signed.forget(old);
       } catch (e) {
         this.logger.error(`The comparison of the replaced file ${old} could not be removed: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    // the Pre-analysis is frozen and compared from the moment the file is saved (in the background: the freeze reads the form as it is now)
+    // the Pre-analysis is compared from the moment the file is saved, in the background (its form was frozen with the file)
     const paStarted = saved.documentCode === PA_DOCUMENT ? this.paComparisons.begin(id, req.actor, saved.id, preExtractedPa) : null;
 
     // the audit entries and the restart of the stage approval are logged when they fail: the file is saved, the answer must say so

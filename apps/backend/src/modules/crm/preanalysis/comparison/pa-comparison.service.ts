@@ -98,7 +98,8 @@ export class PaComparisonService {
     const task = this.scans.track(
       id,
       (async () => {
-        if (!(await this.freezeForUpload(id, actor, fileId))) return null;
+        // the upload froze the form with the file (SignedDocumentFreeze); a file saved without that snapshot is frozen now
+        if (!(await this.freezes.formOf(fileId)) && !(await this.freezeForUpload(id, actor, fileId))) return null;
         return this.run(id, actor, fileId, preExtracted);
       })(),
     );
@@ -315,6 +316,5 @@ export class PaComparisonService {
   async forget(fileId: string) {
     this.frozenCache.delete(fileId);
     await this.ocr.clear(fileId);
-    await this.freezes.dropUploaded(fileId);
   }
 }

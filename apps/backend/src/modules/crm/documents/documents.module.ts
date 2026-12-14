@@ -4,6 +4,7 @@ import {FapModule} from '../fap/fap.module';
 import {PreAnalysisModule} from '../preanalysis/pre-analysis.module';
 import {DocumentDeskRepository} from './document-desk.repository';
 import {DocumentUploadService} from './document-upload.service';
+import {SignedDocumentFreeze} from './signed-document-freeze';
 import {DocumentsController} from './documents.controller';
 import {StoredDocumentsController} from './stored-documents.controller';
 
@@ -11,6 +12,6 @@ import {StoredDocumentsController} from './stored-documents.controller';
 @Module({
   imports: [ApplicationsModule, FapModule, PreAnalysisModule],
   controllers: [DocumentsController, StoredDocumentsController],
-  providers: [DocumentUploadService, DocumentDeskRepository],
+  providers: [DocumentUploadService, DocumentDeskRepository, SignedDocumentFreeze],
 })
 export class DocumentsModule {}
