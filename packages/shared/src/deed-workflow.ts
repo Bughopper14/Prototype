@@ -157,31 +157,7 @@ export function mergeLegal(previous: any, incoming: any) {
       'A deed in approval or already approved cannot be deleted. Make a change and submit it again.',
       409,
     );
-  // one number, one deed: the form says so, and the server too (two open tabs must not store the same deed twice)
-  const seen = new Set<string>();
-  for (const d of deeds) {
-    const no = String(d.deedNumber ?? '').trim().toLowerCase();
-    if (!no) continue;
-    assert(!seen.has(no), `Deed number ${String(d.deedNumber).trim()} is already used by another deed in this application.`, 422);
-    seen.add(no);
-  }
-  const est = deeds.find((d: any) => d.type === 'establishment');
-  if (est?.deedDate) {
-    const estDate = normDate(est.deedDate);
-    if (estDate) {
-      for (const d of deeds) {
-        if (d.type === 'amendment' && d.deedDate) {
-          const amdDate = normDate(d.deedDate);
-          if (amdDate) {
-            assert(
-              amdDate >= estDate,
-              `The date of the amendment deed (${d.deedDate}) cannot be before the date of the establishment deed (${est.deedDate}).`,
-            );
-          }
-        }
-      }
-    }
-  }
+  // a repeated deed number and an amendment dated before the establishment deed are refused by business rules (Master Data), not here
   return {...incoming, deeds};
 }
 /**
