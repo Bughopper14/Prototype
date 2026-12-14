@@ -18,6 +18,4 @@ export const USER_TABLES = {
   applications: `${USER_MANAGEMENT}applications`,
   session_logs: `${USER_MANAGEMENT}session_logs`,
   audit_logs: `${USER_MANAGEMENT}audit_logs`,
-  vapid_keys: `${USER_MANAGEMENT}vapid_keys`,
-  web_push_subscriptions: `${USER_MANAGEMENT}web_push_subscriptions`,
 } as const;

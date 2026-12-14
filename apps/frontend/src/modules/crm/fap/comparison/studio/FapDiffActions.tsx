@@ -20,6 +20,8 @@ const SECTION = COMPARISON_SECTION;
 export function FapDiffActions() {
   const {a, busy, fapComparison, setFapComparison, handleSaveFapRemarks, remarksSaveStatus} = useDocumentsStudioContext();
   const {user, onChange, notify} = useWorkspace();
+  // Re-scan and Save remarks need the same authority as the server (CRM_LEGAL_EDIT)
+  const canEditComparison = hasAuthority(user, 'CRM_LEGAL_EDIT');
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -98,7 +100,7 @@ export function FapDiffActions() {
         <div className="doc-chk-status-sub">{detail}</div>
       </div>
       <div className="fap-submit-bar-actions">
-        {!a.comparisonLocked && (
+        {!a.comparisonLocked && canEditComparison && (
           <button
             type="button"
             className="doc-inspect-btn"

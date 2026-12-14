@@ -709,9 +709,10 @@ export class DocumentsRepository {
   }
 
   /** Stores the worked-out status of checklist rows; it is not a change someone made, so updated_at stays. */
-  async saveStatuses(applicationId: string, docs: {id: string; status: string}[]) {
+  async saveStatuses(applicationId: string, docs: {id: string; status: string}[], conn?: Conn) {
+    const db = conn ?? this.db.pool;
     for (const d of docs)
-      await this.db.pool.execute(
+      await db.execute(
         `UPDATE ${CRM.applicationDocumentChecklists} SET status=?,updated_at=updated_at WHERE id=? AND application_id=? AND status<>?`,
         [d.status, d.id, applicationId, d.status],
       );
@@ -842,22 +843,24 @@ export class DocumentsRepository {
    * FAP checklist rows whose own approval is done while the Document Comparison approval still decides, keyed by checklist id: what the lists show
    * instead of APPROVED (the same rule as the application detail).
    */
-  async comparisonHolds(): Promise<Map<string, 'WAITING_COMPARISON' | 'REJECTED'>> {
+  async comparisonHolds(appIds?: string[]): Promise<Map<string, 'WAITING_COMPARISON' | 'REJECTED'>> {
+    if (appIds !== undefined && !appIds.length) return new Map();
     const holds = new Map<string, 'WAITING_COMPARISON' | 'REJECTED'>();
-    for (const profile of COMPARISON_PROFILES) for (const [id, hold] of await this.comparisonHoldsOf(profile.document, profile.section)) holds.set(id, hold);
+    for (const profile of COMPARISON_PROFILES) for (const [id, hold] of await this.comparisonHoldsOf(profile.document, profile.section, appIds)) holds.set(id, hold);
     return holds;
   }
 
-  private async comparisonHoldsOf(document: string, section: string): Promise<Map<string, 'WAITING_COMPARISON' | 'REJECTED'>> {
+  private async comparisonHoldsOf(document: string, section: string, appIds?: string[]): Promise<Map<string, 'WAITING_COMPARISON' | 'REJECTED'>> {
+    const filter = appIds?.length ? ' AND c.application_id IN (?)' : '';
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT c.id,s.round_no,s.status,s.decision,s.started_at,
               (SELECT MAX(f.uploaded_at) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS uploaded_at
        FROM ${CRM.applicationDocumentChecklists} c
        LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code='${section}'
-       WHERE c.document_code=? AND c.approval_status='APPROVED'
+       WHERE c.document_code=? AND c.approval_status='APPROVED'${filter}
          AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='DOCUMENT' AND a.document_code=c.document_code)
          AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code='${section}')`,
-      [document],
+      appIds?.length ? [document, appIds] : [document],
     );
     const byRow = new Map<string, any[]>();
     for (const r of rows) byRow.set(r.id, [...(byRow.get(r.id) || []), r]);
@@ -874,10 +877,13 @@ export class DocumentsRepository {
   }
 
   /** Approved and total checklist rows per application (application list). */
-  async counts(): Promise<Map<string, {approved: number; total: number}>> {
+  async counts(appIds?: string[]): Promise<Map<string, {approved: number; total: number}>> {
+    if (appIds !== undefined && !appIds.length) return new Map();
+    const filter = appIds?.length ? ' WHERE application_id IN (?)' : '';
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT application_id,SUM(approval_status='APPROVED') AS approved,COUNT(*) AS total
-       FROM ${CRM.applicationDocumentChecklists} GROUP BY application_id`,
+       FROM ${CRM.applicationDocumentChecklists}${filter} GROUP BY application_id`,
+      appIds?.length ? [appIds] : [],
     );
     return new Map(rows.map(r => [r.application_id, {approved: Number(r.approved), total: Number(r.total)}]));
   }

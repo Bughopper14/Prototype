@@ -1,6 +1,6 @@
 /** Pulls province / city / district / village out of the NIB address text. */
 import {cleanWilayahStr, matchWilayahName, normalizeWilayahInput, stripWilayahPrefix} from '@/shared/master-data';
-import {emptyMasterCatalog, type MasterCatalog} from '@liugong/shared';
+import {emptyMasterCatalog, extractStreetAddress, type MasterCatalog} from '@liugong/shared';
 
 const WILAYAH_ABBR: Record<string, string> = {
   kby: 'Kebayoran',
@@ -327,63 +327,6 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
   if (result.village) result.village = normalizeWilayahInput(result.village);
 
   return result;
-}
-
-export function extractStreetAddress(
-  fullAddress: string,
-  wilayah: {village?: string; district?: string; city?: string; province?: string} = {},
-): string {
-  if (!fullAddress) return '';
-  const cleanFull = fullAddress.trim();
-
-  // 1. If there's an explicit split before RT/RW, Kelurahan, Kecamatan, Kota/Kab, Prov, Kode Pos
-  const keywordRegex =
-    /(?:,|\n|\r|\s)+?(?:desa[/\s]*kelurahan|kelurahan|kel\.|kel\b|desa|ds\.|ds\b|kecamatan|kec\.|kec\b|rt[/\s.:]*\d|rw[/\s.:]*\d|(?:rt|rw)\b|kabupaten\/kota|kota\/kabupaten|kabupaten|kota\s*adm(?:inistrasi)?\.?|kota|kot\.|kot\b|kodya\b|kab\.|kab\b|provinsi|propinsi|prov\.|prov\b|prop\.|prop\b|kode\s*pos|\b\d{5}\b)/i;
-  const splitted = cleanFull.split(keywordRegex);
-  if (splitted.length > 1 && splitted[0].trim().length >= 3) {
-    const street = splitted[0]
-      .trim()
-      .replace(/^[:,\s.\-–—=]+/, '')
-      .replace(/[,.\s\-]+$/, '')
-      .trim();
-    if (street) return street;
-  }
-
-  // 2. Segment by comma / newline and stop at first segment matching a known wilayah or region pattern
-  const segments = cleanFull.split(/[,;\n\r]+/);
-  if (segments.length > 1) {
-    const keepSegments: string[] = [];
-    const targets = [wilayah.village, wilayah.district, wilayah.city, wilayah.province]
-      .filter(Boolean)
-      .map(s => String(s).toLowerCase().trim());
-
-    for (const rawSeg of segments) {
-      const seg = rawSeg.trim();
-      if (!seg) continue;
-      const lower = seg.toLowerCase();
-      const isRegionKeyword =
-        /^(?:desa|kelurahan|kel\b|kecamatan|kec\b|rt\b|rw\b|kota\b|kabupaten\b|kab\b|provinsi\b|propinsi\b|kode\s*pos|\d{5}$)/i.test(
-          lower,
-        );
-      const isKnownWilayah = targets.some(
-        t => t && (lower === t || lower.startsWith(t + ' ') || lower.endsWith(' ' + t)),
-      );
-      if (isRegionKeyword || isKnownWilayah) {
-        break;
-      }
-      keepSegments.push(seg);
-    }
-
-    if (keepSegments.length > 0 && keepSegments.length < segments.length) {
-      return keepSegments
-        .join(', ')
-        .replace(/^[:,\s.\-–—=]+/, '')
-        .replace(/[,.\s\-]+$/, '')
-        .trim();
-    }
-  }
-
-  return cleanFull;
 }
 
 /** Parses street address, RT/RW, postal code, and all administrative wilayah directly from a complete address string. */

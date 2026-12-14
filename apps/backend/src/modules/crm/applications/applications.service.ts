@@ -228,33 +228,32 @@ export class ApplicationsService {
   }
 
   async list(actor?: Actor, pendingApprovals?: {applicationId: string}[]) {
-    const [rawRows, branches, categories, premises, segments, roles, financing, deedApprovals, docCounts] = await Promise.all([
+    const [rawRows, branches, categories, premises, segments, roles] = await Promise.all([
       this.apps.list(),
       this.ids.codes('branch'),
       this.ids.codes('businessCategory'),
       this.ids.codes('premiseStatus'),
       this.ids.codes('industrySegment'),
       this.ids.codes('businessRole'),
-      this.fap.financingSummary(),
-      this.legalData.approvalCounts(),
-      this.documents.counts(),
     ]);
     const rows = await filterVisibleApplications(this.db.pool, actor, rawRows);
-    const progress = rows.length
-      ? (
-          await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${placeholders(rows.length)})`,
-            rows.map((r: any) => r.id),
-          )
-        )[0]
-      : [];
+    if (!rows.length) return [];
+    const appIds = rows.map((r: any) => r.id);
+    const [financing, deedApprovals, docCounts, [progress]] = await Promise.all([
+      this.fap.financingSummary(appIds),
+      this.legalData.approvalCounts(appIds),
+      this.documents.counts(appIds),
+      this.apps.pool.query<any[]>(
+        `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${placeholders(rows.length)})`,
+        appIds,
+      ),
+    ]);
     // grouped once: a filter per application over every progress row is quadratic (1.3 s at 5,000 applications, 19 s at 20,000)
     const progressOf = new Map<string, any[]>();
     for (const p of progress as any[]) progressOf.set(p.application_id, [...(progressOf.get(p.application_id) ?? []), p]);
     const states = await this.approvals.statesFor(rows.map((r: any) => ({id: r.id, workflow_freeze_id: r.workflow_freeze_id})));
     const picNames = await this.mktPics.names(rows.map((r: any) => r.mkt_pic_id));
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
-    const appIds = rows.map((r: any) => r.id);
     const marks = placeholders(appIds.length);
     const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows], compHolds] = appIds.length
       ? await Promise.all([
@@ -1063,6 +1062,32 @@ export class ApplicationsService {
     };
   }
 
+  /** Synchronizes checklist row statuses inside an active transaction before freezing an application snapshot. */
+  private async syncChecklistStatusInTx(conn: any, id: string) {
+    const [rows] = await conn.query(
+      `SELECT c.id, c.approval_status,
+              EXISTS(SELECT 1 FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id = c.id AND f.deleted_at IS NULL AND f.is_active = 1) AS has_file,
+              EXISTS(SELECT 1 FROM ${CRM.applicationStageProgress} sp WHERE sp.application_id = c.application_id AND sp.stage_code = c.stage_code AND (sp.submitted_at IS NOT NULL OR sp.completed_at IS NOT NULL)) AS stage_submitted
+       FROM ${CRM.applicationDocumentChecklists} c
+       WHERE c.application_id = ?`,
+      [id],
+    );
+    const docs = (rows as any[]).map(r => {
+      const appSt = String(r.approval_status || '').toUpperCase();
+      const status = !Number(r.has_file)
+        ? 'PENDING'
+        : appSt === 'REJECTED'
+          ? 'UPLOADED'
+          : appSt === 'APPROVED'
+            ? 'APPROVED'
+            : appSt === 'IN_APPROVAL' || Number(r.stage_submitted)
+              ? 'SUBMITTED'
+              : 'UPLOADED';
+      return {id: String(r.id), status};
+    });
+    await this.documents.saveStatuses(id, docs, conn);
+  }
+
   /** Brings the stored status of the checklist rows in line with what the detail shows (see workflow/checklist-status). Never fails the caller. */
   async syncChecklistStatus(id: string, known?: {documentChecks?: any[]}) {
     try {
@@ -1172,6 +1197,7 @@ export class ApplicationsService {
     const oldIds = existing.map((r: any) => r.mkt_pic_id).filter(Boolean);
     const oldNames = oldIds.length ? await this.mktPics.names(oldIds) : new Map();
     const newPicLabel = pic.name || pic.username;
+    const assignedBy = actor.name || actor.username || 'Team member';
     for (const app of existing) {
       if (Number(app.mkt_pic_id) === mktPicId) continue;
       const prevPic = app.mkt_pic_id ? oldNames.get(Number(app.mkt_pic_id)) : null;
@@ -1188,6 +1214,23 @@ export class ApplicationsService {
         },
         actor,
       );
+      // Notify only the newly assigned Marketing PIC (nobody else).
+      await notifyUsers([mktPicId], actor, {
+        applicationId: app.id,
+        type: 'PIC',
+        action: 'INFO',
+        title: `Assigned as Marketing PIC: ${app.application_number}`,
+        message: `${app.company_name ? `${app.company_name} - ` : ''}${app.application_number} has been assigned to you as Marketing PIC by ${assignedBy}`,
+      });
+      const pendingPicSteps = (await this.approvals.repo.stepsOf(app.id)).filter(
+        s => s.isPicMarketing && s.status === 'PENDING' && s.approverUserId === mktPicId,
+      );
+      if (pendingPicSteps.length) {
+        await this.approvals.notifyPending(pendingPicSteps, actor, {
+          applicationId: app.id,
+          company: app.company_name || '',
+        });
+      }
     }
 
     return {
@@ -1205,43 +1248,56 @@ export class ApplicationsService {
 
     const appMap = new Map<string, any>();
     for (const a of appRows) appMap.set(a.id, a);
+    const appIds = appRows.map(a => a.id);
+    const freezeIds = [...new Set(appRows.map(a => a.workflow_freeze_id).filter((id): id is string => Boolean(id)))];
 
-    // 1. Document checklist rows & files across all active applications
-    const [checklistRows] = await this.apps.pool.query<any[]>(
-      `SELECT c.id, c.application_id, c.workflow_freeze_id, c.stage_code, c.document_code,
-              COALESCE(t.code, c.document_code, CONCAT('CUSTOM_', LEFT(c.id, 8))) AS code,
-              COALESCE(t.name, o.custom_name, c.document_code) AS name,
-              COALESCE(s.name, c.stage_code) AS stage_name,
-              c.assigned_role,
-              COALESCE(o.is_mandatory, sd.is_mandatory, 0) AS is_mandatory,
-              c.status, c.approval_status, c.approval_remarks, c.decided_by, c.decided_at, c.created_at
-       FROM ${CRM.applicationDocumentChecklists} c
-       JOIN ${CRM.applications} a ON a.id = c.application_id AND a.deleted_at IS NULL
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
-       LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
-       LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd
-              ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_code = c.document_code
-       LEFT JOIN ${CRM.frozenWorkflowStages} s
-              ON s.workflow_freeze_id = c.workflow_freeze_id AND s.code = c.stage_code
-       ORDER BY COALESCE(t.sort_order, 100000), c.created_at, c.id`,
-    );
+    // 1. Document checklist rows & files across visible applications
+    const [checklistRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT c.id, c.application_id, c.workflow_freeze_id, c.stage_code, c.document_code,
+                  COALESCE(t.code, c.document_code, CONCAT('CUSTOM_', LEFT(c.id, 8))) AS code,
+                  COALESCE(t.name, o.custom_name, c.document_code) AS name,
+                  COALESCE(s.name, c.stage_code) AS stage_name,
+                  c.assigned_role,
+                  COALESCE(o.is_mandatory, sd.is_mandatory, 0) AS is_mandatory,
+                  c.status, c.approval_status, c.approval_remarks, c.decided_by, c.decided_at, c.created_at
+           FROM ${CRM.applicationDocumentChecklists} c
+           JOIN ${CRM.applications} a ON a.id = c.application_id AND a.deleted_at IS NULL
+           LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
+           LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
+           LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd
+                  ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_code = c.document_code
+           LEFT JOIN ${CRM.frozenWorkflowStages} s
+                  ON s.workflow_freeze_id = c.workflow_freeze_id AND s.code = c.stage_code
+           WHERE c.application_id IN (${placeholders(appIds.length)})
+           ORDER BY COALESCE(t.sort_order, 100000), c.created_at, c.id`,
+          appIds,
+        )
+      : [[]];
 
-    const [fileRows] = await this.apps.pool.query<any[]>(
-      `SELECT f.id, f.checklist_id, f.application_id, f.file_name, f.original_file_name,
-              f.file_size, f.mime_type, f.uploaded_by, f.uploaded_at, f.created_at
-       FROM ${CRM.applicationDocumentFiles} f
-       JOIN ${CRM.applications} a ON a.id = f.application_id AND a.deleted_at IS NULL
-       WHERE f.deleted_at IS NULL AND f.is_active=1
-       ORDER BY f.uploaded_at ASC, f.created_at ASC, f.id ASC`,
-    );
+    const [fileRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT f.id, f.checklist_id, f.application_id, f.file_name, f.original_file_name,
+                  f.file_size, f.mime_type, f.uploaded_by, f.uploaded_at, f.created_at
+           FROM ${CRM.applicationDocumentFiles} f
+           JOIN ${CRM.applications} a ON a.id = f.application_id AND a.deleted_at IS NULL
+           WHERE f.deleted_at IS NULL AND f.is_active=1 AND f.application_id IN (${placeholders(appIds.length)})
+           ORDER BY f.uploaded_at ASC, f.created_at ASC, f.id ASC`,
+          appIds,
+        )
+      : [[]];
 
-    const [docApprovalAssignments] = await this.apps.pool.query<any[]>(
-      `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.section_code, a.document_code,
-              l.id AS level_id, l.authority_name
-       FROM ${CRM.frozenWorkflowApprovalAssignments} a
-       LEFT JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = a.approval_freeze_id
-       WHERE a.scope_type IN ('DOCUMENT', 'STAGE', 'SECTION')`,
-    );
+    const [docApprovalAssignments] = freezeIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.section_code, a.document_code,
+                  l.id AS level_id, l.authority_name
+           FROM ${CRM.frozenWorkflowApprovalAssignments} a
+           LEFT JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = a.approval_freeze_id
+           WHERE a.scope_type IN ('DOCUMENT', 'STAGE', 'SECTION')
+             AND a.workflow_freeze_id IN (${placeholders(freezeIds.length)})`,
+          freezeIds,
+        )
+      : [[]];
     const docApprovalSet = new Set<string>();
     const configuredLevelIds = new Map<string, Set<string>>();
     const approvalAuthsByKey = new Map<string, Set<string>>();
@@ -1282,14 +1338,17 @@ export class ApplicationsService {
       configuredLevelCount.set(k, ids.size);
     }
 
-    // Fetch approval steps across active applications to compute approval progress % per document/stage
-    const [allApprovalSteps] = await this.apps.pool.query<any[]>(
-      `SELECT s.application_id, s.scope_type, s.stage_code, s.document_checklist_id, s.status, s.round_no
-       FROM ${CRM.applicationApprovalSteps} s
-       JOIN ${CRM.applications} a ON a.id = s.application_id AND a.deleted_at IS NULL
-       WHERE s.status <> 'CANCELLED'
-       ORDER BY s.round_no DESC, s.sort_order ASC`,
-    );
+    // Fetch approval steps across visible applications to compute approval progress % per document/stage
+    const [allApprovalSteps] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT s.application_id, s.scope_type, s.stage_code, s.document_checklist_id, s.status, s.round_no
+           FROM ${CRM.applicationApprovalSteps} s
+           JOIN ${CRM.applications} a ON a.id = s.application_id AND a.deleted_at IS NULL
+           WHERE s.status <> 'CANCELLED' AND s.application_id IN (${placeholders(appIds.length)})
+           ORDER BY s.round_no DESC, s.sort_order ASC`,
+          appIds,
+        )
+      : [[]];
 
     const docStepProgress = new Map<string, {round: number; approved: number; total: number}>();
     const stageStepProgress = new Map<string, {round: number; approved: number; total: number}>();
@@ -1316,13 +1375,16 @@ export class ApplicationsService {
       }
     }
 
-    const [rejectedDeedRows] = await this.apps.pool.query<any[]>(
-      `SELECT d.id, d.application_id, d.deed_type, d.deed_number, d.approval_remarks, d.decided_by, d.decided_at, d.created_at
-       FROM ${CRM.fapLegalDeeds} d
-       JOIN ${CRM.applications} a ON a.id = d.application_id AND a.deleted_at IS NULL
-       WHERE d.deleted_at IS NULL AND d.approval_status = 'REJECTED'
-       ORDER BY d.created_at ASC, d.id ASC`,
-    );
+    const [rejectedDeedRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT d.id, d.application_id, d.deed_type, d.deed_number, d.approval_remarks, d.decided_by, d.decided_at, d.created_at
+           FROM ${CRM.fapLegalDeeds} d
+           JOIN ${CRM.applications} a ON a.id = d.application_id AND a.deleted_at IS NULL
+           WHERE d.deleted_at IS NULL AND d.approval_status = 'REJECTED' AND d.application_id IN (${placeholders(appIds.length)})
+           ORDER BY d.created_at ASC, d.id ASC`,
+          appIds,
+        )
+      : [[]];
 
     const who = await userNames([
       ...checklistRows.map(r => r.decided_by),
@@ -1401,8 +1463,9 @@ export class ApplicationsService {
       const app = appMap.get(d.application_id);
       if (!app) continue;
       const docCodeUpper = String(d.code || '').toUpperCase();
-      const mapping = inboxMappings.get(docCodeUpper);
-      const hasOwnApproval = docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
+      const isCustomDoc = !d.document_code && docCodeUpper.startsWith('CUSTOM_');
+      const mapping = isCustomDoc ? undefined : inboxMappings.get(docCodeUpper);
+      const hasOwnApproval = !isCustomDoc && docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
       if (!canSeeChecklistDoc(d, app, mapping, hasOwnApproval)) continue;
 
       const list = docsByApp.get(d.application_id) || [];
@@ -1418,17 +1481,19 @@ export class ApplicationsService {
         ? configuredLevelCount.get(`DOC:${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`) || 0
         : configuredLevelCount.get(`STAGE:${d.workflow_freeze_id}:${d.stage_code}`) || 0;
 
-      const approvalProgress = prog && prog.total > 0
-        ? {
-            approved: prog.approved,
-            total: prog.total,
-            percent: Math.round((prog.approved / prog.total) * 100),
-          }
-        : d.approval_status === 'APPROVED' || (!hasOwnApproval && stageStatus === 'APPROVED')
-          ? {approved: Math.max(1, fallbackLevels), total: Math.max(1, fallbackLevels), percent: 100}
-          : fallbackLevels > 0
-            ? {approved: 0, total: fallbackLevels, percent: 0}
-            : null;
+      const approvalProgress = isCustomDoc
+        ? null
+        : prog && prog.total > 0
+          ? {
+              approved: prog.approved,
+              total: prog.total,
+              percent: Math.round((prog.approved / prog.total) * 100),
+            }
+          : d.approval_status === 'APPROVED' || (!hasOwnApproval && stageStatus === 'APPROVED')
+            ? {approved: Math.max(1, fallbackLevels), total: Math.max(1, fallbackLevels), percent: 100}
+            : fallbackLevels > 0
+              ? {approved: 0, total: fallbackLevels, percent: 0}
+              : null;
 
       list.push({
         id: d.id,
@@ -1945,13 +2010,13 @@ export class ApplicationsService {
     body: Record<string, any>,
     actor: Actor,
     expectedUpdatedAt?: unknown,
-    options?: {skipTouch?: boolean},
+    options?: {skipTouch?: boolean; conn?: any; current?: any},
   ) {
-    const current = await this.detailOr404(id, actor);
+    const current = options?.current ?? (await this.detailOr404(id, actor));
     const customer = {...(current.customer || {}), ...(body.customer || {})};
     const profile = {...current, ...(body.profile || {})};
     const category: 'NEW' | 'EXISTING' = profile.customerStatus === 'EXISTING' ? 'EXISTING' : 'NEW';
-    await this.db.transaction(async conn => {
+    const run = async (conn: any) => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, actor, app);
@@ -1973,7 +2038,8 @@ export class ApplicationsService {
         if (!options?.skipTouch) await this.touchScreenStage(conn, id, 'FAP', actor);
         await this.apps.touch(conn, id, by(actor));
       }
-    });
+    };
+    await (options?.conn ? run(options.conn) : this.db.transaction(run));
   }
 
   /**
@@ -2067,7 +2133,7 @@ export class ApplicationsService {
     body: Record<string, any>,
     actor: Actor,
     expectedUpdatedAt?: unknown,
-    options?: {skipTouch?: boolean},
+    options?: {skipTouch?: boolean; conn?: any},
   ) {
     const profile = body.profile || {};
     let financingProposal = body.financingProposal;
@@ -2082,7 +2148,7 @@ export class ApplicationsService {
       }
     }
     const editStatements = Array.isArray(body.financialStatements);
-    await this.db.transaction(async conn => {
+    const run = async (conn: any) => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, actor, app);
@@ -2113,6 +2179,17 @@ export class ApplicationsService {
         await this.touchScreenStage(conn, id, 'FAP', actor);
         await this.apps.touch(conn, id, by(actor));
       }
+    };
+    await (options?.conn ? run(options.conn) : this.db.transaction(run));
+  }
+
+  /** Atomic page-1 save: wraps profile/PIC and FAP sections 05-09 in a single DB transaction. */
+  async saveProfilePage(id: string, body: Record<string, any>, actor: Actor, before: any, checked: boolean) {
+    await this.db.transaction(async conn => {
+      if (checked) {
+        await this.saveCustomerAndContact(id, body, actor, body.expectedUpdatedAt, {skipTouch: true, conn, current: before});
+      }
+      await this.saveFapSections(id, body, actor, checked ? undefined : body.expectedUpdatedAt, {skipTouch: true, conn});
     });
   }
 
@@ -2233,6 +2310,7 @@ export class ApplicationsService {
       }
       // The submitted stage is frozen in the same transaction: a submitted stage always has its snapshot (the application with its approvals and documents, and the form of the stage: FAP or
       // Pre-Analysis). After the loop, so it holds the approval that just started.
+      await this.syncChecklistStatusInTx(conn, id);
       const snapshot = await this.appFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED');
       if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
       if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
@@ -2906,6 +2984,7 @@ export class ApplicationsService {
     const freezeDecision = async (conn: any, stageCodes: string[], outcome: 'APPROVED' | 'REJECTED') => {
       if (!stageCodes.length) return;
       const screenOf = (code: string) => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode ?? null);
+      await this.syncChecklistStatusInTx(conn, id);
       const snapshot = await this.appFreeze.freeze(conn, id, stageCodes[0], actor, outcome);
       const fapStage = stageCodes.find(code => screenOf(code) === 'FAP');
       if (fapStage) await this.freezes.freeze(conn, id, fapStage, actor, outcome, snapshot.freezeId);

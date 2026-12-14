@@ -14,6 +14,7 @@ import {ApprovalStepper} from '@/modules/crm/documents/components/checklist/Appr
 
 export function PaDiffActions() {
   const {a, user, busy, comparison, preDoc, files, locked, approvalStatus, remarksStatus, saveRemarks, submit, sectionApproval, scanning, stillReading} = usePaStudio();
+  const canEditComparison = hasAuthority(user, 'CRM_LEGAL_EDIT');
   const [confirming, setConfirming] = useState(false);
   // 1. the approval of the comparison section (`paComparisonApproval`, like the FAP), 2. the application's own submit state when the workflow has no approval,
   // 3. until the server sends either: the approval of the document in the checklist
@@ -85,7 +86,7 @@ export function PaDiffActions() {
         <div className="doc-chk-status-sub">{detail}</div>
       </div>
       <div className="fap-submit-bar-actions">
-        {!locked && (
+        {!locked && canEditComparison && (
           <button
             type="button"
             className="doc-inspect-btn"

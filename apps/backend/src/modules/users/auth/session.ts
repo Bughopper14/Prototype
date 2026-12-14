@@ -35,7 +35,7 @@ export function resolveJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
 const JWT_SECRET = () => resolveJwtSecret();
 /** Called at start-up so a bad secret stops the server with a clear message instead of failing on the first login. */
 export const assertJwtSecret = () => void resolveJwtSecret();
-/** Default idle timeout in minutes (env SESSION_INACTIVITY_MINUTES; 15 when it is not set). A user can have their own in User Management. */
+/** Global idle timeout in minutes (env SESSION_INACTIVITY_MINUTES; 15 when it is not set). */
 const INACTIVITY_MINUTES = () => Number(process.env.SESSION_INACTIVITY_MINUTES || 15);
 /** How long a session row stays in the session log after its last activity (env SESSION_LOG_KEEP_DAYS, default 30). */
 const LOG_KEEP_DAYS = () => Math.max(1, Math.floor(Number(process.env.SESSION_LOG_KEEP_DAYS) || 30));

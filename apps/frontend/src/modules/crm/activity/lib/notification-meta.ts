@@ -119,9 +119,8 @@ export function resolveNotificationTab(raw: {
 
   if (
     type === 'DEED' ||
-    docCode === 'DEED' ||
     type.startsWith('DEED_') ||
-    /\b(deed|akta)\b/i.test(t)
+    (type !== 'DOCUMENT' && (docCode === 'DEED' || /\b(deed|akta)\b/i.test(t)))
   ) {
     return 5;
   }
@@ -201,7 +200,7 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
     type === 'DEED' ||
     type.startsWith('DEED_') ||
     appTab === 5 ||
-    /\b(deed|akta)\b/i.test(title);
+    (type !== 'DOCUMENT' && /\b(deed|akta)\b/i.test(title));
 
   const isComparisonDoc =
     type === 'COMPARISON' ||
@@ -256,7 +255,7 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
 /**
  * Resolves where clicking a notification should navigate based on `type`, `action`, `stageCode`, and ownership:
  * - Rejected items (`REJECTED`) belonging to the signed-in user open Inbox deep-linked to the item.
- * - Waiting/approval items (`ACTION`, "Open Inbox") open the Application Workspace at Document Checklist (tab 9),
+ * - Waiting/approval items (`ACTION`, "Open Application") open the Application Workspace at Approvals (tab 10),
  *   except Legal deed items which open the Legal tab (tab 5).
  * - Approved items (`APPROVED`), PIC assignments (`PIC` / `ASSIGNED`), or admin-inspected notifications for other users
  *   open the exact Application Workspace tab (`tabIndex`) and workflow stage (`stageCode`).
@@ -285,7 +284,7 @@ export function resolveNotificationDestination(
     return {
       kind: 'application',
       appId,
-      tab: appTab === 5 ? 5 : 9,
+      tab: appTab === 5 ? 5 : 10,
       stage,
     };
   }

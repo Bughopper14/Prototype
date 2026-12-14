@@ -68,7 +68,7 @@ export class UsersController {
   @Get('overview')
   async overview(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     const [users, departments, applications, roles, authorities, roleAuthorities, audits, sessions] = await Promise.all([
-      many(`SELECT u.id, u.username, u.full_name, u.position, u.email, u.is_active, u.session_timeout_minutes, u.dept_id, d.department_code, d.department_name, r.role_name
+      many(`SELECT u.id, u.username, u.full_name, u.position, u.email, u.is_active, u.dept_id, d.department_code, d.department_name, r.role_name
           FROM ${USER_TABLES.users} u
           LEFT JOIN ${USER_TABLES.departments} d ON u.dept_id = d.dept_id
           LEFT JOIN ${USER_TABLES.user_app_roles} uar ON u.id = uar.user_id AND uar.app_id = 1
@@ -305,25 +305,6 @@ export class UsersController {
     });
     await audit(req, `Updated permissions for User ID: ${id}`);
     return {success: true};
-  }
-
-  @Put('users/:id/session-timeout')
-  async updateSessionTimeout(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    const minutes = z.coerce.number().int().min(0).parse(req.body?.timeout_minutes);
-    const id = parseId(req.params.id);
-    const user = await one<{username: string}>(`SELECT username FROM ${USER_TABLES.users} WHERE id = ?`, [id]);
-    ensure(user, 'User not found', 404);
-    await exec(`UPDATE ${USER_TABLES.users} SET session_timeout_minutes = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, [
-      minutes,
-      id,
-    ]);
-    const label = minutes === 0 ? 'Unlimited' : `${minutes} minutes`;
-    await audit(req, `Set session timeout user '${user.username}' (ID: ${id}) to ${label}`);
-    return {
-      success: true,
-      timeout_minutes: minutes,
-      message: `Session timeout of user '${user.username}' changed to ${label}.`,
-    };
   }
 
   @Post('users/:id/force-logout')

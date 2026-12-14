@@ -143,6 +143,23 @@ function experience(app: any) {
   return {years, months};
 }
 
+function legalDeedFields(a: any) {
+  const deeds: any[] = Array.isArray(a?.legal?.deeds) ? a.legal.deeds : [];
+  const estDeed = deeds.find((d: any) => String(d.type || '').toLowerCase() === 'establishment') || null;
+  const amendments = deeds.filter((d: any) => String(d.type || '').toLowerCase() === 'amendment' && d.deedDate);
+  const latestAmendment =
+    amendments.slice().sort((x: any, y: any) => String(y.deedDate).localeCompare(String(x.deedDate)))[0] ||
+    deeds.find((d: any) => String(d.type || '').toLowerCase() === 'amendment') ||
+    null;
+  const latestDeed = latestAmendment || estDeed || deeds[0] || null;
+  return {
+    establishmentActNo: estDeed?.deedNumber || a?.establishmentActNo || a?.legal?.establishmentActNo,
+    establishmentDate: estDeed?.deedDate || a?.establishmentDate || a?.legal?.establishmentDate,
+    latestDeedNo: latestDeed?.deedNumber || a?.latestDeedNo || a?.legal?.latestDeedNo,
+    latestDeedDate: latestDeed?.deedDate || a?.latestDeedDate || a?.legal?.latestDeedDate,
+  };
+}
+
 /**
  * The FAP fields printed on the signed document (RT / RW are not on the form): key, system value and whether the value is
  * a number. Province and city are compared by name. The label and section come from the master field named by `code`; `label` is only
@@ -167,20 +184,20 @@ const FIELDS: {key: string; label: string; code?: string; section?: string; syst
   {
     key: 'establishmentActNo',
     code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.ESTABLISHMENT-ACT-NO', label: 'Nomor Akta Pendirian',
-    system: a => a.establishmentActNo || a.legal?.establishmentActNo,
+    system: a => legalDeedFields(a).establishmentActNo,
   },
   {
     key: 'establishmentDate',
     code: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.ESTABLISHMENT-DATE', label: 'Tanggal Akta Pendirian',
-    system: a => a.establishmentDate || a.legal?.establishmentDate,
+    system: a => legalDeedFields(a).establishmentDate,
   },
   {key: 'experienceYears', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.EXPERIENCE-YEARS', label: 'Pengalaman Usaha (Tahun)', system: a => experience(a).years, number: true},
   {key: 'experienceMonths', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.EXPERIENCE-MONTHS', label: 'Pengalaman Usaha (Bulan)', system: a => experience(a).months, number: true},
-  {key: 'latestDeedNo', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.LATEST-DEED-NO', label: 'Nomor Akta Perubahan Terakhir', system: a => a.latestDeedNo || a.legal?.latestDeedNo},
+  {key: 'latestDeedNo', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.LATEST-DEED-NO', label: 'Nomor Akta Perubahan Terakhir', system: a => legalDeedFields(a).latestDeedNo},
   {
     key: 'latestDeedDate',
     code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.LATEST-DEED-DATE', label: 'Tanggal Akta Perubahan Terakhir',
-    system: a => a.latestDeedDate || a.legal?.latestDeedDate,
+    system: a => legalDeedFields(a).latestDeedDate,
   },
   {key: 'repaymentSource', code: 'FAP-FORM.BUSINESS-PROFILE-DEED-LEGALITY.REPAYMENT-SOURCE', label: 'Sumber Pengembalian', system: a => a.repaymentSource},
   {key: 'locationStatus', code: 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.LOCATION-STATUS', label: 'Status Lokasi Usaha', system: a => a.locationStatus},

@@ -22,6 +22,16 @@ export class DocumentDeskRepository {
    * (or PIC Marketing assignment) and the approval rules configured on each document and its parent section/stage/group.
    */
   async desk(actor?: Actor) {
+    const [activeApps] = await this.db.pool.query<any[]>(
+      `SELECT id,workflow_freeze_id,created_by,mkt_pic_id FROM ${CRM.applications} WHERE deleted_at IS NULL`,
+    );
+    const visibleIds = await visibleApplicationIdsForActor(this.db.pool, actor, activeApps);
+    if (!visibleIds.size) return [];
+    const appIds = [...visibleIds];
+    const freezeIds = [
+      ...new Set(activeApps.filter(a => visibleIds.has(a.id)).map(a => a.workflow_freeze_id).filter((id): id is string => Boolean(id))),
+    ];
+
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT c.id AS checklist_id,c.application_id,a.application_number,a.workflow_freeze_id,a.mkt_pic_id,a.created_by,
               COALESCE(t.code,c.document_code,CONCAT('CUSTOM_',LEFT(c.id,8))) AS document_code,
@@ -38,10 +48,12 @@ export class DocumentDeskRepository {
        LEFT JOIN ${CRM.frozenWorkflowStages} s ON s.workflow_freeze_id=c.workflow_freeze_id AND s.code=c.stage_code
        JOIN ${CRM.applications} a ON a.id=c.application_id AND a.deleted_at IS NULL
        LEFT JOIN ${CRM.fapApplicationProfiles} p ON p.application_id=a.id
+       WHERE a.id IN (?)
        ORDER BY COALESCE(c.updated_at,c.created_at) ASC,COALESCE(t.sort_order,100000)`,
+      [appIds],
     );
     const [holds, docMappings, [stepRows], [frozenStages], [templateRows]] = await Promise.all([
-      this.documents.comparisonHolds(),
+      this.documents.comparisonHolds(appIds),
       this.documents.mappings(),
       this.db.pool.query<any[]>(
         `SELECT s.application_id,s.scope_type,s.group_code,s.section_code,s.stage_code,s.document_checklist_id,
@@ -49,18 +61,26 @@ export class DocumentDeskRepository {
                 s.decision,s.decided_by_user_id,s.started_at,s.decided_at,s.updated_at
          FROM ${CRM.applicationApprovalSteps} s
          JOIN ${CRM.applications} a ON a.id=s.application_id AND a.deleted_at IS NULL
-         WHERE s.status<>'CANCELLED'
+         WHERE s.status<>'CANCELLED' AND s.application_id IN (?)
          ORDER BY s.round_no DESC,s.sort_order ASC`,
+        [appIds],
       ),
-      this.db.pool.query<any[]>(
-        `SELECT workflow_freeze_id,code,form_code,group_code FROM ${CRM.frozenWorkflowStages}`,
-      ),
-      this.db.pool.query<any[]>(
-        `SELECT a.workflow_freeze_id,a.scope_type,a.group_code,a.stage_code,a.section_code,a.document_code,
-                l.authority_name,l.is_pic_marketing
-         FROM ${CRM.frozenWorkflowApprovalAssignments} a
-         JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id=a.approval_freeze_id`,
-      ),
+      freezeIds.length
+        ? this.db.pool.query<any[]>(
+            `SELECT workflow_freeze_id,code,form_code,group_code FROM ${CRM.frozenWorkflowStages} WHERE workflow_freeze_id IN (?)`,
+            [freezeIds],
+          )
+        : Promise.resolve([[] as any[]]),
+      freezeIds.length
+        ? this.db.pool.query<any[]>(
+            `SELECT a.workflow_freeze_id,a.scope_type,a.group_code,a.stage_code,a.section_code,a.document_code,
+                    l.authority_name,l.is_pic_marketing
+             FROM ${CRM.frozenWorkflowApprovalAssignments} a
+             JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id=a.approval_freeze_id
+             WHERE a.workflow_freeze_id IN (?)`,
+            [freezeIds],
+          )
+        : Promise.resolve([[] as any[]]),
     ]);
 
     const stagesByFreeze = new Map<string, {code: string; formCode: string | null; groupCode: string | null}[]>();
@@ -157,6 +177,9 @@ export class DocumentDeskRepository {
     const resolveApprovalContext = (r: any) => {
       const wfId = r.workflow_freeze_id;
       const docCode = String(r.document_code || '').toUpperCase();
+      if (docCode.startsWith('CUSTOM_')) {
+        return {targets: [] as ApprovalTarget[], stepsForStatus: [] as any[], isStageInherited: false, inheritedStageCode: r.stage_code, isCustomDoc: true};
+      }
       const mapping = docCode ? docMappings.get(docCode) : undefined;
       const wfStages = stagesByFreeze.get(wfId) || [];
       const rowStage = wfStages.find(s => s.code === r.stage_code);
@@ -208,7 +231,7 @@ export class DocumentDeskRepository {
         (useGroupSteps && grpCode ? groupStepsByKey.get(`${r.application_id}:${grpCode}`) : undefined) ||
         [];
 
-      return {targets, stepsForStatus, isStageInherited, inheritedStageCode};
+      return {targets, stepsForStatus, isStageInherited, inheritedStageCode, isCustomDoc: false};
     };
 
     const uniqueApps = Array.from(
@@ -305,7 +328,7 @@ export class DocumentDeskRepository {
       const isVerified = !deedRejected && (approvalStatus === 'APPROVED' || (!held && r.status === 'APPROVED'));
       const isRejected = approvalStatus === 'REJECTED';
       const hasFiles = Number(r.file_count || 0) > 0;
-      const {targets, stepsForStatus, isStageInherited, inheritedStageCode} = resolveApprovalContext(r);
+      const {targets, stepsForStatus, isStageInherited, inheritedStageCode, isCustomDoc} = resolveApprovalContext(r);
       const approvalDepartments = [...new Set(targets.map(extractDeptFromTarget).filter((x): x is string => !!x))];
       const steps = held
         ? sectionStepsByKey.get(`${r.application_id}:${comparisonProfileOfDocument(String(r.document_code || '').toUpperCase())?.section ?? COMPARISON_SECTION}`) || []
@@ -374,6 +397,7 @@ export class DocumentDeskRepository {
 
       return {
         ...r,
+        noApprovalNeeded: isCustomDoc || (!held && targets.length === 0 && steps.length === 0),
         approvalStatus,
         approvalDepartments,
         needsMyAction,

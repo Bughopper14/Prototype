@@ -12,7 +12,7 @@
  *  - children: the body, rendered only while open (inside .fap-accordion-content)
  */
 import {ChevronDown} from 'lucide-react';
-import type {KeyboardEvent, ReactNode} from 'react';
+import type {CSSProperties, KeyboardEvent, ReactNode} from 'react';
 
 export function AccordionSection({
   id,
@@ -24,6 +24,7 @@ export function AccordionSection({
   subtitle,
   badge,
   actions,
+  contentStyle,
   children,
 }: {
   id?: string;
@@ -35,6 +36,7 @@ export function AccordionSection({
   subtitle?: ReactNode;
   badge?: {text: ReactNode; success?: boolean};
   actions?: ReactNode;
+  contentStyle?: CSSProperties;
   children?: ReactNode;
 }) {
   const bodyId = id ? `${id}-body` : undefined;
@@ -70,7 +72,7 @@ export function AccordionSection({
         </div>
       </div>
       {open && (
-        <div className="fap-accordion-content" id={bodyId}>
+        <div className="fap-accordion-content" id={bodyId} style={contentStyle}>
           {children}
         </div>
       )}

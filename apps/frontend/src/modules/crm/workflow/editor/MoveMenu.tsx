@@ -29,10 +29,7 @@ export function MoveMenu({items, itemKey, noun, onPlace}: {items: Item[]; itemKe
     <div className="wf-when" ref={box}>
       <button type="button" className={`wf-when-btn ${mates.length ? 'together' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label={`When this ${noun} runs`} onClick={() => setOpen(v => !v)}>
         {mates.length ? (
-          <>
-            <Zap size={14} />
-            <span>Together with {mates.map(m => m.name).join(' + ')}</span>
-          </>
+          <span>Together with {mates.map(m => m.name).join(' + ')}</span>
         ) : (
           <span>
             Step {stepNo} - on its own

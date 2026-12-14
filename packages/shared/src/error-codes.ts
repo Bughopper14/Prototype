@@ -25,6 +25,7 @@ export const ERROR_CODES = {
   SIGNED_OUT: 'SIGNED_OUT',
   // more specific than the status
   NO_CRM_ROLE: 'NO_CRM_ROLE', // 403: signed in, but the account has no role on the CRM Dashboard
+  APPLICATION_ACCESS_DENIED: 'APPLICATION_ACCESS_DENIED', // 403: the role allows the screen, but this application is outside the user's visibility
   INCOMPLETE: 'INCOMPLETE', // 409/422: the action needs more first; `data.missing` lists what
   LOCKED: 'LOCKED', // 409: the record is submitted, in approval or approved, so it cannot be changed
   STALE_DATA: 'STALE_DATA', // 409: someone else changed it after it was opened; reload and try again

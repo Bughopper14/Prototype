@@ -40,6 +40,16 @@ export function Select({
   const listId = useId();
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onFocusIn = (e: FocusEvent) => {
+      if (ref.current?.contains(e.target as Node)) return;
+      setOpen(false);
+    };
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => document.removeEventListener('focusin', onFocusIn, true);
+  }, [open]);
   const chosen = options.find(o => o.value === value);
   // the chosen row is scrolled into view when the list opens
   useEffect(() => {
@@ -85,6 +95,10 @@ export function Select({
         aria-label={ariaLabel}
         onClick={() => setOpen(o => !o)}
         onKeyDown={e => {
+          if (e.key === 'Tab') {
+            if (open) setOpen(false);
+            return;
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             move(e.key === 'ArrowDown' ? 1 : -1);

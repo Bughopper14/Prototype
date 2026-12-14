@@ -25,6 +25,7 @@ const LABEL_STYLE = {
 export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFieldConfig}) {
   const {draft, setDraft, handleTriggerFieldSync, canProposal} = useWorkspace();
   const master = useMasterData();
+  const isDisabled = !canProposal || group === ('termsUnassigned' as any);
   const terms = draft.financingProposal?.[group] as Record<string, string> | undefined;
 
   let value = '';
@@ -118,7 +119,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={normalizedValue}
-          disabled={!canProposal}
+          disabled={isDisabled}
           options={
             value && !selectOptions.some(o => o.value === normalizedValue)
               ? [...selectOptions, {value, label: value}]
@@ -136,7 +137,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={value}
-          disabled={!canProposal}
+          disabled={isDisabled}
           onFocus={() => handleTriggerFieldSync(field.dataField, 'proposal')}
           onValueChange={handleFieldChange}
         />
@@ -148,7 +149,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           className="field-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={value}
-          disabled={!canProposal}
+          disabled={isDisabled}
           onFocus={() => handleTriggerFieldSync(field.dataField, 'proposal')}
           onChange={e => handleFieldChange(e.target.value)}
         />

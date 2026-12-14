@@ -106,7 +106,6 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
     if (!here && !group.length) continue;
     const was = readFieldValues(before, field)?.entries || [];
     const type = ruleValueType(field.code);
-    const stored = new Set(was.map(e => readRuleValue(type, e.value)).filter(v => v !== null));
     const crossRules = group.some(readsOthers);
     const others = otherEntries(after, group);
     const othersBefore = crossRules ? otherEntries(before, group) : new Map<string, Entry[]>();
@@ -166,8 +165,8 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
     }
     for (const [i, e] of now.entries.entries()) {
       const valueOf = otherValue(others, now.entries, e, i);
-      // the same row before this save: by its id (a deed), else by its place in a list of the same length
-      const j = e.id !== undefined ? was.findIndex(w => w.id === e.id) : was.length === now.entries.length ? i : -1;
+      // the same row before this save: by its id (a deed), else by its index in the prior list
+      const j = e.id !== undefined ? was.findIndex(w => w.id === e.id) : i < was.length ? i : -1;
       const old = j >= 0 ? was[j] : undefined;
       const oldOf = old ? otherValue(othersBefore, was, old, j) : undefined;
       let message = '';
@@ -183,7 +182,8 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
           if (same) continue;
         } else {
           const value = readRuleValue(type, e.value);
-          if (value !== null && stored.has(value)) continue;
+          const oldVal = old ? readRuleValue(type, old.value) : null;
+          if (value !== null && oldVal !== null && value === oldVal) continue;
         }
         message = broken;
         break;

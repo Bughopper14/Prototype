@@ -3,6 +3,7 @@
 # type: ignore
 """KTP (Indonesian ID card) OCR field extractor."""
 import re
+import sys
 from extractors.shared import (
     _lookup_wilayah_db,
     _wilayah_row_fits,
@@ -264,7 +265,7 @@ def post_process_ktp_full(extracted: dict, boxes=None):
                     extracted["provinsi"] = row[4]
                     extracted["province"] = row[4]
         except Exception as we:
-            print(f"[OCR] Wilayah reverse-lookup error: {we}")
+            print(f"[OCR] Wilayah reverse-lookup error: {we}", file=sys.stderr)
 
     # Helper: Normalize Pekerjaan / Occupation
     def normalize_pekerjaan(raw: str) -> str:

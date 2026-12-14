@@ -1,4 +1,5 @@
 /** Form dialog shell (title, fields, save / cancel). */
+import {Modal} from '@/shared/ui/Modal';
 import {type FormEvent, type ReactNode} from 'react';
 
 export function Dialog({
@@ -17,8 +18,8 @@ export function Dialog({
     onSubmit(new FormData(event.currentTarget));
   };
   return (
-    <div className="pt-modal-backdrop" onClick={onClose}>
-      <form className="pt-modal" onClick={e => e.stopPropagation()} onSubmit={submit}>
+    <Modal title={title} onClose={onClose} hideHeader bare backdropClassName="pt-modal-backdrop" className="pt-modal">
+      <form onSubmit={submit}>
         <div className="pt-modal-bar" />
         <div className="pt-modal-head">
           <div className="pt-modal-title">
@@ -36,6 +37,6 @@ export function Dialog({
           <button type="submit" className="pt-btn-primary">Save Changes</button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

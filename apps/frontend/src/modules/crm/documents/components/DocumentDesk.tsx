@@ -18,6 +18,7 @@ import {
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as XLSX from 'xlsx';
 import {safeSheetRows} from '@/shared/lib/spreadsheet';
+import {deriveStageOptions, matchesSearchFields} from '@/shared/lib/table-filters';
 import './DocumentDesk.css';
 
 type StatusCardKey =
@@ -82,8 +83,6 @@ function formatShortDate(iso?: string | null): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-const FORM_STAGE_OPTIONS = ['FAP', 'Pre-analysis', 'ICLF'] as const;
-
 function resolveFormStageLabel(d: any): string {
   const formCode = String(d.stage_form_code || '').trim().toUpperCase();
   if (formCode.includes('FAP')) return 'FAP';
@@ -101,6 +100,7 @@ function classifyDocument(d: any): CanonicalStatus {
   const status = String(d.status || '').toUpperCase();
   const fileCount = Number(d.file_count || 0);
   if (approval === 'REJECTED') return 'NEEDS_CHANGES';
+  if (d.noApprovalNeeded) return fileCount <= 0 ? 'MISSING_FILE' : 'VERIFIED';
   if (approval === 'APPROVED' || (status === 'APPROVED' && approval !== 'WAITING_COMPARISON')) return 'VERIFIED';
   if (fileCount <= 0 && status === 'PENDING') return 'MISSING_FILE';
   if (d.needsMyAction) return 'NEEDS_ACTION';
@@ -127,6 +127,9 @@ function statusDisplay(d: any, bucket: CanonicalStatus, canManageDesk: boolean):
     return {title: 'Needs changes', subtitle: age ? `${base} - ${age}` : base};
   }
   if (bucket === 'VERIFIED') {
+    if (d.noApprovalNeeded) {
+      return {title: 'No approval needed', subtitle: date ? `Uploaded - ${date}` : 'Uploaded'};
+    }
     const base = actor ? `Verified by ${actor}` : 'Verified';
     return {title: 'Verified', subtitle: date ? `${base} - ${date}` : base};
   }
@@ -240,15 +243,13 @@ export function DocumentDesk({
     [items, isDeskAdmin],
   );
 
-  const stageOptions = FORM_STAGE_OPTIONS;
+  const stageOptions = useMemo(() => deriveStageOptions(enriched, d => d.stageLabel), [enriched]);
 
   const scopedItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return enriched.filter(d => {
       if (stageFilter !== 'ALL' && d.stageLabel !== stageFilter) return false;
-      if (q) {
-        const hay = `${d.company_name || ''} ${d.application_number || d.application_id || ''} ${d.document_name || ''} ${d.document_code || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      if (!matchesSearchFields(search, [d.company_name, d.application_number || d.application_id, d.document_name, d.document_code])) {
+        return false;
       }
       return true;
     });
@@ -324,10 +325,10 @@ export function DocumentDesk({
     if (!filtered.length) return;
     const data = filtered.map(d => ({
       Document: d.document_name || '',
-      Code: d.document_code || '',
+      Code: /^CUSTOM_/i.test(String(d.document_code || '')) ? 'CUSTOM' : (d.document_code || ''),
       Requirement: d.is_mandatory ? 'Required' : 'Optional',
       Company: d.company_name || '',
-      'FAP Number': d.application_number || d.application_id || '',
+      'Application Number': d.application_number || d.application_id || '',
       Stage: d.stageLabel,
       Owner: shortOwnerBadge(d.assigned_role),
       Files: Number(d.file_count || 0),
@@ -506,7 +507,9 @@ export function DocumentDesk({
                         <div>
                           <div className="dd-doc-title">{d.document_name}</div>
                           <div className="dd-doc-meta">
-                            <span className="dd-code-pill">{d.document_code}</span>
+                            <span className="dd-code-pill">
+                              {/^CUSTOM_/i.test(String(d.document_code || '')) ? 'CUSTOM' : d.document_code}
+                            </span>
                             <span className="dd-req-text">{d.is_mandatory ? 'Required' : 'Optional'}</span>
                           </div>
                         </div>

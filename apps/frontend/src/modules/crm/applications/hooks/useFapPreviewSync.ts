@@ -1,10 +1,10 @@
 /** Form ↔ FAP preview sync: highlight a field, scroll to a section, toggle accordion sections, follow rows. */
-import {TERMS_GROUPS} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
+import {TERMS_GROUPS, type TermsGroupKey} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {resolveFieldToCellId} from '@/modules/crm/fap/lib/field-cells';
 import {SECTION_TO_CELL_IDS_MAP, SECTION_TO_SCROLL_TARGET_MAP} from '@/modules/crm/fap/lib/section-cells';
 import {findDataField, findFormElement, isFieldCode, keyOfDataField} from '@/shared/lib/data-field';
 import {bankFields, blank, financialFields, FORM_SECTION, fieldPartOfCode, projectFields, resolveFinancingMethodGroup} from '@liugong/shared';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 
 /** Every iframe that shows the FAP sheet (form tab, document desk, comparison). */
 const PREVIEW_IFRAMES =
@@ -25,18 +25,27 @@ const SHEET_NAME_OF_CODE: Record<string, string> = {
  * (the input of the financing method's column: flRate, slbRate, ifRate…) and the document requirements (the document code, COMPANY-PROFILE);
  * a screen name stays as it is.
  */
-export function fapSheetName(dataField: string, financingMethod?: string): string {
+export function fapSheetName(dataField: string, financingMethod?: string, fallbackTermsGroup?: TermsGroupKey): string {
   if (!isFieldCode(dataField)) return dataField;
   if (SHEET_NAME_OF_CODE[dataField]) return SHEET_NAME_OF_CODE[dataField];
   const section = dataField.split('.')[1];
   if (section === FORM_SECTION.FAP_DOCUMENTS) return fieldPartOfCode(dataField);
   if (section === FORM_SECTION.FAP_TERMS) {
-    const group = resolveFinancingMethodGroup(financingMethod) || 'termsInstallmentFinancing';
+    const group = resolveFinancingMethodGroup(financingMethod) || fallbackTermsGroup || 'termsFinancialLease';
     const input = TERMS_GROUPS.find(g => g.group === group)?.fields.find(f => f.code === dataField);
     if (input) return input.dataField;
   }
   return keyOfDataField(dataField);
 }
+
+const termsGroupOfSheetKey = (key: string): TermsGroupKey | null =>
+  key.startsWith('fl')
+    ? 'termsFinancialLease'
+    : key.startsWith('slb')
+      ? 'termsSaleAndLeaseBack'
+      : key.startsWith('if')
+        ? 'termsInstallmentFinancing'
+        : null;
 
 /** Accordion section of the FAP form for a field's section context ("banks-2", "proposal"…). */
 const sectionForContext = (sectionContext?: string) =>
@@ -91,9 +100,14 @@ export function useFapPreviewSync({
   const [targetProjectRow, setTargetProjectRow] = useState<number>(0);
   const [targetBankRow, setTargetBankRow] = useState<number>(0);
   const [financialActiveIndex, setFinancialActiveIndex] = useState<number>(0);
+  const previewTermsGroupRef = useRef<TermsGroupKey | null>(null);
   const financingMethod: string =
     draft?.financingProposal?.facilityProposed?.financingMethod || draft?.proposal?.financingMethod || '';
-  const sheetName = (dataField: string) => fapSheetName(dataField, financingMethod);
+  if (resolveFinancingMethodGroup(financingMethod)) {
+    previewTermsGroupRef.current = null;
+  }
+  const sheetName = (dataField: string) =>
+    fapSheetName(dataField, financingMethod, previewTermsGroupRef.current || undefined);
 
   const forEachPreview = (fn: (doc: Document, win: Window) => void) => {
     document.querySelectorAll<HTMLIFrameElement>(PREVIEW_IFRAMES).forEach(iframe => {
@@ -239,6 +253,8 @@ export function useFapPreviewSync({
 
   /** A cell clicked in the FAP sheet: open its section, turn repeaters to its row, focus the field. */
   const handlePreviewCellClick = (fKey: string, sId?: string, meta?: any) => {
+    const clickedTermsGroup = termsGroupOfSheetKey(fKey);
+    if (clickedTermsGroup) previewTermsGroupRef.current = clickedTermsGroup;
     if (tab !== 0) setTab(0);
     if (sId) setOpenSections(prev => ({...prev, [sId]: true}));
     const rowIndex = meta?.rowIndex;

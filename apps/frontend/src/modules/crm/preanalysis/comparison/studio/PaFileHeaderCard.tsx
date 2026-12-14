@@ -4,10 +4,12 @@ import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {UploadError} from '@/shared/ui/UploadError';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
+import {hasAuthority} from '@/shared/lib/auth';
 import {formatDateTime} from '@/shared/lib/format';
 
 export function PaFileHeaderCard() {
-  const {a, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, locked, approvalStatus, acceptAttr, setHistoryOpen, upload, rerun, uploadError, refuseFile} = usePaStudio();
+  const {a, user, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, locked, approvalStatus, acceptAttr, setHistoryOpen, upload, rerun, uploadError, refuseFile} = usePaStudio();
+  const canEditComparison = hasAuthority(user, 'CRM_LEGAL_EDIT');
   const uploadLocked = !canUpload || !!preDoc?.replaceLocked || !!preDoc?.addLocked;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -90,16 +92,18 @@ export function PaFileHeaderCard() {
           </button>
         )}
 
-        <button
-          type="button"
-          className="fap-r2-btn-outline"
-          disabled={busy || scanning || stillReading || locked}
-          title={locked ? 'Locked: the comparison of a submitted or earlier file cannot change' : undefined}
-          onClick={rerun}
-        >
-          {busy || scanning ? <Loader2 size={14} className="spin" /> : <ScanLine size={14} />}
-          <span>Re-scan OCR</span>
-        </button>
+        {canEditComparison && (
+          <button
+            type="button"
+            className="fap-r2-btn-outline"
+            disabled={busy || scanning || stillReading || locked}
+            title={locked ? 'Locked: the comparison of a submitted or earlier file cannot change' : undefined}
+            onClick={rerun}
+          >
+            {busy || scanning ? <Loader2 size={14} className="spin" /> : <ScanLine size={14} />}
+            <span>Re-scan OCR</span>
+          </button>
+        )}
 
         {mayUpload && (
           <>

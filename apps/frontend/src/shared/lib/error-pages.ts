@@ -6,6 +6,7 @@ export type ErrorKind =
   | 'page-not-found'
   | 'data-not-found'
   | 'access-restricted'
+  | 'application-access-restricted'
   | 'no-crm-role'
   | 'server-error'
   | 'cannot-connect'
@@ -54,6 +55,14 @@ export const ERROR_PAGES: Record<ErrorKind, ErrorPageSpec> = {
     tone: 'warning',
     title: 'Access restricted',
     message: 'Your role does not include this screen. If you need it, ask the IT admin to add the access to your role.',
+    retry: false,
+  },
+  'application-access-restricted': {
+    code: '403',
+    icon: 'lock',
+    tone: 'warning',
+    title: 'Access restricted',
+    message: 'You cannot open this application. Ask its PIC Marketing or an administrator for access.',
     retry: false,
   },
   'no-crm-role': {
@@ -117,7 +126,11 @@ export function errorKindOf(error: unknown): ErrorKind | null {
   const e = (error ?? {}) as ApiError;
   const status = Number(e.status) || 0;
   if (status === 404) return 'data-not-found';
-  if (status === 403) return e.code === 'NO_CRM_ROLE' ? 'no-crm-role' : 'access-restricted';
+  if (status === 403) {
+    if (e.code === 'NO_CRM_ROLE') return 'no-crm-role';
+    if (e.code === 'APPLICATION_ACCESS_DENIED') return 'application-access-restricted';
+    return 'access-restricted';
+  }
   if (status === 429) return 'too-many-requests';
   if (status === 503) return 'service-unavailable';
   if (status >= 500) return 'server-error';

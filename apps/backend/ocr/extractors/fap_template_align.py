@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from app.services.ocr_engine import OCREngine
+from limits import check_pixels
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 ROI_MAP_PATH = TEMPLATES_DIR / "fap_roi_map.json"
@@ -396,6 +397,7 @@ def _render_input_pages(
         try:
             for i in range(min(4, len(doc))):
                 page = doc[i]
+                check_pixels(page.rect.width, page.rect.height, pt_to_px)
                 pix = page.get_pixmap(dpi=RENDER_DPI)
                 arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
                 bgr = cv2.cvtColor(arr[:, :, :3], cv2.COLOR_RGB2BGR)

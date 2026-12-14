@@ -229,13 +229,10 @@ class DocumentPreprocessor:
             orig_conf = float(box.get("confidence") or 0.0)
             if not orig_text or re.fullmatch(r'[\d/\-:.\s]+', orig_text):
                 continue
-            # Only split boxes missing spaces or containing long glued alphanumeric runs
-            if ' ' in orig_text and not re.search(r'[A-Za-z0-9]{9,}', orig_text):
-                continue
-
-            import re as _re
-            orig_t = str(box.get('text') or '').strip()
-            if not _re.search(r'[a-z][A-Z]|:[A-Za-z]|[A-Za-z]{11,}', orig_t):
+            # Only split boxes with glued words (camelCase boundary, colon without space, or long alpha run)
+            if (' ' in orig_text and not re.search(r'[A-Za-z0-9]{9,}', orig_text)) or not re.search(
+                r'[a-z][A-Z]|:[A-Za-z]|[A-Za-z]{11,}', orig_text
+            ):
                 continue
             x1, y1 = max(0, int(box['x_min']) - 2), max(0, int(box['y_min']) - 2)
             x2, y2 = min(w, int(box['x_max']) + 2), min(h, int(box['y_max']) + 2)

@@ -3,6 +3,7 @@
 # type: ignore
 """NIB (Nomor Induk Berusaha / OSS) OCR field extractor."""
 import re
+import sys
 from extractors.shared import (
     _lookup_wilayah_db,
     _wilayah_row_fits,
@@ -478,7 +479,7 @@ def extract_nib(boxes: list) -> tuple:
                 if row[4]:
                     data["province"] = row[4]
         except Exception as we:
-            print(f"[OCR] NIB Wilayah reverse-lookup error: {we}")
+            print(f"[OCR] NIB Wilayah reverse-lookup error: {we}", file=sys.stderr)
 
     return data, boxes
 

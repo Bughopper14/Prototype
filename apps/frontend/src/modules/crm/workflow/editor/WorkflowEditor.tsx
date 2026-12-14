@@ -7,13 +7,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  FileText,
   History,
-  ListChecks,
   Plus,
   Power,
   PowerOff,
-  ShieldCheck,
   Trash2,
   XCircle,
   Zap,
@@ -347,7 +344,7 @@ export function WorkflowEditor({
                   return (
                     <article className="wf-group" key={group.key} style={{borderTopColor: groupColor(group.key)}}>
                       <div className="wf-group-head">
-                        <input name={`groupName-${group.key}`} className="wf-group-name" style={{color: groupColor(group.key)}} disabled={locked} value={group.name} onChange={e => patchGroup(group.key, {name: e.target.value})} aria-label="Group name" />
+                        <input name={`groupName-${group.key}`} className="wf-group-name" disabled={locked} value={group.name} onChange={e => patchGroup(group.key, {name: e.target.value})} aria-label="Group name" />
                         {!locked && (
                           <button aria-label="Remove this group and its stages" type="button"
                             className="wf-icon-btn danger"
@@ -381,7 +378,7 @@ export function WorkflowEditor({
                                 )}
                               </div>
                               <button type="button" className="wf-stage-meta" onClick={() => setPanel({key: stage.key, tab: 'details'})} title="Open the details of this stage">
-                                <span className={stage.departmentCode ? '' : 'wf-missing-text'}>{stage.departmentCode ? (catalog.departments.find(d => d.code === stage.departmentCode)?.name ?? stage.departmentCode) : 'Department needed'}</span>
+                                <span className={stage.departmentCode ? 'wf-stage-dept' : 'wf-missing-text'}>{stage.departmentCode ? (catalog.departments.find(d => d.code === stage.departmentCode)?.name ?? stage.departmentCode) : 'Department needed'}</span>
                                 <span>{catalog.forms.find(f => f.code === stage.formCode)?.name ?? 'No form'}</span>
                               </button>
                               {!locked && stages.length > 1 && (
@@ -389,21 +386,17 @@ export function WorkflowEditor({
                                   <MoveMenu items={stages} itemKey={stage.key} noun="stage" onPlace={(to: Placement) => setDef(placeStage(def, stage.key, to))} />
                                 </div>
                               )}
-                              <div className="wf-stage-actions three">
-                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
-                                  <ListChecks size={18} />
-                                  <b>{requiredCount(stage.key)}</b>
-                                  <span>{requiredCount(stage.key) === 1 ? 'field' : 'fields'}</span>
+                              <div className="wf-stage-links">
+                                <button type="button" className={requiredCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
+                                  {requiredCount(stage.key)} {requiredCount(stage.key) === 1 ? 'field' : 'fields'}
                                 </button>
-                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
-                                  <FileText size={18} />
-                                  <b>{docCount(stage.key)}</b>
-                                  <span>{docCount(stage.key) === 1 ? 'document' : 'documents'}</span>
+                                <span>·</span>
+                                <button type="button" className={docCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
+                                  {docCount(stage.key)} {docCount(stage.key) === 1 ? 'document' : 'documents'}
                                 </button>
-                                <button type="button" className="wf-tile" onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
-                                  <ShieldCheck size={18} />
-                                  <b>{approvalCount(stage.key)}</b>
-                                  <span>{approvalCount(stage.key) === 1 ? 'approval' : 'approvals'}</span>
+                                <span>·</span>
+                                <button type="button" className={approvalCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
+                                  {approvalCount(stage.key)} {approvalCount(stage.key) === 1 ? 'approval' : 'approvals'}
                                 </button>
                               </div>
                             </div>

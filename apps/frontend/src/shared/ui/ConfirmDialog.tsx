@@ -1,7 +1,7 @@
 /** A confirmation dialog in the page (instead of the browser's own box). `ask` resolves true on confirm, false on cancel. */
 import {Modal} from '@/shared/ui/Modal';
 import {AlertTriangle, Power, PowerOff, Trash2} from 'lucide-react';
-import {useCallback, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 
 export type ConfirmAsk = {
   title: string;
@@ -17,9 +17,17 @@ export function useConfirm(): [(a: ConfirmAsk) => Promise<boolean>, ReactNode] {
   const open = useCallback(
     (a: ConfirmAsk) =>
       new Promise<boolean>(resolve => {
+        resolver.current?.(false);
         resolver.current = resolve;
         setAsk(a);
       }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      resolver.current?.(false);
+      resolver.current = null;
+    },
     [],
   );
   const close = (v: boolean) => {

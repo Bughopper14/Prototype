@@ -251,6 +251,8 @@ export function ApprovalPanel() {
     missingByStage,
     progressByStage,
     checkingMissing: checking,
+    checkErrorByStage,
+    retryStageChecks,
   } = useWorkspace();
   const canSubmitRole = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const stages: StageProgressItem[] = a.stageProgress || [];
@@ -277,6 +279,7 @@ export function ApprovalPanel() {
 
   const selectedStage = stages.find(st => st.stage === selectedStageCode) || stages[0];
   const hasCheckedStage = Boolean(selectedStage && Object.prototype.hasOwnProperty.call(missingByStage, selectedStage.stage));
+  const stageCheckError = selectedStage ? checkErrorByStage?.[selectedStage.stage] : '';
   const gaps = selectedStage ? missingByStage[selectedStage.stage] || [] : [];
   const missingCount = gaps.length;
   const approvalPlaces: ApprovalPlace[] = a.approvalPlaces || [];
@@ -523,7 +526,7 @@ export function ApprovalPanel() {
 
   // The percentage comes from the server (weighted over fields, deeds and documents); without it, it follows the number of items left.
   const stagePct = selectedStage ? progressByStage?.[selectedStage.stage] : undefined;
-  const progressPct = isDone || isSubmitted || isReady ? 100 : (stagePct ?? Math.max(12, Math.min(88, 100 - missingCount * 5)));
+  const progressPct = isDone || isSubmitted || isReady ? 100 : stageCheckError ? 0 : (stagePct ?? Math.max(12, Math.min(88, 100 - missingCount * 5)));
   const progressTone = isDone || isReady ? 'green' : isSubmitted ? 'blue' : 'amber';
 
   // the stages of the other groups; those of this group are listed in its card
@@ -659,9 +662,11 @@ export function ApprovalPanel() {
                         ? selectedStage?.blockedReason || `Complete the prerequisite stage before submitting ${stageLabel}.`
                         : isLoadingFirst
                           ? `Checking requirements for ${stageLabel}…`
-                          : missingCount > 0
-                            ? `Complete all mandatory fields, legal deeds, and required documents/approvals before submitting ${stageLabel}.`
-                            : `Everything needed is complete. Send ${stageLabel} for approval.`}
+                          : stageCheckError
+                            ? `Could not verify ${stageLabel} readiness.`
+                            : missingCount > 0
+                              ? `Complete all mandatory fields, legal deeds, and required documents/approvals before submitting ${stageLabel}.`
+                              : `Everything needed is complete. Send ${stageLabel} for approval.`}
                 </p>
               </div>
               {isDone ? (
@@ -672,6 +677,8 @@ export function ApprovalPanel() {
                 <span className="sub-pill muted">Locked</span>
               ) : isLoadingFirst ? (
                 <span className="sub-pill muted">Checking…</span>
+              ) : stageCheckError ? (
+                <span className="sub-pill amber">Check failed</span>
               ) : missingCount > 0 ? (
                 <span className="sub-pill amber">
                   {progressPct}%, {missingCount} {missingCount === 1 ? 'item' : 'items'} left
@@ -683,6 +690,17 @@ export function ApprovalPanel() {
             <div className="sub-progress-track">
               <div className={`sub-progress-fill ${progressTone}`} style={{width: `${progressPct}%`}} />
             </div>
+            {stageCheckError && !isDone && !isSubmitted && !isBlocked && (
+              <div className="ap-rejected" role="alert" style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+                <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                  <AlertTriangle size={14} />
+                  <span>{stageCheckError}</span>
+                </div>
+                <button type="button" className="sub-link-btn" onClick={retryStageChecks} disabled={checking}>
+                  Retry
+                </button>
+              </div>
+            )}
             {rejectionsOf(selectedStage).map(r => {
               const items = needsChanges(selectedStage ? [selectedStage] : []);
               const changes = [...items.documents.map(name => `Document ${name}`), ...items.deeds.map(name => `Legal deed ${name}`)];

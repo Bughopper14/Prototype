@@ -7,6 +7,7 @@ import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanMana
 import {api} from '@/shared/lib/api';
 import {refreshAttachedRules} from '@/shared/master-data';
 import {DateInput} from '@/shared/ui/DateInput';
+import {Modal} from '@/shared/ui/Modal';
 import {Select} from '@/shared/ui/Select';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {
@@ -232,8 +233,14 @@ function UsedByDrawer({rule, onClose}: {rule: BusinessRuleRow; onClose: () => vo
       .catch((e: any) => setError(e?.message || 'The fields could not be loaded.'));
   }, [rule.code]);
   return createPortal(
-    <div className="modal-scrim master-drawer-scrim" onClick={e => e.target === e.currentTarget && onClose()}>
-      <aside className="master-item-drawer" role="dialog" aria-modal="true" aria-label={`Fields that use ${rule.name || rule.code}`}>
+    <Modal
+      title={`Fields that use ${rule.name || rule.code}`}
+      onClose={onClose}
+      hideHeader
+      variant="drawer"
+      backdropClassName="master-drawer-scrim"
+      className="master-item-drawer"
+    >
         <div className="master-drawer-head">
           <div>
             <h2>Fields using this rule</h2>
@@ -263,8 +270,7 @@ function UsedByDrawer({rule, onClose}: {rule: BusinessRuleRow; onClose: () => vo
             </ul>
           )}
         </div>
-      </aside>
-    </div>,
+    </Modal>,
     document.body,
   );
 }
@@ -369,16 +375,15 @@ function BusinessRuleDrawer({
   }
 
   return createPortal(
-    <div
-      className="modal-scrim master-drawer-scrim"
-      onClick={e => e.target === e.currentTarget && !busy && onClose()}
+    <Modal
+      title={rule ? 'Edit business rule' : 'Add business rule'}
+      onClose={onClose}
+      busy={busy}
+      hideHeader
+      variant="drawer"
+      backdropClassName="master-drawer-scrim"
+      className="master-item-drawer"
     >
-      <aside
-        className="master-item-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label={rule ? 'Edit business rule' : 'Add business rule'}
-      >
         <div className="master-drawer-head">
           <div>
             <h2>{rule ? 'Edit business rule' : 'Add business rule'}</h2>
@@ -712,8 +717,7 @@ function BusinessRuleDrawer({
             </div>
           </div>
         </form>
-      </aside>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

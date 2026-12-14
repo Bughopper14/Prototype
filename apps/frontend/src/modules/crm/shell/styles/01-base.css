@@ -834,6 +834,9 @@ main {
   color: #64748b;
   border-top: 1px solid #e2e8f0;
 }
+.attention > .text-link {
+  padding: 12px 22px;
+}
 .table-toolbar {
   display: flex;
   align-items: center;

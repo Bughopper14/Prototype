@@ -8,6 +8,7 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanManageMasterData';
 import {api} from '@/shared/lib/api';
 import {refreshAttachedRules} from '@/shared/master-data';
+import {Modal} from '@/shared/ui/Modal';
 import {PickFilter} from './PickFilter';
 import {ScopeFilter, sectionPasses, type ScopeMarks} from './ScopeFilter';
 import {describeRule, FIELD_KINDS, type FieldKind, type RuleValueType} from '@liugong/shared';
@@ -301,16 +302,15 @@ function FieldRulesDrawer({
   }
 
   return createPortal(
-    <div
-      className="modal-scrim master-drawer-scrim"
-      onClick={e => e.target === e.currentTarget && !busy && onClose()}
+    <Modal
+      title={`Business rules of ${field.label}`}
+      onClose={onClose}
+      busy={busy}
+      hideHeader
+      variant="drawer"
+      backdropClassName="master-drawer-scrim"
+      className="master-item-drawer"
     >
-      <aside
-        className="master-item-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Business rules of ${field.label}`}
-      >
         <div className="master-drawer-head">
           <div>
             <h2>Business rules</h2>
@@ -380,8 +380,7 @@ function FieldRulesDrawer({
             </div>
           </div>
         </form>
-      </aside>
-    </div>,
+    </Modal>,
     document.body,
   );
 }

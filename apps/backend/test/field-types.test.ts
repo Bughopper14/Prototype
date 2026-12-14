@@ -71,6 +71,7 @@ test('server: letters and extra decimals are refused, empty and limits are left 
   assert.equal(numberKindError('financingValue', '12a'), 'Must be a number');
   assert.equal(numberKindError('interestRate', '9.25'), '');
   assert.equal(numberKindError('interestRate', '9.255'), 'Must be a number with at most 2 decimals');
+  assert.equal(numberKindError('interestRate', 9.255), 'Must be a number with at most 2 decimals');
   assert.equal(numberKindError('tenor', '36 bulan'), 'Must be a whole number');
   assert.equal(numberKindError('creditFacility', '-5'), '', 'a negative value is refused by the NOT-NEGATIVE rule, not here');
   assert.equal(numberKindError('equity', '-5'), '');

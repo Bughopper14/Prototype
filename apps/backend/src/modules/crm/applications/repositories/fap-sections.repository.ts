@@ -389,10 +389,13 @@ export class FapSectionsRepository {
   }
 
   /** Financing summary per application for the application list. */
-  async financingSummary(): Promise<Map<string, {financingValue: number | null; tenorMonths: number | null; financingMethod: string | null}>> {
+  async financingSummary(appIds?: string[]): Promise<Map<string, {financingValue: number | null; tenorMonths: number | null; financingMethod: string | null}>> {
+    if (appIds !== undefined && !appIds.length) return new Map();
+    const filter = appIds?.length ? ' AND p.application_id IN (?)' : '';
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT p.application_id,p.financing_value,p.tenor_months,m.code AS method FROM ${CRM.fapFinancingProposals} p
-       LEFT JOIN ${CRM.masterFinancingMethods} m ON m.id=p.financing_method_id WHERE p.is_active=1`,
+       LEFT JOIN ${CRM.masterFinancingMethods} m ON m.id=p.financing_method_id WHERE p.is_active=1${filter}`,
+      appIds?.length ? [appIds] : [],
     );
     return new Map(
       rows.map(r => [r.application_id, {financingValue: num(r.financing_value), tenorMonths: num(r.tenor_months), financingMethod: r.method ?? null}]),

@@ -132,7 +132,7 @@ export function UnitRealizationPlanCard() {
                   >
                     Liugong
                   </td>
-                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE">
+                  <td style={{padding: '4px'}}>
                     <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-HE" />
                     <>
                       <NumberInput
@@ -157,7 +157,7 @@ export function UnitRealizationPlanCard() {
                       />
                     </>
                   </td>
-                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK">
+                  <td style={{padding: '4px'}}>
                     <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.LG-TRUCK" />
                     <>
                       <NumberInput
@@ -211,7 +211,7 @@ export function UnitRealizationPlanCard() {
                   >
                     Non Liugong
                   </td>
-                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE">
+                  <td style={{padding: '4px'}}>
                     <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-HE" />
                     <>
                       <NumberInput
@@ -236,7 +236,7 @@ export function UnitRealizationPlanCard() {
                       />
                     </>
                   </td>
-                  <td style={{padding: '4px'}} data-field="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK">
+                  <td style={{padding: '4px'}}>
                     <RequiredStar code="FAP-FORM.UNIT-REALIZATION-PLAN.NLG-TRUCK" />
                     <>
                       <NumberInput

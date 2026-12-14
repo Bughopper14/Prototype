@@ -1,10 +1,10 @@
 /** The side panel of one stage, in tabs: its details (name, order, department, form), the required fields, the documents and the approval. */
 export type StageTab = 'details' | 'fields' | 'documents' | 'approval';
-import {Plus, Search, Trash2, X} from 'lucide-react';
+import {Search, Trash2, X} from 'lucide-react';
 import {departmentLabel} from '@/shared/lib/departments';
 import {useMemo, useState, Fragment} from 'react';
 import type {Catalog, Definition, Stage} from '../api';
-import {ApprovalList, approvalOf} from './ApprovalList';
+import {ApprovalList, approvalOf, levelsOf} from './ApprovalList';
 
 type Props = {
   def: Definition;
@@ -146,7 +146,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
           )}
 
           {tab === 'approval' && (
-            <>
+            <div className="wf-apl-list">
               <ApprovalList def={def} setDef={setDef} catalog={catalog} locked={locked} target={{scope: 'STAGE', stageKey: stage.key}} title="Approval of this stage" />
               {catalog.sections
                 .filter(x => !!stage.formCode && x.formCode === stage.formCode && x.isApproval)
@@ -175,7 +175,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     title={`Approval of the document ${docName(d.documentCode)}`}
                   />
                 ))}
-            </>
+            </div>
           )}
 
           {tab === 'fields' && (
@@ -204,16 +204,19 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     const approvalSection = sectionCode ? catalog.sections.find(x => x.code === sectionCode && x.formCode === form && x.isApproval) : undefined;
                     const sectionTarget = approvalSection ? ({scope: 'SECTION', stageKey: stage.key, sectionCode: approvalSection.code} as const) : null;
                     const sectionApproval = sectionTarget ? approvalOf(def, sectionTarget) : undefined;
+                    const sectionApprovalObj = sectionApproval?.approvalCode ? catalog.approvals.find(a => a.code === sectionApproval.approvalCode) : undefined;
                     return (
                       <details key={section} className="wf-section" open={!!q || undefined}>
                         <summary>
-                          <span className="wf-section-name">{section}</span>
-                          {approvalSection && (
-                            <span className="wf-section-count" title="This section can carry an approval">
-                              {sectionApproval ? `Approval: ${catalog.approvals.find(a => a.code === sectionApproval.approvalCode)?.name || sectionApproval.approvalCode || 'not chosen yet'}` : 'Approval: none'}
-                            </span>
-                          )}
-                          <span className="wf-section-count">
+                          <div className="wf-section-title">
+                            <span className="wf-section-name">{section}</span>
+                            {approvalSection && sectionApproval && (
+                              <span className="wf-section-sub" title="This section can carry an approval">
+                                Approval: {sectionApprovalObj ? sectionApprovalObj.name : sectionApproval.approvalCode || 'not chosen yet'}
+                              </span>
+                            )}
+                          </div>
+                          <span className={`wf-section-count ${ticked > 0 && ticked === tickable.length ? 'all' : ''}`}>
                             {ticked} of {tickable.length} required
                           </span>
                           {!locked && tickable.length > 0 && (
@@ -274,108 +277,109 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
           )}
 
           {tab === 'documents' && (
-            <>
-              <div className="wf-doc-list">
-                {docs.map(d => (
-                  <div className="wf-doc-block" key={d.documentCode}>
-                  <div className="wf-doc">
-                    <div className="wf-doc-name">
-                      <b>{docName(d.documentCode)}</b>
-                    </div>
-                    <label className="wf-switch">
-                      <input name={`docDefault-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
-                      <i /> Default
-                    </label>
-                    <label className="wf-switch">
-                      <input name={`docMandatory-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isMandatory} onChange={e => patchDoc(d.documentCode, {isMandatory: e.target.checked})} />
-                      <i /> Mandatory
-                    </label>
-                    {!locked && (
-                      <button
-                        aria-label="Remove document"
-                        className="wf-icon-btn danger"
-                        title="Remove document"
-                        onClick={() =>
-                          setDef({
-                            ...def,
-                            documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode)),
-                            approvals: def.approvals.filter(
-                              a => !(a.scope === 'DOCUMENT' && a.stageKey === stage.key && a.documentCode === d.documentCode),
-                            ),
-                          })
-                        }
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    )}
+            <div className={`wf-docs-tab ${!docs.length ? 'is-empty' : ''}`}>
+              {docs.length > 0 && (
+                <div className="wf-doc-table">
+                  <div className="wf-doc-head">
+                    <span>DOCUMENT</span>
+                    <span>DEFAULT</span>
+                    <span>MANDATORY</span>
+                    <span />
                   </div>
-                  {(() => {
-                    const target = {scope: 'DOCUMENT' as const, stageKey: stage.key, documentCode: d.documentCode};
-                    const flagged = !!catalog.documents.find(x => x.code === d.documentCode);
+                  {docs.map(d => {
+                    const docApproval = approvalOf(def, {scope: 'DOCUMENT', stageKey: stage.key, documentCode: d.documentCode});
+                    const docApprovalObj = docApproval?.approvalCode ? catalog.approvals.find(a => a.code === docApproval.approvalCode) : undefined;
+                    const docSteps = docApprovalObj ? levelsOf(docApprovalObj).length : 0;
                     return (
-                      <>
-                        {flagged && <ApprovalList def={def} setDef={setDef} catalog={catalog} locked={locked} target={target} />}
-                      </>
+                      <div className="wf-doc-row" key={d.documentCode}>
+                        <div className="wf-doc-name">
+                          <b>{docName(d.documentCode)}</b>
+                          <small>{docSteps > 0 ? `${docSteps}-step approval` : 'No approval'}</small>
+                        </div>
+                        <label className="wf-switch" aria-label={`Default ${docName(d.documentCode)}`}>
+                          <input name={`docDefault-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
+                          <i />
+                        </label>
+                        <label className="wf-switch" aria-label={`Mandatory ${docName(d.documentCode)}`}>
+                          <input name={`docMandatory-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isMandatory} onChange={e => patchDoc(d.documentCode, {isMandatory: e.target.checked})} />
+                          <i />
+                        </label>
+                        {!locked ? (
+                          <button
+                            type="button"
+                            aria-label="Remove document"
+                            className="wf-doc-trash"
+                            title="Remove document"
+                            onClick={() =>
+                              setDef({
+                                ...def,
+                                documents: def.documents.filter(x => !(x.stageKey === stage.key && x.documentCode === d.documentCode)),
+                                approvals: def.approvals.filter(
+                                  a => !(a.scope === 'DOCUMENT' && a.stageKey === stage.key && a.documentCode === d.documentCode),
+                                ),
+                              })
+                            }
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                      </div>
                     );
-                  })()}
-                  </div>
-                ))}
-                {!docs.length && <div className="wf-note">No document in this stage yet.</div>}
-              </div>
+                  })}
+                </div>
+              )}
+
+              {!docs.length && locked && <div className="wf-note">No document in this stage yet.</div>}
+
               {!locked && (free.length > 0 || taken.length > 0) && (
-                <div className="wf-add-doc" style={{display: 'grid', gap: 10}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap'}}>
+                <div className={`wf-add-doc-card ${!docs.length ? 'full' : ''}`}>
+                  <div className="wf-add-doc-head">
                     <b>Add documents</b>
-                    <small className="wf-muted">Tick every document this stage needs, then add them together.</small>
-                    <label className="wf-all" style={{marginLeft: 'auto'}}>
-                      <input name="pickAllDocuments"
-                        type="checkbox"
-                        checked={picks.length === free.length}
-                        ref={el => {
-                          if (el) el.indeterminate = picks.length > 0 && picks.length < free.length;
-                        }}
-                        onChange={e => setPicks(e.target.checked ? free.map(d => d.code) : [])}
-                      />
-                      All
-                    </label>
+                    <small>Tick every document this stage needs, then add them together.</small>
                   </div>
-                  <div className="wf-field-grid">
+                  <div className="wf-add-doc-checks">
                     {free.map(d => (
-                      <label key={d.code} className={`wf-field ${picks.includes(d.code) ? 'on' : ''}`}>
-                        <input name={`pickDocument-${d.code}`} type="checkbox" checked={picks.includes(d.code)} onChange={e => setPicks(e.target.checked ? [...picks, d.code] : picks.filter(c => c !== d.code))} />
+                      <label key={d.code} className={`wf-add-doc-item ${picks.includes(d.code) ? 'on' : ''}`}>
+                        <input
+                          name={`pickDocument-${d.code}`}
+                          type="checkbox"
+                          checked={picks.includes(d.code)}
+                          onChange={e => setPicks(e.target.checked ? [...picks, d.code] : picks.filter(c => c !== d.code))}
+                        />
                         <span>{d.name}</span>
                       </label>
                     ))}
                   </div>
                   {taken.length > 0 && (
-                    <>
-                      <small className="wf-muted">Already used by another stage (a document belongs to one stage):</small>
-                      <div className="wf-field-grid">
-                        {taken.map(d => (
-                          <label key={d.code} className="wf-field taken" title="Remove it from that stage first to use it here">
-                            <input name={`takenDocument-${d.code}`} type="checkbox" disabled checked={false} readOnly />
-                            <span>{d.name}</span>
-                            <em className="wf-taken-tag">Used in {usedElsewhere.get(d.code)!.join(', ')}</em>
-                          </label>
-                        ))}
-                      </div>
-                    </>
+                    <div className="wf-add-doc-taken">
+                      <div className="wf-add-doc-taken-title">Already used by another stage</div>
+                      {taken.map(d => (
+                        <div key={d.code} className="wf-add-doc-taken-row" title="Remove it from that stage first to use it here">
+                          {d.name} · used in {usedElsewhere.get(d.code)!.join(', ')}
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  <button
-                    className="wf-btn primary"
-                    disabled={!picks.length}
-                    onClick={() => {
-                      const chosen = free.filter(d => picks.includes(d.code));
-                      if (!chosen.length) return;
-                      setDef({...def, documents: [...def.documents, ...chosen.map(d => ({stageKey: stage.key, documentCode: d.code, isDefault: true, isMandatory: false}))]});
-                      setPicks([]);
-                    }}
-                  >
-                    <Plus size={18} /> {picks.length ? `Add ${picks.length} document${picks.length === 1 ? '' : 's'}` : 'Add documents'}
-                  </button>
+                  <div className="wf-add-doc-foot">
+                    <button
+                      type="button"
+                      className="wf-btn primary wf-add-doc-btn"
+                      disabled={!picks.length}
+                      onClick={() => {
+                        const chosen = free.filter(d => picks.includes(d.code));
+                        if (!chosen.length) return;
+                        setDef({...def, documents: [...def.documents, ...chosen.map(d => ({stageKey: stage.key, documentCode: d.code, isDefault: true, isMandatory: false}))]});
+                        setPicks([]);
+                      }}
+                    >
+                      {picks.length ? `Add ${picks.length} document${picks.length === 1 ? '' : 's'}` : 'Add documents'}
+                    </button>
+                  </div>
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </aside>

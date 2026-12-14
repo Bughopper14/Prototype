@@ -121,6 +121,17 @@ export class FapFreezeRepository {
        WHERE application_id=? AND deleted_at IS NULL`,
       [applicationId],
     );
+    const [legalDeeds] = await conn.query<any[]>(
+      `SELECT deed_type, deed_number, deed_date FROM ${CRM.fapLegalDeeds}
+       WHERE application_id=? AND deleted_at IS NULL ORDER BY deed_date DESC, created_at DESC`,
+      [applicationId],
+    );
+    const estDeed = legalDeeds.find(d => String(d.deed_type || '').toUpperCase() === 'ESTABLISHMENT') || null;
+    const latestAmendment =
+      legalDeeds.find(d => String(d.deed_type || '').toUpperCase() === 'AMENDMENT' && d.deed_date) ||
+      legalDeeds.find(d => String(d.deed_type || '').toUpperCase() === 'AMENDMENT') ||
+      null;
+    const latestDeed = latestAmendment || estDeed || legalDeeds[0] || null;
 
     // Earlier freezes stay; only the newest is the latest.
     await conn.execute(
@@ -161,8 +172,8 @@ export class FapFreezeRepository {
       nib: p.nib,
       nib_date: p.nib_date,
       npwp: p.npwp,
-      establishment_act_no: p.establishment_act_no,
-      establishment_date: p.establishment_date,
+      establishment_act_no: estDeed?.deed_number || p.establishment_act_no,
+      establishment_date: estDeed?.deed_date || p.establishment_date,
       branch_code: app.branch_code,
       branch_name: app.branch_name,
       mkt_pic_user_id: app.mkt_pic_id,
@@ -187,8 +198,8 @@ export class FapFreezeRepository {
       repayment_source: p.repayment_source,
       experience_years: num(p.experience_years),
       experience_months: num(p.experience_months),
-      latest_deed_no: p.latest_deed_no,
-      latest_deed_date: p.latest_deed_date,
+      latest_deed_no: latestDeed?.deed_number || p.latest_deed_no,
+      latest_deed_date: latestDeed?.deed_date || p.latest_deed_date,
       asset_he_liugong: he,
       asset_truck_liugong: truck,
       asset_total_liugong: liugong,

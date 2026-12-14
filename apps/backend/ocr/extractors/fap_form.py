@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from extractors.fap_cells import read_fap_cells
+from limits import DocumentTooLarge, scrub_paths
 from extractors.fap_template_align import (
     _normalize_currency, _normalize_date, _normalize_method, _normalize_payment, _parse_number, extract_fap_aligned,
 )
@@ -120,8 +121,10 @@ def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: st
     """(data, page count), or None when the file is not a FAP form."""
     try:
         read = read_fap_cells(path, data=data, filename=filename, extra_checkboxes=extra_checkboxes)
+    except DocumentTooLarge:
+        raise
     except Exception as error:  # the older reader still gets its chance
-        sys.stderr.write(f"[fap-cells] failed: {error!r}\n")
+        sys.stderr.write(f"[fap-cells] failed: {scrub_paths(error)}\n")
         read = None
     if read is None:
         return _without_missing_pages(extract_fap_aligned(path, data=data, filename=filename))

@@ -65,7 +65,7 @@ const UPPERCASE_WORDS = new Set([
 
 export function toTitleCase(str: string): string {
   if (!str) return '';
-  return str.replace(/\b([a-zA-Z]+)\b/g, (word, offset) => {
+  return str.replace(/\b[a-zA-Z]+\b/g, (word, offset: number) => {
     const lower = word.toLowerCase();
     if (UPPERCASE_WORDS.has(lower)) {
       return lower.toUpperCase();

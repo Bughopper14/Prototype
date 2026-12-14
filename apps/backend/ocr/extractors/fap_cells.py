@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from app.services.ocr_engine import OCREngine
+from limits import check_pixels
 
 DPI = 220
 PAGE_WIDTH = 1818  # an A4 page rendered at DPI
@@ -109,6 +110,7 @@ def _load(path: Optional[Path], data: Optional[bytes], filename: str):
             for index in range(min(MAX_PAGES, len(doc))):
                 page = doc[index]
                 scale = PAGE_WIDTH / page.rect.width
+                check_pixels(page.rect.width, page.rect.height, scale)
                 pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
                 arr = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)
                 image = cv2.cvtColor(arr[:, :, :3].copy(), cv2.COLOR_RGB2BGR)

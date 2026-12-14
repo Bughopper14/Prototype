@@ -93,15 +93,7 @@ export class ApplicationsController {
     await this.applications.assertBusinessRules(before, this.applications.pageOneAfter(before, b), 'FAP_FORM');
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
-    try {
-      if (checked) await this.applications.saveCustomerAndContact(id, b, req.actor, b.expectedUpdatedAt, {skipTouch: true});
-      // FAP sections 05–09: only the sections present in the body are written.
-      await this.applications.saveFapSections(id, b, req.actor, checked ? undefined : b.expectedUpdatedAt, {skipTouch: true});
-    } catch (e) {
-      // a part written before the refusal is recorded too
-      await this.applications.recordFormChanges(id, before, 'form', req.actor);
-      throw e;
-    }
+    await this.applications.saveProfilePage(id, b, req.actor, before, checked);
     return this.applications.recordFormChanges(id, before, 'form', req.actor);
   }
 
