@@ -2,7 +2,7 @@ import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {USER_TABLES} from '../../../core/db/user-tables';
-import {placeholders} from '../../../core/db/placeholders';
+import {userNameMap} from '../../../core/db/user-names';
 
 /**
  * Read-only bridge to the users tables, which belong to the users module: the names of users (to show who decided) and which
@@ -16,14 +16,8 @@ export class UsersNamesLookup {
   constructor(private readonly db: CrmDatabase) {}
 
   /** user id → full name (or username). Inside a transaction pass its `conn`: asking the pool for a second connection there can hang every request. */
-  async names(ids: number[], conn: Pick<PoolConnection, 'query'> = this.db.pool): Promise<Map<number, string>> {
-    const unique = [...new Set(ids.filter(id => Number.isInteger(id)))];
-    if (!unique.length) return new Map();
-    const [rows] = await conn.query<any[]>(
-      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE id IN (${placeholders(unique.length)})`,
-      unique,
-    );
-    return new Map(rows.map(r => [Number(r.id), String(r.full_name || r.username)]));
+  names(ids: number[], conn: Pick<PoolConnection, 'query'> = this.db.pool): Promise<Map<number, string>> {
+    return userNameMap(ids, conn);
   }
 
   /**

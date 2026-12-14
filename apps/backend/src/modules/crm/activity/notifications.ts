@@ -509,7 +509,6 @@ export async function notificationsOfAll(_viewerUserId?: number) {
 
 /** Marks one notification row as read for its `recipient_user_id`; admin viewing another user's row does not mutate that user's read state. */
 export async function markNotificationRead(id: string, userId: number, allowAdminView = false) {
-  if (String(id).startsWith('approval:')) return true;
   const [res]: any = await pool.execute(
     `UPDATE ${CRM.applicationNotifications}
      SET is_read=1, read_at=COALESCE(read_at, CURRENT_TIMESTAMP(3))
@@ -540,7 +539,7 @@ export async function markAllNotificationsRead(userId: number) {
 
 /** Marks a specific batch of notifications addressed to the signed-in user as read. */
 export async function markNotificationsRead(ids: string[], userId: number) {
-  const cleanIds = [...new Set(ids.map(id => String(id || '').trim()).filter(id => id && !id.startsWith('approval:')))];
+  const cleanIds = [...new Set(ids.map(id => String(id || '').trim()).filter(Boolean))];
   if (!cleanIds.length) return true;
   await pool.execute(
     `UPDATE ${CRM.applicationNotifications}

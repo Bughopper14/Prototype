@@ -1,7 +1,7 @@
 /** One row of the checklist table matching the clean stage-tabbed mockup. */
 import {documentApproval, openedAgain} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {ApprovalStepper} from '@/modules/crm/documents/components/checklist/ApprovalStepper';
-import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
+import {formatBytes} from '@/shared/lib/format';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {UploadError} from '@/shared/ui/UploadError';
 import {Check, ChevronRight, Clock, Eye, Lock, Paperclip, Upload, X} from 'lucide-react';
@@ -179,7 +179,7 @@ export function ChecklistRowItem({
                   <span className="doc-chk-file-meta">
                     {ext}
                     {files.length === 1 && currentFile?.fileSize
-                      ? `, ${formatBytes(currentFile.fileSize)}`
+                      ? `, ${formatBytes(currentFile.fileSize, {style: 'units', placeholder: '—'})}`
                       : currentFile?.createdAt
                         ? `, ${formatShortUpdated(currentFile.createdAt)}`
                         : ''}

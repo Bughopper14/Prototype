@@ -8,13 +8,6 @@ import sys
 from typing import Any, Dict, List
 
 try:
-    from app.services.ocr_engine import OCREngine  # type: ignore
-    OCR_AVAILABLE = True
-except Exception as e:
-    print(f"[!] Warning: Could not import OCR modules: {e}", file=sys.stderr)
-    OCR_AVAILABLE = False
-
-try:
     import pytesseract  # type: ignore
     if os.environ.get("TESSERACT_CMD"):
         pytesseract.pytesseract.tesseract_cmd = os.environ["TESSERACT_CMD"]

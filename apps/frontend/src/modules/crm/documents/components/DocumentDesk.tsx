@@ -41,8 +41,6 @@ const SORT_OPTIONS: {key: SortOrder; label: string}[] = [
 ];
 
 const PAGE_SIZE = 8;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 const SHORT_OWNER_MAP: Record<string, string> = {
   MKT: 'Mkt',
   MARKETING: 'Mkt',
@@ -80,7 +78,7 @@ function formatShortDate(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
 }
 
 function resolveFormStageLabel(d: any): string {

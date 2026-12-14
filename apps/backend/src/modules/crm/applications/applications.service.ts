@@ -10,9 +10,9 @@ import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, reco
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../../../core/http/session-port';
+import {actorHasAuthority} from '../../users/auth/session';
 import {
   actorHasApplicationAdminView,
-  actorHasAuthority,
   assertCanViewApplication,
   filterVisibleApplications,
 } from './application-visibility';
@@ -935,8 +935,8 @@ export class ApplicationsService {
     const paStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'PRE_ANALYSIS')?.code;
     const paDocument = (documentChecks as any[]).find(d => d.documentCode === PA_DOCUMENT);
     const paStageProgress: any = progress.find((p: any) => p.stage_code === paStageCode);
-    const paSubmit = await this.paSubmitState(id, raw.templates, paDocument, progress.find((p: any) => p.stage_code === paStageCode));
-    const fapSubmit = await this.fapSubmitState(id, raw.templates, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapStageProgress);
+    const paSubmit = await this.comparisonSubmitState(PA_PROFILE, id, raw.templates, paDocument, progress.find((p: any) => p.stage_code === paStageCode));
+    const fapSubmit = await this.comparisonSubmitState(FAP_PROFILE, id, raw.templates, (documentChecks as any[]).find(d => d.documentCode === FAP_DOCUMENT), fapStageProgress);
     const customer: Record<string, any> = {...(saved?.customer || {}), id: app.business_partner_id};
     const profile = {
       ...(saved?.profile || {}),
@@ -1823,14 +1823,24 @@ export class ApplicationsService {
    * workflow has one of those approvals (or no FAP document). Submitted = the review of the current file is closed (by this button or by the
    * submit of the FAP stage); a new file starts not submitted.
    */
-  private async fapSubmitState(applicationId: string, templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], fap: any, fapStage?: any) {
-    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === COMPARISON_SECTION) || (t.scope === 'DOCUMENT' && t.documentCode === FAP_DOCUMENT));
-    if (approved || !fap) return null;
-    const files: any[] = fap.files || [];
+  /**
+   * With no approval on a comparison document (nor on its comparison section) the signed file is only submitted: nobody decides on it.
+   * Null when the workflow has an approval for it. Submitted = the review of the current file is closed; a rejection of the stage opens it again.
+   */
+  private async comparisonSubmitState(
+    profile: ComparisonProfile,
+    applicationId: string,
+    templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[],
+    doc: any,
+    stage?: any,
+  ) {
+    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === profile.section) || (t.scope === 'DOCUMENT' && t.documentCode === profile.document));
+    if (approved || !doc) return null;
+    const files: any[] = doc.files || [];
     const file = files.find(f => f.isCurrent) || files[files.length - 1];
-    const review: any = file ? await this.fapOcr.read(applicationId, file.id) : null;
+    const review: any = file ? await (profile.key === 'pa' ? this.paOcr : this.fapOcr).read(applicationId, file.id) : null;
     // the stage was rejected after the submit: the document needs changes, so it is open again
-    const reopened = fapStage?.approval_status === 'REJECTED' && new Date(review?.reviewedAt || 0) <= new Date(fapStage.decided_at || 0);
+    const reopened = stage?.approval_status === 'REJECTED' && new Date(review?.reviewedAt || 0) <= new Date(stage.decided_at || 0);
     const submitted = review?.status === 'APPROVED' && !reopened;
     return {submitted, by: submitted ? review.reviewedBy : null, at: submitted ? review.reviewedAt : null, hasFile: !!file, hasReview: !!review};
   }
@@ -1932,68 +1942,52 @@ export class ApplicationsService {
     });
   }
 
-  /**
-   * With no approval on the Pre-analysis document (nor on its comparison section) the signed file is only submitted: nobody decides on it. Null when the
-   * workflow has an approval for it. Submitted = the review of the current file is closed; a rejection of the Pre-analysis stage afterwards opens it again.
-   */
-  private async paSubmitState(applicationId: string, templates: {scope: string; sectionCode?: string | null; documentCode?: string | null}[], pa: any, paStage?: any) {
-    const approved = templates.some(t => (t.scope === 'SECTION' && t.sectionCode === PA_PROFILE.section) || (t.scope === 'DOCUMENT' && t.documentCode === PA_DOCUMENT));
-    if (approved || !pa) return null;
-    const files: any[] = pa.files || [];
-    const file = files.find(f => f.isCurrent) || files[files.length - 1];
-    const review: any = file ? await this.paOcr.read(applicationId, file.id) : null;
-    const reopened = paStage?.approval_status === 'REJECTED' && new Date(review?.reviewedAt || 0) <= new Date(paStage.decided_at || 0);
-    const submitted = review?.status === 'APPROVED' && !reopened;
-    return {submitted, by: submitted ? review.reviewedBy : null, at: submitted ? review.reviewedAt : null, hasFile: !!file, hasReview: !!review};
+  /** "Submit Signed Document" for a workflow without comparison approval: closes the review of the current signed file. */
+  private async submitComparisonDocument(profile: ComparisonProfile, id: string, actor: Actor) {
+    const app = await this.apps.get(id);
+    ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
+    const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
+    const isPa = profile.key === 'pa';
+    const doc = isPa
+      ? (await this.documents.read(id)).find(d => d.documentCode === PA_DOCUMENT)
+      : (await this.documents.currentFapFile(id)).fap;
+    const cfg = await this.config.load(app.workflow_freeze_id);
+    const formScreen = isPa ? 'PRE_ANALYSIS' : 'FAP';
+    const stageCode = cfg.stages.find(s => screenOfForm(s.formCode) === formScreen)?.code;
+    const progress = await this.apps.stageProgress(id);
+    const state = await this.comparisonSubmitState(profile, id, templates, doc, progress.find((p: any) => p.stage_code === stageCode));
+    ensure(state, 'This document is submitted through its approval.', 422);
+    ensure(state.hasFile, isPa ? 'Upload the signed Pre-analysis document first.' : 'Upload the signed FAP document first.', 422);
+    ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
+    ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
+    if (isPa) {
+      const file = doc!.files.find((f: any) => f.isCurrent) || doc!.files[doc!.files.length - 1];
+      await this.paOcr.close(id, file.id, undefined, by(actor));
+    } else {
+      await this.db.transaction(conn => this.closeFapReview(conn, id, actor));
+    }
+    await recordActivity(
+      {
+        applicationId: id,
+        ...(isPa ? ACTIVITY_ITEM.paComparison : ACTIVITY_ITEM.comparison),
+        actionType: 'SUBMIT',
+        title: isPa ? 'Signed Pre-analysis submitted' : 'Signed FAP submitted',
+        details: 'No approval step for this document.',
+      },
+      actor,
+    );
+    return this.detailOr404(id, actor);
   }
 
   /** "Submit Pre-analysis Document" for a workflow without that approval: closes the review of the current signed file, so it shows as submitted. */
-  async submitPaDocument(id: string, actor: Actor) {
-    const app = await this.apps.get(id);
-    ensure(app, 'Application not found', 404);
-    // who cannot see the application learns nothing about its workflow (403 before any check of the document), the same as the FAP
-    await assertCanViewApplication(this.db.pool, actor, app);
-    const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
-    const docs = await this.documents.read(id);
-    const pa = docs.find(d => d.documentCode === PA_DOCUMENT);
-    const cfg = await this.config.load(app.workflow_freeze_id);
-    const paStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'PRE_ANALYSIS')?.code;
-    const progress = await this.apps.stageProgress(id);
-    const state = await this.paSubmitState(id, templates, pa, progress.find((p: any) => p.stage_code === paStageCode));
-    ensure(state, 'This document is submitted through its approval.', 422);
-    ensure(state.hasFile, 'Upload the signed Pre-analysis document first.', 422);
-    ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
-    ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
-    const file = pa!.files.find((f: any) => f.isCurrent) || pa!.files[pa!.files.length - 1];
-    await this.paOcr.close(id, file.id, undefined, by(actor));
-    await recordActivity(
-      {applicationId: id, ...ACTIVITY_ITEM.paComparison, actionType: 'SUBMIT', title: 'Signed Pre-analysis submitted', details: 'No approval step for this document.'},
-      actor,
-    );
-    return this.detailOr404(id, actor);
+  submitPaDocument(id: string, actor: Actor) {
+    return this.submitComparisonDocument(PA_PROFILE, id, actor);
   }
 
   /** "Submit FAP Document" for a workflow without that approval: closes the review of the current signed file, so it shows as submitted. */
-  async submitFapDocument(id: string, actor: Actor) {
-    const app = await this.apps.get(id);
-    ensure(app, 'Application not found', 404);
-    await assertCanViewApplication(this.db.pool, actor, app);
-    const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
-    const {fap} = await this.documents.currentFapFile(id);
-    const cfg = await this.config.load(app.workflow_freeze_id);
-    const fapStageCode = cfg.stages.find(s => screenOfForm(s.formCode) === 'FAP')?.code;
-    const progress = await this.apps.stageProgress(id);
-    const state = await this.fapSubmitState(id, templates, fap, progress.find((p: any) => p.stage_code === fapStageCode));
-    ensure(state, 'This document is submitted through its approval.', 422);
-    ensure(state.hasFile, 'Upload the signed FAP document first.', 422);
-    ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
-    ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
-    await this.db.transaction(conn => this.closeFapReview(conn, id, actor));
-    await recordActivity(
-      {applicationId: id, ...ACTIVITY_ITEM.comparison, actionType: 'SUBMIT', title: 'Signed FAP submitted', details: 'No approval step for this document.'},
-      actor,
-    );
-    return this.detailOr404(id, actor);
+  submitFapDocument(id: string, actor: Actor) {
+    return this.submitComparisonDocument(FAP_PROFILE, id, actor);
   }
 
   /** Has the FAP document an approval of its own in this workflow? Then the checklist follows that one, not the Document Comparison. */

@@ -1,5 +1,3 @@
-import {mysqlActor} from '../db/audit-context';
-
 /**
  * What the HTTP layer needs to know about a session. The real login / user lookup lives in modules/users/auth/session.ts, which
  * registers `authenticate` here at start-up, so core/ never imports a module.
@@ -62,10 +60,6 @@ export function readCookie(header: string | null | undefined, name: string) {
   }
   return null;
 }
-
-/** Runs `fn` with the audit actor bound. */
-export const withActor = <T>(actor: Actor | null, fn: () => Promise<T>) =>
-  mysqlActor.run(actor?.id ?? null, fn);
 
 type Authenticator = (token: string | null, options?: AuthenticateOptions) => Promise<SessionCheck>;
 let authenticator: Authenticator | null = null;

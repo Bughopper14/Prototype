@@ -41,7 +41,6 @@ export function normalizeNotificationItem(n: any): SystemNotificationItem {
     checklistId: n.checklistId ?? null,
     stepId: n.stepId ?? null,
     levelNo: n.levelNo ?? null,
-    isLiveAction: Boolean(n.isLiveAction),
     title: n.title,
     message: n.message,
     priority: upperAction === 'REJECTED' || upperType.includes('REJECTED') ? 'high' : 'normal',
@@ -213,9 +212,7 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
     item.documentCode ||
     (isLegalDeed ? 'DEED' : isComparisonDoc ? 'FAP' : undefined);
 
-  const stepId =
-    item.stepId ||
-    (String(item.id || '').startsWith('approval:') ? String(item.id).slice('approval:'.length) : undefined);
+  const stepId = item.stepId || undefined;
 
   let tab: InboxTabKind = 'documents';
   if (
@@ -253,16 +250,15 @@ export function resolveNotificationInboxTarget(item: SystemNotificationItem): In
 }
 
 /**
- * Resolves where clicking a notification should navigate based on `type`, `action`, `stageCode`, and ownership:
- * - Rejected items (`REJECTED`) belonging to the signed-in user open Inbox deep-linked to the item.
- * - Waiting/approval items (`ACTION`, "Open Application") open the Application Workspace at Approvals (tab 10),
+ * Resolves where clicking a notification should navigate based on `type`, `action`, `stageCode`, and `tabIndex`:
+ * - Waiting/approval items (`ACTION`) open the Application Workspace at Approvals (tab 10),
  *   except Legal deed items which open the Legal tab (tab 5).
- * - Approved items (`APPROVED`), PIC assignments (`PIC` / `ASSIGNED`), or admin-inspected notifications for other users
- *   open the exact Application Workspace tab (`tabIndex`) and workflow stage (`stageCode`).
+ * - All other items (including `REJECTED` re-uploads, `APPROVED`, PIC assignments) open the exact Application Workspace
+ *   tab (`tabIndex`: Document Checklist tab 9 for documents, Legal tab 5 for deeds, Comparison tab 6, etc.) and stage (`stageCode`).
  */
 export function resolveNotificationDestination(
   item: SystemNotificationItem,
-  currentUser?: NotificationOwnerRef,
+  _currentUser?: NotificationOwnerRef,
 ): NotificationDestination {
   const appId = item.applicationId || undefined;
   if (!appId) return {kind: 'notifications'};
@@ -287,13 +283,6 @@ export function resolveNotificationDestination(
       tab: appTab === 5 ? 5 : 10,
       stage,
     };
-  }
-
-  const isRejectedActionable = action === 'REJECTED' || type.includes('REJECTED');
-
-  const isOwn = isOwnNotification(item, currentUser);
-  if (isRejectedActionable && (isOwn || Boolean(item.isLiveAction))) {
-    return {kind: 'inbox', target: resolveNotificationInboxTarget(item)};
   }
 
   return {

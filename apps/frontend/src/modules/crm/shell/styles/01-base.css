@@ -6568,7 +6568,7 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
 .deed-people-table-wrap {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   background: #ffffff;
 }
 .deed-people-head {
@@ -6578,6 +6578,7 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   padding: 9px 12px;
   background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
+  border-radius: 10px 10px 0 0;
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
