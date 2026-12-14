@@ -76,7 +76,7 @@ export function useApplicationWorkspace({
     () => a.customerCategory || a.customerStatus || (a.isNew ? 'NEW' : a.customerId ? 'EXISTING' : 'NEW'),
   );
   const [customerId, setCustomerId] = useState<string>(() =>
-    a.isNew ? a.customerId || '' : a.customerId || a.business_partner_id || a.customer?.id || '',
+    a.isNew ? a.customerId || '' : a.customerId || a.business_partner_id || a.customer_id || a.customer?.id || '',
   );
   const [customerDraft, setCustomerDraft] = useState<any>(() =>
     a.customer ? sanitizeCustomerForDraft(structuredClone(a.customer)) : emptyCustomerRecord(),
@@ -274,8 +274,12 @@ export function useApplicationWorkspace({
     setDraft(draftFromApplication(a));
     if (a.customer) {
       setCustomerDraft(sanitizeCustomerForDraft(structuredClone(a.customer)));
+    } else {
+      setCustomerDraft(emptyCustomerRecord());
     }
-    const nextCustId = a.isNew ? a.customerId || '' : a.customerId || a.customer_id || a.customer?.id || '';
+    const nextCustId = a.isNew
+      ? a.customerId || ''
+      : a.customerId || a.business_partner_id || a.customer_id || a.customer?.id || '';
     setCustomerId(nextCustId);
     setCustomerCategory(
       a.customerCategory || a.customerStatus || (a.isNew ? 'NEW' : a.customerId ? 'EXISTING' : 'NEW'),

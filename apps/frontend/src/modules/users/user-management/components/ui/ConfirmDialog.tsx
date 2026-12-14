@@ -1,6 +1,6 @@
 /** In-page confirmation modal for User Management (replaces native browser confirm). */
 import {Modal} from '@/shared/ui/Modal';
-import {useCallback, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 
 type PortalConfirmAsk = {
   title: string;
@@ -16,9 +16,18 @@ export function usePortalConfirm(): [(ask: PortalConfirmAsk) => Promise<boolean>
   const open = useCallback(
     (next: PortalConfirmAsk) =>
       new Promise<boolean>(resolve => {
+        resolver.current?.(false);
         resolver.current = resolve;
         setAsk(next);
       }),
+    [],
+  );
+
+  useEffect(
+    () => () => {
+      resolver.current?.(false);
+      resolver.current = null;
+    },
     [],
   );
 

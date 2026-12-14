@@ -199,10 +199,6 @@ export class IdentityDocumentsController {
         throw err;
       },
     );
-    if (info.documentPath) {
-      if (stakeholderId) await this.identities.setOwner(info.documentPath.replace('documents/', ''), stakeholderId);
-      return {fileName: info.fileName!, documentPath: info.documentPath, fileUrl: info.fileUrl!};
-    }
     const name = path.basename(abs!);
     const folder = path.basename(path.dirname(abs!));
     const [apps] = await this.db.pool.execute<any[]>(
@@ -212,6 +208,10 @@ export class IdentityDocumentsController {
     ensure(apps[0], 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, apps[0]);
     const keptApplicationId = String(apps[0].id);
+    if (info.documentPath) {
+      if (stakeholderId) await this.identities.setOwner(info.documentPath.replace('documents/', ''), stakeholderId);
+      return {fileName: info.fileName!, documentPath: info.documentPath, fileUrl: info.fileUrl!};
+    }
     const named = new RegExp(`^(.+?)_${folder}_(\\d{3})_T\\d+(\\.[^.]+)$`).exec(name);
     ensure(named, 'This is not a scanned file', 422);
     const body = await fs.readFile(abs!);

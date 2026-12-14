@@ -39,9 +39,14 @@ export function TermsAndConditionsCard() {
         <FileText size={15} style={{color: '#0284c7'}} />
         Terms &amp; Conditions
       </h5>
-      <p style={{fontSize: '12px', color: '#64748b', marginBottom: '14px'}}>
+      <p style={{fontSize: '12px', color: '#64748b', marginBottom: matchedConfig ? '14px' : '6px'}}>
         Terms of the financing method chosen above.
       </p>
+      {!matchedConfig && (
+        <p style={{fontSize: '12px', color: '#b45309', marginBottom: '14px'}}>
+          Select a Financing Method above first to fill in Terms &amp; Conditions.
+        </p>
+      )}
       <div style={{display: 'grid', gridTemplateColumns: 'minmax(320px, 680px)', gap: '16px'}}>
         <TermsColumn config={activeConfig} />
       </div>

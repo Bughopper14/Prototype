@@ -2,7 +2,7 @@
  * What a save of the FAP form or of the legal data changed, field by field. The audit trail is taken from the stored application before and
  * after the save, so every way of saving is recorded, not only the Save button of a screen.
  */
-import {bankFields, customerFields, fapSectionTitle, financialFields, picFields, profileFields, projectFields, proposalFields, stakeholderFields} from '@liugong/shared';
+import {fapSectionTitle, numberKeysOf} from '@liugong/shared';
 
 export type FieldChange = {section: string; subSection: string; field: string; label: string; oldValue: string; newValue: string};
 
@@ -47,12 +47,7 @@ function humanize(key: string) {
 }
 
 /** Fields holding an amount, a count or a rate. Only these are read as numbers: a deed or decree number such as "05.10" stays as typed. */
-const NUMBER_FIELDS = new Set(
-  [profileFields, customerFields, picFields, stakeholderFields, projectFields, bankFields, proposalFields, financialFields]
-    .flat()
-    .filter(f => f.type === 'number')
-    .map(f => f.key),
-);
+const NUMBER_FIELDS = new Set(numberKeysOf('INTEGER', 'YEAR', 'DECIMAL', 'AMOUNT'));
 const NUMBER_NAME = /(amount|price|value|capital|rate|percentage|installment|deposit|payment|total|quantity)/i;
 
 function format(value: unknown, key: string): string {

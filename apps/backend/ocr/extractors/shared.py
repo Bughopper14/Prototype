@@ -26,13 +26,6 @@ except Exception as error:
 class TesseractEngine:
     @classmethod
     def process_image(cls, img) -> list:
-        if OCR_AVAILABLE:
-            try:
-                b = OCREngine.process_image(img)
-                if b and len(b) > 0:
-                    return b
-            except Exception as e:
-                print(f"[!] RapidOCR error in TesseractEngine: {e}")
         if not TESSERACT_AVAILABLE:
             return []
         try:
@@ -93,17 +86,16 @@ class TesseractEngine:
                     'y_max': y_max,
                     'field_mapping': None
                 })
-            if not boxes and OCR_AVAILABLE:
-                return OCREngine.process_image(img)
             return boxes
         except Exception as err:
-            print(f"[!] Tesseract processing error, falling back to RapidOCR: {err}")
-            return OCREngine.process_image(img) if OCR_AVAILABLE else []
+            print(f"[!] Tesseract processing error: {err}", file=sys.stderr)
+            return []
 
 def _load_backend_env():
     """Loads DB_* variables from apps/backend/.env if not already present in the process environment."""
     if os.environ.get('DB_NAME'):
         return
+    allowed = {"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"}
     env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
     if os.path.isfile(env_path):
         with open(env_path, encoding='utf-8') as f:
@@ -112,7 +104,9 @@ def _load_backend_env():
                 if not line or line.startswith('#') or '=' not in line:
                     continue
                 k, v = line.split('=', 1)
-                os.environ.setdefault(k.strip(), v.strip())
+                key = k.strip()
+                if key in allowed:
+                    os.environ.setdefault(key, v.strip())
 
 
 _DB_CONN = None

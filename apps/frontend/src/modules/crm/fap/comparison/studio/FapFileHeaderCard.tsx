@@ -2,7 +2,9 @@
 import {useRef, useState} from 'react';
 import {CheckSquare, FileText, Loader2, ScanLine, Upload} from 'lucide-react';
 import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
+import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
+import {hasAuthority} from '@/shared/lib/auth';
 import {useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
 import {UPLOAD_FIELD} from '@liugong/shared';
@@ -24,6 +26,8 @@ export function FapFileHeaderCard() {
     uploadError,
     refuseFile,
   } = useDocumentsStudioContext();
+  const {user} = useWorkspace();
+  const canEditComparison = hasAuthority(user, 'CRM_LEGAL_EDIT');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -118,16 +122,18 @@ export function FapFileHeaderCard() {
           <span>Upload history ({historyCount})</span>
         </button>
 
-        <button
-          type="button"
-          className="fap-r2-btn-outline"
-          disabled={busy || isFapOcrScanning || scanLocked}
-          title={scanLocked ? 'Locked: the comparison of a submitted or earlier file cannot change' : undefined}
-          onClick={handleRunFapComparison}
-        >
-          {busy || isFapOcrScanning ? <Loader2 size={14} className="spin" /> : <ScanLine size={14} />}
-          <span>Re-scan OCR</span>
-        </button>
+        {canEditComparison && (
+          <button
+            type="button"
+            className="fap-r2-btn-outline"
+            disabled={busy || isFapOcrScanning || scanLocked}
+            title={scanLocked ? 'Locked: the comparison of a submitted or earlier file cannot change' : undefined}
+            onClick={handleRunFapComparison}
+          >
+            {busy || isFapOcrScanning ? <Loader2 size={14} className="spin" /> : <ScanLine size={14} />}
+            <span>Re-scan OCR</span>
+          </button>
+        )}
 
         {canUpload && (
           <>

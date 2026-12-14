@@ -47,14 +47,16 @@ function countVisibleCharacters(text: string): number {
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '_').length;
 }
 
-function countHtmlCharacters(html: string): number {
-  if (!html) return 0;
-  if (typeof document === 'undefined') {
-    return countVisibleCharacters(html.replace(/<[^>]*>/g, ''));
+function extractPlainText(html: string): string {
+  if (!html) return '';
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(/<[^>]*>/g, '');
   }
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return countVisibleCharacters(div.textContent || '');
+  return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+}
+
+function countHtmlCharacters(html: string): number {
+  return countVisibleCharacters(extractPlainText(html));
 }
 
 function safeGetEditorContent(editor: any, fallbackHtml = ''): string {
@@ -489,9 +491,7 @@ export function FapRichTextEditor({
                 lastBookmarkRef.current = null;
               }
 
-              const div = document.createElement('div');
-              div.innerHTML = e.content || '';
-              let rawText = (div.textContent || '').replace(/\u200B/g, '');
+              let rawText = extractPlainText(e.content || '').replace(/\u200B/g, '');
 
               if (charLimit) {
                 const currentLen = getEditorCharCount(editor);

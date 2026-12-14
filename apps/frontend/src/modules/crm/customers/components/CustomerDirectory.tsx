@@ -22,6 +22,7 @@ import {useNavigate, useParams} from 'react-router';
 import * as XLSX from 'xlsx';
 import {customerGroupKey, branchName, cleanStageName, formatNpwpDisplay, formatShortDate, segmentBadgeClass} from '@/modules/crm/customers/lib/customer-format';
 import {safeSheetRows} from '@/shared/lib/spreadsheet';
+import {matchesDateRange, matchesMultiSelect, normalizeSearchQuery} from '@/shared/lib/table-filters';
 import './CustomerDirectory.css';
 
 // Kept for older importers (DocumentDesk); the helpers live in customers/lib/customer-format.
@@ -152,19 +153,14 @@ export function CustomerDirectory({
   );
 
   const filteredAndSorted = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = normalizeSearchQuery(search);
     const termDigits = term.replace(/\D/g, '');
     const list = enriched.filter(c => {
       // Every option ticked is the same as none: customers without a segment or branch stay in the list
-      const narrows = (selected: string[], options: string[]) => selected.length > 0 && selected.length < options.length;
-      if (narrows(selectedSegments, segmentList) && !selectedSegments.includes(c.typeLabel)) return false;
-      if (narrows(selectedBranches, branchList) && !selectedBranches.includes(c.branch)) return false;
+      if (!matchesMultiSelect(selectedSegments, c.typeLabel, segmentList.length)) return false;
+      if (!matchesMultiSelect(selectedBranches, c.branch, branchList.length)) return false;
       // Date range on "Customer Since", both days included
-      if (dateFrom || dateTo) {
-        if (!c.createdTs) return false;
-        if (dateFrom && c.createdTs < new Date(dateFrom).setHours(0, 0, 0, 0)) return false;
-        if (dateTo && c.createdTs > new Date(dateTo).setHours(23, 59, 59, 999)) return false;
-      }
+      if (!matchesDateRange(c.createdTs, dateFrom, dateTo)) return false;
       if (!term) return true;
       const npwpFormatted = formatNpwpDisplay(c.npwp).toLowerCase();
       const npwpDigits = String(c.npwp || '').replace(/\D/g, '');

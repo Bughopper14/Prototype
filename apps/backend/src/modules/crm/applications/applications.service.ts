@@ -1059,6 +1059,32 @@ export class ApplicationsService {
     };
   }
 
+  /** Synchronizes checklist row statuses inside an active transaction before freezing an application snapshot. */
+  private async syncChecklistStatusInTx(conn: any, id: string) {
+    const [rows] = await conn.query(
+      `SELECT c.id, c.approval_status,
+              EXISTS(SELECT 1 FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id = c.id AND f.deleted_at IS NULL AND f.is_active = 1) AS has_file,
+              EXISTS(SELECT 1 FROM ${CRM.applicationStageProgress} sp WHERE sp.application_id = c.application_id AND sp.stage_code = c.stage_code AND (sp.submitted_at IS NOT NULL OR sp.completed_at IS NOT NULL)) AS stage_submitted
+       FROM ${CRM.applicationDocumentChecklists} c
+       WHERE c.application_id = ?`,
+      [id],
+    );
+    const docs = (rows as any[]).map(r => {
+      const appSt = String(r.approval_status || '').toUpperCase();
+      const status = !Number(r.has_file)
+        ? 'PENDING'
+        : appSt === 'REJECTED'
+          ? 'UPLOADED'
+          : appSt === 'APPROVED'
+            ? 'APPROVED'
+            : appSt === 'IN_APPROVAL' || Number(r.stage_submitted)
+              ? 'SUBMITTED'
+              : 'UPLOADED';
+      return {id: String(r.id), status};
+    });
+    await this.documents.saveStatuses(id, docs, conn);
+  }
+
   /** Brings the stored status of the checklist rows in line with what the detail shows (see workflow/checklist-status). Never fails the caller. */
   async syncChecklistStatus(id: string, known?: {documentChecks?: any[]}) {
     try {
@@ -1168,6 +1194,7 @@ export class ApplicationsService {
     const oldIds = existing.map((r: any) => r.mkt_pic_id).filter(Boolean);
     const oldNames = oldIds.length ? await this.mktPics.names(oldIds) : new Map();
     const newPicLabel = pic.name || pic.username;
+    const assignedBy = actor.name || actor.username || 'Team member';
     for (const app of existing) {
       if (Number(app.mkt_pic_id) === mktPicId) continue;
       const prevPic = app.mkt_pic_id ? oldNames.get(Number(app.mkt_pic_id)) : null;
@@ -1184,6 +1211,23 @@ export class ApplicationsService {
         },
         actor,
       );
+      // Notify only the newly assigned Marketing PIC (nobody else).
+      await notifyUsers([mktPicId], actor, {
+        applicationId: app.id,
+        type: 'PIC',
+        action: 'INFO',
+        title: `Assigned as Marketing PIC: ${app.application_number}`,
+        message: `${app.company_name ? `${app.company_name} - ` : ''}${app.application_number} has been assigned to you as Marketing PIC by ${assignedBy}`,
+      });
+      const pendingPicSteps = (await this.approvals.repo.stepsOf(app.id)).filter(
+        s => s.isPicMarketing && s.status === 'PENDING' && s.approverUserId === mktPicId,
+      );
+      if (pendingPicSteps.length) {
+        await this.approvals.notifyPending(pendingPicSteps, actor, {
+          applicationId: app.id,
+          company: app.company_name || '',
+        });
+      }
     }
 
     return {
@@ -1416,8 +1460,9 @@ export class ApplicationsService {
       const app = appMap.get(d.application_id);
       if (!app) continue;
       const docCodeUpper = String(d.code || '').toUpperCase();
-      const mapping = inboxMappings.get(docCodeUpper);
-      const hasOwnApproval = docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
+      const isCustomDoc = !d.document_code && docCodeUpper.startsWith('CUSTOM_');
+      const mapping = isCustomDoc ? undefined : inboxMappings.get(docCodeUpper);
+      const hasOwnApproval = !isCustomDoc && docApprovalSet.has(`${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`);
       if (!canSeeChecklistDoc(d, app, mapping, hasOwnApproval)) continue;
 
       const list = docsByApp.get(d.application_id) || [];
@@ -1433,17 +1478,19 @@ export class ApplicationsService {
         ? configuredLevelCount.get(`DOC:${d.workflow_freeze_id}:${d.stage_code}:${d.document_code || d.code}`) || 0
         : configuredLevelCount.get(`STAGE:${d.workflow_freeze_id}:${d.stage_code}`) || 0;
 
-      const approvalProgress = prog && prog.total > 0
-        ? {
-            approved: prog.approved,
-            total: prog.total,
-            percent: Math.round((prog.approved / prog.total) * 100),
-          }
-        : d.approval_status === 'APPROVED' || (!hasOwnApproval && stageStatus === 'APPROVED')
-          ? {approved: Math.max(1, fallbackLevels), total: Math.max(1, fallbackLevels), percent: 100}
-          : fallbackLevels > 0
-            ? {approved: 0, total: fallbackLevels, percent: 0}
-            : null;
+      const approvalProgress = isCustomDoc
+        ? null
+        : prog && prog.total > 0
+          ? {
+              approved: prog.approved,
+              total: prog.total,
+              percent: Math.round((prog.approved / prog.total) * 100),
+            }
+          : d.approval_status === 'APPROVED' || (!hasOwnApproval && stageStatus === 'APPROVED')
+            ? {approved: Math.max(1, fallbackLevels), total: Math.max(1, fallbackLevels), percent: 100}
+            : fallbackLevels > 0
+              ? {approved: 0, total: fallbackLevels, percent: 0}
+              : null;
 
       list.push({
         id: d.id,
@@ -1959,13 +2006,13 @@ export class ApplicationsService {
     body: Record<string, any>,
     actor: Actor,
     expectedUpdatedAt?: unknown,
-    options?: {skipTouch?: boolean},
+    options?: {skipTouch?: boolean; conn?: any; current?: any},
   ) {
-    const current = await this.detailOr404(id, actor);
+    const current = options?.current ?? (await this.detailOr404(id, actor));
     const customer = {...(current.customer || {}), ...(body.customer || {})};
     const profile = {...current, ...(body.profile || {})};
     const category: 'NEW' | 'EXISTING' = profile.customerStatus === 'EXISTING' ? 'EXISTING' : 'NEW';
-    await this.db.transaction(async conn => {
+    const run = async (conn: any) => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, actor, app);
@@ -1987,7 +2034,8 @@ export class ApplicationsService {
         if (!options?.skipTouch) await this.touchScreenStage(conn, id, 'FAP', actor);
         await this.apps.touch(conn, id, by(actor));
       }
-    });
+    };
+    await (options?.conn ? run(options.conn) : this.db.transaction(run));
   }
 
   /**
@@ -2081,7 +2129,7 @@ export class ApplicationsService {
     body: Record<string, any>,
     actor: Actor,
     expectedUpdatedAt?: unknown,
-    options?: {skipTouch?: boolean},
+    options?: {skipTouch?: boolean; conn?: any},
   ) {
     const profile = body.profile || {};
     let financingProposal = body.financingProposal;
@@ -2096,7 +2144,7 @@ export class ApplicationsService {
       }
     }
     const editStatements = Array.isArray(body.financialStatements);
-    await this.db.transaction(async conn => {
+    const run = async (conn: any) => {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, actor, app);
@@ -2127,6 +2175,17 @@ export class ApplicationsService {
         await this.touchScreenStage(conn, id, 'FAP', actor);
         await this.apps.touch(conn, id, by(actor));
       }
+    };
+    await (options?.conn ? run(options.conn) : this.db.transaction(run));
+  }
+
+  /** Atomic page-1 save: wraps profile/PIC and FAP sections 05-09 in a single DB transaction. */
+  async saveProfilePage(id: string, body: Record<string, any>, actor: Actor, before: any, checked: boolean) {
+    await this.db.transaction(async conn => {
+      if (checked) {
+        await this.saveCustomerAndContact(id, body, actor, body.expectedUpdatedAt, {skipTouch: true, conn, current: before});
+      }
+      await this.saveFapSections(id, body, actor, checked ? undefined : body.expectedUpdatedAt, {skipTouch: true, conn});
     });
   }
 
@@ -2246,6 +2305,7 @@ export class ApplicationsService {
       }
       // The submitted stage is frozen in the same transaction: a submitted stage always has its snapshot (the application with its approvals and documents, and the form of the stage: FAP or
       // Pre-Analysis). After the loop, so it holds the approval that just started.
+      await this.syncChecklistStatusInTx(conn, id);
       const snapshot = await this.appFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED');
       if (shows(stage)) await this.freezes.freeze(conn, id, stage.code, actor, remarks, 'SUBMITTED', snapshot.freezeId);
       if (screenOfForm(stage.formCode) === 'PRE_ANALYSIS') await this.paFreeze.freeze(conn, id, stage.code, actor, 'SUBMITTED', snapshot.freezeId);
@@ -2918,6 +2978,7 @@ export class ApplicationsService {
     const freezeDecision = async (conn: any, stageCodes: string[], outcome: 'APPROVED' | 'REJECTED') => {
       if (!stageCodes.length) return;
       const screenOf = (code: string) => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode ?? null);
+      await this.syncChecklistStatusInTx(conn, id);
       const snapshot = await this.appFreeze.freeze(conn, id, stageCodes[0], actor, outcome);
       const fapStage = stageCodes.find(code => screenOf(code) === 'FAP');
       if (fapStage) await this.freezes.freeze(conn, id, fapStage, actor, null, outcome, snapshot.freezeId);

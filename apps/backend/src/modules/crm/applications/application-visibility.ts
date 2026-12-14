@@ -174,6 +174,12 @@ export async function assertCanViewApplication(
 ): Promise<void> {
   if (!app) return;
   if (!(await canActorViewApplication(pool, actor, app))) {
-    throw new Problem(403, 'You do not have permission to view this application.');
+    throw new Problem(
+      403,
+      'You cannot open this application. Ask its PIC Marketing or an administrator for access.',
+      [],
+      undefined,
+      'APPLICATION_ACCESS_DENIED',
+    );
   }
 }

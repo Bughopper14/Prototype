@@ -22,6 +22,7 @@ import {Modal} from '@/shared/ui/Modal';
 import {DateRangeFilter} from './DateRangeFilter';
 import './ApplicationTable.css';
 import {formatNumberId} from '@/shared/lib/format';
+import {matchesDateRange, matchesMultiSelect, matchesSearchFields} from '@/shared/lib/table-filters';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
@@ -330,12 +331,10 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
   // Filter rows
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-
     return rows.filter(r => {
       // Search / Free-text Name Filter
-      if (q) {
-        const text = [
+      if (
+        !matchesSearchFields(search, [
           r.company_name,
           r.customer_name,
           r.applicant_name,
@@ -344,19 +343,14 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
           r.branch_code,
           resolveBranchName(master, r.branch_code),
           r.mkt_pic_name,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        if (!text.includes(q)) return false;
+        ])
+      ) {
+        return false;
       }
 
       // Branch (Multi-select)
-      if (selectedBranches.length > 0) {
-        if (!r.branch_code || !selectedBranches.includes(r.branch_code)) {
-          return false;
-        }
+      if (!matchesMultiSelect(selectedBranches, r.branch_code)) {
+        return false;
       }
 
       // Stage & Status
@@ -382,22 +376,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       }
 
       // Date Range Filter
-      if (dateFrom || dateTo) {
-        const appliedDate = new Date(r.created_at || r.application_date);
-        if (!isNaN(appliedDate.getTime())) {
-          if (dateFrom) {
-            const start = new Date(dateFrom);
-            start.setHours(0, 0, 0, 0);
-            if (appliedDate < start) return false;
-          }
-          if (dateTo) {
-            const end = new Date(dateTo);
-            end.setHours(23, 59, 59, 999);
-            if (appliedDate > end) return false;
-          }
-        } else {
-          return false;
-        }
+      if (!matchesDateRange(r.created_at || r.application_date, dateFrom, dateTo)) {
+        return false;
       }
 
       return true;

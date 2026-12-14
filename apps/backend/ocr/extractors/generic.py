@@ -33,6 +33,10 @@ def detect_document_type(text_or_boxes: Any, filename: str = "") -> DocumentType
     elif any(w in full_text for w in ["INVOICE", "FAKTUR", "TAGIHAN", "JATUH TEMPO", "SUBTOTAL"]):
         return DocumentType.INVOICE
     elif any(w in full_text for w in [
+        "NOMOR INDUK BERUSAHA", "NOMORINDUKBERUSAHA", "PERIZINAN BERUSAHA", "ONLINE SINGLE SUBMISSION"
+    ]):
+        return DocumentType.NIB
+    elif any(w in full_text for w in [
         "REPUBLIK INDONESIA", "KARTU TANDA PENDUDUK", "NIK", "GOL. DARAH", "GOL, DARAH",
         "JENIS KELAMIN", "JENISKELAMIN", "TEMPAT/TGL LAHIR", "TEMPAT/TGLLAHIR",
         "STATUS PERKAWINAN", "STATUSPERKAWINAN", "KTP", "KABUPATEN"

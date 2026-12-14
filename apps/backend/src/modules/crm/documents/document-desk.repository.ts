@@ -177,6 +177,9 @@ export class DocumentDeskRepository {
     const resolveApprovalContext = (r: any) => {
       const wfId = r.workflow_freeze_id;
       const docCode = String(r.document_code || '').toUpperCase();
+      if (docCode.startsWith('CUSTOM_')) {
+        return {targets: [] as ApprovalTarget[], stepsForStatus: [] as any[], isStageInherited: false, inheritedStageCode: r.stage_code, isCustomDoc: true};
+      }
       const mapping = docCode ? docMappings.get(docCode) : undefined;
       const wfStages = stagesByFreeze.get(wfId) || [];
       const rowStage = wfStages.find(s => s.code === r.stage_code);
@@ -228,7 +231,7 @@ export class DocumentDeskRepository {
         (useGroupSteps && grpCode ? groupStepsByKey.get(`${r.application_id}:${grpCode}`) : undefined) ||
         [];
 
-      return {targets, stepsForStatus, isStageInherited, inheritedStageCode};
+      return {targets, stepsForStatus, isStageInherited, inheritedStageCode, isCustomDoc: false};
     };
 
     const uniqueApps = Array.from(
@@ -325,7 +328,7 @@ export class DocumentDeskRepository {
       const isVerified = !deedRejected && (approvalStatus === 'APPROVED' || (!held && r.status === 'APPROVED'));
       const isRejected = approvalStatus === 'REJECTED';
       const hasFiles = Number(r.file_count || 0) > 0;
-      const {targets, stepsForStatus, isStageInherited, inheritedStageCode} = resolveApprovalContext(r);
+      const {targets, stepsForStatus, isStageInherited, inheritedStageCode, isCustomDoc} = resolveApprovalContext(r);
       const approvalDepartments = [...new Set(targets.map(extractDeptFromTarget).filter((x): x is string => !!x))];
       const steps = held
         ? sectionStepsByKey.get(`${r.application_id}:${comparisonProfileOfDocument(String(r.document_code || '').toUpperCase())?.section ?? COMPARISON_SECTION}`) || []
@@ -394,6 +397,7 @@ export class DocumentDeskRepository {
 
       return {
         ...r,
+        noApprovalNeeded: isCustomDoc || (!held && targets.length === 0 && steps.length === 0),
         approvalStatus,
         approvalDepartments,
         needsMyAction,

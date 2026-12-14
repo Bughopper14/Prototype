@@ -159,13 +159,14 @@ export class DocumentUploadService {
     const storagePath = stored.key;
     const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || checklistCode === PA_DOCUMENT;
+    const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
     let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]; binMoves: {id: string; storagePath: string}[]};
     try {
       saved = await this.db.transaction(async conn => {
         const targetRow =
           row || (code === DEED_DOCUMENT || code === FAP_DOCUMENT_CODE || code === PA_DOCUMENT ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
         const targetKey = targetRow?.id || String(req.body.checklistId || req.body.documentCode || '');
-        return this.documents.addFile(
+        const added = await this.documents.addFile(
           conn,
           id,
           targetKey,
@@ -173,6 +174,11 @@ export class DocumentUploadService {
           by,
           isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted: submittedFiles(current.documentChecks || [])} : undefined,
         );
+        if (added.documentCode === FAP_DOCUMENT_CODE) {
+          // Freeze the FAP form atomically with the new file so concurrent edits cannot slip in between.
+          await this.freezes.freeze(conn, id, fapStage, req.actor, null, 'UPLOADED');
+        }
+        return added;
       });
     } catch (e) {
       // the file was written before the save: without its row it goes to the bin, so no file is left that no document points at
@@ -242,9 +248,6 @@ export class DocumentUploadService {
 
     let fapComparison: unknown = null;
     if (saved.documentCode === FAP_DOCUMENT_CODE) {
-      // the FAP form as it is now is frozen with the new file: the file is compared with this, also when the form changes later
-      const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
-      await this.db.transaction(conn => this.freezes.freeze(conn, id, fapStage, req.actor, null, 'UPLOADED'));
       // Give the OCR comparison a few seconds (reuses preExtractedFap when already validated above).
       fapComparison = await this.withinMoment(this.comparisons.run(id, req.actor, undefined, preExtractedFap), {isFap: true, status: 'processing', diffs: []});
     }

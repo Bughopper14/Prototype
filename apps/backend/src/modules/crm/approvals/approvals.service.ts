@@ -309,7 +309,7 @@ export class ApprovalsService {
         message: `${text.company ? `${text.company} - ` : ''}${subject}, level ${s.sortOrder} needs your approval (${authorityLabel}), submitted by ${submittedBy}`,
       };
       if (s.isPicMarketing) {
-        if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload).catch(() => {});
+        if (s.approverUserId) await notifyUsers([s.approverUserId], actorRef, payload, undefined, {includeActor: true});
       } else {
         await notifyAuthority(s.authorityName, payload);
       }

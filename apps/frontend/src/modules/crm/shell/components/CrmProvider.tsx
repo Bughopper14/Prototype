@@ -115,6 +115,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [rows, setRows] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [serverNotifications, setServerNotifications] = useState<SystemNotificationItem[]>([]);
+  const serverNotificationsRef = useRef<SystemNotificationItem[]>([]);
+  serverNotificationsRef.current = serverNotifications;
+  const pendingReadRef = useRef<Map<string, string>>(new Map());
   const [liveBubbles, setLiveBubbles] = useState<SystemNotificationItem[]>([]);
   const seenNotifUserRef = useRef<number | string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
@@ -135,7 +138,12 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   const applyFetchedNotifications = useCallback(
     (rawList: any) => {
-      const normalized = (Array.isArray(rawList) ? rawList : []).map(normalizeNotificationItem);
+      const normalized = (Array.isArray(rawList) ? rawList : []).map(normalizeNotificationItem).map(item => {
+        const pendingReadAt = pendingReadRef.current.get(item.id);
+        return pendingReadAt && isNotificationUnread(item)
+          ? {...item, isRead: true, readAt: item.readAt || pendingReadAt}
+          : item;
+      });
       setServerNotifications(normalized);
 
       const currentUserId = user?.portalUserId ?? null;
@@ -311,49 +319,90 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     [serverNotifications],
   );
 
-  const markNotificationRead = async (id: string) => {
-    setLiveBubbles(prev => prev.filter(n => n.id !== id));
-    const target = serverNotifications.find(n => n.id === id);
-    if (!target || !isOwnNotification(target, user)) return;
-    if (!isNotificationUnread(target)) return;
-    const now = new Date().toISOString();
-    setServerNotifications(prev =>
-      prev.map(n => (n.id === id && isNotificationUnread(n) ? {...n, isRead: true, readAt: now} : n)),
-    );
-    await api(`/notifications/${id}/read`, 'PATCH', {}).catch(() => {});
-  };
+  const markNotificationRead = useCallback(
+    async (id: string) => {
+      setLiveBubbles(prev => prev.filter(n => n.id !== id));
+      const target = serverNotificationsRef.current.find(n => n.id === id);
+      if (!target || !isOwnNotification(target, user)) return;
+      if (!isNotificationUnread(target)) return;
+      const prevState = {isRead: target.isRead, readAt: target.readAt};
+      const now = new Date().toISOString();
+      pendingReadRef.current.set(id, now);
+      setServerNotifications(prev =>
+        prev.map(n => (n.id === id && isNotificationUnread(n) ? {...n, isRead: true, readAt: now} : n)),
+      );
+      try {
+        await api(`/notifications/${id}/read`, 'PATCH', {});
+      } catch {
+        setServerNotifications(prev =>
+          prev.map(n => (n.id === id ? {...n, isRead: prevState.isRead, readAt: prevState.readAt} : n)),
+        );
+      } finally {
+        pendingReadRef.current.delete(id);
+      }
+    },
+    [user],
+  );
 
-  const markNotificationsRead = async (ids: string[]) => {
-    const idSet = new Set(ids.filter(Boolean));
-    setLiveBubbles(prev => prev.filter(n => !idSet.has(n.id)));
-    const ownIds = serverNotifications
-      .filter(n => idSet.has(n.id) && isOwnNotification(n, user) && isNotificationUnread(n))
-      .map(n => n.id);
-    if (!ownIds.length) return;
+  const markNotificationsRead = useCallback(
+    async (ids: string[]) => {
+      const idSet = new Set(ids.filter(Boolean));
+      setLiveBubbles(prev => prev.filter(n => !idSet.has(n.id)));
+      const ownTargets = serverNotificationsRef.current.filter(
+        n => idSet.has(n.id) && isOwnNotification(n, user) && isNotificationUnread(n),
+      );
+      const ownIds = ownTargets.map(n => n.id);
+      if (!ownIds.length) return;
+      const prevMap = new Map(ownTargets.map(n => [n.id, {isRead: n.isRead, readAt: n.readAt}]));
+      const ownSet = new Set(ownIds);
+      const now = new Date().toISOString();
+      for (const id of ownIds) pendingReadRef.current.set(id, now);
+      setServerNotifications(prev =>
+        prev.map(n => (ownSet.has(n.id) ? {...n, isRead: true, readAt: now} : n)),
+      );
+      try {
+        await api('/notifications/read-batch', 'PATCH', {ids: ownIds});
+      } catch {
+        setServerNotifications(prev =>
+          prev.map(n => {
+            const old = prevMap.get(n.id);
+            return old ? {...n, isRead: old.isRead, readAt: old.readAt} : n;
+          }),
+        );
+      } finally {
+        for (const id of ownIds) pendingReadRef.current.delete(id);
+      }
+    },
+    [user],
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    setLiveBubbles(prev => prev.filter(n => !isOwnNotification(n, user)));
+    const ownTargets = serverNotificationsRef.current.filter(
+      n => isOwnNotification(n, user) && isNotificationUnread(n),
+    );
+    if (!ownTargets.length) return;
+    const prevMap = new Map(ownTargets.map(n => [n.id, {isRead: n.isRead, readAt: n.readAt}]));
+    const ownIds = ownTargets.map(n => n.id);
     const ownSet = new Set(ownIds);
     const now = new Date().toISOString();
+    for (const id of ownIds) pendingReadRef.current.set(id, now);
     setServerNotifications(prev =>
       prev.map(n => (ownSet.has(n.id) ? {...n, isRead: true, readAt: now} : n)),
     );
-    await api('/notifications/read-batch', 'PATCH', {ids: ownIds}).catch(() => {});
-  };
-
-  const markAllNotificationsRead = async () => {
-    setLiveBubbles(prev => prev.filter(n => !isOwnNotification(n, user)));
-    const hasOwnUnread = serverNotifications.some(
-      n => isOwnNotification(n, user) && isNotificationUnread(n),
-    );
-    if (!hasOwnUnread) return;
-    const now = new Date().toISOString();
-    setServerNotifications(prev =>
-      prev.map(n =>
-        isOwnNotification(n, user) && isNotificationUnread(n)
-          ? {...n, isRead: true, readAt: now}
-          : n,
-      ),
-    );
-    await api('/notifications/read-all', 'PATCH', {}).catch(() => {});
-  };
+    try {
+      await api('/notifications/read-all', 'PATCH', {});
+    } catch {
+      setServerNotifications(prev =>
+        prev.map(n => {
+          const old = prevMap.get(n.id);
+          return old ? {...n, isRead: old.isRead, readAt: old.readAt} : n;
+        }),
+      );
+    } finally {
+      for (const id of ownIds) pendingReadRef.current.delete(id);
+    }
+  }, [user]);
 
   const openNotification = useCallback(
     (item: SystemNotificationItem) => {
@@ -378,7 +427,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
         navigate(`${CRM_BASE}/notifications`);
       }
     },
-    [user, navigate, currentUrl, dismissBubble],
+    [user, navigate, currentUrl, dismissBubble, markNotificationRead],
   );
 
   const startNewApplication = useCallback(

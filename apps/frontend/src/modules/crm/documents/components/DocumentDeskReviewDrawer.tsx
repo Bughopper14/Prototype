@@ -315,6 +315,10 @@ export function DocumentDeskReviewDrawer({
     return layers[idx + 1].map(stepRoleTitle).join(', ');
   }, [layers]);
 
+  const noApprovalNeeded =
+    Boolean(item?.noApprovalNeeded) ||
+    (/^CUSTOM_/i.test(String(item?.document_code || '')) && totalSteps === 0);
+
   const bannerTone = actionStep
     ? {bg: '#eff6ff', border: '#bfdbfe', title: '#1d4ed8', sub: '#1e40af', bar: '#16a34a'}
     : isAllApproved
@@ -323,7 +327,9 @@ export function DocumentDeskReviewDrawer({
         ? {bg: '#fef2f2', border: '#fecaca', title: '#dc2626', sub: '#991b1b', bar: '#dc2626'}
         : files.length === 0
           ? {bg: '#f8fafc', border: '#e2e8f0', title: '#334155', sub: '#64748b', bar: '#94a3b8'}
-          : {bg: '#fffbeb', border: '#fde68a', title: '#92400e', sub: '#b45309', bar: '#16a34a'};
+          : noApprovalNeeded
+            ? {bg: '#f0fdf4', border: '#bbf7d0', title: '#15803d', sub: '#166534', bar: '#16a34a'}
+            : {bg: '#fffbeb', border: '#fde68a', title: '#92400e', sub: '#b45309', bar: '#16a34a'};
 
   const bannerHeadline = actionStep
     ? myTurn
@@ -335,11 +341,13 @@ export function DocumentDeskReviewDrawer({
         ? 'Needs changes'
         : files.length === 0
           ? 'Missing file'
-          : pendingNames.length > 0
-            ? `Waiting verification - ${pendingSteps.map(stepRoleTitle).filter((v, i, a) => a.indexOf(v) === i).join(' & ')}`
-            : notSubmitted
-              ? 'Uploaded - Not submitted for approval'
-              : 'Uploaded, waiting verification';
+          : noApprovalNeeded
+            ? 'No approval needed'
+            : pendingNames.length > 0
+              ? `Waiting verification - ${pendingSteps.map(stepRoleTitle).filter((v, i, a) => a.indexOf(v) === i).join(' & ')}`
+              : notSubmitted
+                ? 'Uploaded - Not submitted for approval'
+                : 'Uploaded, waiting verification';
 
   const bannerSubline = actionStep?.startedAt
     ? `Waiting since ${fmtDate(actionStep.startedAt)}${nextLayerAfterPending ? ` - ${nextLayerAfterPending} is next` : ''}`
@@ -349,11 +357,13 @@ export function DocumentDeskReviewDrawer({
         ? item.statusSubtitle || 'Re-upload or revise document'
         : files.length === 0
           ? 'No file uploaded yet'
-          : notSubmitted
-            ? totalSteps > 0
-              ? `Not submitted yet - ${totalSteps} approval step${totalSteps === 1 ? '' : 's'} will start once submitted`
-              : 'Not submitted for approval yet'
-            : item.statusSubtitle || 'Approval in progress';
+          : noApprovalNeeded
+            ? 'Uploaded — no approval required for this document'
+            : notSubmitted
+              ? totalSteps > 0
+                ? `Not submitted yet - ${totalSteps} approval step${totalSteps === 1 ? '' : 's'} will start once submitted`
+                : 'Not submitted for approval yet'
+              : item.statusSubtitle || 'Approval in progress';
 
   const companyName = appDetail?.customer?.companyName || item.company_name || '—';
   const appNumber = appDetail?.applicationNumber || item.application_number || item.application_id || '—';
@@ -518,7 +528,7 @@ export function DocumentDeskReviewDrawer({
                       formatStepName={stepRoleTitle}
                     />
                   ) : (
-                    <div style={{fontSize: 12.5, color: '#64748b'}}>No approval configured for this document.</div>
+                    <div style={{fontSize: 12.5, color: '#64748b'}}>No approval needed for this document.</div>
                   )}
                   {waitingSteps.length > 0 && (
                     <div style={{marginTop: 14}}>
@@ -606,7 +616,7 @@ export function DocumentDeskReviewDrawer({
                       <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>{companyName}</div>
                     </div>
                     <div>
-                      <div style={{fontSize: 11.5, color: '#64748b'}}>FAP number</div>
+                      <div style={{fontSize: 11.5, color: '#64748b'}}>Application number</div>
                       <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>{appNumber}</div>
                     </div>
                     <div>

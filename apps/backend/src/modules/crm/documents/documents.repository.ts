@@ -709,9 +709,10 @@ export class DocumentsRepository {
   }
 
   /** Stores the worked-out status of checklist rows; it is not a change someone made, so updated_at stays. */
-  async saveStatuses(applicationId: string, docs: {id: string; status: string}[]) {
+  async saveStatuses(applicationId: string, docs: {id: string; status: string}[], conn?: Conn) {
+    const db = conn ?? this.db.pool;
     for (const d of docs)
-      await this.db.pool.execute(
+      await db.execute(
         `UPDATE ${CRM.applicationDocumentChecklists} SET status=?,updated_at=updated_at WHERE id=? AND application_id=? AND status<>?`,
         [d.status, d.id, applicationId, d.status],
       );

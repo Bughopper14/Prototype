@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class DocumentType(str, Enum):
     INVOICE = "invoice"
     KTP = "ktp"
+    NIB = "nib"
     NPWP = "npwp"
     PASSPORT = "passport"
     KITAS = "kitas"

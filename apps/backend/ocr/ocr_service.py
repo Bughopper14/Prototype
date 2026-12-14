@@ -375,6 +375,7 @@ def _read_image(
     if max(height, width) > MAX_IMAGE_SIDE:
         scale = MAX_IMAGE_SIDE / max(height, width)
         image = cv2.resize(image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+        height, width = image.shape[:2]
 
     if suppress_watermark and len(image.shape) == 3 and image.shape[2] >= 3:
         # Red channel suppresses pink/red watermarks and stamps while keeping dark ink crisp;
@@ -442,7 +443,9 @@ def _has_company_entity(name: Optional[str]) -> bool:
     return len(re.findall(r"[A-Za-z]{2,}", s)) >= 2
 
 
-def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
+def _wrong_document(
+    kind: str, boxes: Boxes, sub_type: str = "", preextracted: Optional[Dict[str, Any]] = None
+) -> str:
     """Returns a mismatch tag when the scan clearly is not or is the wrong document for the upload target.
 
     - NIB uploads must carry NIB wording ("Nomor Induk Berusaha").
@@ -463,7 +466,7 @@ def _wrong_document(kind: str, boxes: Boxes, sub_type: str = "") -> str:
             return "not_ktp"
         return "" if (m["nik_label"] and m["nik_number"]) else "not_ktp"
 
-    return _wrong_document_rest(kind, boxes, sub_type, m)
+    return _wrong_document_rest(kind, boxes, sub_type, m, preextracted=preextracted)
 
 
 def _document_markers(boxes: Boxes) -> Dict[str, bool]:
@@ -512,7 +515,13 @@ def _document_markers(boxes: Boxes) -> Dict[str, bool]:
     }
 
 
-def _wrong_document_rest(kind: str, boxes: Boxes, sub_type: str, m: Dict[str, bool]) -> str:
+def _wrong_document_rest(
+    kind: str,
+    boxes: Boxes,
+    sub_type: str,
+    m: Dict[str, bool],
+    preextracted: Optional[Dict[str, Any]] = None,
+) -> str:
     """The checks of _wrong_document for NPWP, passport and KITAS."""
     is_nib, is_fap, has_npwp_marker, has_kitas, has_passport = m["nib"], m["fap"], m["npwp_words"], m["kitas"], m["passport"]
     if kind == "npwp":
@@ -536,6 +545,8 @@ def _wrong_document_rest(kind: str, boxes: Boxes, sub_type: str, m: Dict[str, bo
             nb.setdefault("y_min", float(idx))
             norm_boxes.append(nb)
         parsed_npwp, _ = extract_npwp(norm_boxes)
+        if preextracted is not None:
+            preextracted["npwp"] = parsed_npwp
         if is_company_target:
             if parsed_npwp.nik:
                 return "personal_npwp"
@@ -565,7 +576,9 @@ def _dump(model: Any) -> Dict[str, Any]:
     return model.model_dump() if hasattr(model, "model_dump") else dict(model)
 
 
-def _extract(kind: str, boxes: Boxes, path: Optional[Path]) -> Tuple[str, Dict[str, Any]]:
+def _extract(
+    kind: str, boxes: Boxes, path: Optional[Path], preextracted: Optional[Dict[str, Any]] = None
+) -> Tuple[str, Dict[str, Any]]:
     if kind != "nib":
         # the text lines of a digital PDF only carry their block as "box": the extractors read x_min / y_max (a NIB uploaded as a KITAS used to crash on it)
         for i, b in enumerate(boxes):
@@ -579,7 +592,8 @@ def _extract(kind: str, boxes: Boxes, path: Optional[Path]) -> Tuple[str, Dict[s
     if kind == "nib":
         return "nib", extract_nib(boxes)[0]
     if kind == "npwp":
-        data = _dump(extract_npwp(boxes)[0])
+        npwp_model = preextracted.get("npwp") if preextracted else None
+        data = _dump(npwp_model if npwp_model is not None else extract_npwp(boxes)[0])
         data.pop("raw_npwp", None)  # the digits of npwp_number again
         return "npwp", data
     if kind == "passport":
@@ -696,18 +710,20 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
 
     boxes: Boxes = []
     page_count = 1
-    if Path(filename).suffix.lower() == ".pdf":
+    is_pdf = Path(filename).suffix.lower() == ".pdf"
+    if is_pdf:
         try:
             boxes, page_count = _read_pdf(path, doc_type, data, filename)
         except DocumentTooLarge:
             raise
-        except Exception as error:  # fall back to the image path below
+        except Exception as error:
             _log(f"PDF extraction note: {scrub_paths(error)}")
-    if not boxes:
+    elif not boxes:
         boxes, page_count = _read_image(path, doc_type, data, filename)
 
     sub_type = str((options or {}).get("sub_type") or "").strip().upper()
-    wrong = _wrong_document(doc_type, boxes, sub_type=sub_type)
+    preextracted: Dict[str, Any] = {}
+    wrong = _wrong_document(doc_type, boxes, sub_type=sub_type, preextracted=preextracted)
     if (
         wrong in ("unreadable_npwp_name", "personal_npwp")
         and doc_type == "npwp"
@@ -715,10 +731,12 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
     ):
         try:
             retry_boxes, _ = _read_image(path, doc_type, data, filename, suppress_watermark=True)
-            retry_wrong = _wrong_document(doc_type, retry_boxes, sub_type=sub_type)
+            retry_preextracted: Dict[str, Any] = {}
+            retry_wrong = _wrong_document(doc_type, retry_boxes, sub_type=sub_type, preextracted=retry_preextracted)
             if not retry_wrong:
                 boxes = retry_boxes
                 wrong = ""
+                preextracted = retry_preextracted
         except Exception as error:
             _log(f"NPWP watermark-suppress retry note: {scrub_paths(error)}")
     if wrong:
@@ -752,7 +770,7 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
             **({"error": err_msg} if err_msg else {}),
         }
 
-    detected, data = _extract(_resolve_type(doc_type, boxes, filename), boxes, path)
+    detected, data = _extract(_resolve_type(doc_type, boxes, filename), boxes, path, preextracted=preextracted)
     confidences = [float(b["confidence"]) for b in boxes if isinstance(b.get("confidence"), (int, float))]
     avg_conf = round(sum(confidences) / len(confidences), 4) if confidences else None
     return {

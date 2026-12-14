@@ -86,6 +86,19 @@ export class DocumentOverridesService {
       },
       actor,
     );
+    if (body.action === 'ADD') {
+      const actorLabel = actor.name || actor.username || 'Team member';
+      const docLabel = body.customName || body.documentCode || body.workflowDocumentCode || 'Document';
+      const recipients = [app.mkt_pic_id, app.created_by].map(Number).filter(n => Number.isInteger(n) && n > 0);
+      await notifyUsers(recipients, actor, {
+        applicationId: app.id,
+        stageCode: stage.code,
+        type: 'DOCUMENT',
+        action: 'INFO',
+        title: `Document added to checklist: ${docLabel}`,
+        message: `${docLabel} was added to ${stage.name} by ${actorLabel}`,
+      });
+    }
     return this.documents.overrideOptions(app.id, app.workflow_freeze_id);
   }
 
