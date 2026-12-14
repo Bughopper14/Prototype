@@ -2,7 +2,7 @@
 import type {Gap} from '@/modules/crm/applications/components/workspace/dialogs/ApprovalDialogs';
 import {api} from '@/shared/lib/api';
 import {FORM_SECTION} from '@liugong/shared';
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
 function fallbackProgress(gaps: Gap[]): number {
   if (!gaps.length) return 100;
@@ -24,7 +24,10 @@ function fallbackProgress(gaps: Gap[]): number {
 export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boolean) {
   const [missingByStage, setMissingByStage] = useState<Record<string, Gap[]>>({});
   const [progressByStage, setProgressByStage] = useState<Record<string, number>>({});
+  const [checkErrorByStage, setCheckErrorByStage] = useState<Record<string, string>>({});
   const [checkingMissing, setCheckingMissing] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const retryStageChecks = useCallback(() => setReloadTick(t => t + 1), []);
 
   const stages: any[] = a?.stageProgress || [];
   const openStagesKey = useMemo(
@@ -66,6 +69,7 @@ export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boo
     if (isNew || !a?.id) {
       setMissingByStage({});
       setProgressByStage({});
+      setCheckErrorByStage({});
       setCheckingMissing(false);
       return;
     }
@@ -73,6 +77,7 @@ export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boo
     if (!toCheck.length) {
       setMissingByStage({});
       setProgressByStage({});
+      setCheckErrorByStage({});
       setCheckingMissing(false);
       return;
     }
@@ -84,21 +89,31 @@ export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boo
           .then((r: any) => {
             const gaps = Array.isArray(r?.missing) ? (r.missing as Gap[]) : [];
             const progress = typeof r?.progress === 'number' ? r.progress : fallbackProgress(gaps);
-            return [code, gaps, progress] as const;
+            return {ok: true as const, code, gaps, progress};
           })
-          .catch(() => [code, [] as Gap[], 100] as const),
+          .catch((e: any) => ({
+            ok: false as const,
+            code,
+            error: e?.message || 'Could not check stage readiness.',
+          })),
       ),
     )
       .then(entries => {
         if (!alive) return;
         const nextMissing: Record<string, Gap[]> = {};
         const nextProgress: Record<string, number> = {};
-        for (const [code, gaps, progress] of entries) {
-          nextMissing[code] = gaps;
-          nextProgress[code] = progress;
+        const nextErrors: Record<string, string> = {};
+        for (const entry of entries) {
+          if (entry.ok) {
+            nextMissing[entry.code] = entry.gaps;
+            nextProgress[entry.code] = entry.progress;
+          } else {
+            nextErrors[entry.code] = entry.error;
+          }
         }
         setMissingByStage(nextMissing);
         setProgressByStage(nextProgress);
+        setCheckErrorByStage(nextErrors);
       })
       .finally(() => {
         if (alive) setCheckingMissing(false);
@@ -106,7 +121,7 @@ export function useStageMissingChecks(a: any, isNew?: boolean, isSubmitTab?: boo
     return () => {
       alive = false;
     };
-  }, [a?.id, a?.updatedAt, isNew, openStagesKey, docsKey, legalKey, isSubmitTab]);
+  }, [a?.id, a?.updatedAt, isNew, openStagesKey, docsKey, legalKey, isSubmitTab, reloadTick]);
 
-  return {missingByStage, progressByStage, checkingMissing};
+  return {missingByStage, progressByStage, checkingMissing, checkErrorByStage, retryStageChecks};
 }

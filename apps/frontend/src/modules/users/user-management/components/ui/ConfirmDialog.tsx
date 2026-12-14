@@ -1,4 +1,5 @@
 /** In-page confirmation modal for User Management (replaces native browser confirm). */
+import {Modal} from '@/shared/ui/Modal';
 import {useCallback, useRef, useState, type ReactNode} from 'react';
 
 type PortalConfirmAsk = {
@@ -28,16 +29,16 @@ export function usePortalConfirm(): [(ask: PortalConfirmAsk) => Promise<boolean>
   };
 
   const modal = ask ? (
-    <div className="pt-modal-backdrop" onClick={() => close(false)}>
-      <div
-        className="pt-modal"
-        style={{maxWidth: 440}}
-        role="dialog"
-        aria-modal="true"
-        aria-label={ask.title}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="pt-modal-bar" />
+    <Modal
+      title={ask.title}
+      onClose={() => close(false)}
+      hideHeader
+      bare
+      backdropClassName="pt-modal-backdrop"
+      className="pt-modal"
+      style={{maxWidth: 440}}
+    >
+      <div className="pt-modal-bar" />
         <div className="pt-modal-head">
           <div className="pt-modal-title">
             <h5>{ask.title}</h5>
@@ -63,8 +64,7 @@ export function usePortalConfirm(): [(ask: PortalConfirmAsk) => Promise<boolean>
             {ask.confirmLabel || 'Confirm'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   ) : null;
 
   return [open, modal];

@@ -10,6 +10,7 @@ import {ChecklistCustomizeDialog} from '@/modules/crm/documents/components/check
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {SCREEN} from '@/shared/master-data';
+import {Modal} from '@/shared/ui/Modal';
 import {ArrowRight, Check, FilePlus2, Loader2, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 
@@ -248,8 +249,16 @@ export function ApprovalDecisionDialog() {
   const canConfirm = !busy && (!reject || (comments || '').trim().length > 0) && (!pickStages || reopen.length > 0);
 
   return (
-    <div className="r1-modal-backdrop" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && close()}>
-      <div className="r1-modal">
+    <>
+      <Modal
+        title={modalTitle}
+        onClose={close}
+        busy={busy}
+        hideHeader
+        bare
+        backdropClassName="r1-modal-backdrop"
+        className="r1-modal"
+      >
         <div className="r1-modal-head">
           <div>
             <h3>{modalTitle}</h3>
@@ -478,10 +487,10 @@ export function ApprovalDecisionDialog() {
             {reject ? (activeRound?.scope === 'STAGE' ? 'Reject stage' : 'Reject') : 'Approve'}
           </button>
         </div>
-      </div>
+      </Modal>
 
       {requesting && <ChecklistCustomizeDialog application={a} onChange={onChange} notify={notify} onClose={() => setRequesting(false)} />}
-    </div>
+    </>
   );
 }
 
@@ -490,11 +499,16 @@ export function SubmitStageDialog() {
   const [gaps, setGaps] = useState<Gap[]>([]);
   const [modalError, setModalError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [checkTick, setCheckTick] = useState(0);
 
   useEffect(() => {
     if (!submitStageCode) return;
     setComments('');
     setError('');
+  }, [submitStageCode, a.id]);
+
+  useEffect(() => {
+    if (!submitStageCode) return;
     setModalError('');
     const cached = Array.isArray(missingByStage?.[submitStageCode]) ? missingByStage[submitStageCode] : [];
     setGaps(cached);
@@ -506,12 +520,16 @@ export function SubmitStageDialog() {
         const list: Gap[] = Array.isArray(r?.missing) ? r.missing : [];
         setGaps(list);
       })
-      .catch(() => alive && setGaps(cached))
+      .catch((e: any) => {
+        if (!alive) return;
+        setGaps([]);
+        setModalError(e?.message || 'Could not verify stage readiness. Please try again.');
+      })
       .finally(() => alive && setChecking(false));
     return () => {
       alive = false;
     };
-  }, [submitStageCode, a.id]);
+  }, [submitStageCode, a.id, checkTick]);
 
   if (!submitStageCode) return null;
 
@@ -567,9 +585,16 @@ export function SubmitStageDialog() {
   const hasOnlyDocGaps = hasAnyGaps && modalGaps.length === 0;
 
   return (
-    <div className="r1-modal-backdrop" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && close()}>
-      <div className="r1-modal">
-        <div className="r1-modal-head">
+    <Modal
+      title={`Submit ${stageTitle} for approval?`}
+      onClose={close}
+      busy={busy}
+      hideHeader
+      bare
+      backdropClassName="r1-modal-backdrop"
+      className="r1-modal"
+    >
+      <div className="r1-modal-head">
           <div>
             <h3>Submit {stageTitle} for approval?</h3>
             <p>
@@ -618,6 +643,7 @@ export function SubmitStageDialog() {
             />
           ) : modalError ? (
             <div
+              role="alert"
               style={{
                 padding: '10px 12px',
                 borderRadius: 8,
@@ -626,9 +652,22 @@ export function SubmitStageDialog() {
                 color: '#dc2626',
                 fontSize: 12.5,
                 fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
               }}
             >
-              {modalError}
+              <span>{modalError}</span>
+              <button
+                type="button"
+                className="r1-btn-outline"
+                style={{padding: '4px 10px', fontSize: 12, flexShrink: 0}}
+                disabled={checking || busy}
+                onClick={() => setCheckTick(t => t + 1)}
+              >
+                Retry
+              </button>
             </div>
           ) : hasOnlyDocGaps ? (
             <div
@@ -654,15 +693,14 @@ export function SubmitStageDialog() {
           <button
             type="button"
             className="r1-btn-navy"
-            disabled={busy || checking || hasAnyGaps}
-            title={hasAnyGaps ? 'Complete the missing items first' : undefined}
+            disabled={busy || checking || hasAnyGaps || !!modalError}
+            title={modalError ? 'Stage readiness check failed' : hasAnyGaps ? 'Complete the missing items first' : undefined}
             onClick={confirm}
           >
             {(busy || checking) && <Loader2 size={14} className="spin" />}
             Submit {stageTitle}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

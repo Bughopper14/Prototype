@@ -74,7 +74,7 @@ export default function InboxPage() {
   const [viewer, setViewer] = useState<{row: ChecklistRow; application: any; fileId: string} | null>(null);
   const [banner, setBanner] = useState<{type: 'success' | 'error'; message: string} | null>(null);
   const [stageChecks, setStageChecks] = useState<
-    Record<string, {canSubmit: boolean; missing: (string | {target?: string; label?: string; detail?: string})[]; loading: boolean}>
+    Record<string, {canSubmit: boolean; missing: (string | {target?: string; label?: string; detail?: string})[]; loading: boolean; error?: string}>
   >({});
   const [remarksByKey, setRemarksByKey] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -360,34 +360,47 @@ export default function InboxPage() {
     );
   };
 
+  const checkSingleStage = useCallback((appId: string, stageCode: string, isAlive: () => boolean = () => true) => {
+    const key = `${appId}:${stageCode}`;
+    setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: true}}));
+    api(`/applications/${appId}/stages/${encodeURIComponent(stageCode)}/check`)
+      .then(res => {
+        if (!isAlive()) return;
+        const missingList = Array.isArray(res?.missing) ? res.missing : [];
+        setStageChecks(prev => ({
+          ...prev,
+          [key]: {
+            canSubmit: res?.canSubmit !== undefined ? !!res.canSubmit : missingList.length === 0,
+            missing: missingList,
+            loading: false,
+          },
+        }));
+      })
+      .catch((err: any) => {
+        if (!isAlive()) return;
+        setStageChecks(prev => ({
+          ...prev,
+          [key]: {
+            canSubmit: false,
+            missing: [],
+            loading: false,
+            error: err?.message || 'Could not check stage readiness.',
+          },
+        }));
+      });
+  }, []);
+
   // Load stage readiness checks when viewing an app in Submit tab
   useEffect(() => {
     if (tab !== 'submit' || !selectedApp) return;
     let live = true;
     for (const st of selectedApp.stages || []) {
-      const key = `${selectedApp.id}:${st.code}`;
-      setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: true}}));
-      api(`/applications/${selectedApp.id}/stages/${encodeURIComponent(st.code)}/check`)
-        .then(res => {
-          if (!live) return;
-          const missingList = Array.isArray(res?.missing) ? res.missing : [];
-          setStageChecks(prev => ({
-            ...prev,
-            [key]: {
-              canSubmit: res?.canSubmit !== undefined ? !!res.canSubmit : missingList.length === 0,
-              missing: missingList,
-              loading: false,
-            },
-          }));
-        })
-        .catch(() => {
-          if (live) setStageChecks(prev => ({...prev, [key]: {canSubmit: false, missing: [], loading: false}}));
-        });
+      checkSingleStage(selectedApp.id, st.code, () => live);
     }
     return () => {
       live = false;
     };
-  }, [tab, selectedApp]);
+  }, [tab, selectedApp, checkSingleStage]);
 
   const branchOptions = useMemo(() => {
     const set = new Set<string>();
@@ -1200,6 +1213,7 @@ export default function InboxPage() {
                       setRemarksByKey={setRemarksByKey}
                       onSubmitStage={handleSubmitStage}
                       onSubmitDocument={handleSubmitDocumentApproval}
+                      onRetryStageCheck={checkSingleStage}
                     />
                   )}
 

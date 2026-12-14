@@ -228,33 +228,32 @@ export class ApplicationsService {
   }
 
   async list(actor?: Actor, pendingApprovals?: {applicationId: string}[]) {
-    const [rawRows, branches, categories, premises, segments, roles, financing, deedApprovals, docCounts] = await Promise.all([
+    const [rawRows, branches, categories, premises, segments, roles] = await Promise.all([
       this.apps.list(),
       this.ids.codes('branch'),
       this.ids.codes('businessCategory'),
       this.ids.codes('premiseStatus'),
       this.ids.codes('industrySegment'),
       this.ids.codes('businessRole'),
-      this.fap.financingSummary(),
-      this.legalData.approvalCounts(),
-      this.documents.counts(),
     ]);
     const rows = await filterVisibleApplications(this.db.pool, actor, rawRows);
-    const progress = rows.length
-      ? (
-          await this.apps.pool.query<any[]>(
-            `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${placeholders(rows.length)})`,
-            rows.map((r: any) => r.id),
-          )
-        )[0]
-      : [];
+    if (!rows.length) return [];
+    const appIds = rows.map((r: any) => r.id);
+    const [financing, deedApprovals, docCounts, [progress]] = await Promise.all([
+      this.fap.financingSummary(appIds),
+      this.legalData.approvalCounts(appIds),
+      this.documents.counts(appIds),
+      this.apps.pool.query<any[]>(
+        `SELECT application_id,stage_code,is_locked,submitted_at,completed_at,approval_status,decided_by,updated_by FROM ${CRM.applicationStageProgress} WHERE application_id IN (${placeholders(rows.length)})`,
+        appIds,
+      ),
+    ]);
     // grouped once: a filter per application over every progress row is quadratic (1.3 s at 5,000 applications, 19 s at 20,000)
     const progressOf = new Map<string, any[]>();
     for (const p of progress as any[]) progressOf.set(p.application_id, [...(progressOf.get(p.application_id) ?? []), p]);
     const states = await this.approvals.statesFor(rows.map((r: any) => ({id: r.id, workflow_freeze_id: r.workflow_freeze_id})));
     const picNames = await this.mktPics.names(rows.map((r: any) => r.mkt_pic_id));
     const mine = new Set((pendingApprovals ?? (actor ? await this.approvals.inbox(actor) : [])).map((x: any) => x.applicationId));
-    const appIds = rows.map((r: any) => r.id);
     const marks = placeholders(appIds.length);
     const [allSteps, [fapActivityRows], [preActivityRows], [mandatoryDocRows], [sectionDocRows], [deedRows], compHolds] = appIds.length
       ? await Promise.all([
@@ -1202,43 +1201,56 @@ export class ApplicationsService {
 
     const appMap = new Map<string, any>();
     for (const a of appRows) appMap.set(a.id, a);
+    const appIds = appRows.map(a => a.id);
+    const freezeIds = [...new Set(appRows.map(a => a.workflow_freeze_id).filter((id): id is string => Boolean(id)))];
 
-    // 1. Document checklist rows & files across all active applications
-    const [checklistRows] = await this.apps.pool.query<any[]>(
-      `SELECT c.id, c.application_id, c.workflow_freeze_id, c.stage_code, c.document_code,
-              COALESCE(t.code, c.document_code, CONCAT('CUSTOM_', LEFT(c.id, 8))) AS code,
-              COALESCE(t.name, o.custom_name, c.document_code) AS name,
-              COALESCE(s.name, c.stage_code) AS stage_name,
-              c.assigned_role,
-              COALESCE(o.is_mandatory, sd.is_mandatory, 0) AS is_mandatory,
-              c.status, c.approval_status, c.approval_remarks, c.decided_by, c.decided_at, c.created_at
-       FROM ${CRM.applicationDocumentChecklists} c
-       JOIN ${CRM.applications} a ON a.id = c.application_id AND a.deleted_at IS NULL
-       LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
-       LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
-       LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd
-              ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_code = c.document_code
-       LEFT JOIN ${CRM.frozenWorkflowStages} s
-              ON s.workflow_freeze_id = c.workflow_freeze_id AND s.code = c.stage_code
-       ORDER BY COALESCE(t.sort_order, 100000), c.created_at, c.id`,
-    );
+    // 1. Document checklist rows & files across visible applications
+    const [checklistRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT c.id, c.application_id, c.workflow_freeze_id, c.stage_code, c.document_code,
+                  COALESCE(t.code, c.document_code, CONCAT('CUSTOM_', LEFT(c.id, 8))) AS code,
+                  COALESCE(t.name, o.custom_name, c.document_code) AS name,
+                  COALESCE(s.name, c.stage_code) AS stage_name,
+                  c.assigned_role,
+                  COALESCE(o.is_mandatory, sd.is_mandatory, 0) AS is_mandatory,
+                  c.status, c.approval_status, c.approval_remarks, c.decided_by, c.decided_at, c.created_at
+           FROM ${CRM.applicationDocumentChecklists} c
+           JOIN ${CRM.applications} a ON a.id = c.application_id AND a.deleted_at IS NULL
+           LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id = c.document_type_id
+           LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id = c.override_id
+           LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd
+                  ON sd.workflow_freeze_id = c.workflow_freeze_id AND sd.stage_code = c.stage_code AND sd.document_code = c.document_code
+           LEFT JOIN ${CRM.frozenWorkflowStages} s
+                  ON s.workflow_freeze_id = c.workflow_freeze_id AND s.code = c.stage_code
+           WHERE c.application_id IN (${placeholders(appIds.length)})
+           ORDER BY COALESCE(t.sort_order, 100000), c.created_at, c.id`,
+          appIds,
+        )
+      : [[]];
 
-    const [fileRows] = await this.apps.pool.query<any[]>(
-      `SELECT f.id, f.checklist_id, f.application_id, f.file_name, f.original_file_name,
-              f.file_size, f.mime_type, f.uploaded_by, f.uploaded_at, f.created_at
-       FROM ${CRM.applicationDocumentFiles} f
-       JOIN ${CRM.applications} a ON a.id = f.application_id AND a.deleted_at IS NULL
-       WHERE f.deleted_at IS NULL AND f.is_active=1
-       ORDER BY f.uploaded_at ASC, f.created_at ASC, f.id ASC`,
-    );
+    const [fileRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT f.id, f.checklist_id, f.application_id, f.file_name, f.original_file_name,
+                  f.file_size, f.mime_type, f.uploaded_by, f.uploaded_at, f.created_at
+           FROM ${CRM.applicationDocumentFiles} f
+           JOIN ${CRM.applications} a ON a.id = f.application_id AND a.deleted_at IS NULL
+           WHERE f.deleted_at IS NULL AND f.is_active=1 AND f.application_id IN (${placeholders(appIds.length)})
+           ORDER BY f.uploaded_at ASC, f.created_at ASC, f.id ASC`,
+          appIds,
+        )
+      : [[]];
 
-    const [docApprovalAssignments] = await this.apps.pool.query<any[]>(
-      `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.section_code, a.document_code,
-              l.id AS level_id, l.authority_name
-       FROM ${CRM.frozenWorkflowApprovalAssignments} a
-       LEFT JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = a.approval_freeze_id
-       WHERE a.scope_type IN ('DOCUMENT', 'STAGE', 'SECTION')`,
-    );
+    const [docApprovalAssignments] = freezeIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT a.workflow_freeze_id, a.scope_type, a.stage_code, a.section_code, a.document_code,
+                  l.id AS level_id, l.authority_name
+           FROM ${CRM.frozenWorkflowApprovalAssignments} a
+           LEFT JOIN ${CRM.frozenApprovalLevels} l ON l.approval_freeze_id = a.approval_freeze_id
+           WHERE a.scope_type IN ('DOCUMENT', 'STAGE', 'SECTION')
+             AND a.workflow_freeze_id IN (${placeholders(freezeIds.length)})`,
+          freezeIds,
+        )
+      : [[]];
     const docApprovalSet = new Set<string>();
     const configuredLevelIds = new Map<string, Set<string>>();
     const approvalAuthsByKey = new Map<string, Set<string>>();
@@ -1279,14 +1291,17 @@ export class ApplicationsService {
       configuredLevelCount.set(k, ids.size);
     }
 
-    // Fetch approval steps across active applications to compute approval progress % per document/stage
-    const [allApprovalSteps] = await this.apps.pool.query<any[]>(
-      `SELECT s.application_id, s.scope_type, s.stage_code, s.document_checklist_id, s.status, s.round_no
-       FROM ${CRM.applicationApprovalSteps} s
-       JOIN ${CRM.applications} a ON a.id = s.application_id AND a.deleted_at IS NULL
-       WHERE s.status <> 'CANCELLED'
-       ORDER BY s.round_no DESC, s.sort_order ASC`,
-    );
+    // Fetch approval steps across visible applications to compute approval progress % per document/stage
+    const [allApprovalSteps] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT s.application_id, s.scope_type, s.stage_code, s.document_checklist_id, s.status, s.round_no
+           FROM ${CRM.applicationApprovalSteps} s
+           JOIN ${CRM.applications} a ON a.id = s.application_id AND a.deleted_at IS NULL
+           WHERE s.status <> 'CANCELLED' AND s.application_id IN (${placeholders(appIds.length)})
+           ORDER BY s.round_no DESC, s.sort_order ASC`,
+          appIds,
+        )
+      : [[]];
 
     const docStepProgress = new Map<string, {round: number; approved: number; total: number}>();
     const stageStepProgress = new Map<string, {round: number; approved: number; total: number}>();
@@ -1313,13 +1328,16 @@ export class ApplicationsService {
       }
     }
 
-    const [rejectedDeedRows] = await this.apps.pool.query<any[]>(
-      `SELECT d.id, d.application_id, d.deed_type, d.deed_number, d.approval_remarks, d.decided_by, d.decided_at, d.created_at
-       FROM ${CRM.fapLegalDeeds} d
-       JOIN ${CRM.applications} a ON a.id = d.application_id AND a.deleted_at IS NULL
-       WHERE d.deleted_at IS NULL AND d.approval_status = 'REJECTED'
-       ORDER BY d.created_at ASC, d.id ASC`,
-    );
+    const [rejectedDeedRows] = appIds.length
+      ? await this.apps.pool.query<any[]>(
+          `SELECT d.id, d.application_id, d.deed_type, d.deed_number, d.approval_remarks, d.decided_by, d.decided_at, d.created_at
+           FROM ${CRM.fapLegalDeeds} d
+           JOIN ${CRM.applications} a ON a.id = d.application_id AND a.deleted_at IS NULL
+           WHERE d.deleted_at IS NULL AND d.approval_status = 'REJECTED' AND d.application_id IN (${placeholders(appIds.length)})
+           ORDER BY d.created_at ASC, d.id ASC`,
+          appIds,
+        )
+      : [[]];
 
     const who = await userNames([
       ...checklistRows.map(r => r.decided_by),

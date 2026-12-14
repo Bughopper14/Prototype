@@ -283,7 +283,11 @@ export function useApplicationWorkspace({
   }, [a]);
 
   const access = useWorkspaceAccess({a, user, draft, activeStage, tab, setTab});
-  const {missingByStage, progressByStage, checkingMissing} = useStageMissingChecks(a, draft?.isNew, tab === 11);
+  const {missingByStage, progressByStage, checkingMissing, checkErrorByStage, retryStageChecks} = useStageMissingChecks(
+    a,
+    draft?.isNew,
+    tab === 11,
+  );
 
   const [localActivities, setLocalActivities] = useState<SystemActivity[]>([]);
   const {
@@ -472,6 +476,8 @@ export function useApplicationWorkspace({
     missingByStage,
     progressByStage,
     checkingMissing,
+    checkErrorByStage,
+    retryStageChecks,
     localActivities,
     setLocalActivities,
     applicationActivities,

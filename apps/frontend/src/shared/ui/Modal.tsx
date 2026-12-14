@@ -9,11 +9,12 @@
  *  - variant: 'dialog' (centered, default) | 'drawer' (right side panel).
  *  - backdropClassName: extra class(es) on the backdrop (for example 'deed-drawer-scrim').
  *  - hideHeader: do not render the built in head (the content brings its own, title is still the aria-label).
+ *  - bare (default false): omit the default 'modal' / 'modal-scrim' classes so custom modal shells keep their exact CSS.
  * Behaviour: focus moves to the first control on open and returns to the previously focused element on close;
  * Tab stays inside the dialog; the backdrop closes only when mouse down and mouse up are both on the backdrop.
  */
 import {X} from 'lucide-react';
-import {useEffect, useRef, type ReactNode} from 'react';
+import {useEffect, useRef, type CSSProperties, type ReactNode} from 'react';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import './modal.css';
 
@@ -37,6 +38,8 @@ export function Modal({
   size,
   variant = 'dialog',
   hideHeader = false,
+  bare = false,
+  style,
 }: {
   title: string;
   children: ReactNode;
@@ -48,6 +51,8 @@ export function Modal({
   size?: ModalSize;
   variant?: ModalVariant;
   hideHeader?: boolean;
+  bare?: boolean;
+  style?: CSSProperties;
 }) {
   const boxRef = useRef<HTMLElement>(null);
   const downOnBackdrop = useRef(false);
@@ -109,8 +114,10 @@ export function Modal({
   };
 
   const drawer = variant === 'drawer';
-  const boxClass = ['modal', drawer ? 'modal-drawer' : '', size && size !== 'md' ? `modal-size-${size}` : '', className].filter(Boolean).join(' ');
-  const scrimClass = ['modal-scrim', drawer ? 'modal-scrim-drawer' : '', backdropClassName].filter(Boolean).join(' ');
+  const boxClass = [bare ? '' : 'modal', !bare && drawer ? 'modal-drawer' : '', !bare && size && size !== 'md' ? `modal-size-${size}` : '', className]
+    .filter(Boolean)
+    .join(' ');
+  const scrimClass = [bare ? '' : 'modal-scrim', !bare && drawer ? 'modal-scrim-drawer' : '', backdropClassName].filter(Boolean).join(' ');
 
   return (
     <div
@@ -126,6 +133,7 @@ export function Modal({
       <section
         ref={boxRef}
         className={boxClass}
+        style={style}
         role="dialog"
         aria-modal="true"
         aria-label={title}

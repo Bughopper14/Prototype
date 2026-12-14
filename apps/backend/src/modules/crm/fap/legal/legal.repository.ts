@@ -274,10 +274,13 @@ export class LegalRepository {
   }
 
   /** Deeds in approval and rejected deeds, per application (application list and overview). */
-  async approvalCounts(): Promise<Map<string, {inApproval: number; rejected: number}>> {
+  async approvalCounts(appIds?: string[]): Promise<Map<string, {inApproval: number; rejected: number}>> {
+    if (appIds !== undefined && !appIds.length) return new Map();
+    const filter = appIds?.length ? ' AND application_id IN (?)' : '';
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT application_id,approval_status,COUNT(*) AS n FROM ${CRM.fapLegalDeeds}
-       WHERE deleted_at IS NULL AND approval_status IN ('IN_APPROVAL','REJECTED') GROUP BY application_id,approval_status`,
+       WHERE deleted_at IS NULL AND approval_status IN ('IN_APPROVAL','REJECTED')${filter} GROUP BY application_id,approval_status`,
+      appIds?.length ? [appIds] : [],
     );
     const out = new Map<string, {inApproval: number; rejected: number}>();
     for (const r of rows) {

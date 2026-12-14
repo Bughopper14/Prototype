@@ -1,7 +1,7 @@
 import {Send} from 'lucide-react';
 import type {Dispatch, SetStateAction} from 'react';
 
-type StageCheck = {canSubmit: boolean; missing: (string | {target?: string; label?: string; detail?: string})[]; loading: boolean};
+type StageCheck = {canSubmit: boolean; missing: (string | {target?: string; label?: string; detail?: string})[]; loading: boolean; error?: string};
 
 /** The Submit tab of the inbox: one card per stage that can be submitted and one per document ready for approval. */
 export function SubmitPanel({
@@ -14,6 +14,7 @@ export function SubmitPanel({
   setRemarksByKey,
   onSubmitStage,
   onSubmitDocument,
+  onRetryStageCheck,
 }: {
   selectedApp: any;
   stageChecks: Record<string, StageCheck>;
@@ -24,6 +25,7 @@ export function SubmitPanel({
   setRemarksByKey: Dispatch<SetStateAction<Record<string, string>>>;
   onSubmitStage: (appId: string, stageCode: string) => void;
   onSubmitDocument: (appId: string, checklistId: string, documentName: string) => void;
+  onRetryStageCheck?: (appId: string, stageCode: string) => void;
 }) {
   return (
       <div className="inbox-doc-cards">
@@ -55,7 +57,22 @@ export function SubmitPanel({
                 </button>
               </div>
 
-              {check && !check.loading && !check.canSubmit && check.missing.length > 0 && (
+              {check && !check.loading && check.error && (
+                <div className="inbox-missing-box" role="alert" style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+                  <span>{check.error}</span>
+                  {onRetryStageCheck && (
+                    <button
+                      type="button"
+                      className="inbox-btn"
+                      onClick={() => onRetryStageCheck(selectedApp.id, st.code)}
+                    >
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {check && !check.loading && !check.error && !check.canSubmit && check.missing.length > 0 && (
                 <div className="inbox-missing-box">
                   <strong>Complete these items before submitting:</strong>
                   <ul>
