@@ -5,11 +5,13 @@ import {EntryCards, type EntryCardField} from '@/shared/ui/EntryCards';
 import {normalizeBirthDate} from '@/shared/lib/dates';
 
 const FIELDS: EntryCardField[] = [
-  {key: 'name', label: 'Name', textKind: 'PERSON_NAME'},
+  // the characters a name may have are business rules of the field (Master Data), no filter of its own
+  {key: 'name', label: 'Name', code: 'PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-NAME'},
   {
     key: 'dateOfBirth',
     label: 'Date of Birth',
     type: 'date',
+    code: 'PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.UBO-DATE-OF-BIRTH',
   },
 ];
 const asDate = (raw?: string) =>

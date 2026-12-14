@@ -1,6 +1,8 @@
-/** NIB number. */
+/** NIB number: how many digits it has is a business rule of the NIB field (Master Data), shown under the input. */
 import {Check, Copy, Hash} from 'lucide-react';
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {NIB_FIELD} from '@liugong/shared';
 
 export function NibNumberField() {
   const {copiedKey, formData, setFormData, copyToClipboard} = useNibOcrModalContext();
@@ -25,7 +27,7 @@ export function NibNumberField() {
             gap: 5,
           }}
         >
-          <Hash size={13} color="#2563eb" /> NIB Number (13 Digits)
+          <Hash size={13} color="#2563eb" /> NIB Number
         </label>
         {formData.nib && (
           <button
@@ -47,10 +49,10 @@ export function NibNumberField() {
           </button>
         )}
       </div>
-      <input name="nibNumber" aria-label="NIB number"
+      <input name="nibNumber" aria-label="NIB number" data-field={NIB_FIELD}
         type="text"
         value={formData.nib}
-        maxLength={13}
+        maxLength={32}
         placeholder=""
         onChange={e => setFormData({...formData, nib: e.target.value.replace(/\D/g, '')})}
         style={{
@@ -63,6 +65,7 @@ export function NibNumberField() {
           background: formData.nib ? '#f0f7ff' : '#ffffff',
         }}
       />
+      <FieldRuleNote code={NIB_FIELD} value={formData.nib} />
     </div>
   );
 }

@@ -4,11 +4,11 @@ import {FORM_SECTION, fieldCodeOf, fieldKeyOfCode, type MasterItem} from '@liugo
 /** The role as printed on the form: "Propose by :". */
 export const roleLabel = (role: Pick<MasterItem, 'name'>) => `${role.name} :`;
 
-/** The form field a role answers, from its master code (PROPOSED-BY answers PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.PROPOSED-BY): the fields the workflow can require. */
-export const roleFieldCode = (code: string) => fieldCodeOf(FORM_SECTION.PA_EXPERT, code);
-
-/** Where the signers of a role are saved in the Pre-Analysis data (proposedBy for PROPOSED-BY). */
-export const roleFieldKey = (code: string) => fieldKeyOfCode(roleFieldCode(code));
+/**
+ * Where the screen keeps a copy of the signers of a role in the Pre-Analysis data (proposedBy for PROPOSED-BY). It is not a form field:
+ * the signatories are one list, and its columns (SIGNATORY-ROLE, SIGNATORY-NAME, SIGNATORY-POSITION) are the fields (user, 2026-12-11).
+ */
+export const roleFieldKey = (code: string) => fieldKeyOfCode(fieldCodeOf(FORM_SECTION.PA_EXPERT, code));
 
 /** The role text without its colon, to compare what was typed with the master names. */
 export const roleKey = (label: string) => label.replace(/[:\s]+$/g, '').trim().toLowerCase();

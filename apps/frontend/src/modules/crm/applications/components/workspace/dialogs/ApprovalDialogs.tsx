@@ -13,7 +13,11 @@ import {SCREEN} from '@/shared/master-data';
 import {ArrowRight, Check, FilePlus2, Loader2, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 
-export type Gap = {target: string; label: string; detail?: string};
+/**
+ * Something a stage still lacks. A business rule on a list (at least N rows, shares that add up) also says which rule (`operatorCode`),
+ * on which section, and for which row (`group`: the deed id).
+ */
+export type Gap = {target: string; label: string; detail?: string; operatorCode?: string; sectionCode?: string; group?: string};
 
 const REJECT_REASONS = [
   'Data does not match',

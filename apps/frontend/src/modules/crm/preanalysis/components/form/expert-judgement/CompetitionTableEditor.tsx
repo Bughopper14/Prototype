@@ -3,9 +3,9 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {EntryTable, type EntryTableColumn} from '@/shared/ui/EntryTable';
 
 const COLUMNS: EntryTableColumn[] = [
-  {key: 'finco', label: 'Finco'},
-  {key: 'rate', label: 'Rate (effective)', width: '28%'},
-  {key: 'purpose', label: 'Purpose', width: '25%'},
+  {key: 'finco', label: 'Finco', code: 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.COMPETITION-TABLE-FINCO'},
+  {key: 'rate', label: 'Rate (effective)', width: '28%', code: 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.COMPETITION-TABLE-RATE'},
+  {key: 'purpose', label: 'Purpose', width: '25%', code: 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.COMPETITION-TABLE-PURPOSE'},
 ];
 
 export function CompetitionTableEditor() {

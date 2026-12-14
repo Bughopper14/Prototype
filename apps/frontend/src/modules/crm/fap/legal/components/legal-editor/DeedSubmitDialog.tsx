@@ -1,15 +1,18 @@
 /**
- * What a draft deed asks before it is sent: "Ready for review" (ownership is 100% and mandatory deed/stakeholder fields are filled)
+ * What a draft deed asks before it is sent: "Ready for review" (the stakeholders meet the business rules of the deed: how many, and the share
+ * total; mandatory deed/stakeholder fields are filled)
  * or blocked ("Ownership required" / "Mandatory fields required") with a direct shortcut to fix the missing details.
  * `reviewers` is who the workflow asks to approve the deed (null: the workflow has no approval for deeds, the deed is only submitted).
  */
-import type {DeedMandatoryGaps} from '@liugong/shared';
+import {FORM_SECTION, SHARE_FIELD, type DeedMandatoryGaps} from '@liugong/shared';
+import {useMinRows, useTotalLimits} from '@/shared/master-data';
 import {X} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import {Modal} from '@/shared/ui/Modal';
 
 export function DeedSubmitDialog({
   deedTitle,
+  deedType,
   holders,
   totalShare,
   reviewers,
@@ -20,6 +23,8 @@ export function DeedSubmitDialog({
   onClose,
 }: {
   deedTitle: string;
+  /** establishment or amendment: the rules on the number of stakeholders may depend on it. */
+  deedType?: string;
   /** People on the deed that hold shares. */
   holders: number;
   totalShare: number;
@@ -30,7 +35,12 @@ export function DeedSubmitDialog({
   onManage: (step: 1 | 2) => void;
   onClose: () => void;
 }) {
-  const ownershipOk = holders > 0 && Math.abs(totalShare - 100) < 0.01;
+  // Business Rules: the fewest stakeholders the deed needs, and what their shares must add up to
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
+  const minHolders = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS)(deedType);
+  const enoughHolders = holders >= minHolders;
+  const sharesOk = holders === 0 || shareTotal === null || Math.abs(totalShare - shareTotal) < 0.01;
+  const ownershipOk = enoughHolders && sharesOk;
   const deedMissing = mandatoryGaps?.deedMissing || [];
   const stakeholderMissing = mandatoryGaps?.stakeholderMissing || [];
   const hasDeedGaps = deedMissing.length > 0;
@@ -53,9 +63,9 @@ export function DeedSubmitDialog({
       ? `Send ${deedTitle} to ${target} for review.`
       : `Submit ${deedTitle}.`
     : !ownershipOk
-      ? holders === 0
-        ? `Add a shareholder before sending this deed to ${target}.`
-        : `The shares on this deed must add up to 100% before it is sent to ${target}.`
+      ? !enoughHolders
+        ? `Add at least ${minHolders} ${minHolders === 1 ? 'shareholder' : 'shareholders'} before sending this deed to ${target}.`
+        : `The shares on this deed must add up to ${shareTotal}% before it is sent to ${target}.`
       : `Fill all mandatory fields on ${
           hasDeedGaps && hasStakeholderGaps ? 'the deed details and stakeholders' : hasDeedGaps ? 'the deed details' : 'every stakeholder'
         } before sending this deed to ${target}.`;
@@ -65,9 +75,11 @@ export function DeedSubmitDialog({
       ? `The deed becomes read-only while ${target} reviews it.`
       : 'The deed becomes read-only once it is submitted.'
     : !ownershipOk && hasMandatoryGaps
-      ? 'The share total must be 100%, and all mandatory deed and stakeholder fields must be filled.'
+      ? `${sharesOk ? `The deed needs at least ${minHolders} ${minHolders === 1 ? 'shareholder' : 'shareholders'}` : `The share total must be ${shareTotal}%`}, and all mandatory deed and stakeholder fields must be filled.`
       : !ownershipOk
-        ? 'The total must be 100%.'
+        ? sharesOk
+          ? `The deed needs at least ${minHolders} ${minHolders === 1 ? 'shareholder' : 'shareholders'}.`
+          : `The total must be ${shareTotal}%.`
         : 'You can save this deed as a draft now, or open the editor to complete the missing mandatory fields.';
 
   const fixStep: 1 | 2 = !ownershipOk ? 2 : hasDeedGaps ? 1 : 2;

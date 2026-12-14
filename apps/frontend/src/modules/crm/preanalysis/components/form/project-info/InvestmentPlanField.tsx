@@ -1,6 +1,7 @@
 /** Investment plan options (from the master table) and their remarks. */
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {EntryInput} from '@/shared/ui/EntryControls';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function InvestmentPlanField() {
   const {investmentPlanMasterItems, data, updateField, scrollToPreviewElement, reqMark} =
@@ -97,11 +98,14 @@ export function InvestmentPlanField() {
                   <div style={{marginTop: '3px'}}>
                     <EntryInput
                       size="row"
+                      ariaLabel={`Remarks of ${item.name || item.value}`}
+                      dataField="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.INVESTMENT-PLAN-REMARKS"
                       value={remarkVal}
                       onChange={v => handleRemarkChange(v)}
                       onFocus={() => scrollToPreviewElement('preana-preview-cell-investmentPlan')}
                       style={{border: '1px solid #93c5fd', background: '#ffffff'}}
                     />
+                    <FieldRuleNote code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.INVESTMENT-PLAN-REMARKS" value={remarkVal} />
                   </div>
                 )}
               </div>

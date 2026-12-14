@@ -4,7 +4,7 @@
  * value that was already there (saved under an older rule) never shows one. The server refuses the same values on save.
  */
 import {api} from '@/shared/lib/api';
-import {fieldRuleError, readRuleValue, ruleValueType, totalLimits, type AttachedRule} from '@liugong/shared';
+import {compareKey, fieldRuleError, isListOperator, readRuleValue, ruleValueType, totalLimits, type AttachedRule} from '@liugong/shared';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 let cache: AttachedRule[] = [];
@@ -66,6 +66,32 @@ export function useRowsRules(code: string): {maxRows: number | null; unique: boo
   return {maxRows: max.length ? Math.min(...max) : null, unique: rules.some(r => r.operatorCode === 'UNIQUE')};
 }
 
+/**
+ * The "at most N rows" rules (ROWS_LTE) of a field whose rows may carry the rule's condition (the deed type of a deed): the rule a new row
+ * with `value` would break next to rows with `others` (the values of the other rows), or null when it fits. A rule without a condition
+ * counts every row.
+ */
+export function useRowsLimit(code: string): (others: unknown[], value: unknown) => AttachedRule | null {
+  const rules = rulesOf(useAttachedRules(), code).filter(r => r.operatorCode === 'ROWS_LTE');
+  const meets = (r: AttachedRule, v: unknown) => !r.conditionFieldCode || String(v ?? '').trim().toUpperCase() === String(r.conditionValue ?? '').trim().toUpperCase();
+  return (others, value) => rules.find(r => meets(r, value) && others.filter(v => meets(r, v)).length + 1 > Number(r.value)) ?? null;
+}
+
+/**
+ * The "at least N rows" rules (ROWS_GTE) on the fields of a section whose rows belong to a parent row (the stakeholders of a deed): how many
+ * rows a parent with this value (its deed type, the rule's condition) needs. 0 without such a rule.
+ */
+export function useMinRows(sectionCode: string): (parentValue?: unknown) => number {
+  const rules = useAttachedRules().filter(r => r.sectionCode === sectionCode && r.operatorCode === 'ROWS_GTE');
+  return parentValue => {
+    const counts = rules
+      .filter(r => !r.conditionFieldCode || String(parentValue ?? '').trim().toUpperCase() === String(r.conditionValue ?? '').trim().toUpperCase())
+      .map(r => Number(r.value))
+      .filter(Number.isFinite);
+    return counts.length ? Math.max(...counts) : 0;
+  };
+}
+
 export function rulesOf(rules: AttachedRule[], code: string): AttachedRule[] {
   return rules.filter(r => r.formFieldCode === code);
 }
@@ -74,7 +100,7 @@ export function rulesOf(rules: AttachedRule[], code: string): AttachedRule[] {
 export function otherValuesKey(rules: AttachedRule[], valueOf?: (fieldCode: string) => unknown): string {
   if (!valueOf) return '';
   const codes = new Set<string>();
-  for (const r of rules) for (const c of [r.compareFieldCode, r.conditionFieldCode, ...(r.sumFieldCodes || [])]) if (c) codes.add(c);
+  for (const r of rules) if (!isListOperator(r.operatorCode)) for (const c of [compareKey(r), r.conditionFieldCode, ...(r.sumFieldCodes || [])]) if (c) codes.add(c);
   return [...codes].map(c => String(valueOf(c) ?? '')).join('\u0001');
 }
 

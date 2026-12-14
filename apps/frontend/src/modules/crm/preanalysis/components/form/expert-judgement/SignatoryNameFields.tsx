@@ -3,17 +3,13 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import type {SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 import {EntryInput} from '@/shared/ui/EntryControls';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {paRowValueOf} from '@liugong/shared';
 
 export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number}) {
   const {handleUpdateSignatory, triggerSignatorySync, reqMark} = usePreAnalysisContext();
-  const roleCode =
-    idx === 0 || /propose/i.test(sig.role)
-      ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.PROPOSED-BY'
-      : idx === 1 || /review/i.test(sig.role)
-        ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.REVIEWED-BY'
-        : idx === 2 || /approve/i.test(sig.role)
-          ? 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.APPROVED-BY'
-          : null;
+  // every signatory has the same fields, whatever its role (user, 2026-12-11): the name and the position are columns of the list
+  const nameCode = 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORY-NAME';
+  const positionCode = 'PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORY-POSITION';
   return (
     <div
       style={{
@@ -32,11 +28,11 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             marginBottom: '3px',
           }}
         >
-          Full Name :{roleCode ? reqMark(roleCode) : null}
+          Full Name :{reqMark(nameCode)}
         </label>
         <EntryInput
-          textKind="PERSON_NAME"
           ariaLabel="Signatory full name"
+          dataField={nameCode}
           value={sig.name}
           onChange={v => handleUpdateSignatory(idx, {name: v})}
           onFocus={() => triggerSignatorySync(idx)}
@@ -52,7 +48,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             borderRadius: '4px',
           }}
         />
-        {roleCode && <FieldRuleNote code={roleCode} value={sig.name || ''} />}
+        <FieldRuleNote code={nameCode} value={sig.name || ''} valueOf={paRowValueOf(sig)} />
       </div>
       <div>
         <label
@@ -64,10 +60,11 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
             marginBottom: '3px',
           }}
         >
-          Position / Department :
+          Position / Department :{reqMark(positionCode)}
         </label>
         <EntryInput
           ariaLabel="Signatory position or department"
+          dataField={positionCode}
           value={sig.position}
           onChange={v => handleUpdateSignatory(idx, {position: v})}
           onFocus={() => triggerSignatorySync(idx)}
@@ -77,6 +74,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
           }}
           style={{padding: '6px 10px', fontSize: '0.8rem', color: '#334155', borderRadius: '4px'}}
         />
+        <FieldRuleNote code={positionCode} value={sig.position || ''} valueOf={paRowValueOf(sig)} />
       </div>
     </div>
   );

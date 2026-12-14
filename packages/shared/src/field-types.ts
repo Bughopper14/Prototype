@@ -3,11 +3,12 @@
  * business rule of the field (Master Data > Business Rules), never a value in the code. The inputs, the checks in input-validation.ts and
  * the server read it from here: a new number field is one line in NUMBER_FIELDS.
  *
- * DIGITS   a code made of digits (NIB, NPWP, phone, RT/RW): kept as text, so leading zeros stay
+ * DIGITS   a phone number: kept as text, so leading zeros stay (whether a code such as NIB or RT takes digits only is a business rule)
  * INTEGER  a whole number (quantity, tenor, months)
  * YEAR     a year (4 digits)
  * DECIMAL  a number with up to 2 decimals (rates, percentages, tons); a typed comma is the decimal point (11,5 = 11.5)
- * AMOUNT   money in whole units, shown with thousand separators while typing (1,500,000); `signed` lets it be negative (a loss).
+ * AMOUNT   money in whole units, shown with thousand separators while typing (1,500,000).
+ * Every number but a phone may be typed with a minus: whether a field takes a negative value is a business rule (Not negative).
  *          Whole on purpose: users type thousands with dots ("1.500.000"), so a decimal point would turn that into 1.50.
  */
 export type NumberKind = 'DIGITS' | 'INTEGER' | 'YEAR' | 'DECIMAL' | 'AMOUNT';
@@ -15,27 +16,18 @@ export type NumberField = {
   kind: NumberKind;
   /** DIGITS: most digits that can be typed. */
   maxLength?: number;
-  signed?: boolean;
 };
 
 const digits = (maxLength?: number): NumberField => ({kind: 'DIGITS', ...(maxLength ? {maxLength} : {})});
 const integer = (): NumberField => ({kind: 'INTEGER'});
 const year: NumberField = {kind: 'YEAR'};
 const amount: NumberField = {kind: 'AMOUNT'};
-const signedAmount: NumberField = {kind: 'AMOUNT', signed: true};
 
 export const NUMBER_FIELDS: Record<string, NumberField> = {
-  // codes made of digits
+  // phone numbers (which characters they take is a business rule)
   phone: digits(),
   mobilePhone: digits(),
   phoneFax: digits(),
-  // the number of digits that can be typed is what the column holds (rt, rw varchar(5), nib, npwp varchar(32)); the length a form takes is a business rule
-  rt: digits(5),
-  rw: digits(5),
-  npwp: digits(32),
-  nib: digits(32),
-  establishmentActNo: digits(),
-  deedNumber: digits(),
   // whole numbers
   quantity: integer(),
   tenorMonths: integer(),
@@ -68,8 +60,6 @@ export const NUMBER_FIELDS: Record<string, NumberField> = {
   downPayment: amount,
   securityDeposit: amount,
   shareAmount: amount,
-  unitPrice: amount,
-  totalPrice: amount,
   paidUpCapital: amount,
   depositedCapital: amount,
   primaryCapital: amount,
@@ -81,12 +71,26 @@ export const NUMBER_FIELDS: Record<string, NumberField> = {
   totalLiabilities: amount,
   totalLiabAndEquity: amount,
   revenue: amount,
-  equity: signedAmount,
-  grossMargin: signedAmount,
-  operatingMargin: signedAmount,
-  tax: signedAmount,
-  netIncome: signedAmount,
+  equity: amount,
+  grossMargin: amount,
+  operatingMargin: amount,
+  tax: amount,
+  netIncome: amount,
 };
+
+/**
+ * The most characters a text input takes: the size of its column (rt, rw varchar(5); nib, npwp varchar(32)). Not a rule: what a form takes
+ * (digits only, exactly 13 characters) is a business rule of the field.
+ */
+export const TEXT_MAX_LENGTH: Record<string, number> = {rt: 5, rw: 5, nib: 32, npwp: 32};
+export const textMaxLength = (key: string): number | undefined =>
+  Object.prototype.hasOwnProperty.call(TEXT_MAX_LENGTH, key) ? TEXT_MAX_LENGTH[key] : undefined;
+
+/**
+ * Codes written with digits but kept as text (RT, RW, NIB, NPWP, establishment act and deed numbers): they take text rules (length,
+ * digits only) and number rules (a row count), like a phone. Not a rule itself.
+ */
+export const DIGIT_CODE_KEYS: ReadonlySet<string> = new Set(['rt', 'rw', 'nib', 'npwp', 'establishmentActNo', 'deedNumber']);
 
 export function numberField(key: string): NumberField | undefined {
   return Object.prototype.hasOwnProperty.call(NUMBER_FIELDS, key) ? NUMBER_FIELDS[key] : undefined;
@@ -112,13 +116,13 @@ export function groupDigits(v: unknown): string {
 
 /**
  * What is left of a typed text once only what the field takes is kept: digits, for a DECIMAL one decimal point (a comma
- * counts as the point) with at most 2 decimals, a leading minus for a signed amount, at most maxLength digits for a code
+ * counts as the point) with at most 2 decimals, a leading minus (not for a phone), at most maxLength digits for a phone
  * and 4 for a year.
  */
 export function cleanNumberInput(field: NumberField, raw: unknown): string {
   const text = String(raw ?? '');
   const places = decimalsOf(field);
-  const negative = !!field.signed && text.trim().startsWith('-');
+  const negative = field.kind !== 'DIGITS' && text.trim().startsWith('-');
   let out: string;
   if (places === 0) out = text.replace(/\D/g, '');
   else {
@@ -126,6 +130,8 @@ export function cleanNumberInput(field: NumberField, raw: unknown): string {
     const dot = kept.indexOf('.');
     out = dot < 0 ? kept : kept.slice(0, dot + 1) + kept.slice(dot + 1).replace(/\./g, '').slice(0, places);
   }
+  // a number has no leading zeros: typing 15 after the 0 an empty share shows gives 15, not 015 (0.5 stays; a phone keeps its 0)
+  if (field.kind !== 'DIGITS') out = out.replace(/^0+(?=\d)/, '');
   if (field.kind === 'DIGITS' && field.maxLength) out = out.slice(0, field.maxLength);
   if (field.kind === 'YEAR') out = out.slice(0, 4);
   return negative ? '-' + out : out;
@@ -136,7 +142,7 @@ export function blocksNumberKey(field: NumberField, key: string, ctrlOrMeta: boo
   if (ctrlOrMeta || key.length !== 1) return false;
   if (/\d/.test(key)) return false;
   if ((key === '.' || key === ',') && decimalsOf(field) > 0) return false;
-  if (key === '-' && field.signed) return false;
+  if (key === '-' && field.kind !== 'DIGITS') return false;
   return true;
 }
 
@@ -172,65 +178,17 @@ export function numberKindError(key: string, value: unknown): string {
   // a number (not text) was not typed: it may be a total worked out in the browser (0.1 + 0.2), the database rounds it
   if (typeof value === 'number' && field.kind !== 'DIGITS') {
     if (!Number.isFinite(value)) return 'Invalid number';
-    if (!field.signed && value < 0) return 'Cannot be negative';
     return (field.kind === 'INTEGER' || field.kind === 'YEAR') && !Number.isInteger(value) ? 'Must be a whole number' : '';
   }
   const text = String(value).trim();
   if (!text || text === '-') return '';
-  if (field.kind === 'DIGITS') {
-    if (['phone', 'mobilePhone', 'phoneFax'].includes(key)) return /^\+?[\d\s().-]+$/.test(text) ? '' : 'Use digits only';
-    return /^\d+$/.test(text) ? '' : 'Must contain digits only';
-  }
+  // a phone number may keep + ( ) . - and spaces typed earlier: which characters it takes is a business rule of the field (Master Data)
+  if (field.kind === 'DIGITS') return '';
   if (!/^-?[\d.]+$/.test(text)) return field.kind === 'INTEGER' || field.kind === 'YEAR' ? 'Must be a whole number' : 'Must be a number';
-  const sign = field.signed ? '-?' : '';
+  // a negative value is refused by a business rule (Not negative), not here
+  const sign = '-?';
   const places = field.kind === 'AMOUNT' ? 2 : decimalsOf(field);
   const pattern = new RegExp(`^${sign}\\d+${places ? `(\\.\\d{1,${places}})?` : ''}$`);
   if (pattern.test(text)) return '';
-  if (!field.signed && text.startsWith('-')) return 'Cannot be negative';
   return places ? `Must be a number with at most ${places} decimals` : 'Must be a whole number';
-}
-
-/**
- * Text fields that only take some characters. A character outside the set is never typed in
- * (the key is ignored and a paste drops it); nothing is rejected on save.
- * PERSON_NAME: letters, space and . ' -   COMPANY_NAME: letters, digits, space and . , & ' ( ) -
- * WORDS: letters, space and . , & ' ( ) - (no digits)
- */
-export type TextKind = 'PERSON_NAME' | 'COMPANY_NAME' | 'WORDS';
-
-const NOT_ALLOWED: Record<TextKind, RegExp> = {
-  PERSON_NAME: /[^A-Za-z\s.'-]/g,
-  COMPANY_NAME: /[^A-Za-z0-9\s.,&'()-]/g,
-  WORDS: /[^A-Za-z\s.,&'()-]/g,
-};
-
-export const TEXT_FIELDS: Record<string, TextKind> = {
-  firstName: 'PERSON_NAME',
-  middleName: 'PERSON_NAME',
-  lastName: 'PERSON_NAME',
-  placeOfBirth: 'PERSON_NAME',
-  picName: 'PERSON_NAME',
-  // Pre-analysis contacts
-  dealerPic: 'PERSON_NAME',
-  lmiPic: 'PERSON_NAME',
-  lfiPic: 'PERSON_NAME',
-  customerPic: 'PERSON_NAME',
-  companyName: 'COMPANY_NAME',
-  projectOwner: 'COMPANY_NAME',
-  repaymentSource: 'WORDS',
-};
-
-export function textField(key: string): TextKind | undefined {
-  return TEXT_FIELDS[key];
-}
-
-/** The text with every character the kind does not allow taken out. */
-export function cleanTextInput(kind: TextKind, raw: unknown): string {
-  return String(raw ?? '').replace(NOT_ALLOWED[kind], '');
-}
-
-/** True when a typed key must be ignored; navigation keys and shortcuts always pass. */
-export function blocksTextKey(kind: TextKind, key: string, ctrlOrMeta: boolean): boolean {
-  if (ctrlOrMeta || key.length !== 1) return false;
-  return cleanTextInput(kind, key) === '';
 }

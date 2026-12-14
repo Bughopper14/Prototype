@@ -25,7 +25,7 @@ export function TextField({
   /** The field code (crm_master_form_fields.code); the value is read and written under its field part in camelCase. */
   code: string;
   label: string;
-  /** amount: digits only (an IDR amount is never negative and has no letters; the server refuses them too) */
+  /** amount: a whole IDR number without letters; whether it may be negative is a business rule (Not negative) */
   type?: 'text' | 'date' | 'amount';
   labelStyle?: CSSProperties;
   inputStyle?: CSSProperties;

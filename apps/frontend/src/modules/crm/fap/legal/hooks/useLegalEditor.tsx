@@ -7,8 +7,8 @@ import {classifyDeeds} from '@/modules/crm/fap/legal/lib/classify-deeds';
 import {isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {saveStakeholderScans} from '@/modules/crm/fap/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/modules/crm/fap/legal/lib/stakeholder-values';
-import {isFieldMandatory, useMandatoryRules, useMasterData} from '@/shared/master-data';
-import {deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, fieldCodeOf, safeUUID} from '@liugong/shared';
+import {isFieldMandatory, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
+import {SHARE_FIELD, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, fieldCodeOf, safeUUID} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
 
 export type LegalEditorProps = {
@@ -31,6 +31,14 @@ export type LegalEditorProps = {
   /** Syncs full saved application state (legal, stakeholders, approval, checklist) back to workspace without resetting FAP form draft. */
   onApplicationUpdated?: (application: any) => void;
 };
+
+/** A stakeholder row nothing was typed in: no name, no ID number, no share. */
+const isEmptyPerson = (r: any) =>
+  ![r?.firstName, r?.middleName, r?.lastName, r?.name, r?.idNumber, r?.idNumberSecondary].some(v => String(v ?? '').trim()) &&
+  !(parseFloat(String(r?.sharePercentage || 0)) > 0);
+
+/** The message of a "different in every row" rule (UNIQUE), the same text the server sends. */
+export const DUPLICATE_DEED_NUMBER = ruleMessage({operatorCode: 'UNIQUE'} as any);
 
 export function useLegalEditor({
   value,
@@ -60,6 +68,13 @@ export function useLegalEditor({
   // which deed type a category belongs to: ESTABLISHMENT, AMENDMENT or ALL.
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
+  const {unique: uniqueDeedNumbers} = useRowsRules(fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'deedNumber'));
+  const sameDeedNumber = (deed: any): boolean => {
+    const no = String(deed?.deedNumber || '').trim().toLowerCase();
+    return Boolean(uniqueDeedNumbers && no && deeds.some((d: any) => d.id !== deed?.id && String(d.deedNumber || '').trim().toLowerCase() === no));
+  };
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
+  const minStakeholders = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS);
   const remarkCategories = (master.remarkCategoryId || [])
     .map((x: any) => ({
       id: x.value,
@@ -232,21 +247,9 @@ export function useLegalEditor({
   };
   const validateDeedStep1 = (deed: any = editing): boolean => {
     if (!deed || editorLocked || disabled) return false;
-    const cleanNum = String(deed.deedNumber || '')
-      .trim()
-      .toLowerCase();
-    const isDuplicate = Boolean(
-      cleanNum &&
-        deeds.some(
-          (d: any) =>
-            d.id !== deed.id &&
-            String(d.deedNumber || '')
-              .trim()
-              .toLowerCase() === cleanNum,
-        ),
-    );
-    if (isDuplicate) {
-      setFormError('This deed number has already been entered in this application.');
+    // a deed number may repeat unless a "different in every row" rule (UNIQUE) is on Deed Number (Master Data > Business Rules)
+    if (sameDeedNumber(deed)) {
+      setFormError(DUPLICATE_DEED_NUMBER);
       return false;
     }
     const deedRequired = (key: string) => isFieldMandatory(mandatoryRules, fieldCodeOf(FORM_SECTION.FAP_DEEDS, key));
@@ -261,20 +264,7 @@ export function useLegalEditor({
         return false;
       }
     }
-    const estDeed = deeds.find((x: any) => x.type === 'establishment' && x.id !== deed.id);
-    const estDate =
-      estDeed?.deedDate || value.establishmentDate || application.customer?.establishmentDate;
-    if (
-      deed.type === 'amendment' &&
-      deed.deedDate &&
-      estDate &&
-      String(deed.deedDate).slice(0, 10) < String(estDate).slice(0, 10)
-    ) {
-      setFormError(
-        `Amendment deed date (${String(deed.deedDate).slice(0, 10)}) cannot be before the establishment deed date (${String(estDate).slice(0, 10)}).`,
-      );
-      return false;
-    }
+    // the deed date against the establishment deed date is a business rule of Deed Date (shown under the field, refused on save)
     if (deedRequired('remarkCategoryIds') && getDeedCategoryIds(deed).length === 0) {
       setFormError('What does this deed cover? Choose at least one category.');
       return false;
@@ -294,8 +284,8 @@ export function useLegalEditor({
 
   /**
    * Persists the edited deed draft (along with its stakeholders and pending ID scans).
-   * Shared by both Save Deed (which requires 100% total shares and closes the drawer)
-   * and Save Stakeholder (which saves incrementally and keeps the drawer open on step 2).
+   * Shared by Save Deed (an incomplete deed can be saved; closes the drawer), Send again (needs the people and the share total of
+   * the rules) and Save Stakeholder (which saves incrementally and keeps the drawer open on step 2).
    */
   const persistEditingDeed = async (
     deedDraft: any,
@@ -307,12 +297,18 @@ export function useLegalEditor({
 
     const rawPeople = Array.isArray(deedDraft.stakeholders) ? deedDraft.stakeholders : [];
     if (requireFullShares) {
+      // how many stakeholders a deed needs and what their shares add up to are business rules (Master Data)
       const totalShare =
         Math.round(
           rawPeople.reduce((s: number, r: any) => s + (parseFloat(String(r.sharePercentage || 0)) || 0), 0) * 100,
         ) / 100;
-      if (rawPeople.length === 0 || Math.abs(totalShare - 100) >= 0.01) {
-        setFormError('Total share ownership across people on this deed must equal 100%.');
+      const minPeople = minStakeholders(deedDraft.type);
+      if (rawPeople.length < minPeople) {
+        setFormError(`Add at least ${minPeople} ${minPeople === 1 ? 'stakeholder' : 'stakeholders'} to this deed.`);
+        return {ok: false};
+      }
+      if (rawPeople.length > 0 && shareTotal !== null && Math.abs(totalShare - shareTotal) >= 0.01) {
+        setFormError(`Total share ownership across people on this deed must equal ${shareTotal}%.`);
         return {ok: false};
       }
     }
@@ -409,8 +405,11 @@ export function useLegalEditor({
   };
 
   const saveDeed = async () => {
-    const res = await persistEditingDeed(editing, {
-      requireFullShares: true,
+    // a deed is saved as it is; only sending it for approval needs the people and shares of the rules (user decision 2026-12-11).
+    // A row nothing was typed in (the empty row step 2 starts with) is not saved as a stakeholder.
+    const people = Array.isArray(editing?.stakeholders) ? editing.stakeholders : [];
+    const res = await persistEditingDeed(editing ? {...editing, stakeholders: people.filter((r: any) => !isEmptyPerson(r))} : editing, {
+      requireFullShares: false,
       closeEditor: true,
     });
     return res.ok;
@@ -505,19 +504,7 @@ export function useLegalEditor({
     setDeleting(null);
   };
   const editingCategoryIds = editing ? getDeedCategoryIds(editing) : [];
-  const cleanEditingDeedNumber = String(editing?.deedNumber || '')
-    .trim()
-    .toLowerCase();
-  const isDuplicateDeedNumber = Boolean(
-    cleanEditingDeedNumber &&
-    deeds.some(
-      (d: any) =>
-        d.id !== editing?.id &&
-        String(d.deedNumber || '')
-          .trim()
-          .toLowerCase() === cleanEditingDeedNumber,
-    ),
-  );
+  const isDuplicateDeedNumber = sameDeedNumber(editing);
   // Required deed fields are checked on save against the mandatory rules
   const complete = Boolean(editing && !isDuplicateDeedNumber);
   const isTypeMandatory = isFieldMandatory(mandatoryRules, 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE');
@@ -584,7 +571,6 @@ export function useLegalEditor({
     notify,
     removeDeed,
     editingCategoryIds,
-    cleanEditingDeedNumber,
     isDuplicateDeedNumber,
     complete,
     establishmentDeeds,

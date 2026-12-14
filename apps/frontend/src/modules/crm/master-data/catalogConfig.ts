@@ -353,7 +353,7 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             sectionId: 'business-rules',
             sectionTitle: 'Business Rules',
             subtitle:
-              'Checks on what users type: a value type, an operator and a value, such as >= 100,000,000.',
+              'Checks on what users type: a type, an operator and a value, such as >= 100,000,000.',
             searchKeywords: 'business rule validation operator minimum maximum contains',
           },
           {
@@ -365,7 +365,7 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             sectionId: 'business-rules',
             sectionTitle: 'Business Rules',
             subtitle:
-              'Which business rules each form field checks. A field can have several rules and a value must pass all of them; only rules of the same value type as the field can be added.',
+              'Which business rules each form field checks. A field can have several rules and a value must pass all of them; only rules of the same type as the field can be added.',
             searchKeywords: 'form field business rule validation attach',
           },
         ],

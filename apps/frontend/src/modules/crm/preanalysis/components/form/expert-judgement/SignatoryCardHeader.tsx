@@ -1,7 +1,8 @@
 /** Role of a signatory and its delete button. */
 import {DeleteEntryButton} from '@/shared/ui/EntryControls';
 import {useMasterData} from '@/shared/master-data';
-import {roleFieldCode, roleLabel} from '@/modules/crm/preanalysis/lib/signatory-roles';
+import {roleLabel} from '@/modules/crm/preanalysis/lib/signatory-roles';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 
@@ -55,9 +56,11 @@ export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number
               whiteSpace: 'nowrap',
             }}
           >
-            Role Header:
+            Role Header:{reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORY-ROLE')}
           </label>
+          <div style={{display: 'flex', flexDirection: 'column'}}>
           <input name={`signatoryRole${idx}`} aria-label="Role header"
+            data-field="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORY-ROLE"
             type="text"
             value={sig.role}
             onChange={e => handleUpdateSignatory(idx, {role: e.target.value})}
@@ -76,6 +79,8 @@ export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number
               width: '150px',
             }}
           />
+          <FieldRuleNote code="PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORY-ROLE" value={sig.role} />
+          </div>
           <div style={{display: 'flex', gap: '3px'}}>
             {roles.map(role => {
               const r = roleLabel(role);
@@ -97,7 +102,6 @@ export function SignatoryCardHeader({sig, idx}: {sig: SignatoryItem; idx: number
                   }}
                 >
                   {role.name.replace(/ by$/i, '')}
-                  {reqMark(roleFieldCode(role.value))}
                 </button>
               );
             })}

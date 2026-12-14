@@ -1,16 +1,19 @@
 /** A list of entries as a panel of numbered boxes (#1, #2 ...), the fields of an entry stacked inside its box. For one record with several labelled fields (UBO). */
 import type {ReactNode} from 'react';
 import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
-import type {TextKind} from '@liugong/shared';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {paRowValueOf} from '@liugong/shared';
 
 export type EntryCardField = {
   key: string;
   label: string;
+  /** The field code of the field (crm_master_form_fields.code): its mandatory star, business rules and typing filter. */
+  code?: string;
   type?: 'text' | 'number' | 'date';
   min?: string;
   max?: string;
   /** A text field that only takes the characters of this kind. */
-  textKind?: TextKind;
   validate?: (value: string) => string;
 };
 
@@ -78,19 +81,22 @@ export function EntryCards({
               const err = f.validate ? f.validate(String(val ?? '')) : '';
               return (
                 <div key={f.key}>
-                  <label style={LABEL}>{f.label}</label>
+                  <label style={LABEL}>
+                    {f.label}
+                    {f.code ? <RequiredStar code={f.code} /> : null}
+                  </label>
                   <EntryInput
                     size="row"
                     ariaLabel={`${f.label} ${idx + 1}`}
                     type={f.type}
-                    dataField={dataField}
+                    dataField={f.code ?? dataField}
                     min={f.min}
                     max={f.max}
-                    textKind={f.textKind}
                     value={val}
                     onChange={v => set(idx, f.key, f.type === 'number' ? Number(v) || 0 : v)}
                     onFocus={onFocus}
                   />
+                  {f.code ? <FieldRuleNote code={f.code} value={val} valueOf={paRowValueOf(row)} /> : null}
                   {err && (
                     <small className="input-validation-error" role="alert">
                       {err}

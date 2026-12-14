@@ -3,14 +3,39 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {TextInput} from '@/shared/ui/TextInput';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
-import {MasterSelect, useTotalLimits} from '@/shared/master-data';
+import {MasterSelect, rulesOf, useAttachedRules, useMinRows, useTotalLimits} from '@/shared/master-data';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
-import {SHARE_FIELD, cleanTextInput, stakeholderNameError, toTitleCase} from '@liugong/shared';
+import {FORM_SECTION, SHARE_FIELD, fieldRuleError, toTitleCase} from '@liugong/shared';
+import {useRef} from 'react';
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
   return [r?.firstName, r?.middleName, r?.lastName].filter(Boolean).join(' ');
+}
+
+const NAME_PARTS = [
+  ['FAP-FORM.SHAREHOLDERS-MANAGEMENT.FIRST-NAME', 'firstName'],
+  ['FAP-FORM.SHAREHOLDERS-MANAGEMENT.MIDDLE-NAME', 'middleName'],
+  ['FAP-FORM.SHAREHOLDERS-MANAGEMENT.LAST-NAME', 'lastName'],
+] as const;
+
+/** The business rule message of the full name: the first of its parts (first, middle, last name) that breaks a rule, once the name was changed. */
+function NameRuleNote({row}: {row: any}) {
+  const rules = useAttachedRules();
+  const name = displayNameOf(row);
+  const opened = useRef(name);
+  if (name === opened.current) return null;
+  for (const [code, key] of NAME_PARTS) {
+    const error = fieldRuleError(code, rulesOf(rules, code), row?.[key] || '');
+    if (error)
+      return (
+        <small className="input-validation-error" role="alert" title={error}>
+          {error}
+        </small>
+      );
+  }
+  return null;
 }
 
 function splitNameParts(raw: string) {
@@ -27,6 +52,8 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
     useLegalEditorContext();
   // what the shares may and must add up to comes from the rules on Share percentage (Master Data > Business Rules)
   const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
+  // how many stakeholders this deed needs (Business Rules, by deed type)
+  const minPeople = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS)(editing?.type);
   if (!editing) return null;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
@@ -83,10 +110,10 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
   const rawTotal = people.reduce((sum, r) => sum + (parseFloat(String(r.sharePercentage || 0)) || 0), 0);
   const totalShares = Math.round(rawTotal * 100) / 100;
   const isExceeded = maxTotal !== null && totalShares > maxTotal + 0.005;
-  const isComplete = people.length > 0 && !isExceeded && (exactTotal === null || Math.abs(totalShares - exactTotal) < 0.01);
+  const isComplete = people.length >= minPeople && !isExceeded && (exactTotal === null || Math.abs(totalShares - exactTotal) < 0.01);
   const missingShares = exactTotal === null ? 0 : Math.max(0, Math.round((exactTotal - totalShares) * 100) / 100);
   const extraShares = maxTotal === null ? 0 : Math.max(0, Math.round((totalShares - maxTotal) * 100) / 100);
-  const mustTotal = exactTotal === null ? '' : ` Shares must add up to ${formatPercent(exactTotal)}% before you can save.`;
+  const mustTotal = exactTotal === null ? '' : ` Shares must add up to ${formatPercent(exactTotal)}% before you can submit.`;
 
   return (
     <div className="deed-editor-step">
@@ -113,12 +140,11 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
           <div className="deed-people-rows">
             {people.map((row, i) => {
               const nameVal = displayNameOf(row);
-              const nameErr = stakeholderNameError(row);
               return (
                 <div className="deed-people-row" key={row.id || i}>
                   <div>
                     <TextInput
-                      kind="PERSON_NAME"
+                      data-rule-fields={NAME_PARTS.map(([code]) => code).join(' ')}
                       name={`personName-${row.id || i}`}
                       aria-label="Full name"
                       placeholder="Full name"
@@ -129,23 +155,17 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                         updatePerson(i, {name: typed, ...splitNameParts(typed)});
                       }}
                       onBlur={() => {
-                        const formatted = toTitleCase(cleanTextInput('PERSON_NAME', nameVal));
+                        const formatted = toTitleCase(nameVal);
                         if (formatted !== nameVal)
                           updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
                       }}
                     />
-                    {nameErr && (
-                      <small className="input-validation-error" role="alert">
-                        {nameErr}
-                      </small>
-                    )}
-                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.FIRST-NAME" value={row.firstName || ''} />
-                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.MIDDLE-NAME" value={row.middleName || ''} />
-                    <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.LAST-NAME" value={row.lastName || ''} />
+                    <NameRuleNote row={row} />
                   </div>
                   <div className="deed-people-role-cell">
                     <MasterSelect
                       fieldKey="positions"
+                      dataField="FAP-FORM.SHAREHOLDERS-MANAGEMENT.POSITIONS"
                       value={String(row.positions || '')}
                       record={row}
                       disabled={editorLocked}
@@ -158,6 +178,7 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                     <>
                       <NumberInput
                         fieldKey="sharePercentage"
+                        data-field={SHARE_FIELD}
                         name={`sharePercentage-${row.id || i}`}
                         aria-label="Percentage share"
                         disabled={editorLocked}
@@ -167,9 +188,8 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                             : row.sharePercentage
                         }
                         // the typed text is kept ("12." while typing 12.5); every reader takes it with Number/parseFloat
-                        onValueChange={v =>
-                          updatePerson(i, {sharePercentage: v === '' ? 0 : v})
-                        }
+                        // an emptied input stays empty (not 0), so typing again does not give "015"; it is saved as 0
+                        onValueChange={v => updatePerson(i, {sharePercentage: v})}
                       />
                       <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE" value={
                           row.sharePercentage === '' || row.sharePercentage === undefined
@@ -212,10 +232,10 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
         <div className="deed-shares-banner-text">
           <strong>Total shares: {formatPercent(totalShares)}%</strong>
           <span>
-            {people.length === 0
-              ? `Add at least one shareholder.${mustTotal}`
+            {people.length < minPeople
+              ? `Add at least ${minPeople} ${minPeople === 1 ? 'shareholder' : 'shareholders'}.${mustTotal}`
               : isComplete
-                ? exactTotal === null ? 'Ready to save.' : `Adds up to ${formatPercent(exactTotal)}%. Ready to save.`
+                ? exactTotal === null ? 'Ready to submit.' : `Adds up to ${formatPercent(exactTotal)}%. Ready to submit.`
                 : isExceeded
                   ? `Exceeds by ${formatPercent(extraShares)}%.${mustTotal}`
                   : `${formatPercent(missingShares)}% is missing.${mustTotal}`}

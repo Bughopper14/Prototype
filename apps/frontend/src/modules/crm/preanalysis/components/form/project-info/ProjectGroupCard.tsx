@@ -3,6 +3,7 @@ import {ProjectRow} from '@/modules/crm/preanalysis/components/form/project-info
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {PreAnalysisProjectGroup, PreAnalysisProjectItem} from '@/modules/crm/preanalysis/lib/types';
 import {AddEntryButton, DeleteEntryButton} from '@/shared/ui/EntryControls';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function ProjectGroupCard({
   group,
@@ -80,7 +81,7 @@ export function ProjectGroupCard({
             </span>
             <label style={{fontSize: '0.75rem', fontWeight: 700, color: '#0f172a', margin: 0}}>
               Head Project Name
-              {dataField ? reqMark(dataField) : null}
+              {dataField ? reqMark(`${dataField}-HEAD-NAME`) : null}
             </label>
           </div>
 
@@ -103,6 +104,7 @@ export function ProjectGroupCard({
         </div>
 
         <input name={`headProjectName${gIdx}`}
+          data-field={dataField ? `${dataField}-HEAD-NAME` : undefined}
           type="text"
           value={group.headName || ''}
           onChange={e => handleUpdateHeadName(gIdx, e.target.value)}
@@ -120,6 +122,7 @@ export function ProjectGroupCard({
             background: '#f8fafc',
           }}
         />
+        {dataField ? <FieldRuleNote code={`${dataField}-HEAD-NAME`} value={group.headName} /> : null}
       </div>
 
       {/* PROJECT ITEMS UNDER THIS HEAD PROJECT */}

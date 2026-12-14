@@ -3,12 +3,12 @@
  * rejected), the approval levels that run after submission below it, and beside it what happens to the group of the stage: its stages, the
  * group approval when the workflow has one, and what opens next.
  */
-import {SHARE_FIELD, comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
+import {FORM_SECTION, SHARE_FIELD, comparisonProfileOfDocument, comparisonProfileOfSection} from '@liugong/shared';
 import {useMemo} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {SCREEN, useTotalLimits} from '@/shared/master-data';
+import {SCREEN, useMinRows, useTotalLimits} from '@/shared/master-data';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
 import {useWorkspace} from './WorkspaceContext';
@@ -238,6 +238,7 @@ const plainText = (html?: string | null) =>
 export function ApprovalPanel() {
   // what the shares of one deed must add up to: the rule on Share percentage
   const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
+  const minStakeholders = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS);
   const {
     a,
     user,
@@ -368,17 +369,18 @@ export function ApprovalPanel() {
     if (!showLegalDeeds) return [];
     const deeds: any[] = Array.isArray(a.legal?.deeds) ? a.legal.deeds : [];
     const hasDeedApproval = Boolean(deedSectionPlace);
-    const matchedLegalGaps = new Set<Gap>();
     const rows: ChecklistRowItem[] = [];
 
     for (const d of deeds) {
       const deedKind = d.type === 'establishment' ? 'Establishment Deed' : 'Amendment Deed';
       const deedTitle = d.deedNumber ? `${deedKind} ${d.deedNumber}` : deedKind;
-      const deedSpecificGaps = legalGaps.filter(g => matchesDeedGap(g, d, deedTitle));
-      deedSpecificGaps.forEach(g => matchedLegalGaps.add(g));
+      // the list rules of this deed (stakeholders, shares) are said by the status below, not listed as missing fields
+      const ruleGapsOfDeed = legalGaps.filter(g => g.group !== undefined && g.group === String(d.id ?? d.deedNumber ?? ''));
+      const deedSpecificGaps = legalGaps.filter(g => !ruleGapsOfDeed.includes(g) && matchesDeedGap(g, d, deedTitle));
 
       const stakeholdersList = Array.isArray(d.stakeholders) ? d.stakeholders : [];
-      const missingEstStakeholder = d.type === 'establishment' && stakeholdersList.length === 0;
+      const minPeople = minStakeholders(d.type);
+      const missingEstStakeholder = stakeholdersList.length < minPeople;
       const totalShare = stakeholdersList.reduce((sum: number, s: any) => sum + Number(s.sharePercentage || 0), 0);
       const badShare = shareTotal !== null && stakeholdersList.length > 0 && Math.abs(totalShare - shareTotal) > 0.01;
       const approvalStatus = String(d.approval?.status || 'NOT_SUBMITTED').toUpperCase();
@@ -388,6 +390,12 @@ export function ApprovalPanel() {
       const missingSummary = fieldGaps.length
         ? `Missing: ${fieldGaps.map(g => g.label).join(', ')}`
         : '';
+      // the list rules of the deed (Business Rules) are said under the deed too, so a status such as "Not submitted" does not hide them
+      const ruleNotes = [
+        missingEstStakeholder ? `Requires at least ${minPeople} ${minPeople === 1 ? 'stakeholder' : 'stakeholders'}` : '',
+        badShare ? `Shareholding ${totalShare.toFixed(2)}% (must total ${shareTotal}%)` : '',
+      ].filter(Boolean);
+      const subLabel = [missingSummary, ...ruleNotes].filter(Boolean).join('. ');
       let isComplete = false;
       let statusLabel = '';
 
@@ -396,7 +404,7 @@ export function ApprovalPanel() {
       } else if (fieldGaps.length > 0) {
         statusLabel = 'Incomplete';
       } else if (missingEstStakeholder) {
-        statusLabel = 'Requires at least 1 stakeholder';
+        statusLabel = `Requires at least ${minPeople} ${minPeople === 1 ? 'stakeholder' : 'stakeholders'}`;
       } else if (badShare) {
         statusLabel = `Shareholding ${totalShare.toFixed(2)}% (must total ${shareTotal}%)`;
       } else if (hasDeedApproval && approvalStatus !== 'APPROVED') {
@@ -413,26 +421,14 @@ export function ApprovalPanel() {
       rows.push({
         id: d.id || deedTitle,
         name: deedTitle,
-        ...(missingSummary ? {subLabel: missingSummary} : {}),
+        ...(subLabel ? {subLabel} : {}),
         isComplete,
         statusLabel,
       });
     }
 
-    // "Minimum 1 Establishment Deed is required" is shown when clicking Submit (in SubmitStageDialog),
-    // while the outer readiness panel lists deeds once the user has added or uploaded one.
-    const unmatchedGaps = legalGaps.filter(
-      g => !matchedLegalGaps.has(g) && !/Minimum 1 Establishment Deed/i.test(g.label),
-    );
-    unmatchedGaps.forEach((g, idx) => {
-      rows.push({
-        id: `legal-gap-${idx}`,
-        name: g.label,
-        isComplete: false,
-        statusLabel: g.detail ? stripStageSuffix(g.detail, stageLabel) : 'In progress',
-      });
-    });
-
+    // Only entries that can be opened (the deeds) are listed here. What the Legal sections lack in general ("At least one entry in ...",
+    // the "at least N rows" deed rule, no deed approved yet) is listed in the dialog of the Submit button (user decision 2026-12-11).
     if (!rows.length) {
       const deedDoc = ((a.documentChecks || []) as any[]).find(
         (d: any) => d.stageCode === selectedStage?.stage && d.documentCode === 'DEED' && Array.isArray(d.files) && d.files.length > 0,

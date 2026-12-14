@@ -131,6 +131,14 @@ const within = (value: unknown, min: number, max: number): number | null => {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 };
 
+/** A year typed in a list (milestones): digits only, up to four of them; anything else is refused, never guessed. The range is a business rule. */
+const toYear = (value: unknown, label: string): number | null => {
+  const raw = str(value).trim();
+  if (!raw) return null;
+  if (!/^\d{1,4}$/.test(raw)) throw new Problem(422, `${label} must be a year (digits only).`, [{field: label, detail: `${label} must be a year (digits only).`}]);
+  return Number(raw);
+};
+
 const KINDS = {currentProjects: 'CURRENT', historyProjects: 'HISTORY', investmentProjectPlans: 'INVESTMENT_PLAN'} as const;
 
 export type WriteProject = {name: string | null; location: string | null; scope: string | null; startMonth: number | null; startYear: number | null};
@@ -147,7 +155,7 @@ export type PaWrite = {
   investment: {option: string; remarks: string | null}[];
   groups: WriteGroup[];
   ubos: {name: string; dateOfBirth: string | null}[];
-  milestones: {year: string | null; milestone: string | null}[];
+  milestones: {year: number | null; milestone: string | null}[];
   units: {category: string | null; brand: string | null; qty: number}[];
   slik: WriteSlik[];
   applicantLenders: WriteLender[];
@@ -247,7 +255,7 @@ export function toWrite(data: Json): PaWrite {
       }),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
       .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone}))
-      .map((m: Json) => ({year: text(m.year), milestone: text(m.milestone)})),
+      .map((m: Json, i: number) => ({year: toYear(m.year, `Milestone Year (row ${i + 1})`), milestone: text(m.milestone)})),
     units: (Array.isArray(data.unitComposition) ? data.unitComposition : [])
       .filter((u: Json) => u && anyFilled({a: u.kategoriAset, b: u.brand}) || Number(u?.qty) > 0)
       .map((u: Json) => ({category: text(u.kategoriAset), brand: text(u.brand), qty: Math.max(0, Math.trunc(Number(u.qty) || 0))})),

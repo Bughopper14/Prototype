@@ -30,9 +30,9 @@ import {
   type ApplicationWorkspaceProps,
 } from '@/modules/crm/applications/hooks/useApplicationWorkspace';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
-import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
+import {saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {SCREEN} from '@/shared/master-data';
-import {useEffect, useRef} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   const state = useApplicationWorkspace(props);
@@ -79,6 +79,9 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   // a refused save: go to the field whose message the error names, else to this banner (Save sits at the bottom of a long form)
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => scrollToSaveError(error, errorRef.current), [error]);
+  // a business rule refusal whose messages are already under the fields needs no banner as well
+  const [errorAtFields, setErrorAtFields] = useState(false);
+  useLayoutEffect(() => setErrorAtFields(saveErrorShownAtFields(error)), [error]);
   return (
     <WorkspaceContext.Provider value={state}>
       <>
@@ -89,7 +92,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         <DetailHeading />
         <ChevronStepper />
         <DetailTabs />
-        {error && (
+        {error && !errorAtFields && (
           <div className="error" role="alert" ref={errorRef}>
             {error}
           </div>

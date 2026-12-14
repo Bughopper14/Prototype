@@ -1,6 +1,7 @@
 /** Fetches and caches pre-submit missing item checks for all unlocked workflow stages. */
 import type {Gap} from '@/modules/crm/applications/components/workspace/dialogs/ApprovalDialogs';
 import {api} from '@/shared/lib/api';
+import {FORM_SECTION} from '@liugong/shared';
 import {useEffect, useMemo, useState} from 'react';
 
 function fallbackProgress(gaps: Gap[]): number {
@@ -12,7 +13,7 @@ function fallbackProgress(gaps: Gap[]): number {
     ? 0
     : legalGaps.every(g => /is still in approval/i.test(g.label))
       ? 12
-      : legalGaps.some(g => /Minimum 1 Establishment Deed|No deed is approved yet/i.test(g.label))
+      : legalGaps.some(g => (g.operatorCode === 'ROWS_GTE' && g.sectionCode === FORM_SECTION.FAP_DEEDS) || /No deed is approved yet/i.test(g.label))
         ? 40
         : 25;
   const docMissing = gaps.filter(g => g.target === 'DOCUMENTS').length;

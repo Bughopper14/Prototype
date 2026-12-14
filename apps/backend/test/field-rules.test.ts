@@ -10,6 +10,7 @@ import {
   normalizeRuleValue,
   operatorsFor,
   passesRule,
+  todayIso,
   ruleMessage,
   ruleValueType,
   ruleValueTypesOf,
@@ -26,8 +27,8 @@ test('a field has the value type of its input', () => {
 });
 
 test('operators offered per type', () => {
-  assert.deepEqual(operatorsFor('TEXT').map(o => o.code), ['EQ', 'NEQ', 'LIKE', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'CHAR_ALLOW', 'CHAR_DENY', 'CHAR_NONE', 'UNIQUE']);
-  assert.deepEqual(operatorsFor('NUMBER').map(o => o.code), ['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'SUM_LTE', 'SUM_EQ', 'ROWS_LTE', 'UNIQUE', 'IS_SUM']);
+  assert.deepEqual(operatorsFor('TEXT').map(o => o.code), ['EQ', 'NEQ', 'LIKE', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'CHAR_ALLOW', 'CHAR_DENY', 'CHAR_NONE', 'HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'TITLE_CASE', 'UNIQUE']);
+  assert.deepEqual(operatorsFor('NUMBER').map(o => o.code), ['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ', 'LEN_EQ', 'LEN_GTE', 'LEN_LTE', 'SUM_LTE', 'SUM_EQ', 'ROWS_LTE', 'ROWS_GTE', 'UNIQUE', 'IS_SUM']);
 });
 
 test('rule values are stored the same way however they are typed', () => {
@@ -47,7 +48,7 @@ test('a rule that cannot be saved says why', () => {
   assert.equal(businessRuleError('NUMBER', 'GTE', '100'), '');
   assert.equal(businessRuleError('NUMBER', 'LIKE', '100'), 'Contains cannot be used on number values');
   assert.equal(businessRuleError('TEXT', 'GT', 'a'), 'Greater than cannot be used on text values');
-  assert.equal(businessRuleError('MONEY', 'EQ', '1'), 'Choose a value type');
+  assert.equal(businessRuleError('MONEY', 'EQ', '1'), 'Choose a type');
   assert.equal(businessRuleError('NUMBER', 'BETWEEN', '1'), 'Choose an operator');
   assert.equal(businessRuleError('NUMBER', 'GTE', 'abc'), 'Enter a number');
   assert.equal(businessRuleError('TEXT', 'EQ', '   '), 'Enter a value');
@@ -271,4 +272,207 @@ test('a condition, a sum of fields and the rows of a list', () => {
   assert.equal(businessRuleError('NUMBER', 'UNIQUE', ''), '');
   assert.equal(ruleMessage({valueType: 'NUMBER', operatorCode: 'ROWS_LTE', value: '3'}), 'At most 3 rows allowed');
   assert.equal(passesRule({valueType: 'NUMBER', operatorCode: 'UNIQUE', value: 'none'}, 2020), true); // judged on the list, never on one value
+});
+
+test('letters and digits: must contain a letter, no digits', () => {
+  const letter = {valueType: 'TEXT', operatorCode: 'HAS_LETTER', value: 'none'} as const;
+  assert.equal(passesRule(letter, '&&&'), false);
+  assert.equal(passesRule(letter, '123'), false);
+  assert.equal(passesRule(letter, 'PT 1'), true);
+  assert.equal(ruleMessage(letter), 'Must contain at least one letter');
+  const digit = {valueType: 'TEXT', operatorCode: 'NO_DIGIT', value: 'none'} as const;
+  assert.equal(passesRule(digit, 'Budi Santoso'), true);
+  assert.equal(passesRule(digit, 'Budi 2'), false);
+  assert.equal(ruleMessage(digit), 'Digits are not allowed');
+  assert.equal(businessRuleError('TEXT', 'HAS_LETTER', ''), '');
+  assert.equal(businessRuleError('TEXT', 'NO_DIGIT', ''), '');
+  assert.match(businessRuleError('NUMBER', 'NO_DIGIT', ''), /cannot be used on number/);
+});
+
+test('date rule against today', () => {
+  const rule = {valueType: 'DATE', operatorCode: 'LTE', value: 'TODAY'} as const;
+  assert.equal(normalizeRuleValue('DATE', ' today '), 'TODAY');
+  assert.equal(businessRuleError('DATE', 'LTE', 'Today'), '');
+  assert.equal(passesRule(rule, '9000-08-08'), false);
+  assert.equal(passesRule(rule, '2020-01-15'), true);
+  assert.equal(passesRule(rule, todayIso()), true);
+  assert.equal(ruleMessage(rule), 'Must be on or before today');
+  assert.equal(describeRule(rule), '<= today');
+  assert.equal(todayIso(new Date(2026, 0, 5)), '2026-01-05');
+});
+
+test('format operators: digits only, no letters, Title Case', () => {
+  const rule = (operatorCode: string) => ({valueType: 'TEXT' as const, operatorCode, value: 'none'});
+  assert.equal(passesRule(rule('DIGITS_ONLY'), '3174012345678901'), true);
+  assert.equal(passesRule(rule('DIGITS_ONLY'), '3174-0123'), false);
+  assert.equal(passesRule(rule('NO_LETTER'), '+62 (21) 555-1234'), true);
+  assert.equal(passesRule(rule('NO_LETTER'), '0812abc'), false);
+  assert.equal(passesRule(rule('TITLE_CASE'), 'Jakarta Selatan'), true);
+  assert.equal(passesRule(rule('TITLE_CASE'), 'PT'), true);
+  assert.equal(passesRule(rule('TITLE_CASE'), 'PT Freeport Indonesia'), true);
+  assert.equal(passesRule(rule('TITLE_CASE'), 'JAKARTA'), false);
+  assert.equal(passesRule(rule('TITLE_CASE'), 'jakarta'), false);
+  assert.equal(ruleMessage(rule('DIGITS_ONLY')), 'Use digits only');
+  assert.equal(businessRuleError('TEXT', 'TITLE_CASE', 'none'), '');
+  assert.equal(businessRuleError('NUMBER', 'ROWS_GTE', '1'), '');
+  assert.equal(businessRuleError('NUMBER', 'ROWS_GTE', '0'), 'Enter a whole number of rows');
+  assert.equal(describeRule({valueType: 'NUMBER', operatorCode: 'ROWS_GTE', value: '1'}), 'At least 1 row');
+});
+
+test('a rule can compare with the same field of the establishment deed', () => {
+  const r = {valueType: 'DATE' as const, operatorCode: 'GTE', value: '', compareFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', compareScope: 'ESTABLISHMENT_DEED', compareLabel: 'Deed Date'};
+  const valueOf = (key: string) => (key === 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE@ESTABLISHMENT_DEED' ? '2020-05-01' : undefined);
+  assert.equal(fieldRuleError('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', [r], '2020-04-30', valueOf), 'Must be on or after Deed Date of the establishment deed');
+  assert.equal(fieldRuleError('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', [r], '2020-05-01', valueOf), '');
+  assert.equal(businessRuleError('DATE', 'GTE', '', '', 1, 'ESTABLISHMENT_DEED'), 'Choose the field to compare with');
+});
+
+test('a row count rule with a condition never reads another field for one value', () => {
+  const r = {valueType: 'NUMBER' as const, operatorCode: 'ROWS_GTE', value: '1', conditionFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE', conditionValue: 'ESTABLISHMENT'};
+  const valueOf = () => {
+    throw new Error('read');
+  };
+  assert.equal(fieldRuleError('FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE', [r], '60', valueOf), '');
+});
+
+test('list rules of the deeds: at least 1 establishment deed, 1 stakeholder in it, shares that add up', async () => {
+  const {listRuleGaps} = await import('../src/modules/crm/applications/workflow/business-rule-check');
+  const typeRef = {formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', label: 'Type'};
+  const rows = {code: 'AT-LEAST-1', valueType: 'NUMBER' as const, operatorCode: 'ROWS_GTE', value: '1', conditionFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE', conditionValue: 'ESTABLISHMENT', refs: {'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE': typeRef}};
+  const rules = [
+    {...rows, formFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-NUMBER', formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', sectionName: 'Legal Deeds'},
+    {...rows, formFieldCode: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE', formCode: 'FAP-FORM', sectionCode: 'SHAREHOLDERS-MANAGEMENT', sectionName: 'Shareholders'},
+    {code: 'SUM', valueType: 'NUMBER' as const, operatorCode: 'SUM_EQ', value: '100', formFieldCode: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE', formCode: 'FAP-FORM', sectionCode: 'SHAREHOLDERS-MANAGEMENT', sectionName: 'Shareholders', label: 'Share'},
+  ];
+  const legal = (deeds: any[]) => ({legal: {deeds}});
+  const all = () => true;
+  // no deed at all: the deed rule; no stakeholder rule (there is no establishment deed to need one)
+  assert.deepEqual(listRuleGaps(legal([]), rules, all).map(g => [g.sectionCode, g.operatorCode]), [['LEGAL-DEEDS-AMENDMENTS', 'ROWS_GTE']]);
+  // an amendment only: still no establishment deed; the amendment needs no stakeholder
+  assert.deepEqual(listRuleGaps(legal([{id: 'a', type: 'amendment', deedNumber: '2', stakeholders: []}]), rules, all).map(g => g.sectionCode), ['LEGAL-DEEDS-AMENDMENTS']);
+  // an establishment deed without stakeholders: the stakeholder rule for that deed
+  const empty = listRuleGaps(legal([{id: 'e', type: 'establishment', deedNumber: '1', stakeholders: []}]), rules, all);
+  assert.deepEqual(empty.map(g => [g.sectionCode, g.group]), [['SHAREHOLDERS-MANAGEMENT', 'e']]);
+  // shares 60%: the total rule
+  const sixty = listRuleGaps(legal([{id: 'e', type: 'establishment', deedNumber: '1', stakeholders: [{sharePercentage: 60}]}]), rules, all);
+  assert.deepEqual(sixty.map(g => g.operatorCode), ['SUM_EQ']);
+  assert.deepEqual(listRuleGaps(legal([{id: 'e', type: 'establishment', deedNumber: '1', stakeholders: [{sharePercentage: 60}, {sharePercentage: 40}]}]), rules, all), []);
+});
+
+test('a number maximum stops typing, a length rule does not (it shows its message and is refused on save)', async () => {
+  const {typingLimitBreak, fieldRuleError} = await import('@liugong/shared');
+  const phone = 'FAP-FORM.PRIMARY-CONTACT-PERSON-IN-CHARGE-PIC.PHONE';
+  const max15 = {valueType: 'TEXT', operatorCode: 'LEN_LTE', value: '15', compareFieldCode: null, conditionFieldCode: null} as any;
+  assert.equal(typingLimitBreak(phone, [max15], '0'.repeat(16)), '', 'a longer text is typed in');
+  assert.equal(fieldRuleError(phone, [max15], '0'.repeat(16)), 'Must be at most 15 characters', 'and breaks the rule');
+  const nib = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB';
+  const exact13 = {valueType: 'TEXT', operatorCode: 'LEN_EQ', value: '13', compareFieldCode: null, conditionFieldCode: null} as any;
+  assert.equal(typingLimitBreak(nib, [exact13], '1'.repeat(14)), '');
+  assert.equal(fieldRuleError(nib, [exact13], '1'.repeat(14)), 'Must be exactly 13 characters');
+  assert.equal(typingLimitBreak('FAP-FORM.FINANCIAL-STATEMENTS.TOTAL-ASSETS', [{...max15, valueType: 'NUMBER', value: '3'}], '1,000'), '', 'also on a number');
+  const rate = 'FAP-FORM.TERMS-AND-CONDITIONS.INTEREST-RATE';
+  const atMost = {valueType: 'NUMBER', operatorCode: 'LTE', value: '100', compareFieldCode: null, conditionFieldCode: null} as any;
+  assert.equal(typingLimitBreak(rate, [atMost], '100'), '');
+  assert.equal(typingLimitBreak(rate, [atMost], '1000'), 'Maximum 100');
+  assert.equal(typingLimitBreak(rate, [{...atMost, operatorCode: 'LT'}], '100'), 'Must be less than 100');
+  assert.equal(typingLimitBreak(rate, [{...atMost, conditionFieldCode: 'X'}], '1000'), '', 'a rule with a condition is left to the message under the input');
+});
+
+test('at most 1 establishment deed: a rows rule with a condition counts only the rows that meet it', async () => {
+  const {changedRuleBreaks, listRuleGaps} = await import('../src/modules/crm/applications/workflow/business-rule-check');
+  const typeCode = 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE';
+  const atMost = {
+    code: 'AT-MOST-1', valueType: 'NUMBER' as const, operatorCode: 'ROWS_LTE', value: '1', conditionFieldCode: typeCode, conditionValue: 'ESTABLISHMENT',
+    refs: {[typeCode]: {formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', label: 'Deed Type'}},
+    formFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-NUMBER', formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', sectionName: 'Legal Deeds', label: 'Deed Number',
+  };
+  const legal = (...types: string[]) => ({legal: {deeds: types.map((type, i) => ({id: `d${i}`, type, deedNumber: String(i + 1), stakeholders: []}))}});
+  assert.deepEqual(changedRuleBreaks(legal('establishment'), legal('establishment', 'amendment', 'amendment'), [atMost], 'LEGAL'), [], 'amendments are not counted');
+  assert.deepEqual(changedRuleBreaks(legal('establishment'), legal('establishment', 'establishment'), [atMost], 'LEGAL'), [
+    'Deed Number (Legal Deeds): At most 1 row allowed (where Deed Type is Establishment)',
+  ]);
+  assert.deepEqual(changedRuleBreaks(legal('establishment', 'establishment'), legal('establishment', 'establishment', 'amendment'), [atMost], 'LEGAL'), [], 'stored before the rule: not refused again unless it gets worse');
+
+  // at least 1 stakeholder in every deed (no condition), amendments too
+  const everyDeed = {code: 'AT-LEAST-1-ROW', valueType: 'NUMBER' as const, operatorCode: 'ROWS_GTE', value: '1', formFieldCode: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE', formCode: 'FAP-FORM', sectionCode: 'SHAREHOLDERS-MANAGEMENT', sectionName: 'Shareholders'};
+  assert.deepEqual(listRuleGaps(legal('amendment'), [everyDeed], () => true).map(g => [g.group, g.detail]), [['d0', 'Now 0']]);
+  assert.deepEqual(listRuleGaps({legal: {deeds: [{id: 'd0', type: 'amendment', stakeholders: [{sharePercentage: 10}]}]}}, [everyDeed], () => true), []);
+
+  // a deed without a type is stored as the establishment deed when it is the first one: the check reads it so
+  const {withStoredDeedTypes} = await import('@liugong/shared');
+  const sent = legal('', 'establishment');
+  sent.legal.deeds = withStoredDeedTypes(sent.legal.deeds);
+  assert.deepEqual(changedRuleBreaks(legal('amendment'), sent, [atMost], 'LEGAL'), ['Deed Number (Legal Deeds): At most 1 row allowed (where Deed Type is Establishment)']);
+});
+
+test('a deed type is establishment or amendment: an empty one gets the default, another one is refused', async () => {
+  const {storedDeedType, withStoredDeedTypes} = await import('@liugong/shared');
+  assert.equal(storedDeedType('', 0), 'establishment');
+  assert.equal(storedDeedType(undefined, 1), 'amendment');
+  assert.equal(storedDeedType(' ESTABLISHMENT ', 3), 'establishment');
+  assert.equal(storedDeedType('amendment', 0), 'amendment');
+  assert.throws(() => storedDeedType('foo', 1), (e: any) => e.status === 422 && e.message === 'The deed type must be Establishment or Amendment.');
+  assert.throws(() => storedDeedType(5, 1), (e: any) => e.status === 422);
+  assert.deepEqual(withStoredDeedTypes([{id: 'a'}, {id: 'b', type: ''}, {id: 'c', type: 'Establishment'}]).map((d: any) => d.type), ['establishment', 'amendment', 'establishment']);
+});
+
+test('the save check reads what the save stores, and a rule is checked again when the field it compares with changes', async () => {
+  const {changedRuleBreaks} = await import('../src/modules/crm/applications/workflow/business-rule-check');
+  const {proposalCardsAfterSave} = await import('../src/modules/crm/applications/repositories/fap-sections.repository');
+  const FV = 'FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE';
+  const lt = {
+    code: 'DP-LT-FV', formFieldCode: 'FAP-FORM.TERMS-AND-CONDITIONS.DOWN-PAYMENT', formCode: 'FAP-FORM', sectionCode: 'TERMS-AND-CONDITIONS', label: 'Down Payment', sectionName: 'Terms & Conditions',
+    valueType: 'NUMBER' as const, operatorCode: 'LT', value: '', compareFieldCode: FV, compareFormCode: 'FAP-FORM', compareSectionCode: 'FACILITY-PROPOSED', compareLabel: 'Financing Value',
+  };
+  const refused = ['Down Payment (Terms & Conditions): Must be less than Financing Value'];
+  const method = 'INSTALLMENT-FINANCING';
+  // the detail as it is read: the proposal summary, and the cards read back from it
+  const detail = (fv: number, dp: number) => {
+    const proposal = {financingMethod: method, financingValue: fv, downPaymentValue: dp};
+    return {proposal, financingProposal: proposalCardsAfterSave(proposal, String(fv), undefined)};
+  };
+  // a page-1 save: the form copy of the terms (as the screen keeps them) and the summary the save stores
+  const save = (before: any, fv: number, dpForm: number, dpStored: number) => {
+    const form = {facilityProposed: {financingMethod: method, financingValue: String(fv)}, termsInstallmentFinancing: {downPayment: String(dpForm)}};
+    const proposal = {...before.proposal, financingValue: fv, downPaymentValue: dpStored};
+    return {...before, proposal, financingProposal: {...form, ...proposalCardsAfterSave(proposal, form.facilityProposed.financingValue, before.financingProposal.facilityProposed.financingValue)}};
+  };
+  const ok = detail(1000, 200);
+  assert.deepEqual(changedRuleBreaks(ok, save(ok, 1000, 200, 200), [lt], 'FAP_FORM'), []);
+  // the stored copy changed, the form copy did not: what is stored is checked
+  assert.deepEqual(changedRuleBreaks(ok, save(ok, 1000, 200, 1500), [lt], 'FAP_FORM'), refused);
+  // the compared field changed: the financing value lowered under the down payment
+  assert.deepEqual(changedRuleBreaks(ok, save(ok, 100, 200, 200), [lt], 'FAP_FORM'), refused);
+  // broken before this save (saved under an older rule): a changed down payment and a changed financing value are checked
+  const broken = detail(1000, 1500);
+  assert.deepEqual(changedRuleBreaks(broken, save(broken, 1000, 1700, 1700), [lt], 'FAP_FORM'), refused);
+  assert.deepEqual(changedRuleBreaks(broken, save(broken, 900, 1500, 1500), [lt], 'FAP_FORM'), refused);
+  // nothing of the row changed: the stored break stays valid; corrected: saved
+  assert.deepEqual(changedRuleBreaks(broken, save(broken, 1000, 1500, 1500), [lt], 'FAP_FORM'), []);
+  assert.deepEqual(changedRuleBreaks(broken, save(broken, 1000, 200, 200), [lt], 'FAP_FORM'), []);
+  // an amount typed with separators is stored as a number; a financing value typed as 0 or empty is read from the summary
+  assert.equal(proposalCardsAfterSave({financingMethod: method, downPaymentValue: '1.500.000'}, undefined, undefined).termsInstallmentFinancing.downPayment, '1500000');
+  assert.equal(proposalCardsAfterSave({financingMethod: method, financingValue: 700}, '0', '900').facilityProposed.financingValue, '700');
+  assert.equal(proposalCardsAfterSave({financingMethod: method, financingValue: 700}, undefined, '900').facilityProposed.financingValue, '900', 'not sent: the stored one stays');
+
+  // a field of another screen: its rule is checked again when this save changes the field it compares with
+  const deedDate = {
+    code: 'D', formFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', label: 'Deed Date', sectionName: 'Legal Deeds',
+    valueType: 'DATE' as const, operatorCode: 'GTE', value: '', compareFieldCode: 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB-DATE', compareFormCode: 'FAP-FORM', compareSectionCode: 'DEBTOR-IDENTITY-CLASSIFICATION', compareLabel: 'NIB Date',
+  };
+  const app = (nibDate: string) => ({nibDate, legal: {deeds: [{id: 'd1', type: 'establishment', deedNumber: '1', deedDate: '2020-01-01'}]}});
+  assert.deepEqual(changedRuleBreaks(app('2019-01-01'), app('2021-01-01'), [deedDate], 'FAP_FORM'), ['Deed Date (Legal Deeds, deed 1): Must be on or after NIB Date']);
+  assert.deepEqual(changedRuleBreaks(app('2019-01-01'), app('2018-01-01'), [deedDate], 'FAP_FORM'), []);
+  assert.deepEqual(changedRuleBreaks(app('2021-01-01'), app('2021-01-01'), [deedDate], 'FAP_FORM'), [], 'nothing changed: a stored break stays');
+  // a new deed does not make an unchanged deed count as changed (rows are matched by their id)
+  const withNew = (nibDate: string) => ({nibDate, legal: {deeds: [{id: 'd2', type: 'amendment', deedNumber: '2', deedDate: '2022-01-01'}, ...app(nibDate).legal.deeds]}});
+  assert.deepEqual(changedRuleBreaks(app('2021-01-01'), withNew('2021-01-01'), [deedDate], 'LEGAL'), []);
+});
+
+test('a deed is submitted without code checks of its type, people or names: those are rules and Workflow mandatory fields', async () => {
+  const {assertDeedSubmittable} = await import('@liugong/shared');
+  const actor = {authorities: ['CRM_LEGAL_EDIT', 'CRM_FAP_EDIT', 'CRM_ADMIN'], roles: ['SUPER_ADMIN']} as any;
+  const deed = {id: 'd', type: 'amendment', approval: {revision: 1}, stakeholders: [{firstName: '', lastName: '', sharePercentage: 0}]};
+  assert.doesNotThrow(() => assertDeedSubmittable({...deed, stakeholders: []}, actor, 1));
+  assert.doesNotThrow(() => assertDeedSubmittable(deed, actor, 1));
 });

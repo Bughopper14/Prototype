@@ -15,9 +15,10 @@ import {
   formatDocumentFileTypes,
   parseDocumentFileTypes,
 } from './document-file-types';
-import {cleanPastedNumber, numberField, type NumberField} from './field-types';
+import {cleanPastedNumber, DIGIT_CODE_KEYS, numberField, type NumberField} from './field-types';
 import {fieldKeyOfCode, splitFieldCode} from './form-field-code';
 import {FORM_SECTION} from './form-rules';
+import {paListColumn} from './pa-list-columns';
 
 export type RuleValueType = 'NUMBER' | 'DATE' | 'TEXT' | 'FILE';
 
@@ -97,11 +98,19 @@ export const RULE_OPERATORS: RuleOperator[] = [
     types: ['TEXT'],
     check: a => ![...String(a)].some(isSpecialChar),
   },
+  // letters and digits: a text that must hold a letter (a company name), a text without digits (a person's name)
+  {code: 'HAS_LETTER', symbol: 'HAS LETTER', label: 'Contains a letter', types: ['TEXT'], check: a => /\p{L}/u.test(String(a))},
+  {code: 'NO_DIGIT', symbol: 'NO DIGITS', label: 'No digits', types: ['TEXT'], check: a => !/\p{N}/u.test(String(a))},
+  {code: 'DIGITS_ONLY', symbol: 'DIGITS ONLY', label: 'Digits only', types: ['TEXT'], check: a => /^\d+$/.test(String(a))},
+  {code: 'NO_LETTER', symbol: 'NO LETTERS', label: 'No letters', types: ['TEXT'], check: a => !/\p{L}/u.test(String(a))},
+  {code: 'TITLE_CASE', symbol: 'TITLE CASE', label: 'Title Case', types: ['TEXT'], check: a => isTitleCase(String(a))},
   // the total of a field over all its rows (the share percentages of one deed): checked on the total, never on one value
   {code: 'SUM_LTE', symbol: 'TOTAL <=', label: 'Total of all rows at most', types: ['NUMBER'], check: (a, b) => Number(a) <= Number(b) + 0.005},
   {code: 'SUM_EQ', symbol: 'TOTAL =', label: 'Total of all rows equals', types: ['NUMBER'], check: (a, b) => Math.abs(Number(a) - Number(b)) < 0.005},
   // rules on a list of rows (the fiscal years): the number of rows, and one value that may not repeat
   {code: 'ROWS_LTE', symbol: 'ROWS <=', label: 'At most this many rows', types: ['NUMBER'], check: (a, b) => Number(a) <= Number(b)},
+  // at least this many rows: like SUM_EQ it says when the list is complete (stage submit and final approval), it never blocks a save
+  {code: 'ROWS_GTE', symbol: 'ROWS >=', label: 'At least this many rows', types: ['NUMBER'], check: (a, b) => Number(a) >= Number(b)},
   {code: 'UNIQUE', symbol: 'UNIQUE', label: 'Different in every row', types: ['NUMBER', 'DATE', 'TEXT'], check: () => true},
   // the value equals the sum of other fields of the same row (the balance sheet totals): the fields are on the rule (sumFieldCodes)
   {code: 'IS_SUM', symbol: '= SUM', label: 'Equals the sum of', types: ['NUMBER'], check: () => true},
@@ -120,7 +129,7 @@ export const ruleOperator = (code: string) => OPERATOR_BY_CODE.get(code);
 export const isLengthOperator = (code: unknown) => String(code ?? '').startsWith('LEN_');
 /** Rules on the total of all rows. SUM_LTE refuses a save that goes over; SUM_EQ says when the rows are complete (progress and approval), it never blocks typing. */
 export const isTotalOperator = (code: unknown) => String(code ?? '').startsWith('SUM_');
-/** Rules on the rows of a list: ROWS_LTE (how many rows) and UNIQUE (no value twice). Never judge one value. */
+/** Rules on the rows of a list: ROWS_LTE and ROWS_GTE (how many rows) and UNIQUE (no value twice). Never judge one value. */
 export const isRowsOperator = (code: unknown) => String(code ?? '').startsWith('ROWS_') || code === 'UNIQUE';
 /** Rules that are checked on the whole list of rows, not on one value. */
 export const isListOperator = (code: unknown) => isTotalOperator(code) || isRowsOperator(code);
@@ -129,12 +138,49 @@ const shortLabel = (label: string) => (label.includes(' | ') ? label.slice(label
 
 export const isSumOfOperator = (code: unknown) => code === 'IS_SUM';
 /** Operators that have no value of their own (the rule value is stored as 'none'). */
-export const hasNoValue = (code: unknown) => code === 'CHAR_NONE' || code === 'UNIQUE' || code === 'IS_SUM';
+export const hasNoValue = (code: unknown) => code === 'CHAR_NONE' || code === 'UNIQUE' || code === 'IS_SUM' || isLetterOperator(code);
+/**
+ * Rules on letters and digits, without a value: HAS_LETTER (a letter somewhere), NO_DIGIT (no digit anywhere), DIGITS_ONLY (nothing but
+ * digits), NO_LETTER (no letter anywhere) and TITLE_CASE (starts with a capital and is not all capitals).
+ */
+export const LETTER_OPERATORS: ReadonlySet<string> = new Set(['HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'TITLE_CASE']);
+export const isLetterOperator = (code: unknown) => LETTER_OPERATORS.has(String(code ?? ''));
+/** Rules that judge each character on its own, so a character they refuse is kept out while typing: the special characters, NO_DIGIT, DIGITS_ONLY and NO_LETTER. */
+export const blocksTyping = (code: unknown) => isSpecialOperator(code) || code === 'NO_DIGIT' || code === 'DIGITS_ONLY' || code === 'NO_LETTER';
+/** Words that may stay in capitals in a Title Case text (company forms). */
+const CAPITAL_WORDS = ['PT', 'CV', 'UD'];
+/** Title Case: the text does not start with a small letter, and it is not written all in capitals (PT, CV and UD alone may be). */
+export function isTitleCase(raw: string): boolean {
+  const text = raw.trim();
+  if (/^\p{Ll}/u.test(text)) return false;
+  return !(text.length > 1 && text === text.toUpperCase() && /\p{Lu}/u.test(text) && !CAPITAL_WORDS.includes(text));
+}
 export const isSpecialOperator = (code: unknown) => String(code ?? '').startsWith('CHAR_');
+/**
+ * The "at most" rules of a number field also act while typing (Master Data > Business Rules): a number above a maximum (At most, Less
+ * than) is not typed in. Returns the message shown beside the input, or '' when the number fits. A length rule (Length at most, Length
+ * equal) does not stop typing: a longer text is typed in, shows the rule message under the input and is refused on save. Rules with a
+ * condition or a compared field are left to the message under the input.
+ */
+export function typingLimitBreak(code: string, rules: readonly Pick<AttachedRule, 'valueType' | 'operatorCode' | 'value' | 'compareFieldCode' | 'conditionFieldCode'>[], text: string): string {
+  const isNumber = ruleValueType(code) === 'NUMBER';
+  const n = isNumber ? readRuleValue('NUMBER', text) : null;
+  for (const r of rules) {
+    if (r.compareFieldCode || r.conditionFieldCode) continue;
+    const limit = Number(r.value);
+    if (!Number.isFinite(limit)) continue;
+    if (isNumber && r.valueType === 'NUMBER' && typeof n === 'number') {
+      if (r.operatorCode === 'LTE' && n > limit) return `Maximum ${limit}`;
+      if (r.operatorCode === 'LT' && n >= limit) return `Must be less than ${limit}`;
+    }
+  }
+  return '';
+}
+
 /** Special character operators that carry a list of characters (all but CHAR_NONE, which refuses every special character). */
 export const hasCharList = (code: unknown) => isSpecialOperator(code) && code !== 'CHAR_NONE';
 /** Operators that read the typed text as it is (no case change, no number conversion): the length and the special characters. */
-export const isRawOperator = (code: unknown) => isLengthOperator(code) || isSpecialOperator(code);
+export const isRawOperator = (code: unknown) => isLengthOperator(code) || isSpecialOperator(code) || isLetterOperator(code);
 /** A special character is anything that is not a letter, a digit or a space. */
 export function isSpecialChar(c: string): boolean {
   return !/[\p{L}\p{N}\s]/u.test(c);
@@ -147,6 +193,16 @@ export function normalizeSpecialChars(raw: unknown): string {
 export const FIELD_COMPARE_OPERATORS: ReadonlySet<string> = new Set(['GTE', 'GT', 'LTE', 'LT', 'EQ', 'NEQ']);
 export const operatorsFor = (type: RuleValueType) => RULE_OPERATORS.filter(o => o.types.includes(type));
 export const isRuleValueType = (v: unknown): v is RuleValueType => RULE_VALUE_TYPES.some(t => t.code === v);
+
+/** Where a compared field is read: ESTABLISHMENT_DEED = in the establishment deed of the application. */
+export type CompareScope = 'ESTABLISHMENT_DEED';
+export const COMPARE_SCOPES: {code: CompareScope; label: string}[] = [{code: 'ESTABLISHMENT_DEED', label: 'in the establishment deed'}];
+export const isCompareScope = (v: unknown): v is CompareScope => COMPARE_SCOPES.some(s => s.code === v);
+/** The key a rule reads its compared field by: the field code, or "<code>@ESTABLISHMENT_DEED" for a field of the establishment deed. */
+export const compareKey = (rule: {compareFieldCode?: string | null; compareScope?: string | null}) =>
+  rule.compareFieldCode ? (rule.compareScope ? `${rule.compareFieldCode}@${rule.compareScope}` : rule.compareFieldCode) : '';
+/** The words added after the compared field's label: " of the establishment deed". */
+const scopeWords = (scope: unknown) => (scope === 'ESTABLISHMENT_DEED' ? ' of the establishment deed' : '');
 
 /** A row of crm_master_business_rules. */
 export type BusinessRule = {
@@ -162,6 +218,8 @@ export type BusinessRule = {
   compareFieldCode?: string | null;
   /** That field's label, for messages and lists. */
   compareLabel?: string | null;
+  /** ESTABLISHMENT_DEED: the compared field is read from the establishment deed (the amendment deed date against the establishment deed date). null: from the same row or form. */
+  compareScope?: CompareScope | null;
   /** The rule applies only when this other field (of the same row) has conditionValue: for example ID Type is KTP - NPWP. null: always. */
   conditionFieldCode?: string | null;
   conditionValue?: string | null;
@@ -172,7 +230,7 @@ export type BusinessRule = {
 };
 
 /** A rule attached to a form field, as the application screens load it. */
-export type AttachedRule = Pick<BusinessRule, 'code' | 'valueType' | 'operatorCode' | 'value' | 'compareFieldCode' | 'compareLabel' | 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'> & {
+export type AttachedRule = Pick<BusinessRule, 'code' | 'name' | 'valueType' | 'operatorCode' | 'value' | 'compareFieldCode' | 'compareScope' | 'compareLabel' | 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'> & {
   /** With compareFieldCode: where that other field lives, so its value can be read. */
   compareFormCode?: string | null;
   compareSectionCode?: string | null;
@@ -202,6 +260,9 @@ export const DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
 
 /** The value type of a form field (by its code): numbers (NUMBER_FIELDS; codes kept as digits such as phone or NPWP are text), dates, or text. */
 export function ruleValueType(code: string): RuleValueType {
+  // a column of a Pre-analysis list has its own type (UBO date of birth, unit qty)
+  const col = paListColumn(code);
+  if (col) return col.kind === 'NUMBER' ? 'NUMBER' : col.kind === 'DATE' ? 'DATE' : 'TEXT';
   const key = fieldKeyOfCode(code);
   if (OTHER_KINDS[key] === 'FILE') return 'FILE';
   const nf = numberField(key);
@@ -211,8 +272,9 @@ export function ruleValueType(code: string): RuleValueType {
 
 /** The rule value types a field takes: a code kept as digits (RT, RW, NIB, NPWP, phone) takes text and number rules, any other field its own type. */
 export function ruleValueTypesOf(code: string): RuleValueType[] {
-  const nf = numberField(fieldKeyOfCode(code));
-  return nf && nf.kind === 'DIGITS' ? ['TEXT', 'NUMBER'] : [ruleValueType(code)];
+  const key = fieldKeyOfCode(code);
+  const nf = numberField(key);
+  return (nf && nf.kind === 'DIGITS') || DIGIT_CODE_KEYS.has(key) ? ['TEXT', 'NUMBER'] : [ruleValueType(code)];
 }
 
 /**
@@ -315,6 +377,8 @@ const CODE_KINDS: Record<string, FieldKind> = {
   'FAP-FORM.TERMS-AND-CONDITIONS.CURRENCY': 'AUTO',
 };
 export function fieldKind(code: string): FieldKind {
+  const col = paListColumn(code);
+  if (col) return col.kind;
   const key = fieldKeyOfCode(code);
   const kind = CODE_KINDS[code] ?? OTHER_KINDS[key];
   if (kind) return kind;
@@ -328,7 +392,7 @@ export function fieldKind(code: string): FieldKind {
 export const noRuleReason = (code: string) => FIELD_KINDS[fieldKind(code)].noRule ?? '';
 
 /** A rule value may be negative and have decimals (e.g. Net Income > -100,5). */
-const RULE_NUMBER: NumberField = {kind: 'DECIMAL', signed: true};
+const RULE_NUMBER: NumberField = {kind: 'DECIMAL'};
 
 const isoDate = (raw: unknown): string | null => {
   const m = String(raw ?? '')
@@ -340,6 +404,15 @@ const isoDate = (raw: unknown): string | null => {
     ? `${m[1]}-${m[2]}-${m[3]}`
     : null;
 };
+
+/** The DATE rule value that means the day the value is checked (stored as 'TODAY'): "<= TODAY" refuses a date in the future. */
+export const TODAY = 'TODAY';
+export const isTodayValue = (value: unknown) => String(value ?? '').trim().toUpperCase() === TODAY;
+/** Today as YYYY-MM-DD, in the local time of the machine that checks (the browser, or the server). */
+export function todayIso(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
 
 const QUOTES: [string, string][] = [
   ['"', '"'],
@@ -361,7 +434,7 @@ export function normalizeRuleValue(type: RuleValueType, raw: unknown): string {
     const cleaned = cleanPastedNumber(RULE_NUMBER, text);
     return cleaned && cleaned !== '-' && Number.isFinite(Number(cleaned)) ? String(Number(cleaned)) : '';
   }
-  if (type === 'DATE') return isoDate(text) ?? '';
+  if (type === 'DATE') return isTodayValue(text) ? TODAY : (isoDate(text) ?? '');
   if (type === 'FILE') return parseDocumentFileTypes(text).join(',');
   for (const [open, close] of QUOTES) {
     if (text.length >= 2 && text.startsWith(open) && text.endsWith(close)) return text.slice(1, -1).trim();
@@ -370,19 +443,21 @@ export function normalizeRuleValue(type: RuleValueType, raw: unknown): string {
 }
 
 /** Why a rule cannot be saved ('' when it can). `compareFieldCode`: the rule compares with another field, so there is no fixed value. */
-export function businessRuleError(type: unknown, operatorCode: unknown, raw: unknown, compareFieldCode?: unknown, sumFieldCount = 1): string {
-  if (!isRuleValueType(type)) return 'Choose a value type';
+export function businessRuleError(type: unknown, operatorCode: unknown, raw: unknown, compareFieldCode?: unknown, sumFieldCount = 1, compareScope?: unknown): string {
+  if (!isRuleValueType(type)) return 'Choose a type';
   const op = ruleOperator(String(operatorCode ?? ''));
   if (!op) return 'Choose an operator';
   if (!op.types.includes(type)) return `${op.label} cannot be used on ${type.toLowerCase()} values`;
+  if (compareScope && !String(compareFieldCode ?? '').trim()) return 'Choose the field to compare with';
+  if (compareScope && !isCompareScope(compareScope)) return 'Choose where the compared field is read';
   if (String(compareFieldCode ?? '').trim()) {
     if (type !== 'NUMBER' && type !== 'DATE') return 'Only a number or a date can be compared with another field';
     if (!FIELD_COMPARE_OPERATORS.has(op.code)) return `${op.label} cannot compare two fields`;
     return '';
   }
   if (op.code === 'IS_SUM') return sumFieldCount >= 1 ? '' : 'Choose the fields to add up';
-  if (op.code === 'CHAR_NONE' || op.code === 'UNIQUE') return '';
-  if (op.code === 'ROWS_LTE') return /^\d{1,3}$/.test(String(raw ?? '').trim()) && Number(String(raw).trim()) >= 1 ? '' : 'Enter a whole number of rows';
+  if (op.code === 'CHAR_NONE' || op.code === 'UNIQUE' || isLetterOperator(op.code)) return '';
+  if (op.code === 'ROWS_LTE' || op.code === 'ROWS_GTE') return /^\d{1,3}$/.test(String(raw ?? '').trim()) && Number(String(raw).trim()) >= 1 ? '' : 'Enter a whole number of rows';
   if (String(raw ?? '').trim() === '') return 'Enter a value';
   if (isSpecialOperator(op.code)) {
     const list = normalizeSpecialChars(raw);
@@ -431,7 +506,7 @@ export function readRuleValue(type: RuleValueType, raw: unknown): Compared | nul
 }
 
 type RuleLike = Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'> &
-  Partial<Pick<BusinessRule, 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'>> & {compareFieldCode?: string | null; compareLabel?: string | null};
+  Partial<Pick<BusinessRule, 'conditionFieldCode' | 'conditionValue' | 'conditionLabel' | 'sumFieldCodes' | 'sumLabels'>> & {compareFieldCode?: string | null; compareScope?: string | null; compareLabel?: string | null};
 
 /**
  * What a rule compares with when it compares two fields: the other field's value read for the rule's type. A number against a date is
@@ -460,7 +535,7 @@ export function passesRule(rule: RuleLike, value: unknown, other?: unknown): boo
     return !text || op.check(text, String(rule.value));
   }
   const a = readRuleValue(rule.valueType, value);
-  const b = rule.compareFieldCode ? readAgainst(rule, other) : readRuleValue(rule.valueType, rule.value);
+  const b = rule.compareFieldCode ? readAgainst(rule, other) : rule.valueType === 'DATE' && isTodayValue(rule.value) ? todayIso() : readRuleValue(rule.valueType, rule.value);
   if (a === null || b === null) return true;
   return op.check(a, b);
 }
@@ -474,6 +549,7 @@ export function shownRuleValue(type: RuleValueType, value: string): string {
     return n === null ? value : Number(n).toLocaleString('en-US', {maximumFractionDigits: 2});
   }
   if (type === 'DATE') {
+    if (isTodayValue(value)) return 'today';
     const d = isoDate(value);
     if (!d) return value;
     const [y, m, day] = d.split('-').map(Number);
@@ -492,10 +568,12 @@ export function describeRule(rule: RuleLike): string {
 
 function describeCore(rule: RuleLike, op: ReturnType<typeof ruleOperator>): string {
   if (rule.operatorCode === 'UNIQUE') return 'Different in every row';
-  if (rule.operatorCode === 'ROWS_LTE') return `At most ${rule.value} rows`;
+  if (rule.operatorCode === 'ROWS_LTE') return `At most ${rule.value} ${Number(rule.value) === 1 ? 'row' : 'rows'}`;
+  if (rule.operatorCode === 'ROWS_GTE') return `At least ${rule.value} ${Number(rule.value) === 1 ? 'row' : 'rows'}`;
   if (isSumOfOperator(rule.operatorCode)) return `= SUM of ${(rule.sumLabels?.length ? rule.sumLabels : rule.sumFieldCodes || []).join(' + ')}`;
-  if (rule.compareFieldCode) return `${op?.symbol ?? rule.operatorCode} ${rule.compareLabel || rule.compareFieldCode}`;
+  if (rule.compareFieldCode) return `${op?.symbol ?? rule.operatorCode} ${rule.compareLabel || rule.compareFieldCode}${scopeWords(rule.compareScope)}`;
   if (rule.operatorCode === 'CHAR_NONE') return 'No special characters';
+  if (isLetterOperator(rule.operatorCode)) return op?.label ?? rule.operatorCode;
   if (isTotalOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode} ${shownRuleValue('NUMBER', rule.value)}`;
   if (isSpecialOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode}: ${rule.value}`;
   if (isLengthOperator(rule.operatorCode)) return `${op?.symbol ?? rule.operatorCode} ${rule.value}`;
@@ -512,9 +590,18 @@ export function ruleMessage(rule: RuleLike): string {
     const n = Number(rule.value);
     return `At most ${n} ${n === 1 ? 'row' : 'rows'} allowed`;
   }
+  if (rule.operatorCode === 'ROWS_GTE') {
+    const n = Number(rule.value);
+    return `At least ${n} ${n === 1 ? 'row is' : 'rows are'} required`;
+  }
   if (isSumOfOperator(rule.operatorCode)) return `Must equal the sum of ${(rule.sumLabels?.length ? rule.sumLabels.map(shortLabel) : rule.sumFieldCodes || []).join(' and ')}`;
   if (isTotalOperator(rule.operatorCode)) return `${rule.operatorCode === 'SUM_EQ' ? 'The total of all rows must be' : 'The total of all rows must be at most'} ${shownRuleValue('NUMBER', rule.value)}`;
   if (rule.operatorCode === 'CHAR_NONE') return 'Special characters are not allowed (only letters, digits and spaces)';
+  if (rule.operatorCode === 'HAS_LETTER') return 'Must contain at least one letter';
+  if (rule.operatorCode === 'NO_DIGIT') return 'Digits are not allowed';
+  if (rule.operatorCode === 'DIGITS_ONLY') return 'Use digits only';
+  if (rule.operatorCode === 'NO_LETTER') return 'Letters are not allowed';
+  if (rule.operatorCode === 'TITLE_CASE') return 'Must be in Title Case (e.g. "Budi Santoso")';
   if (isSpecialOperator(rule.operatorCode)) {
     const list = [...String(rule.value)].join(' ');
     return rule.operatorCode === 'CHAR_ALLOW' ? `Only these special characters are allowed: ${list}` : `These characters are not allowed: ${list}`;
@@ -525,7 +612,7 @@ export function ruleMessage(rule: RuleLike): string {
     return rule.operatorCode === 'LEN_EQ' ? `Must be exactly ${chars}` : rule.operatorCode === 'LEN_GTE' ? `Must be at least ${chars}` : `Must be at most ${chars}`;
   }
   if (rule.compareFieldCode) {
-    const label = rule.compareLabel || rule.compareFieldCode;
+    const label = `${rule.compareLabel || rule.compareFieldCode}${scopeWords(rule.compareScope)}`;
     const date = rule.valueType === 'DATE';
     const year = rule.valueType === 'NUMBER' && ruleValueType(rule.compareFieldCode) === 'DATE';
     const what = year ? `the year of ${label}` : label;
@@ -579,7 +666,8 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
   if (!rules.length) return '';
   const allowed = ruleValueTypesOf(code);
   for (const r of rules) {
-    if (!allowed.includes(r.valueType)) continue;
+    // row counts and totals judge the whole list, never one value: the stage check reports them
+    if (!allowed.includes(r.valueType) || isListOperator(r.operatorCode)) continue;
     if (r.conditionFieldCode) {
       // the rule applies only while the other field of the row has the value
       if (!valueOf) continue;
@@ -596,7 +684,7 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
       continue;
     }
     if (r.compareFieldCode && !valueOf) continue;
-    if (!passesRule(r, value, r.compareFieldCode ? valueOf!(r.compareFieldCode) : undefined)) return ruleMessage(r);
+    if (!passesRule(r, value, r.compareFieldCode ? valueOf!(compareKey(r)) : undefined)) return ruleMessage(r);
   }
   return '';
 }
@@ -645,12 +733,22 @@ export function passesTotal(rules: {operatorCode: string; value: string}[], tota
 
 /** The Share percentage field of a stakeholder: its total rules decide how much the shares of one deed may and must add up to. */
 export const SHARE_FIELD = 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE';
+/** The company name of the debtor: its rules are also checked where a new application starts (before there is a form). */
+export const COMPANY_NAME_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME';
+/** The NIB and NPWP of the debtor: their rules are also checked where a new customer is made, and in the NIB scan dialog. */
+export const NIB_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB';
+export const NPWP_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NPWP';
 
 /** Fields a rule condition can be set on, with the values to pick from (the field key of the form field code). */
 export const CONDITION_OPTIONS: Record<string, {value: string; label: string}[]> = {
   idType: [
     {value: 'KTP_NPWP', label: 'KTP - NPWP'},
     {value: 'PASSPORT_KITAS', label: 'PASSPORT - KITAS'},
+  ],
+  // the type of a deed (Legal): the deed's own rows, and the stakeholders of that deed
+  type: [
+    {value: 'ESTABLISHMENT', label: 'Establishment'},
+    {value: 'AMENDMENT', label: 'Amendment'},
   ],
 };
 export const conditionOptionsOf = (fieldCode: string) => CONDITION_OPTIONS[fieldKeyOfCode(fieldCode)] || null;

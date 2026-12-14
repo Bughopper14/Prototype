@@ -139,6 +139,7 @@ export function stakeholderForSave(s: any) {
         ? s.primaryCapital
         : (s.depositedCapital ?? s.shareAmount ?? 0),
     shareAmount: s.depositedCapital ?? 0,
-    sharePercentage: s.sharePercentage ?? 0,
+    // an emptied share input is kept as '' while typing; it is saved as 0
+    sharePercentage: s.sharePercentage === '' || s.sharePercentage === undefined || s.sharePercentage === null ? 0 : s.sharePercentage,
   };
 }

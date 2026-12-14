@@ -8,12 +8,15 @@ import {
   formatDeedMandatoryError,
   mergeLegal,
   saveSingleDeed,
+  withStoredDeedTypes,
 } from '@liugong/shared';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {ensure, Problem} from '../../../../core/domain';
 import {recordActivity} from '../../activity/activity-log';
 import type {Actor} from '../../../users/auth/session';
 import {ApplicationsService} from '../../applications/applications.service';
+import {listRuleGaps} from '../../applications/workflow/business-rule-check';
+import {loadAttachedRules} from '../../master-data/repositories/business-rules.repository';
 import {LegalRepository} from './legal.repository';
 import {userId} from '../../../../core/db/user-id';
 
@@ -81,6 +84,8 @@ export class LegalService {
       const target = legal.deeds.find((d: any) => d.id === selected) || legal.deeds[0];
       if (target && !Array.isArray(target.stakeholders)) target.stakeholders = body.stakeholders;
     }
+    // the rules read each deed type as it is stored (an empty type has the default, another type is refused)
+    if (legal && typeof legal === 'object' && Array.isArray(legal.deeds)) legal.deeds = withStoredDeedTypes(legal.deeds);
     await this.applications.assertBusinessRules(existing, {...existing, legal}, 'LEGAL');
     await this.store(id, existing.legal || {deeds: []}, legal, actor, !!existing.fapStageApproved, !!existing.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
@@ -93,6 +98,7 @@ export class LegalService {
     const legal = a.legal || {deeds: []};
     ensure(canEditLegal(actor, {}), 'This account cannot change deeds.', 403);
     const next = saveSingleDeed(legal, deedId, deed);
+    next.deeds = withStoredDeedTypes(next.deeds);
     await this.applications.assertBusinessRules(a, {...a, legal: next}, 'LEGAL');
     await this.store(id, legal, next, actor, !!a.fapStageApproved, !!a.fapFormLocked);
     await this.applications.touchScreenStage(null, id, 'FAP', actor);
@@ -115,6 +121,10 @@ export class LegalService {
     ensure(canEditLegal(actor, a), 'Deeds cannot be submitted at this stage.', 403);
     const legalRules = await this.legal.mandatoryLegalKeys(id);
     assertDeedSubmittable(deed, actor, body.revision, legalRules.deedKeys);
+    // how many stakeholders a deed needs and what their shares add up to are business rules of the stakeholder fields (Master Data)
+    const attached = await loadAttachedRules(this.db.pool);
+    const broken = listRuleGaps({legal: {deeds: [deed]}}, attached.filter(r => r.sectionCode !== DEED_SECTION), t => t === 'LEGAL');
+    if (broken.length) throw new Problem(422, `${broken[0].label} (${broken[0].detail}). Correct the stakeholders and save, then try again.`);
     const gaps = deedMandatoryGaps(deed, {
       deedMandatoryKeys: legalRules.deedKeys,
       stakeholderMandatoryKeys: legalRules.stakeholderKeys,

@@ -153,11 +153,13 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
           onChange={e => handleFieldChange(e.target.value)}
         />
       )}
-      <FieldRuleNote
-        code={field.code}
-        value={value}
-        valueOf={code => (fieldKeyOfCode(code) === 'financingValue' ? draft.financingProposal?.facilityProposed?.financingValue ?? draft.proposal?.financingValue : undefined)}
-      />
+      <div className="terms-field-note">
+        <FieldRuleNote
+          code={field.code}
+          value={value}
+          valueOf={code => (fieldKeyOfCode(code) === 'financingValue' ? draft.financingProposal?.facilityProposed?.financingValue ?? draft.proposal?.financingValue : undefined)}
+        />
+      </div>
     </div>
   );
 }
