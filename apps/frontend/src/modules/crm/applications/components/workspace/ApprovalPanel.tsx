@@ -283,7 +283,7 @@ export function ApprovalPanel() {
   const stagePlace = approvalPlaces.find(p => p.scope === 'STAGE' && p.stageCode === selectedStage?.stage);
   const groupPlace = approvalPlaces.find(p => p.scope === 'GROUP' && p.groupCode && p.groupCode === selectedStage?.groupCode);
   const deedSectionPlace = approvalPlaces.find(
-    p => p.scope === 'SECTION' && p.sectionCode === 'BUSINESS-PROFILE-DEED-LEGALITY',
+    p => p.scope === 'SECTION' && p.sectionCode === FORM_SECTION.FAP_DEEDS,
   );
   const deedStageCode = deedSectionPlace?.stageCode || stages[0]?.stage;
 
