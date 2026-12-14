@@ -3,9 +3,9 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {EntryTable, type EntryTableColumn} from '@/shared/ui/EntryTable';
 
 const COLUMNS: EntryTableColumn[] = [
-  {key: 'kategoriAset', label: 'Asset Category'},
-  {key: 'brand', label: 'Brand', width: '25%'},
-  {key: 'qty', label: 'Qty', width: '18%', type: 'number', align: 'right'},
+  {key: 'kategoriAset', label: 'Asset Category', code: 'PRE-ANALYSIS-FORM.EQUIPMENT-POSSIBILITY-OF-SUCCESS.UNIT-COMPOSITION-ASSET-CATEGORY'},
+  {key: 'brand', label: 'Brand', width: '25%', code: 'PRE-ANALYSIS-FORM.EQUIPMENT-POSSIBILITY-OF-SUCCESS.UNIT-COMPOSITION-BRAND'},
+  {key: 'qty', label: 'Qty', width: '18%', type: 'number', align: 'right', code: 'PRE-ANALYSIS-FORM.EQUIPMENT-POSSIBILITY-OF-SUCCESS.UNIT-COMPOSITION-QTY'},
 ];
 
 export function UnitCompositionField() {

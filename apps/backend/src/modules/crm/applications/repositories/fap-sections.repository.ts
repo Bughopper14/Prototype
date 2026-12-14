@@ -30,6 +30,38 @@ export function parseAmount(val: any): number | null {
 
 const num = (v: any) => (v === null || v === undefined || v === '' ? null : Number(v));
 
+/** An amount of the proposal as the form shows it: '' for none or 0, else the number as text. */
+const amountText = (v: unknown) => (v === null || v === undefined || Number(v) === 0 ? '' : String(Number(v)));
+
+/**
+ * Facility Proposed and the Terms & Conditions column of the financing method, as they are read back from the proposal row: from the
+ * summary (`summary`: financing method, currency and amounts, as stored) and the financing value as typed (`typed`). The read builds
+ * them from the row, the page-1 save check from the request, so a business rule reads the values the save stores.
+ */
+export function proposalCards(summary: Record<string, any>, typed: unknown): Record<string, any> {
+  const cards: Record<string, any> = {
+    facilityProposed: {
+      financingMethod: summary.financingMethod,
+      currencyChoice: summary.currency,
+      financingValue: typed && typed !== '0' ? typed : amountText(summary.financingValue),
+      applicationSource: summary.applicationSource,
+    },
+  };
+  // the terms of the financing method the customer asked for (one column of the printed FAP; the other two do not exist)
+  const column = Object.entries(FAP_TERMS_COLUMNS).find(([, code]) => code === summary.financingMethod)?.[0];
+  if (column)
+    cards[column] = {
+      workingCapitalInvestment: summary.facilityPurpose ?? '',
+      currency: summary.currency ?? '',
+      securityDeposit: amountText(summary.securityDeposit),
+      downPayment: amountText(summary.downPaymentValue),
+      interestRate: amountText(summary.interestRate),
+      tenor: amountText(summary.tenorMonths),
+      paymentMethod: summary.paymentMethod ?? '',
+    };
+  return cards;
+}
+
 /** One repeated FAP section stored as rows (soft-deleted with deleted_at, ordered by row_position). */
 type RowSection = {
   table: string;
@@ -89,6 +121,17 @@ const PROPOSAL_FIELDS: RowSection['fields'] = [
   {key: 'paymentMethod', column: 'payment_timing_id', master: 'paymentTiming'},
   {key: 'applicationSource', column: 'application_source_id', master: 'applicationSource'},
 ];
+/**
+ * The cards a page-1 save will read back (proposalCards), from the request: `summary` is the proposal of the request merged over the
+ * stored one (its amounts are parsed the way the save stores them), `typed` the financing value typed in the form (undefined: not sent,
+ * the stored one stays).
+ */
+export function proposalCardsAfterSave(summary: Record<string, any>, typed: unknown, storedTyped: unknown): Record<string, any> {
+  const stored = {...summary};
+  for (const f of PROPOSAL_FIELDS) if (f.type === 'number') stored[f.key] = parseAmount(summary[f.key]);
+  const text = typed === undefined ? storedTyped : typed === null || typeof typed === 'object' ? null : String(typed).trim() || null;
+  return proposalCards(stored, text);
+}
 /** Unit realization plan of section 08 (financingProposal.realizationPlan) → proposal columns. */
 const REALIZATION = [
   ['lgHe', 'realization_liugong_he'],
@@ -145,36 +188,13 @@ export class FapSectionsRepository {
 
     const financingProposal: Record<string, any> = {};
     if (p) {
-      financingProposal.facilityProposed = {
-        financingMethod: proposal!.financingMethod,
-        currencyChoice: proposal!.currency,
-        financingValue:
-          p.financing_value_display && p.financing_value_display !== '0'
-            ? p.financing_value_display
-            : p.financing_value === null || Number(p.financing_value) === 0
-              ? ''
-              : String(Number(p.financing_value)),
-        applicationSource: proposal!.applicationSource,
-      };
+      const {facilityProposed, ...terms} = proposalCards(proposal!, p.financing_value_display);
+      financingProposal.facilityProposed = facilityProposed;
       financingProposal.realizationPlan = Object.fromEntries(
         REALIZATION.map(([k, c]) => [k, p[c] === null || p[c] === undefined ? '' : Number(p[c])]),
       );
       financingProposal.notes = p.proposal_notes ?? '';
-      // The Terms & Conditions of the financing method the customer asked for come from the proposal itself
-      // (one column of the printed FAP; the other two do not exist for this application).
-      const column = Object.entries(FAP_TERMS_COLUMNS).find(([, code]) => code === proposal!.financingMethod)?.[0];
-      if (column) {
-        const text = (v: unknown) => (v === null || v === undefined || Number(v) === 0 ? '' : String(Number(v)));
-        financingProposal[column] = {
-          workingCapitalInvestment: proposal!.facilityPurpose ?? '',
-          currency: proposal!.currency ?? '',
-          securityDeposit: text(p.security_deposit),
-          downPayment: text(p.down_payment_value),
-          interestRate: text(p.interest_rate),
-          tenor: text(p.tenor_months),
-          paymentMethod: proposal!.paymentMethod ?? '',
-        };
-      }
+      Object.assign(financingProposal, terms);
     }
     const [docs] = await this.db.pool.execute<any[]>(
       `SELECT m.code,d.is_checked FROM ${CRM.fapDocRequirements} d
@@ -293,8 +313,7 @@ export class FapSectionsRepository {
       const values: Record<string, any> = {};
       if (input.proposal) {
         Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, input.proposal));
-        if (values.down_payment_value !== null && values.financing_value !== null && values.down_payment_value > values.financing_value)
-          throw bad('The down payment is more than the financing value.');
+        // a down payment above the financing value is refused by a business rule of Down Payment (Master Data), not here
         const [timing] = values.payment_timing_id
           ? await conn.execute<any[]>(`SELECT timing_type FROM ${CRM.masterPaymentTimings} WHERE id=?`, [values.payment_timing_id])
           : [[]];

@@ -17,8 +17,9 @@ export function SlikNoRecordRemarks({idx, review}: {idx: number; review: EntityS
           display: 'block',
         }}
       >
-        Remarks / Reason for No SLIK Records{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
+        Remarks / Reason for No SLIK Records{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK') ?? reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-NO-RECORD-REMARKS')}
       </label>
+      <div data-field="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-NO-RECORD-REMARKS">
       <PreAnalysisRichEditor
         value={review.noRecordRemarks || ''}
         onChange={val => updateEntityReview(idx, {noRecordRemarks: val})}
@@ -26,6 +27,7 @@ export function SlikNoRecordRemarks({idx, review}: {idx: number; review: EntityS
         dataField={`slik-${idx}-noRecordRemarks`}
         height={140}
       />
+      </div>
     </div>
   );
 }

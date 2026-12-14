@@ -3,6 +3,8 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import type {PreAnalysisProjectItem} from '@/modules/crm/preanalysis/lib/types';
 import {DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
 import {MonthYearPicker} from '@/shared/ui/MonthYearPicker';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {paRowValueOf} from '@liugong/shared';
 
 export function ProjectRow({
   item,
@@ -25,6 +27,10 @@ export function ProjectRow({
   gIdx: number;
 }) {
   const {reqMark} = usePreAnalysisContext();
+  // the columns of the list are fields of their own: CURRENT-PROJECTS-PROJECT-NAME and so on (Master Data form fields)
+  const col = (part: string) => (dataField ? `${dataField}-${part}` : undefined);
+  const mark = (part: string) => (col(part) ? reqMark(col(part)!) : null);
+  const note = (part: string, value: unknown) => (col(part) ? <FieldRuleNote code={col(part)!} value={value} valueOf={paRowValueOf(item)} /> : null);
   const startLabel = {
     fontSize: '0.68rem',
     fontWeight: 700,
@@ -65,16 +71,18 @@ export function ProjectRow({
               marginBottom: '2px',
             }}
           >
-            Project Name{dataField ? reqMark(dataField) : null}
+            Project Name{mark('PROJECT-NAME')}
           </label>
           <EntryInput
             size="row"
             ariaLabel="Project name"
+            dataField={col('PROJECT-NAME')}
             value={item.projectName || ''}
             onChange={v => handleUpdateProject(gIdx, pIdx, {projectName: v})}
             onFocus={onFocus}
             onClick={onFocus}
           />
+          {note('PROJECT-NAME', item.projectName)}
         </div>
         <div>
           <label
@@ -86,16 +94,18 @@ export function ProjectRow({
               marginBottom: '2px',
             }}
           >
-            Location
+            Location{mark('LOCATION')}
           </label>
           <EntryInput
             size="row"
             ariaLabel="Project location"
+            dataField={col('LOCATION')}
             value={item.location || ''}
             onChange={v => handleUpdateProject(gIdx, pIdx, {location: v})}
             onFocus={onFocus}
             onClick={onFocus}
           />
+          {note('LOCATION', item.location)}
         </div>
       </div>
 
@@ -109,20 +119,22 @@ export function ProjectRow({
             marginBottom: '2px',
           }}
         >
-          Scope
+          Scope{mark('SCOPE')}
         </label>
         <EntryInput
           size="row"
           ariaLabel="Project scope"
+          dataField={col('SCOPE')}
           value={item.scope || ''}
           onChange={v => handleUpdateProject(gIdx, pIdx, {scope: v})}
           onFocus={onFocus}
           onClick={onFocus}
         />
+        {note('SCOPE', item.scope)}
       </div>
 
-      <div>
-        <span style={startLabel}>Start Date</span>
+      <div data-field={col('START-YEAR')} data-rule-fields={col('START-MONTH')}>
+        <span style={startLabel}>Start Date{mark('START-MONTH') ?? mark('START-YEAR')}</span>
         <MonthYearPicker
           label="Start Date"
           month={item.startMonth || ''}
@@ -130,6 +142,7 @@ export function ProjectRow({
           onChange={(startMonth, startYear) => handleUpdateProject(gIdx, pIdx, {startMonth, startYear})}
           onFocus={onFocus}
         />
+        {note('START-YEAR', item.startYear)}
       </div>
     </div>
   );

@@ -24,3 +24,21 @@ export function scrollToSaveError(saveError: string, fallback?: HTMLElement | nu
       ?.focus({preventScroll: true});
   });
 }
+
+/**
+ * True when every line of a refused save's error is already shown as a red message under a field on the page: the save error then
+ * needs no banner of its own (the page goes to that field instead).
+ */
+export function saveErrorShownAtFields(saveError: string): boolean {
+  if (!saveError) return false;
+  const shown = [...document.querySelectorAll<HTMLElement>('.input-validation-error')]
+    .filter(m => m.offsetParent !== null)
+    .map(m => m.textContent?.trim() || '')
+    .filter(Boolean);
+  if (!shown.length) return false;
+  return saveError
+    .split(/\n|; /)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .every(line => /^\d+ values break a business rule:?$/.test(line) || shown.some(text => line.includes(text)));
+}

@@ -34,7 +34,6 @@ import {
   documentFileBadgeInfo,
   SHARE_FIELD,
   FORM_SECTION,
-  stakeholderIdError,
   isImageDocumentFile,
   stakeholderFields,
 } from '@liugong/shared';
@@ -320,7 +319,6 @@ export function DeedEditorStepPersonDetail({
   const shareExceeded = maxTotal !== null && roundedTotal > maxTotal + 0.005;
 
   const fieldCustomErrors: Record<string, string> = {
-    ...stakeholderIdError(curVal),
     ...(shareExceeded
       ? {
           sharePercentage: `Total shares exceed ${formatPercent(maxTotal ?? 0)}% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,

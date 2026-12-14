@@ -1,4 +1,4 @@
-import {validateInput, validateStakeholderNames} from './input-validation';
+import {validateInput} from './input-validation';
 import {legalDeedFields, stakeholderFields} from './fields';
 /**
  * Deed approval states, the values of crm_fap_legal_deeds.approval_status. NOT_STARTED means the deed was never
@@ -58,6 +58,21 @@ const fields = [
   'parties',
   'stakeholders',
 ];
+/**
+ * The type a deed is stored with: establishment or amendment (any case). An empty type is the establishment deed for the first deed and
+ * an amendment for the others; another type is refused.
+ */
+export function storedDeedType(type: unknown, index: number): 'establishment' | 'amendment' {
+  const t = typeof type === 'string' ? type.trim().toLowerCase() : type === undefined || type === null ? '' : String(type);
+  if (!t) return index === 0 ? 'establishment' : 'amendment';
+  assert(t === 'establishment' || t === 'amendment', 'The deed type must be Establishment or Amendment.');
+  return t as 'establishment' | 'amendment';
+}
+
+/** The deeds with the type each one is stored with (storedDeedType), so a check reads what the save stores. */
+export const withStoredDeedTypes = (deeds: unknown) =>
+  Array.isArray(deeds) ? deeds.map((d, i) => (d && typeof d === 'object' && !Array.isArray(d) ? {...d, type: storedDeedType((d as any).type, i)} : d)) : deeds;
+
 export function deedData(deed: any) {
   return Object.fromEntries(
     fields.filter(key => deed[key] !== undefined).map(key => [key, structuredClone(deed[key])]),
@@ -142,31 +157,7 @@ export function mergeLegal(previous: any, incoming: any) {
       'A deed in approval or already approved cannot be deleted. Make a change and submit it again.',
       409,
     );
-  // one number, one deed: the form says so, and the server too (two open tabs must not store the same deed twice)
-  const seen = new Set<string>();
-  for (const d of deeds) {
-    const no = String(d.deedNumber ?? '').trim().toLowerCase();
-    if (!no) continue;
-    assert(!seen.has(no), `Deed number ${String(d.deedNumber).trim()} is already used by another deed in this application.`, 422);
-    seen.add(no);
-  }
-  const est = deeds.find((d: any) => d.type === 'establishment');
-  if (est?.deedDate) {
-    const estDate = normDate(est.deedDate);
-    if (estDate) {
-      for (const d of deeds) {
-        if (d.type === 'amendment' && d.deedDate) {
-          const amdDate = normDate(d.deedDate);
-          if (amdDate) {
-            assert(
-              amdDate >= estDate,
-              `The date of the amendment deed (${d.deedDate}) cannot be before the date of the establishment deed (${est.deedDate}).`,
-            );
-          }
-        }
-      }
-    }
-  }
+  // a repeated deed number and an amendment dated before the establishment deed are refused by business rules (Master Data), not here
   return {...incoming, deeds};
 }
 /**
@@ -174,7 +165,7 @@ export function mergeLegal(previous: any, incoming: any) {
  * a deed that is still open, the same revision the person saw, and complete data. Nothing is approved or rejected here: with an
  * approval in the workflow the deed goes through that approval instead.
  */
-export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, requiredKeys: string[] = [], now = new Date()) {
+export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: number, requiredKeys: string[] = []) {
   assert(deed, 'Deed not found.', 404);
   assert(revision === (deed.approval?.revision || 1), 'The deed has changed. Open it again before continuing.', 409);
   assert(actorCan(actor, DEED_EDIT_AUTHORITY), 'This account is not allowed to submit deeds.', 403);
@@ -182,27 +173,15 @@ export function assertDeedSubmittable(deed: any, actor: DeedActor, revision: num
   // which deed fields must be filled is the workflow's rule (Workflow setup): requiredKeys are the mandatory keys of the deed section
   for (const f of legalDeedFields)
     if (requiredKeys.includes(f.key)) assert(String(deed[f.key] || '').trim(), `${f.label} is required before the deed is submitted.`);
-  assert(['establishment', 'amendment'].includes(deed.type), 'Choose the deed type.');
   if (deed.type === 'amendment' && requiredKeys.includes('remarkCategoryIds'))
     assert(
       deed.remarkCategoryId || (Array.isArray(deed.remarkCategoryIds) && deed.remarkCategoryIds.length),
       'The category of an amendment deed is required.',
     );
-  assert(
-    Array.isArray(deed.stakeholders) && deed.stakeholders.length,
-    'Add a stakeholder or shareholder before submitting the deed.',
-  );
+  // how many stakeholders a deed needs is a business rule (Master Data), checked by the caller; the deed type and a stakeholder's name are Workflow mandatory fields
   try {
-    validateInput(deedData(deed), now, false);
-    for (const r of deed.stakeholders) {
-      validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'}, now);
-      validateStakeholderNames(r);
-      assert(
-        [r.firstName, r.lastName, r.name].some(x => String(x || '').trim()),
-        'The stakeholder name is required.',
-      );
-      // which other stakeholder fields are mandatory is the workflow's rule (Workflow setup), not a rule of this file
-    }
+    validateInput(deedData(deed));
+    for (const r of Array.isArray(deed.stakeholders) ? deed.stakeholders : []) validateInput({...r, nationalityType: r.citizenship === 'FOREIGN' ? 'WNA' : 'WNI'});
   } catch (err: any) {
     if (err instanceof DeedWorkflowError) throw err;
     throw new DeedWorkflowError(err?.message || 'The deed data is not valid.', 422);
@@ -219,9 +198,6 @@ export function canEditLegal(actor: any, application: any) {
 export function saveSingleDeed(previous: any, deedId: string, input: any) {
   assert(input?.id === deedId, 'The deed ID does not match.');
   const data = deedData(input);
-  try {
-    validateInput({deeds: [data]});
-  } catch (e) {}
   const prior = Array.isArray(previous?.deeds) ? previous.deeds : [];
   const target = mergeLegal({deeds: prior.filter((d: any) => d.id === deedId)}, {deeds: [data]}).deeds[0];
   return {

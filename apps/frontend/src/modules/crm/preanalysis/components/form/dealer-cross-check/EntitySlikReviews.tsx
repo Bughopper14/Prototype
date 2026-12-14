@@ -13,6 +13,12 @@ export function EntitySlikReviews() {
           {reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
         </div>
 
+        {slikEntities.length === 0 && (
+          <div style={{fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic'}}>
+            Add a Head Project Name in section 2 (Project Information) to review its SLIK / bureau record.
+          </div>
+        )}
+
         {slikEntities.map((entity, idx) => (
           <EntitySlikCard key={idx} entity={entity} idx={idx} />
         ))}

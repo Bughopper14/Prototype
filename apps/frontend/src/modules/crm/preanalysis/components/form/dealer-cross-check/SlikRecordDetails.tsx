@@ -4,6 +4,8 @@ import {PreAnalysisRichEditor} from '@/modules/crm/preanalysis/components/PreAna
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import type {EntitySlikReview} from '@/modules/crm/preanalysis/lib/types';
 import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import {paRowValueOf} from '@liugong/shared';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 export function SlikRecordDetails({
   idx,
@@ -51,9 +53,9 @@ export function SlikRecordDetails({
         <table style={{width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem'}}>
           <thead style={{background: '#f8fafc', borderBottom: '1px solid #e2e8f0'}}>
             <tr>
-              <th style={{padding: '6px 8px', textAlign: 'left'}}>Row Labels</th>
-              <th style={{width: '32%', padding: '6px 8px', textAlign: 'right'}}>Sum of plafon</th>
-              <th style={{width: '20%', padding: '6px 8px', textAlign: 'right'}}>Interest Rate</th>
+              <th style={{padding: '6px 8px', textAlign: 'left'}}>Row Labels{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-LENDER')}</th>
+              <th style={{width: '32%', padding: '6px 8px', textAlign: 'right'}}>Sum of plafon{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-PLAFOND')}</th>
+              <th style={{width: '20%', padding: '6px 8px', textAlign: 'right'}}>Interest Rate{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-RATE')}</th>
               <th style={{width: '36px', padding: '6px 8px'}}></th>
             </tr>
           </thead>
@@ -63,6 +65,7 @@ export function SlikRecordDetails({
                 <td style={{padding: '4px 6px'}}>
                   <EntryInput
                     ariaLabel={`Lender of row ${lIdx + 1}`}
+                    dataField="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-LENDER"
                     value={lex.lender || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -71,10 +74,12 @@ export function SlikRecordDetails({
                     }}
                     onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
                   />
+                  <FieldRuleNote code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-LENDER" value={lex.lender} valueOf={paRowValueOf(lex)} />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
                   <EntryInput
                     ariaLabel={`Sum of plafon of row ${lIdx + 1}`}
+                    dataField="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-PLAFOND"
                     value={lex.plafond || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -85,10 +90,12 @@ export function SlikRecordDetails({
                     align="right"
                     style={{fontFamily: 'monospace'}}
                   />
+                  <FieldRuleNote code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-PLAFOND" value={lex.plafond} valueOf={paRowValueOf(lex)} />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'right'}}>
                   <EntryInput
                     ariaLabel={`Interest rate of row ${lIdx + 1}`}
+                    dataField="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-RATE"
                     value={lex.rate || ''}
                     onChange={v => {
                       const copy = [...review.lenderExposures];
@@ -98,6 +105,7 @@ export function SlikRecordDetails({
                     onFocus={() => scrollToPreviewElement(`preana-preview-cell-slik-${idx}`)}
                     align="right"
                   />
+                  <FieldRuleNote code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-RATE" value={lex.rate} valueOf={paRowValueOf(lex)} />
                 </td>
                 <td style={{padding: '4px 6px', textAlign: 'center'}}>
                   <DeleteEntryButton
@@ -148,8 +156,9 @@ export function SlikRecordDetails({
             display: 'block',
           }}
         >
-          Pefindo Analysis Notes{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK')}
+          Pefindo Analysis Notes{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.APPLICANT-PEFINDO-CHECK') ?? reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-PEFINDO-NOTES')}
         </label>
+        <div data-field="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-PEFINDO-NOTES">
         <PreAnalysisRichEditor
           value={review.pefindoNotes || ''}
           onChange={val => updateEntityReview(idx, {pefindoNotes: val})}
@@ -157,6 +166,7 @@ export function SlikRecordDetails({
           dataField={`slik-${idx}-pefindoNotes`}
           height={150}
         />
+        </div>
       </div>
 
       <div>
@@ -169,8 +179,9 @@ export function SlikRecordDetails({
             display: 'block',
           }}
         >
-          Commercial Terms on Other Fincos
+          Commercial Terms on Other Fincos{reqMark('PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-COMMERCIAL-TERMS')}
         </label>
+        <div data-field="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.SLIK-COMMERCIAL-TERMS">
         <PreAnalysisRichEditor
           value={review.pefindoTerms || ''}
           onChange={val => updateEntityReview(idx, {pefindoTerms: val})}
@@ -178,6 +189,7 @@ export function SlikRecordDetails({
           dataField={`slik-${idx}-pefindoTerms`}
           height={130}
         />
+        </div>
       </div>
     </div>
   );

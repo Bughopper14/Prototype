@@ -64,8 +64,9 @@ export class FinancialStatementsRepository {
           ...Object.fromEntries(Object.keys(METRICS).map(key => [key, amount])),
         }),
       )
-      .max(3)
       .parse(input);
+    // how many years and that a year is used once are business rules (checked before this save); a year twice would also merge two rows into one
+    // (the table keeps one active row per year), so it is refused here too
     const years = rows.map(r => r.fiscalYear);
     if (new Set(years).size !== years.length)
       throw Object.assign(new Error('Fiscal years must be unique'), {status: 422});

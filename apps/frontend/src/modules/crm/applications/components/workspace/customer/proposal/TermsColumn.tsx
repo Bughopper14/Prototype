@@ -107,7 +107,8 @@ export function TermsColumn({config}: {config: TermsGroupConfig}) {
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
           gap: '12px',
-          alignItems: 'end',
+          // top aligned: a message under one field (it may take two lines) does not move the inputs next to it
+          alignItems: 'start',
         }}
       >
         {config.fields.map(field => (

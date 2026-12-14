@@ -16,8 +16,11 @@ import {
   isLengthOperator,
   isRawOperator,
   isSpecialOperator,
+  isLetterOperator,
   isTotalOperator,
   isRowsOperator,
+  COMPARE_SCOPES,
+  FORM_SECTION,
   isSumOfOperator,
   hasNoValue,
   conditionOptionsOf,
@@ -32,6 +35,8 @@ import {
   type BusinessRule,
   type NumberField,
   type RuleValueType,
+  isTodayValue,
+  TODAY,
 } from '@liugong/shared';
 import {Pencil, Search, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -40,7 +45,7 @@ import {createPortal} from 'react-dom';
 export type BusinessRuleRow = BusinessRule & {usedBy: number};
 
 /** A rule value may be negative and have decimals. */
-const RULE_NUMBER: NumberField = {kind: 'DECIMAL', signed: true};
+const RULE_NUMBER: NumberField = {kind: 'DECIMAL'};
 type RuleField = {code: string; label: string; valueType: RuleValueType; formName: string; sectionName: string};
 const typeLabel = (t: RuleValueType) => RULE_VALUE_TYPES.find(x => x.code === t)?.label || t;
 
@@ -128,7 +133,7 @@ export function BusinessRulesView({
               <tr>
                 <th>CODE</th>
                 <th>NAME</th>
-                <th>VALUE TYPE</th>
+                <th>TYPE</th>
                 <th>RULE</th>
                 <th>USED BY</th>
                 <th>ACTIVE</th>
@@ -280,6 +285,8 @@ function BusinessRuleDrawer({
   // a number or date rule can compare with another field instead of a fixed value
   const [against, setAgainst] = useState(!!rule?.compareFieldCode);
   const [compareFieldCode, setCompareFieldCode] = useState(rule?.compareFieldCode || '');
+  // where the compared field is read: '' = the same row or form, ESTABLISHMENT_DEED = the establishment deed
+  const [compareScope, setCompareScope] = useState(rule?.compareScope || '');
   // "applies only when": the rule is checked only while another field of the row has a value (ID Type is KTP - NPWP)
   const [conditionFieldCode, setConditionFieldCode] = useState(rule?.conditionFieldCode || '');
   const [conditionValue, setConditionValue] = useState(rule?.conditionValue || '');
@@ -293,11 +300,17 @@ function BusinessRuleDrawer({
     void api('/master-data/form-field-rules').then(f => setFormFields(f)).catch(() => undefined);
   }, [needFields, formFields.length]);
   const canCompare = valueType === 'NUMBER' || valueType === 'DATE';
+  // a field of the Legal deeds can be read in the establishment deed (the amendment deed date against the establishment deed date)
+  const scopeable = against && canCompare && compareFieldCode.split('.')[1] === FORM_SECTION.FAP_DEEDS;
+  const scopeUsed = scopeable ? compareScope : '';
   const lengthRule = isLengthOperator(operatorCode);
   const specialRule = hasCharList(operatorCode);
   const noValue = hasNoValue(operatorCode);
   const sumRule = isSumOfOperator(operatorCode);
-  const rowsCount = operatorCode === 'ROWS_LTE';
+  const rowsCount = operatorCode === 'ROWS_LTE' || operatorCode === 'ROWS_GTE';
+  // a condition fits a rule on one value, and "at least this many rows" (only the rows or deeds that meet it count)
+  const conditionAllowed = valueType !== 'FILE' && (!isRowsOperator(operatorCode) || operatorCode === 'ROWS_GTE' || operatorCode === 'ROWS_LTE') && !isSumOfOperator(operatorCode) && !against;
+  const conditionUsed = conditionAllowed && conditioned;
   const fileTypes = valueType === 'FILE' ? parseDocumentFileTypes(value) : [];
   const toggleFileType = (key: string) =>
     setValue((fileTypes.includes(key) ? fileTypes.filter(k => k !== key) : [...fileTypes, key]).join(','));
@@ -307,8 +320,8 @@ function BusinessRuleDrawer({
   const operators = operatorsFor(valueType).filter(o => !(canCompare && against) || FIELD_COMPARE_OPERATORS.has(o.code));
   const typeLocked = !!rule && rule.usedBy > 0;
   const validation =
-    businessRuleError(valueType, operatorCode, value, against && canCompare ? compareFieldCode || '?' : '', sumFieldCodes.length) ||
-    (conditioned && (!conditionFieldCode || !conditionValue) ? 'Choose the field and the value of the condition' : '') ||
+    businessRuleError(valueType, operatorCode, value, against && canCompare ? compareFieldCode || '?' : '', sumFieldCodes.length, scopeUsed || null) ||
+    (conditionUsed && (!conditionFieldCode || !conditionValue) ? 'Choose the field and the value of the condition' : '') ||
     (against && canCompare && !compareFieldCode ? 'Choose the field to compare with' : '');
   // a number is compared with a number field or with the year of a date field; a date with a date field
   const comparable = formFields.filter(f => (valueType === 'DATE' ? f.valueType === 'DATE' : f.valueType === 'NUMBER' || f.valueType === 'DATE'));
@@ -339,8 +352,9 @@ function BusinessRuleDrawer({
         value: against && canCompare ? '' : value,
         name,
         compareFieldCode: against && canCompare ? compareFieldCode : null,
-        conditionFieldCode: conditioned ? conditionFieldCode : null,
-        conditionValue: conditioned ? conditionValue : null,
+        compareScope: scopeUsed || null,
+        conditionFieldCode: conditionUsed ? conditionFieldCode : null,
+        conditionValue: conditionUsed ? conditionValue : null,
         sumFieldCodes: sumRule ? sumFieldCodes : [],
       };
       const saved = rule
@@ -368,7 +382,7 @@ function BusinessRuleDrawer({
         <div className="master-drawer-head">
           <div>
             <h2>{rule ? 'Edit business rule' : 'Add business rule'}</h2>
-            <p className="master-drawer-sub">{rule ? rule.code : 'Value type, operator and value'}</p>
+            <p className="master-drawer-sub">{rule ? rule.code : 'Type, operator and value'}</p>
           </div>
           <button
             type="button"
@@ -408,7 +422,7 @@ function BusinessRuleDrawer({
               </span>
             </div>
             <div className="master-drawer-field">
-              <label htmlFor="rule-type">Value type</label>
+              <label htmlFor="rule-type">Type</label>
               <Select
                 name="ruleValueType"
                 id="rule-type"
@@ -419,7 +433,7 @@ function BusinessRuleDrawer({
               />
               <span className="master-field-hint">
                 {typeLocked
-                  ? `Used by ${rule!.usedBy} field(s), so the value type cannot change.`
+                  ? `Used by ${rule!.usedBy} field(s), so the type cannot change.`
                   : 'A rule can only be added to fields of the same type.'}
               </span>
             </div>
@@ -461,7 +475,7 @@ function BusinessRuleDrawer({
                 options={operators.map(o => ({
                   value: o.code,
                   label: o.code === 'LIKE' ? 'Contains' : o.code === 'IN' || isRawOperator(o.code) || isTotalOperator(o.code) || isRowsOperator(o.code) || isSumOfOperator(o.code) ? o.label : `${o.symbol}  ${o.label}`,
-                  group: isSumOfOperator(o.code) ? 'Add up' : isRowsOperator(o.code) ? 'Rows' : isTotalOperator(o.code) ? 'Total of all rows' : isLengthOperator(o.code) ? 'Length' : isSpecialOperator(o.code) ? 'Special characters' : o.code === 'IN' ? 'File types' : 'Value',
+                  group: isSumOfOperator(o.code) ? 'Add up' : isRowsOperator(o.code) ? 'Rows' : isTotalOperator(o.code) ? 'Total of all rows' : isLengthOperator(o.code) ? 'Length' : isSpecialOperator(o.code) ? 'Special characters' : isLetterOperator(o.code) ? 'Letters and digits' : o.code === 'IN' ? 'File types' : 'Value',
                 }))}
               />
             </div>
@@ -509,7 +523,18 @@ function BusinessRuleDrawer({
                   placeholder="e.g. 100000000"
                 />
               ) : valueType === 'DATE' ? (
-                <DateInput id="rule-value" value={value} onValueChange={setValue} />
+                <div className="master-rule-date-value">
+                  {isTodayValue(value) ? (
+                    <input name="ruleValue" id="rule-value" value="Today" disabled />
+                  ) : (
+                    <DateInput id="rule-value" value={value} onValueChange={setValue} />
+                  )}
+                  {/* "Today": the day the value is checked, so "<= Today" refuses a date in the future */}
+                  <label className={`master-rule-option ${isTodayValue(value) ? 'is-picked' : ''}`}>
+                    <input name="ruleValueToday" type="checkbox" checked={isTodayValue(value)} onChange={e => setValue(e.target.checked ? TODAY : '')} />
+                    <span>Today</span>
+                  </label>
+                </div>
               ) : (
                 <input name="ruleValue"
                   id="rule-value"
@@ -529,18 +554,34 @@ function BusinessRuleDrawer({
                     : valueType === 'TEXT'
                   ? 'Compared without case. Quotes around the text are not needed; % is a plain character.'
                   : valueType === 'NUMBER'
-                    ? isTotalOperator(operatorCode)
+                    ? rowsCount
+                      ? operatorCode === 'ROWS_GTE'
+                        ? 'The fewest rows the list needs before the stage can be submitted; a save with fewer rows stays a draft. With a condition, only the rows (or the deeds) that meet it count.'
+                        : 'The most rows the list may have; a save with more is refused. With a condition, only the rows that meet it count (at most 1 establishment deed).'
+                      : isTotalOperator(operatorCode)
                       ? 'The values of this field in all rows are added up (the shares of one deed). "At most" refuses a save that goes over; "equals" is what the rows must add up to before the deed can be saved and approved.'
                       : 'Type digits only: a dot or comma starts the decimals.'
                     : valueType === 'FILE'
                       ? 'Tick the file types the upload takes. Programs, scripts and web pages are never allowed.'
-                      : 'A calendar date.'}
+                      : 'A calendar date, or Today: the day the value is checked, so <= Today refuses a date in the future.'}
               </span>
+              {scopeable && (
+                <Select
+                  name="ruleCompareScope"
+                  id="rule-compare-scope"
+                  value={compareScope}
+                  onChange={setCompareScope}
+                  options={[
+                    {value: '', label: 'In the same deed'},
+                    ...COMPARE_SCOPES.map(sc => ({value: sc.code, label: sc.label.charAt(0).toUpperCase() + sc.label.slice(1)})),
+                  ]}
+                />
+              )}
               {!validation && (
                 <span className="master-field-hint">
                   Rule:{' '}
                   <strong>
-                    {describeRule({valueType, operatorCode, value: isRawOperator(operatorCode) || (against && canCompare) ? value : normalizeRuleValue(valueType, value), compareFieldCode: against && canCompare ? compareFieldCode : null, compareLabel})}
+                    {describeRule({valueType, operatorCode, value: isRawOperator(operatorCode) || (against && canCompare) ? value : normalizeRuleValue(valueType, value), compareFieldCode: against && canCompare ? compareFieldCode : null, compareScope: scopeUsed || null, compareLabel, conditionFieldCode: conditionUsed ? conditionFieldCode : null, conditionValue: conditionUsed ? conditionValue : null, conditionLabel})}
                   </strong>
                 </span>
               )}
@@ -553,7 +594,7 @@ function BusinessRuleDrawer({
                   {operatorCode === 'UNIQUE'
                     ? 'No value can be used in two rows of the list.'
                     : 'Letters, digits and spaces are allowed; any other character is refused.'}{' '}
-                  Rule: <strong>{describeRule({valueType, operatorCode, value: 'none', conditionFieldCode: conditioned ? conditionFieldCode : null, conditionValue: conditioned ? conditionValue : null, conditionLabel})}</strong>
+                  Rule: <strong>{describeRule({valueType, operatorCode, value: 'none', conditionFieldCode: conditionUsed ? conditionFieldCode : null, conditionValue: conditionUsed ? conditionValue : null, conditionLabel})}</strong>
                 </span>
               </div>
             )}
@@ -592,7 +633,7 @@ function BusinessRuleDrawer({
                 {touched && validation && <span className="master-field-error">{validation}</span>}
               </div>
             )}
-            {valueType !== 'FILE' && !isRowsOperator(operatorCode) && !isSumOfOperator(operatorCode) && !against && (
+            {conditionAllowed && (
               <div className="master-drawer-field">
                 <label htmlFor="rule-when">Applies</label>
                 <Select
@@ -638,7 +679,11 @@ function BusinessRuleDrawer({
                   </>
                 )}
                 <span className="master-field-hint">
-                  {conditioned ? 'The rule is checked only while that field of the same row has this value. Only fields with a list of values can be chosen.' : 'The rule is always checked.'}
+                  {!conditioned
+                    ? 'The rule is always checked.'
+                    : operatorCode === 'ROWS_GTE' || operatorCode === 'ROWS_LTE'
+                      ? 'Only the rows (or the deeds) where that field has this value are counted. Only fields with a list of values can be chosen.'
+                      : 'The rule is checked only while that field of the same row has this value. Only fields with a list of values can be chosen.'}
                 </span>
               </div>
             )}

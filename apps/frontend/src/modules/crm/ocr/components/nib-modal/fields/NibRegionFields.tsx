@@ -1,5 +1,9 @@
-/** Province, city, district, village, postal code, RT and RW. */
+/** Province, city, district, village, postal code, RT and RW (how long RT and RW may be is a business rule of the company address fields). */
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+
+const RT_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RT';
+const RW_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RW';
 
 export function NibRegionFields() {
   const {formData, setFormData} = useNibOcrModalContext();
@@ -183,10 +187,10 @@ export function NibRegionFields() {
             RT / RW
           </label>
           <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
-            <input name="nibRt" aria-label="RT"
+            <input name="nibRt" aria-label="RT" data-field={RT_FIELD}
               type="text"
               value={formData.rt}
-              maxLength={3}
+              maxLength={5}
               placeholder=""
               onChange={e => setFormData({...formData, rt: e.target.value.replace(/\D/g, '')})}
               style={{
@@ -199,10 +203,10 @@ export function NibRegionFields() {
               }}
             />
             <span style={{color: '#94a3b8'}}>/</span>
-            <input name="nibRw" aria-label="RW"
+            <input name="nibRw" aria-label="RW" data-field={RW_FIELD}
               type="text"
               value={formData.rw}
-              maxLength={3}
+              maxLength={5}
               placeholder=""
               onChange={e => setFormData({...formData, rw: e.target.value.replace(/\D/g, '')})}
               style={{
@@ -215,6 +219,8 @@ export function NibRegionFields() {
               }}
             />
           </div>
+          <FieldRuleNote code={RT_FIELD} value={formData.rt} />
+          <FieldRuleNote code={RW_FIELD} value={formData.rw} />
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import {PA_DOCUMENT} from '../constants';
-import {customerFields, DEED_SECTION, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import {customerFields, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -17,7 +17,10 @@ export type FieldRule = {stageCode: string; formCode: string; sectionCode: strin
 export type Gap = {target: 'FAP_FORM' | 'PRE_ANALYSIS' | 'LEGAL' | 'DOCUMENTS'; label: string; detail?: string};
 
 /** `group`: entries of one group are added up together by the total rules (the stakeholders of one deed). */
-export type Entry = {item: string | null; value: unknown; group?: string};
+/** One value of a field. `id`: the row's own id (a deed), `group`: the id of the row it belongs to (the deed of a stakeholder). */
+export type Entry = {item: string | null; value: unknown; group?: string; id?: string};
+/** A row other rows belong to (a deed and its stakeholders): its id and its name for messages. */
+export type Group = {id: string; item: string};
 type Section = {
   /** Where the screen should send the user. */
   target: Gap['target'];
@@ -33,6 +36,8 @@ type Section = {
   noRows?: (detail: any) => boolean;
   /** Keys of the section that are one value of the application (read from the detail itself), not one per row. */
   appKeys?: Set<string>;
+  /** The rows the entries belong to, also those without an entry yet (every deed, for the stakeholders). */
+  groups?: (detail: any) => Group[];
 };
 
 const ownKeys = new Set([...customerFields, ...profileFields, ...picFields].map(f => f.key).concat('customerCategory'));
@@ -55,14 +60,18 @@ const list = (
   rename: (k: string) => string = k => k,
   target: Gap['target'] = 'FAP_FORM',
   group?: (item: any) => string,
+  id?: (item: any) => string,
 ): Section => ({
   target,
-  read: (d, key) => items(d).map((it, i) => ({item: name(it, i), value: get(it, rename(key)), group: group?.(it)})),
+  read: (d, key) => items(d).map((it, i) => ({item: name(it, i), value: get(it, rename(key)), group: group?.(it), id: id?.(it)})),
   noRows: d => items(d).length === 0,
 });
 
+/** The id a deed is known by in the checks (its id, else its number). */
+const deedIdOf = (deed: any) => String(deed.id ?? deed.deedNumber ?? '');
+const deedName = (deed: any, i: number) => `deed ${deed.deedNumber || i + 1}`;
 const stakeholdersOf = (d: any): any[] =>
-  (d.legal?.deeds || []).flatMap((deed: any) => (deed.stakeholders || []).map((s: any) => ({...s, __deed: deed.deedNumber, __deedId: deed.id ?? deed.deedNumber})));
+  (d.legal?.deeds || []).flatMap((deed: any) => (deed.stakeholders || []).map((s: any) => ({...s, __deed: deed.deedNumber, __deedId: deedIdOf(deed)})));
 
 /** The financing proposal (financingProposal of the detail): one section per card of the screen. */
 const proposalOf = (d: any) => d.financingProposal || {};
@@ -106,7 +115,7 @@ const SECTIONS: Record<string, Section> = {
     has: key => ownKeys.has(key) || key === 'financingPurposeDetail',
   },
   // Segmentation and main business are two choices of the application itself, shown in the same section as the project rows.
-  [FORM_SECTION.FAP_SEGMENTATION]: {...list(d => d.projects || [], (_, i) => `proyek ${i + 1}`), appKeys: new Set(['industrySegment', 'businessRole'])},
+  [FORM_SECTION.FAP_SEGMENTATION]: {...list(d => d.projects || [], (_, i) => `project ${i + 1}`), appKeys: new Set(['industrySegment', 'businessRole'])},
   [FORM_SECTION.FAP_BANKS]: {...list(d => d.bankReferences || [], (_, i) => `bank ${i + 1}`), appKeys: new Set(['referenceComments'])},
   [FORM_SECTION.FAP_FACILITY]: proposalGroup('facilityProposed'),
   [FORM_SECTION.FAP_TERMS]: TERMS,
@@ -118,14 +127,10 @@ const SECTIONS: Record<string, Section> = {
     appKeys: new Set(['financialAudited']),
     booleanKeys: new Set(['financialAudited']),
   },
-  [DEED_SECTION]: list(
-    d => d.legal?.deeds || [],
-    (it, i) => `deed ${it.deedNumber || i + 1}`,
-    undefined,
-    'LEGAL',
-  ),
+  [DEED_SECTION]: list(d => d.legal?.deeds || [], deedName, undefined, 'LEGAL', undefined, deedIdOf),
   'SHAREHOLDERS-MANAGEMENT': {
     ...list(stakeholdersOf, (it, i) => `${it.firstName || it.name || `stakeholder ${i + 1}`} (deed ${it.__deed || '-'})`, undefined, 'LEGAL', it => String(it.__deedId ?? '')),
+    groups: d => (d.legal?.deeds || []).map((deed: any, i: number) => ({id: deedIdOf(deed), item: deedName(deed, i)})),
     // "Minimum items" of this section is per deed: every deed needs that many stakeholders.
   },
 };
@@ -161,8 +166,16 @@ const blankDeep = (v: unknown): boolean =>
 /** The Pre-Analysis form is one JSON document of the application (detail.preAnalysis); its fields are read by their key. "Auto (generated on save)" is not a value. */
 const PRE_ANALYSIS: Section = {
   target: 'PRE_ANALYSIS',
-  read: (d, key) => {
+  read: (d, key, code) => {
     const pa = d.preAnalysis || {};
+    // a column of a list (UBO name, milestone year ...): one entry per row, empty when the list has no row
+    const col = paListColumn(code);
+    if (col)
+      return col.rows(pa).map(({item, row, group}) => {
+        const v = paColumnValue(col, row);
+        // a qty of 0 is the blank cell of the screen
+        return {item, group, value: blankDeep(v) ? '' : v};
+      });
     let v = pa[key];
     if (key === 'investmentPlan') {
       v = Array.isArray(pa.investmentPlanSelected) && pa.investmentPlanSelected.length ? pa.investmentPlanSelected : pa.investmentPlan;
@@ -189,12 +202,23 @@ const sectionFor = (r: Pick<FieldRule, 'sectionCode' | 'formCode'>): Section | u
 export function readFieldValues(
   detail: any,
   field: {formCode: string; sectionCode: string; code: string},
-): {target: Gap['target']; entries: Entry[]} | null {
+): {target: Gap['target']; entries: Entry[]; groups?: Group[]} | null {
   const section = sectionFor(field);
   const key = fieldKeyOfCode(field.code);
   if (!section || (section.has && !section.has(key))) return null;
-  const entries = section.appKeys?.has(key) ? [{item: null, value: get(detail, key)}] : section.read(detail, key, field.code);
-  return {target: section.target, entries};
+  const own = section.appKeys?.has(key);
+  const entries = own ? [{item: null, value: get(detail, key)}] : section.read(detail, key, field.code);
+  return {target: section.target, entries, ...(!own && section.groups ? {groups: section.groups(detail)} : {})};
+}
+
+/**
+ * The value of a deed field in the establishment deed (the first deed of type establishment), for a rule that compares with it
+ * (compareScope ESTABLISHMENT_DEED). undefined when there is no establishment deed or the field is not a deed field.
+ */
+export function readEstablishmentDeedValue(detail: any, field: {formCode: string; sectionCode: string; code: string}): unknown {
+  if (field.sectionCode !== DEED_SECTION) return undefined;
+  const deed = (detail.legal?.deeds || []).find((d: any) => String(d.type || '').toLowerCase() === 'establishment');
+  return deed ? get(deed, fieldKeyOfCode(field.code)) : undefined;
 }
 
 export type MandatoryBucketCounts = {total: number; completed: number};

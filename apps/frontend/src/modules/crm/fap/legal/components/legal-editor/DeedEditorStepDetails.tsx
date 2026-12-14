@@ -2,18 +2,27 @@
 import {DeedRemarksTinyMCE} from '@/modules/crm/fap/legal/components/DeedRemarksTinyMCE';
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
+import {DUPLICATE_DEED_NUMBER} from '@/modules/crm/fap/legal/hooks/useLegalEditor';
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
-import {useUploadRules} from '@/shared/master-data';
+import {useRowsLimit, useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {documentFileBadgeInfo, FORM_SECTION, legalDeedFields} from '@liugong/shared';
+import {compareKey, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
+
+/** The fields of the establishment deed by the key a rule reads them with ("<field code>@ESTABLISHMENT_DEED"). */
+function establishmentDeedValues(deed: any): Record<string, unknown> {
+  if (!deed) return {};
+  return Object.fromEntries(
+    legalDeedFields.map(f => [compareKey({compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key), compareScope: 'ESTABLISHMENT_DEED'}), deed[f.key]]),
+  );
+}
 
 export function DeedEditorStepDetails() {
   const {
@@ -41,6 +50,8 @@ export function DeedEditorStepDetails() {
   /** Why the chosen deed file was not uploaded, in red under the upload. */
   const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  // how many deeds of a type an application may have is an "at most N rows" rule of Deed Number (Master Data > Business Rules)
+  const rowsLimit = useRowsLimit(fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'deedNumber'));
   const [uploadBusy, setUploadBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -58,9 +69,8 @@ export function DeedEditorStepDetails() {
 
   if (!editing) return null;
 
-  const hasExistingEstablishment = deeds.some(
-    (x: any) => x.type === 'establishment' && x.id !== editing.id,
-  );
+  const otherTypes = deeds.filter((x: any) => x.id !== editing.id).map((x: any) => x.type);
+  const typeLimit = {establishment: rowsLimit(otherTypes, 'establishment'), amendment: rowsLimit(otherTypes, 'amendment')};
   const selectedCats = getDeedCategoryIds(editing);
   const baseChips =
     editing.type === 'amendment'
@@ -84,7 +94,7 @@ export function DeedEditorStepDetails() {
 
   const setDeedType = (newType: 'establishment' | 'amendment') => {
     if (editorLocked) return;
-    if (newType === 'establishment' && hasExistingEstablishment) return;
+    if (typeLimit[newType] && editing.type !== newType) return;
     const nextCats =
       newType === 'establishment'
         ? establishmentDeedCat
@@ -152,8 +162,8 @@ export function DeedEditorStepDetails() {
             type="button"
             role="radio"
             aria-checked={editing.type === 'establishment'}
-            disabled={editorLocked || hasExistingEstablishment}
-            title={hasExistingEstablishment ? 'Only 1 establishment deed is allowed per company' : undefined}
+            disabled={editorLocked || (!!typeLimit.establishment && editing.type !== 'establishment')}
+            title={typeLimit.establishment && editing.type !== 'establishment' ? `Business rule: ${describeRule(typeLimit.establishment)}` : undefined}
             className={`deed-type-option${editing.type === 'establishment' ? ' is-active' : ''}`}
             onClick={() => setDeedType('establishment')}
           >
@@ -163,7 +173,8 @@ export function DeedEditorStepDetails() {
             type="button"
             role="radio"
             aria-checked={editing.type === 'amendment'}
-            disabled={editorLocked}
+            disabled={editorLocked || (!!typeLimit.amendment && editing.type !== 'amendment')}
+            title={typeLimit.amendment && editing.type !== 'amendment' ? `Business rule: ${describeRule(typeLimit.amendment)}` : undefined}
             className={`deed-type-option${editing.type === 'amendment' ? ' is-active' : ''}`}
             onClick={() => setDeedType('amendment')}
           >
@@ -182,29 +193,11 @@ export function DeedEditorStepDetails() {
           value={editing}
           disabled={editorLocked}
           customErrors={
-            isDuplicateDeedNumber
-              ? {deedNumber: 'This deed number has already been entered in this application.'}
-              : undefined
+isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
           }
-          onChange={next => {
-            setEditing({...editing, ...next});
-            const estDeed = deeds.find((x: any) => x.type === 'establishment' && x.id !== editing.id);
-            const estDate =
-              estDeed?.deedDate || value.establishmentDate || application.customer?.establishmentDate;
-            const dDate = next.deedDate || editing.deedDate;
-            if (
-              editing.type === 'amendment' &&
-              dDate &&
-              estDate &&
-              String(dDate).slice(0, 10) < String(estDate).slice(0, 10)
-            ) {
-              setFormError(
-                `Amendment deed date (${date(dDate)}) cannot be before the establishment deed date (${date(estDate)}).`,
-              );
-            } else if (formError && formError.includes('cannot be before the establishment deed date')) {
-              setFormError('');
-            }
-          }}
+          // a rule may compare a deed field with the same field of the establishment deed (Master Data > Business Rules)
+          outsideValues={establishmentDeedValues(editing.type === 'establishment' ? editing : deeds.find((x: any) => x.type === 'establishment'))}
+          onChange={next => setEditing({...editing, ...next})}
         />
       </div>
 

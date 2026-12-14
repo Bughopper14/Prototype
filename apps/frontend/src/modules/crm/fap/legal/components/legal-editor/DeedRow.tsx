@@ -442,6 +442,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             return (
               <DeedSubmitDialog
                 deedTitle={`${titleLabel} ${numberText}`}
+                deedType={x.type}
                 holders={stakeholdersList.filter((r: any) => Number(r.sharePercentage || 0) > 0).length}
                 totalShare={totalShare}
                 reviewers={masterApproves ? getDeedApproversText(application) : null}

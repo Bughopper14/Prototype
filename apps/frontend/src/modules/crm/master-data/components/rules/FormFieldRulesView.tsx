@@ -124,8 +124,8 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
           </div>
           <ScopeFilter forms={forms} marks={shownScope} onChange={m => setScope(prev => ({...Object.fromEntries(Object.entries(prev).filter(([c]) => !forms.some(f => f.sections.some(x => x.code === c)))), ...m}))} />
           <PickFilter
-            label="Input kind"
-            allLabel="All input kinds"
+            label="Type"
+            allLabel="All types"
             values={kinds}
             onChange={v => setKinds(v as FieldKind[])}
             options={KIND_ORDER.filter(k => kindCounts.get(k)).map(k => ({value: k, label: `${FIELD_KINDS[k].label} (${kindCounts.get(k)})`}))}
@@ -160,7 +160,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
                 <th>FIELD</th>
                 <th>FORM</th>
                 <th>SECTION</th>
-                <th>INPUT</th>
+                <th>TYPE</th>
                 <th>BUSINESS RULES</th>
                 {canManage && <th className="master-col-menu" aria-label="Actions" />}
               </tr>

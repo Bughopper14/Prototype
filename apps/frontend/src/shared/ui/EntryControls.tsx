@@ -5,9 +5,10 @@ import {useId, type ChangeEvent, type CSSProperties, type FocusEventHandler, typ
 import {DateInput} from '@/shared/ui/DateInput';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {TextInput} from '@/shared/ui/TextInput';
-import type {NumberField, TextKind} from '@liugong/shared';
+import type {NumberField} from '@liugong/shared';
 
 const WHOLE_NUMBER: NumberField = {kind: 'INTEGER'};
+const YEAR: NumberField = {kind: 'YEAR'};
 
 type AddVariant = 'solid' | 'light' | 'compact' | 'dashed';
 
@@ -131,13 +132,12 @@ export function EntryInput({
   title,
   min,
   max,
-  textKind,
 }: {
   value: string | number;
   onChange: (value: string) => void;
   onFocus?: FocusEventHandler<HTMLInputElement>;
   onClick?: MouseEventHandler<HTMLInputElement>;
-  type?: 'text' | 'date' | 'number';
+  type?: 'text' | 'date' | 'number' | 'year';
   placeholder?: string;
   /** data-field: the field code (form.section.field), or a screen name for a part with no code. */
   dataField?: string;
@@ -149,7 +149,6 @@ export function EntryInput({
   min?: string;
   max?: string;
   /** A text cell that only takes the characters of this kind (a person name). */
-  textKind?: TextKind;
 }) {
   // every entry input gets a stable id and name (the field key when there is one) and a label for assistive tools
   const uid = useId();
@@ -174,29 +173,11 @@ export function EntryInput({
       />
     );
   }
-  if (type === 'number') {
-    // a number cell of a list (the unit quantity) takes whole numbers only, through the shared NumberInput
+  if (type === 'number' || type === 'year') {
+    // a number cell of a list takes whole numbers only (the unit quantity), a year cell up to four digits (a milestone), through the shared NumberInput
     return (
       <NumberInput
-        field={WHOLE_NUMBER}
-        id={inputId}
-        name={inputName}
-        data-field={dataField}
-        value={value}
-        placeholder={placeholder}
-        aria-label={accessibleName}
-        title={title}
-        onValueChange={onChange}
-        onFocus={onFocus}
-        onClick={onClick}
-        style={{...INPUT_STYLES[size], ...(align ? {textAlign: align} : {}), ...style}}
-      />
-    );
-  }
-  if (textKind) {
-    return (
-      <TextInput
-        kind={textKind}
+        field={type === 'year' ? YEAR : WHOLE_NUMBER}
         id={inputId}
         name={inputName}
         data-field={dataField}

@@ -89,8 +89,7 @@ export class BusinessPartnersRepository {
     if (!companyName) throw new Problem(422, 'Company name is required');
     const nib = clean(input.nib) as string | null;
     const npwp = clean(String(input.npwp ?? '').replace(/\D/g, '')) as string | null;
-    if (nib && !/^\d{13}$/.test(nib)) throw new Problem(422, 'NIB must contain 13 digits');
-    if (npwp && !/^\d{15,16}$/.test(npwp)) throw new Problem(422, 'NPWP must contain 15 or 16 digits');
+    // how many digits the NIB and NPWP have is a business rule of their fields, checked by the controller before this
     // The table has no unique key on the NPWP, so two requests with the same NPWP are serialised by a named lock.
     return npwp ? this.db.withNamedLock(`crm_customer_npwp_${npwp}`, () => this.createUnlocked(companyName as string, nib, npwp, input, by), 'This NPWP is being saved by another request. Try again.') : this.createUnlocked(companyName as string, nib, npwp, input, by);
   }

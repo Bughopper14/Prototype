@@ -1,13 +1,19 @@
 /** A list of entries as a dense table: one line per entry, a delete icon at the end of each row. For short values in a few columns (milestones, competition, units). */
 import type {ReactNode} from 'react';
 import {AddEntryButton, DeleteEntryButton, EntryInput} from '@/shared/ui/EntryControls';
+import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {RequiredStar} from '@/shared/ui/RequiredStar';
+import {paRowValueOf} from '@liugong/shared';
 
 export type EntryTableColumn = {
   key: string;
   label: string;
+  /** The field code of the column (crm_master_form_fields.code): its mandatory star, business rules and typing filter. */
+  code?: string;
   /** CSS width of the column (the first column takes the rest when omitted). */
   width?: string;
-  type?: 'text' | 'number' | 'date';
+  /** number: a whole number kept as a number (0 when empty); year: up to four digits kept as typed (empty stays empty). */
+  type?: 'text' | 'number' | 'date' | 'year';
   align?: 'right';
 };
 
@@ -56,6 +62,7 @@ export function EntryTable({
               {columns.map(c => (
                 <th key={c.key} style={{width: c.width, padding: '6px 8px', textAlign: c.align ?? 'left'}}>
                   {c.label}
+                  {c.code ? <RequiredStar code={c.code} /> : null}
                 </th>
               ))}
               <th style={{width: '40px', padding: '6px 8px'}}></th>
@@ -68,12 +75,14 @@ export function EntryTable({
                   <td key={c.key} style={{padding: '4px 6px', verticalAlign: 'middle', textAlign: c.align ?? 'left'}}>
                     <EntryInput
                       type={c.type}
+                      dataField={c.code}
                       ariaLabel={`${c.label} ${idx + 1}`}
                       align={c.align}
                       value={c.type === 'number' ? Number(row[c.key]) || 0 : row[c.key] || ''}
                       onChange={v => set(idx, c.key, c.type === 'number' ? Number(v) || 0 : v)}
                       onFocus={onFocus}
                     />
+                    {c.code ? <FieldRuleNote code={c.code} value={row[c.key]} valueOf={paRowValueOf(row)} /> : null}
                   </td>
                 ))}
                 <td style={{padding: '4px 6px', textAlign: 'center', verticalAlign: 'middle'}}>

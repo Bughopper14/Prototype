@@ -11,7 +11,7 @@ import {type CreatedApplicationInfo} from '@/modules/crm/applications/NewApplica
 import {api} from '@/shared/lib/api';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
-import {refreshMasterData} from '@/shared/master-data';
+import {refreshMasterData, useRuleCharFilter} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
@@ -93,6 +93,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const {pathname} = location;
   const currentUrl = `${location.pathname}${location.search}${location.hash}`;
   const routeHistoryRef = useRef<string[]>(loadRouteHistory());
+  // special characters rules also keep refused characters out while typing
+  useRuleCharFilter();
 
   useEffect(() => {
     if (pathname === `${CRM_BASE}/applications/new`) return;

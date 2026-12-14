@@ -19,7 +19,7 @@ import {
   masterGroups,
   masterKey,
   numberField,
-  sanitizeCompanyName,
+  textMaxLength,
   toTitleCase,
   type Field,
   type NumberField,
@@ -31,17 +31,10 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {ScanLine} from 'lucide-react';
 import {useId} from 'react';
 
-import {
-  AGE_KEYS,
-  applyFieldValue,
-  cleanTypedText,
-  filtersText,
-  textKeyFilter,
-  TITLE_CASE_KEYS,
-} from '@/shared/ui/fields/field-rules';
+import {AGE_KEYS, applyFieldValue, TITLE_CASE_KEYS} from '@/shared/ui/fields/field-rules';
 
-/** A KTP number (or an NPWP typed as the ID) is 16 digits; a passport number is free text. */
-const KTP_ID: NumberField = {kind: 'DIGITS', maxLength: 16};
+/** The input of a text field with a "Digits only" rule: digits, at most what the column holds (the length a form takes is a rule too). */
+const digitsInput = (key: string): NumberField => ({kind: 'DIGITS', ...(textMaxLength(key) ? {maxLength: textMaxLength(key)} : {})});
 
 export function FieldCell({
   f,
@@ -102,15 +95,9 @@ export function FieldCell({
   const fieldValue =
     f.type === 'date' ? normalizeBirthDate(cleanVal) || String(cleanVal || '').slice(0, 10) : cleanVal;
   const activeIdType = String(value?.idType || (value?.citizenship === 'FOREIGN' ? 'PASSPORT_KITAS' : 'KTP_NPWP')).toUpperCase();
-  const isKtpNpwpId =
-    (f.key === 'idNumber' || f.key === 'idNumberSecondary') &&
-    (activeIdType === 'KTP_NPWP' || activeIdType === 'KTP' || activeIdType === 'NPWP');
-  // a number field (field-types.ts) gets the NumberInput, which only takes what the field allows
-  const numberDef = isKtpNpwpId ? KTP_ID : numberField(f.key);
-  const isLettersOnly = filtersText(f.key);
   const isTitleCaseField = TITLE_CASE_KEYS.includes(f.key);
   const formatText = (text: string) =>
-    f.key === 'companyName' ? formatCompanyName(sanitizeCompanyName(text)) : toTitleCase(text);
+    f.key === 'companyName' ? formatCompanyName(text) : toTitleCase(text);
   const isAgeField = AGE_KEYS.includes(f.key);
   const isFieldDisabled = disabled || isAgeField || !!f.locked;
   const ageStyle = isAgeField
@@ -120,9 +107,21 @@ export function FieldCell({
   const businessRules = rulesOf(useAttachedRules(), code);
   // a rule that compares with another field reads it from this row, else from the values the form passes in (`outsideValues`, by field code)
   const otherValue = (otherCode: string) => {
+    // a field read elsewhere (the establishment deed: "<code>@ESTABLISHMENT_DEED") comes from the form
+    if (otherCode.includes('@')) return outsideValues?.[otherCode];
     const k = fieldKeyOfCode(otherCode);
+    // a stakeholder without an ID type has the one of its citizenship (as the editor shows it)
+    if (k === 'idType' && value && typeof value === 'object') return activeIdType;
     return value && typeof value === 'object' && k in value ? value[k] : outsideValues?.[otherCode];
   };
+  // a "Digits only" rule that applies now (its condition, such as ID Type KTP - NPWP, holds) makes the input take digits only
+  const digitsOnly = businessRules.some(
+    r =>
+      r.operatorCode === 'DIGITS_ONLY' &&
+      (!r.conditionFieldCode || String(otherValue(r.conditionFieldCode) ?? '').trim().toUpperCase() === String(r.conditionValue ?? '').trim().toUpperCase()),
+  );
+  // a number field (field-types.ts) gets the NumberInput, which only takes what the field allows
+  const numberDef = digitsOnly ? digitsInput(f.key) : numberField(f.key);
   const ruleCheck = useRuleError(businessRules, fieldValue, otherValue);
   const update = (raw: string) => {
     if (isAgeField) return;
@@ -131,17 +130,10 @@ export function FieldCell({
   };
   const fieldError = customErrors?.[f.key] || fieldInputError(f.key, fieldValue) || ruleCheck.error;
   const isMaster = f.master !== false && masterGroups.some(g => g.key === masterKey(f.key));
-  const handleKeyDown = textKeyFilter(f.key);
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isAgeField) return;
     if (isTitleCaseField) {
-      let v = e.target.value;
-      if (isLettersOnly) v = cleanTypedText(f.key, v);
-      v = formatText(v);
-      e.target.value = v;
-      update(v);
-    } else if (isLettersOnly) {
-      const v = cleanTypedText(f.key, e.target.value);
+      const v = formatText(e.target.value);
       e.target.value = v;
       update(v);
     } else {
@@ -149,21 +141,18 @@ export function FieldCell({
     }
   };
   const handlePaste =
-    isLettersOnly || isTitleCaseField
+    isTitleCaseField
       ? (e: React.ClipboardEvent<HTMLInputElement>) => {
           if (isAgeField) return;
           e.preventDefault();
           const rawPasted = e.clipboardData.getData('text') || '';
-          let pasted = isLettersOnly ? cleanTypedText(f.key, rawPasted) : rawPasted;
-          if (isTitleCaseField) pasted = formatText(pasted);
+          const pasted = formatText(rawPasted);
           if (!pasted) return;
           const input = e.currentTarget;
           const start = input.selectionStart ?? 0,
             end = input.selectionEnd ?? 0,
             curr = String(fieldValue);
-          let nextVal = curr.slice(0, start) + pasted + curr.slice(end);
-          if (isLettersOnly) nextVal = cleanTypedText(f.key, nextVal);
-          if (isTitleCaseField) nextVal = formatText(nextVal);
+          const nextVal = formatText(curr.slice(0, start) + pasted + curr.slice(end));
           input.value = nextVal;
           update(nextVal);
         }
@@ -347,7 +336,7 @@ export function FieldCell({
             onFocus={() => {
               if (onFieldFocus) onFieldFocus(f.key, section);
             }}
-            onKeyDown={handleKeyDown}
+            maxLength={textMaxLength(f.key)}
             onPaste={handlePaste}
             onBlur={handleBlur}
             aria-invalid={!!fieldError}
@@ -385,7 +374,7 @@ export function FieldCell({
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
           }}
-          onKeyDown={handleKeyDown}
+          maxLength={textMaxLength(f.key)}
           onPaste={handlePaste}
           onBlur={handleBlur}
           {...inputLimits(f.key)}

@@ -57,6 +57,7 @@ const toRule = (r: any): BusinessRuleRow => ({
   operatorCode: r.operator_code,
   value: r.value,
   compareFieldCode: r.compare_field_code ?? null,
+  compareScope: r.compare_scope ?? null,
   compareLabel: r.compare_label ?? null,
   conditionFieldCode: r.condition_field_code ?? null,
   conditionValue: r.condition_value ?? null,
@@ -89,7 +90,7 @@ const withSums = (rule: BusinessRuleRow, sums: Map<string, SumField[]>): Busines
 export async function loadAttachedRules(db: Pool | PoolConnection): Promise<AttachedRule[]> {
   const [rows] = await db.query<any[]>(
     `SELECT ff.code AS form_field_code, ff.form_code, ff.section_code, ff.label, s.name AS section_name,
-            br.code, br.value_type, br.operator_code, br.value, br.compare_field_code,
+            br.code, br.name AS rule_name, br.value_type, br.operator_code, br.value, br.compare_field_code, br.compare_scope,
             br.condition_field_code, br.condition_value,
             cf.label AS compare_label, cf.form_code AS compare_form_code, cf.section_code AS compare_section_code,
             cd.label AS condition_label, cd.form_code AS condition_form_code, cd.section_code AS condition_section_code
@@ -115,10 +116,12 @@ export async function loadAttachedRules(db: Pool | PoolConnection): Promise<Atta
     label: r.label,
     sectionName: r.section_name,
     code: r.code,
+    name: r.rule_name ?? null,
     valueType: r.value_type,
     operatorCode: r.operator_code,
     value: r.value,
     compareFieldCode: r.compare_field_code ?? null,
+    compareScope: r.compare_scope ?? null,
     compareLabel: r.compare_label ?? null,
     compareFormCode: r.compare_form_code ?? null,
     compareSectionCode: r.compare_section_code ?? null,
@@ -177,12 +180,14 @@ export class BusinessRulesRepository {
     const type = input?.valueType;
     const operator = String(input?.operatorCode ?? '');
     const compare = String(input?.compareFieldCode ?? '').trim() || null;
+    // where the compared field is read: null = the same row or form, ESTABLISHMENT_DEED = the establishment deed
+    const compareScope = (compare && String(input?.compareScope ?? '').trim()) || null;
     const sumFields: string[] = Array.isArray(input?.sumFieldCodes) ? [...new Set<string>(input.sumFieldCodes.map((x: unknown) => String(x).trim()).filter(Boolean))] : [];
-    const err = businessRuleError(type, operator, input?.value, compare, sumFields.length);
+    const err = businessRuleError(type, operator, input?.value, compare, sumFields.length, compareScope);
     ensure(!err, err, 422, compare ? 'compareFieldCode' : err.includes('value') || err.includes('number') || err.includes('date') || err.includes('characters') ? 'value' : 'operatorCode');
     const valueType = type as RuleValueType;
     // a rule against another field has no fixed value; a length is a whole number
-    const value = compare ? '' : isLengthOperator(operator) ? String(Number(String(input.value).trim())) : operator === 'ROWS_LTE' ? String(Number(String(input.value).trim())) : hasNoValue(operator) ? 'none' : isSpecialOperator(operator) ? normalizeSpecialChars(input.value) : normalizeRuleValue(valueType, input.value);
+    const value = compare ? '' : isLengthOperator(operator) ? String(Number(String(input.value).trim())) : operator === 'ROWS_LTE' || operator === 'ROWS_GTE' ? String(Number(String(input.value).trim())) : hasNoValue(operator) ? 'none' : isSpecialOperator(operator) ? normalizeSpecialChars(input.value) : normalizeRuleValue(valueType, input.value);
     const name = String(input?.name ?? '').trim().slice(0, 150);
     ensure(name, 'Name is required.', 422, 'name');
     // "applies only when": one field with a known list of values, and one of those values
@@ -194,7 +199,7 @@ export class BusinessRulesRepository {
       ensure(options.some(o => o.value === conditionValue), 'Choose the value of the condition.', 422, 'conditionValue');
     }
     ensure(!(conditionField && compare), 'A rule cannot have a condition and compare two fields at once.', 422, 'conditionFieldCode');
-    return {valueType, operator, value, name, compare, conditionField, conditionValue, sumFields: isSumOfOperator(operator) ? sumFields : []};
+    return {valueType, operator, value, name, compare, compareScope, conditionField, conditionValue, sumFields: isSumOfOperator(operator) ? sumFields : []};
   }
 
   /** The other field of a rule against a field must exist and be a number or date field the rule's type can be compared with (a number is compared with the year of a date). */
@@ -224,10 +229,10 @@ export class BusinessRulesRepository {
   }
 
   /** Same type, operator and value as another rule: refused (the code now comes from the name, so it no longer shows a duplicate). */
-  private async ensureNotDuplicate(conn: PoolConnection, c: {valueType: string; operator: string; value: string; compare: string | null; conditionField: string | null; conditionValue: string | null; sumFields: string[]}, exceptId?: string) {
+  private async ensureNotDuplicate(conn: PoolConnection, c: {valueType: string; operator: string; value: string; compare: string | null; compareScope: string | null; conditionField: string | null; conditionValue: string | null; sumFields: string[]}, exceptId?: string) {
     const [found] = await conn.query<any[]>(
-      `SELECT code FROM ${CRM.masterBusinessRules} WHERE value_type=? AND operator_code=? AND value=? AND compare_field_code<=>? AND condition_field_code<=>? AND condition_value<=>?${exceptId ? ' AND id<>?' : ''}`,
-      [c.valueType, c.operator, c.value, c.compare, c.conditionField, c.conditionValue, ...(exceptId ? [exceptId] : [])],
+      `SELECT code FROM ${CRM.masterBusinessRules} WHERE value_type=? AND operator_code=? AND value=? AND compare_field_code<=>? AND compare_scope<=>? AND condition_field_code<=>? AND condition_value<=>?${exceptId ? ' AND id<>?' : ''}`,
+      [c.valueType, c.operator, c.value, c.compare, c.compareScope, c.conditionField, c.conditionValue, ...(exceptId ? [exceptId] : [])],
     );
     // a rule that adds up fields is the same only when it adds up the same fields
     const sums = c.sumFields.length ? await loadSumFields(conn) : new Map<string, SumField[]>();
@@ -248,8 +253,8 @@ export class BusinessRulesRepository {
           return taken.length > 0;
         }, 150, 'RULE');
         await conn.query(
-          `INSERT INTO ${CRM.masterBusinessRules} (id, code, name, value_type, operator_code, value, compare_field_code, condition_field_code, condition_value, is_active, created_by) VALUES (?,?,?,?,?,?,?,?,?,1,?)`,
-          [id, code, c.name, c.valueType, c.operator, c.value, c.compare, c.conditionField, c.conditionValue, by],
+          `INSERT INTO ${CRM.masterBusinessRules} (id, code, name, value_type, operator_code, value, compare_field_code, compare_scope, condition_field_code, condition_value, is_active, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
+          [id, code, c.name, c.valueType, c.operator, c.value, c.compare, c.compareScope, c.conditionField, c.conditionValue, by],
         );
         await this.setSumFields(conn, code, c.sumFields, by);
       });
@@ -272,19 +277,20 @@ export class BusinessRulesRepository {
         operatorCode: input?.operatorCode ?? current.operatorCode,
         value: input?.value ?? current.value,
         compareFieldCode: input?.compareFieldCode !== undefined ? input.compareFieldCode : current.compareFieldCode,
+        compareScope: input?.compareFieldCode !== undefined ? input.compareScope : current.compareScope,
         conditionFieldCode: input?.conditionFieldCode !== undefined ? input.conditionFieldCode : current.conditionFieldCode,
         conditionValue: input?.conditionFieldCode !== undefined ? input.conditionValue : current.conditionValue,
         sumFieldCodes: input?.sumFieldCodes !== undefined ? input.sumFieldCodes : current.sumFieldCodes,
         name: current.name, // the name is set when the rule is created (the code is made from it) and cannot be changed
       });
-      ensure(c.valueType === current.valueType || current.usedBy === 0, `The value type cannot change while ${current.usedBy} field(s) use this rule.`, 409, 'valueType');
+      ensure(c.valueType === current.valueType || current.usedBy === 0, `The type cannot change while ${current.usedBy} field(s) use this rule.`, 409, 'valueType');
       const active = input?.isActive === undefined ? current.isActive : !!input.isActive;
       await this.ensureCompareField(conn, c);
       await this.ensureNotDuplicate(conn, c, id);
       try {
         await conn.query(
-          `UPDATE ${CRM.masterBusinessRules} SET name=?, value_type=?, operator_code=?, value=?, compare_field_code=?, condition_field_code=?, condition_value=?, is_active=?, updated_by=? WHERE id=?`,
-          [c.name, c.valueType, c.operator, c.value, c.compare, c.conditionField, c.conditionValue, active ? 1 : 0, by, id],
+          `UPDATE ${CRM.masterBusinessRules} SET name=?, value_type=?, operator_code=?, value=?, compare_field_code=?, compare_scope=?, condition_field_code=?, condition_value=?, is_active=?, updated_by=? WHERE id=?`,
+          [c.name, c.valueType, c.operator, c.value, c.compare, c.compareScope, c.conditionField, c.conditionValue, active ? 1 : 0, by, id],
         );
         await this.setSumFields(conn, current.code, c.sumFields, by);
       } catch (e) {
@@ -330,12 +336,13 @@ export class BusinessRulesRepository {
       const [had] = await conn.query<any[]>(`SELECT business_rule_code FROM ${CRM.masterFormFieldBusinessRules} WHERE form_field_code=?`, [fieldCode]);
       const already = new Set(had.map(r => r.business_rule_code));
       if (ids.length) {
-        const [rules] = await conn.query<any[]>(`SELECT code, value_type, is_active, compare_field_code FROM ${CRM.masterBusinessRules} WHERE code IN (?)`, [ids]);
+        const [rules] = await conn.query<any[]>(`SELECT code, value_type, is_active, compare_field_code, compare_scope FROM ${CRM.masterBusinessRules} WHERE code IN (?)`, [ids]);
         ensure(rules.length === ids.length, 'A business rule was not found (it may have been deleted). Reload the page.', 404);
         for (const r of rules) {
           ensure(isRuleValueType(r.value_type) && types.includes(r.value_type), `${r.code} is a ${String(r.value_type).toLowerCase()} rule; this field takes ${types.map(t => t.toLowerCase()).join(' or ')} values.`, 422);
           ensure(r.is_active || already.has(r.code), `${r.code} is switched off.`, 422);
-          ensure(r.compare_field_code !== fieldCode, `${r.code} compares a field with itself.`, 422);
+          // the same field of the establishment deed is another value (the amendment deed date against the establishment deed date)
+          ensure(r.compare_field_code !== fieldCode || !!r.compare_scope, `${r.code} compares a field with itself.`, 422);
         }
         const [adds] = await conn.query<any[]>(`SELECT business_rule_code FROM ${CRM.masterBusinessRuleSumFields} WHERE form_field_code=? AND business_rule_code IN (?)`, [fieldCode, ids]);
         ensure(!adds.length, `${adds[0]?.business_rule_code} adds up this field, so it cannot also be on this field.`, 422);

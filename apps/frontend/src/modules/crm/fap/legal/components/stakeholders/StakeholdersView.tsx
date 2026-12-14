@@ -16,8 +16,8 @@ import {
   stakeholderTypeLabel,
 } from '@/modules/crm/fap/legal/components/stakeholders/deed-comparison-summary';
 import {date} from '@/shared/lib/format';
-import {useMasterData} from '@/shared/master-data';
-import {deedInApproval, publishedDeeds} from '@liugong/shared';
+import {useMasterData, useTotalLimits} from '@/shared/master-data';
+import {SHARE_FIELD, deedInApproval, publishedDeeds} from '@liugong/shared';
 import {Check, ChevronDown, ChevronRight, Users} from 'lucide-react';
 import {type ReactNode, useMemo, useState} from 'react';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
@@ -227,6 +227,7 @@ export function StakeholdersView({
   onOpenLegal?: () => void;
 }) {
   const master = useMasterData();
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
   const pendingCount = (legal?.deeds || []).filter((d: any) => deedInApproval(d)).length;
   const approvedDeeds = useMemo(() => sortApprovedDeedsNewest(publishedDeeds(legal)), [legal]);
 
@@ -240,7 +241,8 @@ export function StakeholdersView({
   const totalShares =
     Math.round(latestRows.reduce((sum: number, r: any) => sum + Number(r?.sharePercentage || 0), 0) * 100) / 100;
   const signersCount = latestRows.filter(canStakeholderSign).length;
-  const sharesComplete = Math.abs(totalShares - 100) < 0.01;
+  // complete: the shares add up to the total of the Share percentage rule (Master Data > Business Rules)
+  const sharesComplete = shareTotal === null || Math.abs(totalShares - shareTotal) < 0.01;
 
   const toggleHistoryRow = (deedId: string) => {
     setExpandedHistory(prev => ({...prev, [deedId]: !prev[deedId]}));

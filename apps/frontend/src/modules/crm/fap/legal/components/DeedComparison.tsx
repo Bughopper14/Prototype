@@ -1,6 +1,6 @@
-import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
+import {formatFieldDisplayValue, useMasterData, useTotalLimits} from '@/shared/master-data';
 import {date} from '@/shared/lib/format';
-import {deedBaseline, stakeholderFields} from '@liugong/shared';
+import {SHARE_FIELD, deedBaseline, stakeholderFields} from '@liugong/shared';
 import {formatPercent} from '@/shared/lib/format';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
@@ -32,6 +32,7 @@ export function DeedComparison({
   onOpenSideBySide?: () => void;
 }) {
   const master = useMasterData();
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
   const posField = stakeholderFields.find(f => f.key === 'positions');
   const resolveRole = (r: any) => {
     if (!r) return '';
@@ -66,6 +67,8 @@ export function DeedComparison({
 
   const oldTotal = Math.round(oldRows.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0) * 100) / 100;
   const newTotal = Math.round(newRows.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0) * 100) / 100;
+  // the total the shares must add up to is the Share percentage rule (Master Data > Business Rules)
+  const sharesComplete = shareTotal === null || Math.abs(newTotal - shareTotal) < 0.01;
   const boardSummary = newRows
     .map(r => {
       const role = resolveRole(r);
@@ -139,8 +142,8 @@ export function DeedComparison({
                   <th>Total shares</th>
                   <td>{formatPercent(oldTotal)}%</td>
                   <td>
-                    <span className={Math.abs(newTotal - 100) < 0.01 ? 'diff-added' : 'diff-changed'}>
-                      {formatPercent(newTotal)}%{Math.abs(newTotal - 100) < 0.01 ? ' ✓' : ''}
+                    <span className={sharesComplete ? 'diff-added' : 'diff-changed'}>
+                      {formatPercent(newTotal)}%{sharesComplete ? ' ✓' : ''}
                     </span>
                   </td>
                 </tr>

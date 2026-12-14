@@ -3,8 +3,8 @@ import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAna
 import {EntryTable, type EntryTableColumn} from '@/shared/ui/EntryTable';
 
 const COLUMNS: EntryTableColumn[] = [
-  {key: 'year', label: 'Year', width: '18%'},
-  {key: 'milestone', label: 'Milestone'},
+  {key: 'year', label: 'Year', width: '18%', type: 'year', code: 'PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.MILESTONES-YEAR'},
+  {key: 'milestone', label: 'Milestone', code: 'PRE-ANALYSIS-FORM.CUSTOMER-GROUP-BACKGROUND.MILESTONES-MILESTONE'},
 ];
 
 export function MilestonesField() {

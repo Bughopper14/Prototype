@@ -10,7 +10,7 @@ import {MasterIdLookup, type CodeMaster} from '../../applications/repositories/m
 import {numOrNull, parseAmount} from '../../../../core/domain/normalize';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../../../core/db/user-names';
-import {DEED_SECTION, fieldKeyOfCode, FORM_SECTION} from '@liugong/shared';
+import {DEED_SECTION, fieldKeyOfCode, FORM_SECTION, storedDeedType} from '@liugong/shared';
 import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
 
@@ -383,12 +383,7 @@ export class LegalRepository {
    */
   async save(conn: Conn, applicationId: string, legal: any, by: UserId, frozen: Set<string> = new Set()) {
     const deeds: any[] = Array.isArray(legal?.deeds) ? structuredClone(legal.deeds) : [];
-    const numbers = new Set<string>();
-    for (const d of deeds) {
-      const no = String(d.deedNumber || '').trim().toLowerCase();
-      if (no && numbers.has(no)) throw bad('This deed number has already been entered in this application.');
-      if (no) numbers.add(no);
-    }
+    // a repeated deed number is refused by a UNIQUE business rule on Deed Number (checked before this save), not here
     const [stored] = await conn.execute<any[]>(
       `SELECT id,document_file_id,deed_type FROM ${CRM.fapLegalDeeds} WHERE application_id=? FOR UPDATE`,
       [applicationId],
@@ -410,7 +405,7 @@ export class LegalRepository {
       if (selected && selected === d.id) selected = id;
       d.id = id;
       if (frozen.has(id)) continue; // submitted or approved: the stored deed and its stakeholders are left alone
-      const type = d.type === 'establishment' || (!d.type && i === 0) ? 'ESTABLISHMENT' : 'AMENDMENT';
+      const type = storedDeedType(d.type, i) === 'establishment' ? 'ESTABLISHMENT' : 'AMENDMENT';
       const deedDate = clean(d.deedDate, 'date') as string | null;
       let validUntil: string | null = null;
       if (deedDate) {

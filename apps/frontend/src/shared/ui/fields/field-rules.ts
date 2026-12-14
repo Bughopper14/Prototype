@@ -2,10 +2,10 @@
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {resetMasterChildren, resolveWilayahUpwards, type useMasterData} from '@/shared/master-data';
 import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
-import {cleanNumberInput, cleanTextInput, numberField, textField, type Field} from '@liugong/shared';
+import {cleanNumberInput, numberField, type Field} from '@liugong/shared';
 
-// Which fields take numbers only (NUMBER_FIELDS) and which characters a text field may hold (TEXT_FIELDS)
-// is in packages/shared/src/field-types.ts.
+// Which fields take numbers only (NUMBER_FIELDS) is in packages/shared/src/field-types.ts; which characters a text field takes is a
+// business rule of the field (Master Data), applied while typing by useRuleCharFilter.
 
 export const TITLE_CASE_KEYS = [
   'companyName',
@@ -36,38 +36,6 @@ export const TITLE_CASE_KEYS = [
 /** Calculated from other fields, so never typed. */
 export const AGE_KEYS = ['ageYears', 'ageMonths', 'experienceYears', 'experienceMonths'];
 
-const NAVIGATION_KEYS = [
-  'Backspace',
-  'Tab',
-  'Enter',
-  'Escape',
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Delete',
-  'Home',
-  'End',
-];
-
-/** Whether the field filters what is typed into it (it is in TEXT_FIELDS). */
-export const filtersText = (key: string) => !!textField(key);
-
-/** The typed text with the characters the field does not take removed. */
-export function cleanTypedText(key: string, raw: string): string {
-  const kind = textField(key);
-  return kind ? cleanTextInput(kind, raw) : raw;
-}
-
-/** onKeyDown that ignores a key the field does not take; navigation and shortcuts always pass. */
-export function textKeyFilter(key: string) {
-  if (!filtersText(key)) return undefined;
-  return (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.ctrlKey || e.metaKey || NAVIGATION_KEYS.includes(e.key)) return;
-    if (e.key.length === 1 && cleanTypedText(key, e.key) === '') e.preventDefault();
-  };
-}
-
 /** The record after one field changed: sanitised, master children reset, village → ZIP, age and wilayah recalculated. */
 export function applyFieldValue({
   f,
@@ -83,7 +51,7 @@ export function applyFieldValue({
   master: ReturnType<typeof useMasterData>;
 }) {
   const nf = numberField(f.key);
-  const sanitized = nf ? cleanNumberInput(nf, raw) : cleanTypedText(f.key, raw);
+  const sanitized = nf ? cleanNumberInput(nf, raw) : raw;
   // master: false = free text (e.g. a foreign address): no cascading reset or wilayah lookup
   const masterLinked = f.master !== false;
   const changed = {

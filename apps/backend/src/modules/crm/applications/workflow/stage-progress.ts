@@ -1,4 +1,5 @@
 import {COMPARISON_PROFILES, COMPARISON_SECTION, DEED_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import type {RuleGap} from './business-rule-check';
 import type {MandatoryEvaluation} from './mandatory-check';
 
 /**
@@ -29,8 +30,8 @@ export interface StageProgressInput {
   /** The same three facts for the Pre-analysis document and its Pre-analysis Document Comparison section. */
   pa?: {comparisonRequiredOnStage: boolean; hasOwnApproval: boolean; comparisonStale: boolean};
   mergedGapsCount: number;
-  /** What the shares of one deed must add up to (the "Total of all rows equals" rule on Share percentage); null: no such rule. */
-  shareTotal?: number | null;
+  /** The Legal list rules not met yet (listRuleGaps): at least N deeds or stakeholders, shares that add up to the total. */
+  legalRuleGaps?: RuleGap[];
 }
 
 /** Where each comparison section keeps its approval in the application detail. */
@@ -54,12 +55,11 @@ function approvalRoundSteps(detail: any, scope: string, sectionCode: string, sub
   return Array.isArray(match?.steps) ? match.steps : [];
 }
 
-function scoreDeed(deed: any, hasDeedApproval: boolean, detail: any, shareTotal: number | null): number {
-  const stakeholders: any[] = Array.isArray(deed.stakeholders) ? deed.stakeholders : [];
-  if (deed.type === 'establishment' && stakeholders.length === 0) return 0.2;
-
-  const totalShare = stakeholders.reduce((sum, s) => sum + Number(s.sharePercentage || 0), 0);
-  if (shareTotal !== null && stakeholders.length > 0 && Math.abs(totalShare - shareTotal) > 0.01) return 0.3;
+function scoreDeed(deed: any, hasDeedApproval: boolean, detail: any, ruleGaps: RuleGap[]): number {
+  const own = ruleGaps.filter(g => g.group !== undefined && g.group === String(deed.id ?? deed.deedNumber ?? ''));
+  // too few stakeholders, then shares that do not add up (Business Rules)
+  if (own.some(g => g.operatorCode === 'ROWS_GTE')) return 0.2;
+  if (own.some(g => g.operatorCode === 'SUM_EQ')) return 0.3;
 
   if (!hasDeedApproval) return 1;
 
@@ -92,10 +92,11 @@ function scoreLegalPillar(input: StageProgressInput, hasDeedApproval: boolean): 
   const deeds: any[] = Array.isArray(detail?.legal?.deeds) ? detail.legal.deeds : [];
   let deedsScore = 0;
   if (deeds.length > 0) {
-    const avg = deeds.reduce((sum, d) => sum + scoreDeed(d, hasDeedApproval, detail, input.shareTotal ?? null), 0) / deeds.length;
-    const hasEstablishment = deeds.some(d => d.type === 'establishment');
-    // Without at least one Establishment Deed the stage stays blocked even if Amendment Deeds exist.
-    deedsScore = hasEstablishment ? avg : Math.min(0.4, avg);
+    const ruleGaps = input.legalRuleGaps ?? [];
+    const avg = deeds.reduce((sum, d) => sum + scoreDeed(d, hasDeedApproval, detail, ruleGaps), 0) / deeds.length;
+    // A deed rule "at least N rows" that is not met (no establishment deed) keeps the stage blocked even if other deeds exist.
+    const deedsMissing = ruleGaps.some(g => g.operatorCode === 'ROWS_GTE' && g.sectionCode === DEED_SECTION);
+    deedsScore = deedsMissing ? Math.min(0.4, avg) : avg;
   }
 
   if (legalFieldTotal === 0) return {active: true, score: deedsScore};

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {SHARE_FIELD, totalLimits, approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, validateCompanyNameInputs, validateDateInputs, validateStakeholderCapitals, validateStakeholderIds, validateStakeholderNames, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPANY_NAME_FIELD, validateDateInputs, validateStakeholderCapitals, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -27,7 +27,7 @@ import {ApplicationFreezeRepository} from '../freeze/application-freeze.reposito
 import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.repository';
 import {readPreAnalysisForm} from '../preanalysis/store/form-reader';
 import {LegalRepository} from '../fap/legal/legal.repository';
-import {FapSectionsRepository} from './repositories/fap-sections.repository';
+import {FapSectionsRepository, proposalCardsAfterSave} from './repositories/fap-sections.repository';
 import {FinancialStatementsRepository} from './repositories/financial-statements.repository';
 import {NpwpPerusahaanRepository} from './repositories/npwp-perusahaan.repository';
 import {ApplicationProfileRepository} from './repositories/application-profile.repository';
@@ -43,7 +43,7 @@ import {groupsOf, stagesOf, WorkflowConfigRepository, type WorkflowConfig} from 
 import {ApprovalsService, latestRounds, lowerOpen, scopeApproved, STATE_NAME} from '../approvals/approvals.service';
 import type {AppStep, ScopeRef, TemplateStep} from '../approvals/approvals.repository';
 import {userId} from '../../../core/db/user-id';
-import {changedRuleBreaks} from './workflow/business-rule-check';
+import {changedRuleBreaks, listRuleGaps, newValueRuleBreak, type RuleGap} from './workflow/business-rule-check';
 import {loadAttachedRules} from '../master-data/repositories/business-rules.repository';
 import {userName, userNames} from '../../../core/db/user-names';
 
@@ -51,8 +51,7 @@ const by = (actor: Actor) => userId(actor);
 const FAP_PROFILE = COMPARISON_PROFILES[0];
 const PA_PROFILE = COMPARISON_PROFILES[1];
 
-/** Labels of the two deed blockers: the dedupe of the submit blockers compares them, so they are written once. */
-const NO_DEED_LABEL = 'Minimum 1 Establishment Deed is required';
+/** Label of the "no deed approved" blocker: the dedupe of the submit blockers compares it, so it is written once. */
 const NO_DEED_APPROVED_LABEL = 'No deed is approved yet';
 
 /**
@@ -1641,10 +1640,10 @@ export class ApplicationsService {
     if (body.companyName && !customer.companyName) customer.companyName = body.companyName;
     if (customer.companyName) customer.companyName = formatCompanyName(String(customer.companyName).trim());
     ensure(String(customer.companyName || '').trim(), 'Company name is required');
-    try {
-      validateCompanyNameInputs(customer);
-    } catch (err: any) {
-      throw new Problem(422, err?.message || 'Invalid company name.');
+    // a new or changed company name passes the business rules of the field (Master Data); the stored name of a known customer stays valid
+    if (customer.companyName !== (existing?.customer as {companyName?: string} | undefined)?.companyName) {
+      const broken = newValueRuleBreak(await loadAttachedRules(this.db.pool), COMPANY_NAME_FIELD, customer.companyName);
+      ensure(!broken, broken, 422);
     }
     // The PIC Marketing is the account that enters the application unless another user is chosen (see mktPicId below); a PIC that cannot be found is refused when the first approval starts.
     const profile = {...(existing?.profile || {}), ...body};
@@ -1997,7 +1996,10 @@ export class ApplicationsService {
     }
   }
 
-  /** The application detail as it will look after a page-1 save: only the parts the body writes are replaced. */
+  /**
+   * The application detail as it will look after a page-1 save: only the parts the body writes are replaced, read back the way they are
+   * stored (the business rules check what the save stores).
+   */
   pageOneAfter(before: any, body: Record<string, any>) {
     let terms = body.financingProposal;
     if (terms === undefined && typeof body.profile?.financingProposalJson === 'string') {
@@ -2008,15 +2010,29 @@ export class ApplicationsService {
       }
     }
     const profile = body.profile && typeof body.profile === 'object' ? body.profile : {};
+    const form = terms && typeof terms === 'object' ? terms : undefined;
+    const sent = body.proposal && typeof body.proposal === 'object' ? body.proposal : undefined;
+    const proposal = sent ? {...(before.proposal || {}), ...sent} : before.proposal;
+    let financingProposal = form ?? before.financingProposal;
+    // Facility Proposed and the terms are stored from the proposal summary (body.proposal), not from the form copy: read them back from it
+    if (sent || form)
+      financingProposal = {
+        ...(financingProposal || {}),
+        ...proposalCardsAfterSave(proposal || {}, form?.facilityProposed?.financingValue, before.financingProposal?.facilityProposed?.financingValue),
+      };
     return {
       ...before,
       ...profile,
+      // the page-1 save never writes the deeds or the Pre-analysis: a copy in the profile is not stored
+      legal: before.legal,
+      preAnalysis: before.preAnalysis,
       customer: {...(before.customer || {}), ...(body.customer || {})},
       pic: body.pic ? {...(before.pic || {}), ...body.pic} : before.pic,
       projects: Array.isArray(body.projects) ? body.projects : before.projects,
       bankReferences: Array.isArray(body.bankReferences) ? body.bankReferences : before.bankReferences,
       financialStatements: Array.isArray(body.financialStatements) ? body.financialStatements : before.financialStatements,
-      financingProposal: terms && typeof terms === 'object' ? terms : before.financingProposal,
+      proposal,
+      financingProposal,
       financingPurposeDetail: body.financingPurposeDetail ?? profile.financingPurposeDetail ?? before.financingPurposeDetail,
     };
   }
@@ -2338,36 +2354,26 @@ export class ApplicationsService {
   }
 
   /**
-   * A deed can only be sent for approval, and approved, while it is complete as it is STORED: the establishment deed has at least one stakeholder and
-   * the shares of a deed that has stakeholders add up to exactly 100%. Read from the database, never from what the screen shows, so a stakeholder deleted
-   * on screen but not saved yet (or in the meantime) cannot slip through.
+   * A deed can only be sent for approval, and approved, while it is complete as it is STORED: the list rules of its stakeholders (Master Data >
+   * Business Rules: at least N stakeholders, shares that add up to the total) hold. Read from the database, never from what the screen shows, so a
+   * stakeholder deleted on screen but not saved yet (or in the meantime) cannot slip through.
    */
   private async assertDeedComplete(db: any, id: string, deedId: string) {
-    const [rows] = await db.query(
-      `SELECT d.deed_type,d.deed_number,(SELECT COUNT(*) FROM ${CRM.fapLegalStakeholders} s WHERE s.deed_id=d.id AND s.deleted_at IS NULL AND s.is_active=1) AS n,
-              (SELECT COALESCE(SUM(s.share_percentage),0) FROM ${CRM.fapLegalStakeholders} s WHERE s.deed_id=d.id AND s.deleted_at IS NULL AND s.is_active=1) AS total
-       FROM ${CRM.fapLegalDeeds} d WHERE d.id=? AND d.application_id=?`,
-      [deedId, id],
-    );
-    const d = (rows as any[])[0];
-    if (!d) return;
-    const name = d.deed_number ? ` ${d.deed_number}` : '';
-    if (!Number(d.n)) {
-      ensure(d.deed_type !== 'ESTABLISHMENT', `Deed${name} has no stakeholder in the database. Add at least one stakeholder and save, then try again.`, 422);
-    } else {
-      ensure(Math.abs(Number(d.total) - 100) <= 0.01, `The shares of deed${name} add up to ${Number(d.total).toFixed(2)}%, not 100%. Correct the stakeholders and save, then try again.`, 422);
-    }
-    const [storedLegal, legalRules] = await Promise.all([
+    const [rows] = await db.query(`SELECT 1 FROM ${CRM.fapLegalDeeds} d WHERE d.id=? AND d.application_id=?`, [deedId, id]);
+    if (!(rows as any[])[0]) return;
+    const [storedLegal, legalRules, attached] = await Promise.all([
       this.legalData.read(id),
       this.legalData.mandatoryLegalKeys(id),
+      loadAttachedRules(this.db.pool),
     ]);
     const storedDeed = (storedLegal.deeds || []).find((x: any) => x.id === deedId);
     if (storedDeed) {
+      // only the rules of the deed's own stakeholders: the number of deeds is a matter of the whole application
+      const broken = listRuleGaps({legal: {deeds: [storedDeed]}}, attached.filter(r => r.sectionCode !== DEED_SECTION), t => t === 'LEGAL');
+      if (broken.length) throw new Problem(422, `${broken[0].label} (${broken[0].detail}). Correct the stakeholders and save, then try again.`);
       try {
         validateDateInputs(storedDeed);
-        validateStakeholderNames(storedDeed);
         validateStakeholderCapitals(storedDeed);
-        validateStakeholderIds(storedDeed);
       } catch (err: any) {
         throw new Problem(422, err?.message || 'The deed date data is not valid.');
       }
@@ -2824,11 +2830,12 @@ export class ApplicationsService {
     gaps: {target: string; label: string; detail?: string}[],
     waiting: {target: string; label: string; detail?: string}[],
   ) {
-    const hasMissingEstDeed = gaps.some(g => g.target === 'LEGAL' && g.label === NO_DEED_LABEL);
+    // a deed rule "at least N rows" that is not met: there is no deed yet, so "no deed approved" is not listed as well
+    const hasMissingEstDeed = gaps.some(g => g.target === 'LEGAL' && (g as Partial<RuleGap>).operatorCode === 'ROWS_GTE' && (g as Partial<RuleGap>).sectionCode === DEED_SECTION);
     return [
       ...gaps,
       ...waiting.filter(w => {
-        if (hasMissingEstDeed && w.target === 'LEGAL' && (w.label === NO_DEED_LABEL || w.label === NO_DEED_APPROVED_LABEL)) {
+        if (hasMissingEstDeed && w.target === 'LEGAL' && w.label === NO_DEED_APPROVED_LABEL) {
           return false;
         }
         return !gaps.some(g => g.target === w.target && g.label.includes(w.label));
@@ -2863,7 +2870,7 @@ export class ApplicationsService {
       comparisonStale,
       pa: {comparisonRequiredOnStage: checkData.paComparisonRequired, hasOwnApproval: paHasOwnApproval, comparisonStale: paComparisonStale},
       mergedGapsCount: merged.length,
-      shareTotal: totalLimits((await loadAttachedRules(this.db.pool)).filter(r => r.formFieldCode === SHARE_FIELD)).exact,
+      legalRuleGaps: checkData.gaps.filter((g): g is RuleGap => g.target === 'LEGAL' && 'ruleCode' in g),
     });
     return {missing: merged, progress};
   }
@@ -3255,53 +3262,17 @@ export class ApplicationsService {
     const deedStage: string | undefined = deedPlace[0]?.stage_code ?? cfg.stages[0]?.code;
     for (const d of missingDocs)
       gaps.push({target: 'DOCUMENTS', label: `Document ${d.documentName}`, detail: stageName(d.stageCode)});
-    // Always on for the final approval, whatever the workflow's rules say: the financing value of the proposal must be more than 0 (BUG-017)
-    if (!onlyStage && !(Number(detail.proposal?.financingValue) > 0))
-      gaps.push({target: 'FAP_FORM', label: 'Financing Value must be greater than 0', detail: 'Enter the financing value in the Financing Proposal'});
     if (!onlyStage && checks.some(d => d.documentCode === FAP_DOCUMENT) && !app.is_fap_doc_uploaded && !missingDocs.some((d: any) => d.documentCode === FAP_DOCUMENT))
       gaps.push({target: 'DOCUMENTS', label: 'Signed FAP document', detail: cfg.stages[0]?.name});
-    // Always on, whatever the workflow's rules say: an application needs at least 1 establishment deed, and its establishment deed at least 1 stakeholder.
-    const deedsHere = onlyStage && onlyStage !== deedStage ? [] : detail.legal?.deeds || [];
-    const hasEstablishmentDeed = deedsHere.some((d: any) => d.type === 'establishment');
+    // The list rules of Master Data > Business Rules (at least N rows, shares that add up to the total): the Legal ones in the stage where the
+    // deeds are filled in, the others at the final approval.
+    const legalHere = !onlyStage || onlyStage === deedStage;
     const legalStageLabel = deedStage ? stageName(deedStage) : undefined;
-    const stripGenericLegalPlaceholders = () => {
-      for (let i = gaps.length - 1; i >= 0; i--) {
-        if (gaps[i].target === 'LEGAL' && gaps[i].label.startsWith('At least one entry in')) {
-          gaps.splice(i, 1);
-        }
-      }
-    };
-    if (!onlyStage || onlyStage === deedStage) {
-      if (!hasEstablishmentDeed) {
-        stripGenericLegalPlaceholders();
-        gaps.push({
-          target: 'LEGAL',
-          label: NO_DEED_LABEL,
-          detail: ['Add an establishment deed with its stakeholders in the Legal tab', legalStageLabel].filter(Boolean).join(', '),
-        });
-      }
-    }
-    for (const d of deedsHere) {
-      if (!(d.stakeholders || []).length) {
-        // Only the establishment deed must have stakeholders; an amendment deed may have none (its shares are then not checked).
-        if (d.type === 'establishment') {
-          stripGenericLegalPlaceholders();
-          gaps.push({
-            target: 'LEGAL',
-            label: `Establishment deed ${d.deedNumber || ''} requires at least 1 stakeholder`.replace(/\s+/g, ' ').trim(),
-            detail: ['Add at least one shareholder or director in the Legal tab', legalStageLabel].filter(Boolean).join(', '),
-          });
-        }
-        continue;
-      }
-      const total = (d.stakeholders || []).reduce((sum: number, x: any) => sum + Number(x.sharePercentage || 0), 0);
-      if (Math.abs(total - 100) > 0.01)
-        gaps.push({
-          target: 'LEGAL',
-          label: `Shareholding in Deed ${d.deedNumber || ''} must total 100%`,
-          detail: `Currently ${total.toFixed(2)}%`,
-        });
-    }
+    const ruleGaps = listRuleGaps(detail, await loadAttachedRules(this.apps.pool), t => (t === 'LEGAL' ? legalHere : !onlyStage));
+    // a missing row is said by the rule, so the workflow's general "At least one entry in ..." of the Legal sections is not listed as well
+    if (ruleGaps.some(g => g.target === 'LEGAL' && g.operatorCode === 'ROWS_GTE'))
+      for (let i = gaps.length - 1; i >= 0; i--) if (gaps[i].target === 'LEGAL' && gaps[i].label.startsWith('At least one entry in')) gaps.splice(i, 1);
+    for (const g of ruleGaps) gaps.push({...g, detail: [g.detail, g.target === 'LEGAL' ? legalStageLabel : undefined].filter(Boolean).join(', ')});
     const comparisonRequired = rules.some(r => r.section_code === COMPARISON_SECTION && Boolean(r.is_enforceable));
     const paComparisonRequired = rules.some(r => r.section_code === PA_PROFILE.section && Boolean(r.is_enforceable));
     return {gaps, detail, mandatoryCounts: evaluated.counts, deedStage, comparisonRequired, paComparisonRequired};

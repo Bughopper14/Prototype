@@ -6741,3 +6741,19 @@ select.master-rules-filter {
   color: #64748b;
   font-size: 12px;
 }
+
+/* Terms & Conditions: the message under a field is shown whole (it may take two lines) */
+.terms-field-note .input-validation-error {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Business rule dialog: a DATE value with the "Today" choice beside it */
+.master-rule-date-value {display: flex; align-items: center; gap: 10px;}
+.master-rule-date-value > :first-child {flex: 1; min-width: 0;}
+.master-rule-date-value .master-rule-option {flex: none; white-space: nowrap;}
+
+/* Fiscal year header: the rule message beside the year input, not under it */
+.fiscal-year-value {display: flex; align-items: center; gap: 8px;}
+.fiscal-year-value .input-validation-error {margin: 0; white-space: nowrap;}

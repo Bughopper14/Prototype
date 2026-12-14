@@ -44,7 +44,8 @@ export function FiscalYearHeader({
             Fiscal Year:
             <RequiredStar code="FAP-FORM.FINANCIAL-STATEMENTS.FISCAL-YEAR" />
           </span>
-          <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
+          {/* the rule message sits beside the year, so the header keeps its height and the year stays level with its label */}
+          <div className="fiscal-year-value">
             <NumberInput
               fieldKey="fiscalYear"
               aria-label="Fiscal year"

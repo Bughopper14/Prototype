@@ -1,6 +1,6 @@
 /** People on this deed: initials cards, share percentages, and click-through to in-drawer person detail (Flow 1 Step 2 -> Step 3). */
-import {formatFieldDisplayValue, useMasterData} from '@/shared/master-data';
-import {stakeholderFields} from '@liugong/shared';
+import {formatFieldDisplayValue, useMasterData, useTotalLimits} from '@/shared/master-data';
+import {SHARE_FIELD, stakeholderFields} from '@liugong/shared';
 import {Check, ChevronRight} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
 
@@ -20,7 +20,9 @@ export function DeedApprovalShareholders({
   const master = useMasterData();
   const posField = stakeholderFields.find(f => f.key === 'positions');
   const totalPct = holders.reduce((sum, r) => sum + Number(r?.sharePercentage || 0), 0);
-  const isComplete = holders.length > 0 && Math.abs(totalPct - 100) < 0.01;
+  // complete: the shares add up to the total of the Share percentage rule (Master Data > Business Rules)
+  const {exact: shareTotal} = useTotalLimits(SHARE_FIELD);
+  const isComplete = holders.length > 0 && (shareTotal === null || Math.abs(totalPct - shareTotal) < 0.01);
 
   return (
     <section className="deed-drawer-section deed-approval-shareholders">

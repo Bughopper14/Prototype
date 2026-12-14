@@ -11,7 +11,8 @@
 import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
 import {masterDisplayValue, masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
-import {companyNameError, formatCompanyName, label, sanitizeCompanyName} from '@liugong/shared';
+import {COMPANY_NAME_FIELD, fieldRuleError, formatCompanyName, label} from '@liugong/shared';
+import {rulesOf, useAttachedRules} from '@/shared/master-data';
 import {
   ArrowRight,
   Check,
@@ -559,7 +560,9 @@ export function NewApplicationModal({
 
   // Flow 3: Field-level validation
   const companyMissing = kind === 'NEW' && !companyName.trim();
-  const companyInvalidMsg = kind === 'NEW' && !companyMissing ? companyNameError(companyName) : '';
+  // the business rules of the company name field (Master Data > Business Rules)
+  const companyRules = rulesOf(useAttachedRules(), COMPANY_NAME_FIELD);
+  const companyInvalidMsg = kind === 'NEW' && !companyMissing ? fieldRuleError(COMPANY_NAME_FIELD, companyRules, formatCompanyName(companyName.trim())) : '';
   const customerMissing = kind === 'EXISTING' && !customerId;
   const branchMissing = branches.length > 0 && !branchCode;
   const picMissing = !mktPicId;
@@ -671,6 +674,7 @@ export function NewApplicationModal({
                   </span>
                 </label>
                 <input name="companyName"
+                  data-field={COMPANY_NAME_FIELD}
                   ref={companyInputRef}
                   id="na-company-name"
                   type="text"
@@ -679,8 +683,8 @@ export function NewApplicationModal({
                   className={`na-control na-text-input ${submitted && (companyMissing || companyInvalidMsg) ? 'is-invalid' : ''}`}
                   placeholder="e.g. PT Maju Bersama"
                   value={companyName}
-                  onChange={e => setCompanyName(formatCompanyName(sanitizeCompanyName(e.target.value)))}
-                  onBlur={() => setCompanyName(prev => formatCompanyName(sanitizeCompanyName(prev).trim()))}
+                  onChange={e => setCompanyName(formatCompanyName(e.target.value))}
+                  onBlur={() => setCompanyName(prev => formatCompanyName(prev.trim()))}
                 />
                 {submitted && companyMissing && (
                   <span className="na-field-error">Company name is required</span>
