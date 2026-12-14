@@ -177,8 +177,16 @@ export function numberKindError(key: string, value: unknown): string {
   if (!field || value === undefined || value === null) return '';
   // a number (not text) was not typed: it may be a total worked out in the browser (0.1 + 0.2), the database rounds it
   if (typeof value === 'number' && field.kind !== 'DIGITS') {
-    if (!Number.isFinite(value)) return 'Invalid number';
-    return (field.kind === 'INTEGER' || field.kind === 'YEAR') && !Number.isInteger(value) ? 'Must be a whole number' : '';
+    if (!Number.isFinite(value) || Math.abs(value) >= 1e16) return 'Invalid number';
+    if (field.kind === 'INTEGER' || field.kind === 'YEAR') {
+      return Number.isInteger(value) ? '' : 'Must be a whole number';
+    }
+    const places = field.kind === 'AMOUNT' ? 2 : decimalsOf(field);
+    const factor = Math.pow(10, places);
+    if (!Number.isInteger(value) && Math.abs(value * factor - Math.round(value * factor)) > 0.0001) {
+      return `Must be a number with at most ${places} decimals`;
+    }
+    return '';
   }
   const text = String(value).trim();
   if (!text || text === '-') return '';

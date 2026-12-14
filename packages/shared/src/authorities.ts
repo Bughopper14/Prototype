@@ -27,7 +27,7 @@ export const AUTHORITY_CATALOG = [
   },
   {name: 'CRM_ACTIVITY_VIEW', description: 'View the CRM Activity menu (activity audit trail)'},
   {name: 'CRM_MASTER-DATA_QUICK-ADD', description: 'Add new options directly to master data with the + Add option button'},
-  {name: 'CRM_CUSTOMER-PIC_VIEW', description: 'View section 1 (Customer & PIC) of a financing application'},
+  {name: 'CRM_FAP_FORM_VIEW', description: 'View the FAP Form tab of a financing application'},
   {name: 'CRM_LEGAL_VIEW', description: 'View section 2 (Legal & Deeds) of a financing application'},
   {name: 'CRM_STAKEHOLDER_VIEW', description: 'View section 3 (Stakeholders / management structure) of an application'},
   {name: 'CRM_BUSINESS-BANK_VIEW', description: 'View section 4 (Business & Banks / projects and accounts) of an application'},

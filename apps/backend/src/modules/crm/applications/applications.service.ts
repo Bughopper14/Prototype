@@ -1883,6 +1883,7 @@ export class ApplicationsService {
   async submitPaDocument(id: string, actor: Actor) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
+    await assertCanViewApplication(this.db.pool, actor, app);
     const {templates} = await this.approvals.raw(id, app.workflow_freeze_id);
     const docs = await this.documents.read(id);
     const pa = docs.find(d => d.documentCode === PA_DOCUMENT);

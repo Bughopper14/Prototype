@@ -99,7 +99,7 @@ export function FacilityProposedCard() {
           />
         </div>
 
-        <div className="field-group" data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE">
+        <div className="field-group">
           <label className="field-label">
             Nilai Pembiayaan / Financing Value
             <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE" />

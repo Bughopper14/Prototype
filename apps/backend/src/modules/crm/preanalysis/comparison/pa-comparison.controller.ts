@@ -43,7 +43,7 @@ export class PaComparisonController {
   /** "Submit Pre-analysis Document" for a workflow without an approval for it: closes the review of the current signed file. */
   @Post('applications/:id/pre-analysis-document/submit')
   async submit(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
+    requireAuthority(req.actor, 'CRM_WORKFLOW_SUBMIT');
     return {success: true, application: await this.applications.submitPaDocument(req.params.id, req.actor)};
   }
 }

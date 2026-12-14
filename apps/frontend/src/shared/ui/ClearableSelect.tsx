@@ -117,16 +117,23 @@ export function ClearableSelect({
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
     };
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as Node | null;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     const onScroll = (e: Event) => {
       if (menuRef.current && (e.target === menuRef.current || menuRef.current.contains(e.target as Node))) return;
       updateMenuPosition();
     };
     const onResize = () => updateMenuPosition();
     document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('focusin', onFocusIn, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
@@ -176,6 +183,10 @@ export function ClearableSelect({
         }}
         onKeyDown={e => {
           if (disabled) return;
+          if (e.key === 'Tab') {
+            if (open) setOpen(false);
+            return;
+          }
           if ((e.key === 'Backspace' || e.key === 'Delete') && value !== '') {
             e.preventDefault();
             clearSelection();

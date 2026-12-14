@@ -108,23 +108,15 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
           />
         ) : (
           <>
-            {(tab === 0 || tab === 4) && (
+            {tab === 0 && (
               <section className="panel form-panel">
                 <div className="panel-head">
                   <div>
-                    <h2>{tabs[tab]}</h2>
-                    <p>
-                      {
-                        (
-                          {
-                            0: 'Company profile, FAP physical form, and application details',
-                          } as Record<number, string>
-                        )[tab]
-                      }
-                    </p>
+                    <h2>{tabs[0]}</h2>
+                    <p>Company profile, FAP physical form, and application details</p>
                   </div>
                   <div className="legal-panel-head-actions">
-                    {!(tab === 0 ? state.canEditCustomerPic || canEdit || state.canProposal : canFinance) && (
+                    {!(state.canEditCustomerPic || canEdit || state.canProposal) && (
                       <span className="subtle-chip">
                         <ShieldCheck size={14} />
                         Read only

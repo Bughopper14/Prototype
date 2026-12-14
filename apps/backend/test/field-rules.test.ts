@@ -476,3 +476,16 @@ test('a deed is submitted without code checks of its type, people or names: thos
   assert.doesNotThrow(() => assertDeedSubmittable({...deed, stakeholders: []}, actor, 1));
   assert.doesNotThrow(() => assertDeedSubmittable(deed, actor, 1));
 });
+
+test('Indonesian comma decimals, dot-grouped numbers, and Date objects in business rules', () => {
+  const pct = {valueType: 'NUMBER', operatorCode: 'LTE', value: '100'} as const;
+  assert.equal(passesRule(pct, '10,5'), true);
+  assert.equal(passesRule(pct, '105,5'), false);
+  const aboveZero = {valueType: 'NUMBER', operatorCode: 'GT', value: '0'} as const;
+  assert.equal(passesRule(aboveZero, '1.500.000'), true);
+  assert.equal(passesRule(aboveZero, '-100,5'), false);
+  assert.equal(passesRule(aboveZero, null), true);
+  const minDate = {valueType: 'DATE', operatorCode: 'GTE', value: '1900-01-01'} as const;
+  assert.equal(passesRule(minDate, new Date(2020, 0, 15)), true);
+  assert.equal(passesRule(minDate, new Date(1890, 5, 1)), false);
+});

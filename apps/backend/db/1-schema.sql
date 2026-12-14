@@ -2790,7 +2790,6 @@ CREATE TABLE IF NOT EXISTS `users_users` (
   `updated_at` timestamp(3) NULL DEFAULT NULL,
   `created_by` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `updated_by` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `session_timeout_minutes` int DEFAULT '15',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_users_username` (`username`),
   KEY `idx_users_dept` (`dept_id`),

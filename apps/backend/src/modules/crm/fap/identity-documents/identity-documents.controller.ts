@@ -488,8 +488,21 @@ export class IdentityDocumentsController {
     requireAuthority(req.actor, 'CRM_STAKEHOLDER_VIEW', 'CRM_LEGAL_VIEW', 'CRM_STAKEHOLDER_EDIT');
     const type = req.params.docType.toLowerCase();
     if (!IDENTITY_TYPES.includes(type)) throw new Problem(404, 'Invalid doc type');
+    const appNumber = await this.identities.applicationNumberOf(req.params.stakeholderId);
+    const assertAppVisible = async (appNo: string) => {
+      const [appRows] = await this.db.pool.execute<any[]>(
+        `SELECT id, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`,
+        [appNo],
+      );
+      if (appRows[0]) await assertCanViewApplication(this.db.pool, req.actor, appRows[0]);
+    };
+    if (appNumber) await assertAppVisible(appNumber);
     const file = await this.identities.latestFile(req.params.stakeholderId, type);
     if (!file) throw new Problem(404, 'No document of this type has been saved for the stakeholder.');
+    if (!appNumber) {
+      const folder = file.storagePath.split('/')[0];
+      if (folder) await assertAppVisible(folder);
+    }
     const documentPath = `documents/${file.storagePath}`;
     return {status: 'success', data: {file_name: file.fileName, fileName: file.fileName, fileUrl: `/documents/${file.storagePath}`, filePath: documentPath, document_path: documentPath}};
   }

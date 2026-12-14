@@ -395,6 +395,13 @@ export const noRuleReason = (code: string) => FIELD_KINDS[fieldKind(code)].noRul
 const RULE_NUMBER: NumberField = {kind: 'DECIMAL'};
 
 const isoDate = (raw: unknown): string | null => {
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return null;
+    const y = raw.getFullYear();
+    const m = String(raw.getMonth() + 1).padStart(2, '0');
+    const d = String(raw.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
   const m = String(raw ?? '')
     .trim()
     .match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -487,14 +494,19 @@ export function businessRuleError(type: unknown, operatorCode: unknown, raw: unk
  * null when there is nothing to compare (empty, a list, or not readable as the type).
  */
 export function readRuleValue(type: RuleValueType, raw: unknown): Compared | null {
-  if (raw === undefined || raw === null || typeof raw === 'boolean' || typeof raw === 'object') return null;
+  if (raw === undefined || raw === null || typeof raw === 'boolean' || (typeof raw === 'object' && !(raw instanceof Date))) return null;
   if (type === 'NUMBER') {
-    const text = String(raw).trim().replace(/,/g, '');
-    if (!text) return null;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+    if (raw instanceof Date) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    const text = /^-?\d+(\.\d+)?$/.test(trimmed) ? trimmed : cleanPastedNumber(RULE_NUMBER, trimmed);
+    if (!text || text === '-') return null;
     const n = Number(text);
     return Number.isFinite(n) ? n : null;
   }
   if (type === 'DATE') return isoDate(raw);
+  if (raw instanceof Date) return null;
   if (type === 'FILE') return String(raw).trim().toUpperCase() || null;
   const text = String(raw)
     .replace(/<[^>]*>/g, ' ')

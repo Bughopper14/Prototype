@@ -30,8 +30,8 @@ export async function findUser(login: string, byId = false) {
 export async function createUser(body: any, bootstrap = false) {
   const result = await exec(
     `INSERT INTO ${USER_TABLES.users}
-      (username, password_hash, full_name, position, dept_id, email, phone, is_active, is_admin, session_timeout_minutes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (username, password_hash, full_name, position, dept_id, email, phone, is_active, is_admin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       body.username,
       await hashPassword(body.password),
@@ -42,7 +42,6 @@ export async function createUser(body: any, bootstrap = false) {
       body.phone || null,
       body.is_active === undefined ? 1 : body.is_active ? 1 : 0,
       bootstrap || body.is_admin ? 1 : 0,
-      body.session_timeout_minutes ?? 60,
     ],
   );
   if (bootstrap) {

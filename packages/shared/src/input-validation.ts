@@ -1,4 +1,4 @@
-import {numberField, numberKindError, numberKeysOf} from './field-types';
+import {numberField, numberKindError} from './field-types';
 export function businessToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Bangkok',
@@ -17,10 +17,6 @@ const historicalDateKeys = new Set([
   'applicationDate',
   'nibDate',
 ]);
-// which keys are years, whole numbers or money comes from the one list in field-types.ts
-const yearKeys = new Set(numberKeysOf('YEAR'));
-const integerKeys = new Set(numberKeysOf('INTEGER'));
-const moneyKeys = new Set(numberKeysOf('AMOUNT'));
 const names: Record<string, string> = {
   deedDate: 'Deed Date',
   ministerialDecreeDate: 'Ministerial Decree Date',
@@ -213,13 +209,10 @@ export function fieldInputError(key: string, value: any): string {
   if (dateError) return dateError;
   const nf = numberField(key);
   if (nf && nf.kind !== 'DIGITS') {
+    const kindErr = numberKindError(key, value);
+    if (kindErr) return kindErr;
     const number = Number(text);
     if (!Number.isFinite(number) || Math.abs(number) >= 1e16) return 'Invalid number';
-    if ((yearKeys.has(key) || integerKeys.has(key)) && !Number.isInteger(number))
-      return 'Must be a whole number';
-    if (moneyKeys.has(key) && !/^[-]?\d{1,16}(\.\d{1,2})?$/.test(text)) return 'Max 2 decimal places';
-    if (!Number.isInteger(number) && Math.abs(number * 100 - Math.round(number * 100)) > 0.0001)
-      return 'Max 2 decimal places';
   }
   if (
     ['email', 'companyEmail', 'picEmail'].includes(key) &&
