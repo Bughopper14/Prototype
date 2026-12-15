@@ -28,6 +28,8 @@ export function PaDiffActions() {
   const steps: any[] = section ? (state !== 'NONE' && state !== 'REOPENED' && round ? round.steps : asked) : checklistApproval?.steps || [];
   const approved = steps.filter(s => s.status === 'APPROVED').length;
   const nextRound = (round?.roundNo || 1) + 1;
+  // the server refuses a signed file that no longer matches the form
+  const outOfDate = comparison?.needsRerun ? 'The form was changed after this file was uploaded. Upload the newly signed Pre-analysis first.' : undefined;
   const blockedReason: string | undefined = section?.blockedReason || (!section && !plain ? checklistApproval?.blockedReason : undefined) || undefined;
 
   const [title, color, detail] = plain
@@ -104,8 +106,8 @@ export function PaDiffActions() {
             type="button"
             className="doc-inspect-btn doc-inspect-btn--primary"
             style={{flex: 'none'}}
-            disabled={busy || reading || !!blockedReason}
-            title={reading ? 'Wait for the scan to finish' : blockedReason}
+            disabled={busy || reading || !!blockedReason || !!outOfDate}
+            title={reading ? 'Wait for the scan to finish' : blockedReason || outOfDate}
             onClick={() => setConfirming(true)}
           >
             <Send size={13} />

@@ -1,7 +1,7 @@
 import express, {type ErrorRequestHandler, type RequestHandler} from 'express';
 import multer from 'multer';
 import {Problem} from '../domain';
-import {sendError, sessionBody, toProblem} from './problem';
+import {hiddenCause, sendError, sessionBody, toProblem} from './problem';
 import {WRITE_METHODS, type HttpRequest} from './api-request';
 import {SESSION_COOKIE, authenticate, readCookie, sessionCookie} from './session-port';
 import {ready} from '../ready';
@@ -94,8 +94,8 @@ export const bodyParserErrors: ErrorRequestHandler = (error, _req, res, next) =>
   // a multipart body the parser cannot read (broken headers, cut off, no boundary) is the client's fault
   else if (/^(Malformed part header|Unexpected end of form|Multipart: |Unexpected end of multipart|Malformed urlencoded)/i.test(String(error?.message ?? ''))) problem = new Problem(400, 'The upload is not a valid multipart request');
   const {status, body} = toProblem(problem);
-  // the request log line says why the request failed (this answer does not pass the error filter)
-  res.locals.logMessage = String(body.message ?? '');
+  // the request log line says why the request failed (this answer does not pass the error filter), with the parser's own error behind a general answer
+  res.locals.logMessage = String(body.message ?? '') + (status < 500 ? hiddenCause(error) : '');
   res.locals.logError = problem;
   sendError(res, status, body);
 };

@@ -671,7 +671,8 @@ export function SubmitStageDialog() {
     g => g.target === 'FAP_FORM' || g.target === 'PRE_ANALYSIS' || g.target === 'LEGAL',
   );
   const hasAnyGaps = gaps.length > 0;
-  const hasOnlyDocGaps = hasAnyGaps && modalGaps.length === 0;
+  // a comparison that is not up to date has its own message: the general line is only for other missing documents (known once the check answered)
+  const hasOnlyDocGaps = !checking && modalGaps.length === 0 && gaps.some(g => !notices.some(n => n.label === g.label));
 
   return (
     <Modal
@@ -705,12 +706,6 @@ export function SubmitStageDialog() {
             </ul>
           </div>
 
-          {notices.map(n => (
-            <div key={n.label} role="alert" style={{padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 12.5, color: '#991b1b'}}>
-              <strong>{n.label} is not up to date.</strong> {n.detail}
-            </div>
-          ))}
-
           <div>
             <label htmlFor="r1-submit-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
               Note to approvers <span style={{fontWeight: 500, color: '#64748b'}}>(optional)</span>
@@ -723,6 +718,12 @@ export function SubmitStageDialog() {
               placeholder="e.g. Deed amendment will follow next week"
             />
           </div>
+
+          {notices.map(n => (
+            <div key={n.label} role="alert" style={{padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 12.5, color: '#991b1b'}}>
+              <strong>{n.label} is not up to date.</strong> {n.detail}
+            </div>
+          ))}
 
           {modalGaps.length > 0 ? (
             <GapList

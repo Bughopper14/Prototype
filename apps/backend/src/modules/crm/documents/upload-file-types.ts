@@ -11,10 +11,6 @@ import {CRM} from '../../../core/db/crm-tables';
 type FileRule = Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>;
 type Cache = {byDocument: Map<string, FileRule[]>; knownCodes: Set<string>; at: number};
 
-/** Optional fallback when a document type has no active FILE business rule attached: FALLBACK_DOCUMENT_FILETYPE in apps/backend/.env. */
-const RAW_ENV_FALLBACK = (process.env.FALLBACK_DOCUMENT_FILETYPE ?? '').trim();
-const ENV_FALLBACK_TYPES = RAW_ENV_FALLBACK ? parseDocumentFileTypes(RAW_ENV_FALLBACK) : [];
-
 const MAX_AGE_MS = 30_000;
 let cache: Cache | null = null;
 let loading: Promise<Cache> | null = null;
@@ -66,6 +62,5 @@ async function current(pool: Pool): Promise<Cache> {
 export async function allowedUploadTypes(pool: Pool, documentCode?: string | null): Promise<string[]> {
   const c = await current(pool);
   const resolved = normalizeUploadDocumentCode(documentCode, c.knownCodes);
-  const allowed = uploadFileTypes((resolved && c.byDocument.get(resolved)) || []);
-  return allowed.length ? allowed : ENV_FALLBACK_TYPES;
+  return uploadFileTypes((resolved && c.byDocument.get(resolved)) || []);
 }

@@ -1,7 +1,6 @@
 import {Injectable, Logger} from '@nestjs/common';
 import {screenOfForm} from '@liugong/shared';
 import {CrmDatabase} from '../../../../core/db/crm-database';
-import {CRM} from '../../../../core/db/crm-tables';
 import {userId} from '../../../../core/db/user-id';
 import {Problem, ensure} from '../../../../core/domain';
 import {htmlToPlain} from '../../../../core/domain/normalize';
@@ -204,7 +203,7 @@ export class PaComparisonService {
         lap(preExtracted ? 'read reused' : 'read done');
         // the review of this file was closed while the scan ran: the decision stands
         const closed = await this.ocr.read(id, file.id);
-        if (closed && FINAL_PA_COMPARISON.includes(closed.status)) return {...(await this.complete(closed, file)), isCurrent};
+        if (closed && FINAL_PA_COMPARISON.includes(closed.status)) return {...(await this.complete(closed, file)), isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'pa', actor)};
         // a file uploaded before the freeze existed is frozen now
         if (!(await this.freezes.formOf(file.id)) && !(await this.freezeForUpload(id, actor, file.id))) return null;
         const made = (await this.frozen(file.id))!;
@@ -221,7 +220,8 @@ export class PaComparisonService {
         }
         await this.logScan(id, file, rows, rescan, actor);
         await this.notifyRead(id, actor, true);
-        return {...(await this.complete(await this.ocr.read(id, file.id), file)), isCurrent};
+        // a re-scan compares with the same frozen form again: a form changed since the upload is still out of date
+        return {...(await this.complete(await this.ocr.read(id, file.id), file)), isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'pa', actor)};
       } catch (err) {
         await this.notifyRead(id, actor, false);
         if (err instanceof Problem) throw err;
@@ -274,7 +274,7 @@ export class PaComparisonService {
 
   /**
    * The comparison of a signed Pre-analysis file (the current file unless `fileId` is given): `processing` while the reader runs, null when the file
-   * was never compared. `isCurrent` is false for an earlier file (history, read only). `needsRerun`: the form changed after the file was frozen.
+   * was never compared. `isCurrent` is false for an earlier file (history, read only). `needsRerun`: what is compared changed in the form after the file was uploaded.
    */
   async get(id: string, actor?: Actor, fileId?: string) {
     const {file, current: currentFile} = await this.paFile(id, fileId);
@@ -285,12 +285,9 @@ export class PaComparisonService {
       return {...(stored ? await this.complete(stored, file) : {hasDifferences: false, diffs: [], notedDiffs: [], matched: [], systemValues: {}, documentValues: {}, remarks: '', notReadCount: 0, pages: null}), status: 'processing', isCurrent, needsRerun: false};
     if (!stored) return null;
     const full = await this.complete(stored, file);
-    if (!isCurrent || FINAL_PA_COMPARISON.includes(stored.status)) return {...full, isCurrent, needsRerun: false};
-    const detail: any = await this.applications.detail(id, actor);
-    if (detail.paComparisonLocked) return {...full, isCurrent, needsRerun: false};
-    const [changed] = await this.db.pool.query<any[]>(`SELECT COALESCE(updated_at,created_at) AS at FROM ${CRM.preanalysisForms} WHERE application_id=?`, [id]);
-    const formAt = changed[0]?.at;
-    return {...full, isCurrent, needsRerun: !!formAt && new Date(formAt).getTime() > new Date(full.frozenAt ?? stored.comparedAt).getTime()};
+    if (!isCurrent) return {...full, isCurrent, needsRerun: false};
+    // also after the file was submitted, the same check as the Submit tab
+    return {...full, isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'pa', actor)};
   }
 
   async saveRemarks(id: string, remarks: string, actor: Actor) {

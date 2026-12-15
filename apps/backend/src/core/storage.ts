@@ -15,14 +15,13 @@ function backendDir(): string {
 
 const resolveFromBackend = (p: string) => (path.isAbsolute(p) ? p : path.resolve(backendDir(), p));
 
-/** Storage root: STORAGE_ROOT (relative to the backend folder, or absolute such as a NAS mount), default ./storage/crm/documents. */
+/** Storage root: STORAGE_ROOT (relative to the backend folder, or absolute such as a NAS mount), default ./storage/documents. */
 function storageRoot() {
   if (process.env.STORAGE_ROOT) {
     return resolveFromBackend(process.env.STORAGE_ROOT);
   }
   const base = backendDir();
   const candidates = [
-    path.resolve(base, './storage/crm/documents'),
     path.resolve(base, './storage/documents'),
     path.resolve(base, '../../storage/documents'),
   ];
@@ -97,14 +96,13 @@ function moduleOf(moduleName: string): string {
   return mod;
 }
 
-/** Temp folder for the scans OCR read: STORAGE_TEMP, default ./storage/crm/temp. Nothing is deleted from it automatically (housekeeping is manual, once a year). */
+/** Temp folder for the scans OCR read: STORAGE_TEMP, default ./storage/temp. Nothing is deleted from it automatically (housekeeping is manual, once a year). */
 function storageTemp() {
   if (process.env.STORAGE_TEMP) {
     return resolveFromBackend(process.env.STORAGE_TEMP);
   }
   const base = backendDir();
   const candidates = [
-    path.resolve(base, './storage/crm/temp'),
     path.resolve(base, './storage/temp'),
     path.resolve(base, '../../storage/temp'),
   ];

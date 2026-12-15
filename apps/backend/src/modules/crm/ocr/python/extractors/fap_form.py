@@ -96,24 +96,18 @@ def _main_fields(cells: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
-# the fields printed on page 2 of the FAP (Facility Proposed and its terms)
+# the main fields printed on page 2
 PAGE_2_FIELDS = ("financingValue", "financingMethod", "applicationSource", "currency", "interestRate", "tenorMonths", "paymentMethod",
                  "facilityPurpose", "downPaymentValue", "securityDeposit")
 
 
-def _without_missing_pages(aligned: Optional[Tuple[Dict[str, Any], int]]) -> Optional[Tuple[Dict[str, Any], int]]:
-    """A page of the FAP that is not in the file is not read: its fields are left out and listed in `unread` (shown as Not read,
-    never as a blank paper value), and `missingPages` names the page."""
+def _blank_missing_fields(aligned: Optional[Tuple[Dict[str, Any], int]]) -> Optional[Tuple[Dict[str, Any], int]]:
+    """The main fields of page 2 read as empty when page 2 is not in the file (a photo of page 1 only)."""
     if aligned is None:
         return None
     out, pages = aligned
-    found = out.pop("alignedPages", [1, 2])
-    if 2 in found:
-        return out, pages
-    for key in PAGE_2_FIELDS:
-        out[key] = None
-    out["unread"] = [f"fap-cell-{SHEET_CELL.get(key, key)}" for key in PAGE_2_FIELDS]
-    out["missingPages"] = [2]
+    if 2 not in out.pop("alignedPages", [1, 2]):
+        out.update({key: "" for key in PAGE_2_FIELDS})
     return out, pages
 
 
@@ -127,7 +121,7 @@ def extract_fap(path: Optional[Path], data: Optional[bytes] = None, filename: st
         sys.stderr.write(f"[fap-cells] failed: {scrub_paths(error)}\n")
         read = None
     if read is None:
-        return _without_missing_pages(extract_fap_aligned(path, data=data, filename=filename))
+        return _blank_missing_fields(extract_fap_aligned(path, data=data, filename=filename))
     out = _main_fields(read["cells"])
     unread = read["unread"]
     if read["scanned"]:

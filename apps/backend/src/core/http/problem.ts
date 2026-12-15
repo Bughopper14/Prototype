@@ -3,6 +3,7 @@ import type {Response} from 'express';
 import {ERROR_CODE_OF_STATUS, type ErrorCode} from '@liugong/shared';
 import {z} from 'zod';
 import {Problem} from '../domain';
+import {whereThrown} from '../logging/app-logger';
 
 /** Thrown by SessionGuard; answered with 401 + a cleared session cookie (see ProblemFilter). */
 export class SessionRequired extends Error {
@@ -64,6 +65,21 @@ export function toProblem(error: any): {status: number; body: Record<string, unk
     message = 'An unexpected server error occurred';
   }
   return {status, body: errorBody({statusCode: status, message, code: code ?? (missing ? 'INCOMPLETE' : undefined), errors, missing})};
+}
+
+/**
+ * For the request log line of a 4xx answer: the real error behind it when the answer text is not that error's own message
+ * (a MySQL refusal, a file system error, a body the parser could not read), as "[cause: Error (ER_DUP_ENTRY): Duplicate
+ * entry ... at LegalRepository.save legal.repository.ts:412]". A Problem, an HttpException and a validation failure already
+ * say their reason in the answer: nothing is added. A 5xx is written with its full stack by the request logger.
+ */
+export function hiddenCause(error: unknown): string {
+  if (!(error instanceof Error) || error instanceof Problem || error instanceof HttpException || error instanceof z.ZodError) return '';
+  const e = error as Error & {code?: unknown; sqlMessage?: unknown};
+  const code = e.code ? ` (${String(e.code)})` : '';
+  const text = String(e.sqlMessage || e.message || '').replace(/\s+/g, ' ').slice(0, 500);
+  const where = whereThrown(e);
+  return ` [cause: ${e.name}${code}: ${text}${where === 'unknown place' ? '' : ` at ${where}`}]`;
 }
 
 /**

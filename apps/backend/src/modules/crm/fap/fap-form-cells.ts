@@ -10,7 +10,6 @@ import type {FapDiff} from './fap-diff';
 
 /** Marks a stored comparison made with the cell-by-cell comparison (older comparisons never read these cells). */
 export const SHEET_MARKER = '_sheet';
-export const NOT_READ = 'Not read';
 
 export type SheetKind = 'text' | 'check' | 'number' | 'year' | 'company' | 'deed';
 export type SheetField = {
@@ -202,14 +201,17 @@ const NORMAL: Record<SheetKind, (v: string) => string> = {
   },
 };
 
-/** One comparison per cell. A cell the reader could not locate is reported as "Not read", never as a match. */
+/**
+ * One comparison per cell. A cell the reader could not locate (also of a page that is not in the file) counts as empty on the document, the same
+ * as the Pre-analysis: a difference when the system has a value, left out when the system is empty too.
+ */
 export function computeSheetFields(fields: SheetField[], cells: Record<string, string>, unread: string[]): FapDiff[] {
   const missing = new Set(unread);
   const out: FapDiff[] = [];
   for (const f of fields) {
     const base = {field: f.key, label: f.label, section: f.section};
     if (missing.has(f.key)) {
-      out.push({...base, oldValue: f.value, newValue: NOT_READ, matched: false});
+      if (NORMAL[f.kind](f.value)) out.push({...base, oldValue: f.value, newValue: '', matched: false});
       continue;
     }
     const read = cells[f.key];

@@ -1597,13 +1597,9 @@ export class ApplicationsService {
   }
 
   /**
-   * With no approval on the Document Comparison nor on the FAP document, the signed file is only submitted: nobody decides on it. Null when the
-   * workflow has one of those approvals (or no FAP document). Submitted = the review of the current file is closed (by this button or by the
-   * submit of the FAP stage); a new file starts not submitted.
-   */
-  /**
    * With no approval on a comparison document (nor on its comparison section) the signed file is only submitted: nobody decides on it.
-   * Null when the workflow has an approval for it. Submitted = the review of the current file is closed; a rejection of the stage opens it again.
+   * Null when the workflow has an approval for it. Submitted = the review of the current file is closed (by its button or by the submit of the stage); a new file starts not submitted, and a
+   * rejection of the stage opens it again.
    */
   private async comparisonSubmitState(
     profile: ComparisonProfile,
@@ -1673,6 +1669,7 @@ export class ApplicationsService {
     ensure(state.hasFile, isPa ? 'Upload the signed Pre-analysis document first.' : 'Upload the signed FAP document first.', 422);
     ensure(state.hasReview, 'The scan of this file is not ready yet. Try again in a moment, or run Re-scan OCR.', 422);
     ensure(!state.submitted, 'This file is already submitted.', 409, undefined, 'LOCKED');
+    await this.assertSignedFileUpToDate(id, profile, actor);
     if (isPa) {
       const file = doc!.files.find((f: any) => f.isCurrent) || doc!.files[doc!.files.length - 1];
       await this.paOcr.close(id, file.id, undefined, by(actor));
@@ -2537,6 +2534,7 @@ export class ApplicationsService {
     ensure(row, 'Document not found', 404);
     this.assertStageOpen(await this.detailOr404(id, actor), row.stageCode);
     ensure(row.fileCount > 0, 'Upload the document before asking for its approval.', 422);
+    await this.assertSignedFileUpToDate(id, comparisonProfileOfDocument(row.documentCode), actor);
     let pending: AppStep[] = [];
     await this.db.transaction(async conn => {
       pending = (await this.approvals.startScope(conn, {id, workflowFreezeId: app.workflow_freeze_id}, {type: 'DOCUMENT', checklistId, stageCode: row.stageCode, documentCode: row.documentCode}, actor)).pending;
@@ -2591,6 +2589,7 @@ export class ApplicationsService {
       const docRow = await this.documents.checklistRow(this.db.pool, id, profile.document);
       const docInfo = docRow ? await this.documents.approvalRow(id, docRow.id) : null;
       ensure(docInfo && docInfo.fileCount > 0, `Upload the signed ${profile.documentName} document before submitting for approval.`, 422);
+      await this.assertSignedFileUpToDate(id, profile, actor);
     }
     let pending: AppStep[] = [];
     await this.db.transaction(async conn => {
@@ -2754,7 +2753,32 @@ export class ApplicationsService {
     }
   }
 
-  /** What would stop the final approval right now: the same list the last Approve refuses with. */
+  /**
+   * Is the current signed file of this comparison out of date with the form? The same check as the Submit tab, for the Document Comparison tab. Only while
+   * the stage of the form is open: submitting the stage can still fill the FAP number, which is no reason to ask for a new file.
+   */
+  async signedFileOutOfDate(id: string, key: ComparisonProfile['key'], actor?: Actor): Promise<boolean> {
+    const profile = COMPARISON_PROFILES.find(p => p.key === key)!;
+    const app = await this.apps.get(id);
+    if (!app) return false;
+    const stage = (await this.config.load(app.workflow_freeze_id)).stages.find(s => screenOfForm(s.formCode) === profile.screen);
+    if (!stage) return false;
+    const progress = (await this.apps.stageProgress(id)).find((p: any) => p.stage_code === stage.code);
+    if (progress?.is_locked || progress?.completed_at) return false;
+    return (await this.comparisonStaleGaps(id, stage.formCode, stage.code, actor)).length > 0;
+  }
+
+  /** A signed file that no longer matches the form is not submitted: a newly signed one is uploaded first. Nothing to check for other documents. */
+  private async assertSignedFileUpToDate(id: string, profile: ComparisonProfile | undefined, actor: Actor) {
+    if (!profile) return;
+    const name = profile.documentName;
+    ensure(
+      !(await this.signedFileOutOfDate(id, profile.key, actor)),
+      `The ${name} form was changed after the signed ${name} was uploaded. Upload the newly signed ${name} before submitting it.`,
+      422,
+    );
+  }
+
   /**
    * One person's Approve or Reject on a step. Anyone holding the step's authority may decide (the service checks); a reject needs
    * remarks and opens the failed stage / group again for a resubmit. The approval that would finish the whole application is
