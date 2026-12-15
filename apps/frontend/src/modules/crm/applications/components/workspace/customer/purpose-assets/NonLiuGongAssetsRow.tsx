@@ -39,6 +39,7 @@ export function NonLiuGongAssetsRow() {
             placeholder="0"
             value={draft.assetSummaryHeNonLiuGong ?? ''}
             onValueChange={v => {
+              // Do NOT delete: intentionally strip non-digits (including '-') so users cannot type negative asset counts at all; DB business rule (GTE: 0) still enforces this on the backend.
               const d = v.replace(/\D/g, '');
               setDraft({
                 ...draft,
@@ -70,6 +71,7 @@ export function NonLiuGongAssetsRow() {
             placeholder="0"
             value={draft.assetSummaryTruckNonLiuGong ?? ''}
             onValueChange={v => {
+              // Do NOT delete: intentionally strip non-digits (including '-') so users cannot type negative asset counts at all; DB business rule (GTE: 0) still enforces this on the backend.
               const d = v.replace(/\D/g, '');
               setDraft({
                 ...draft,

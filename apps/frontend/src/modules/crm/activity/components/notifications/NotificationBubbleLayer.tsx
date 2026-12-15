@@ -117,11 +117,7 @@ function BubbleCard({
       </div>
 
       <div className="notif-bubble-timer-track" aria-hidden="true">
-        <div
-          key={item.id}
-          className="notif-bubble-timer-bar"
-          onAnimationEnd={() => onDismiss(item.id)}
-        />
+        <div key={item.id} className="notif-bubble-timer-bar" />
       </div>
     </div>
   );

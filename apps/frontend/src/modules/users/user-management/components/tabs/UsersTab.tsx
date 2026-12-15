@@ -1,7 +1,6 @@
 /** Users: list, create, edit, permissions, session timeout and force logout. */
 import {PermissionsDialog} from '@/modules/users/user-management/components/forms/PermissionsDialog';
 import {UserForm} from '@/modules/users/user-management/components/forms/UserForm';
-import {AssignDepartmentDialog} from '@/modules/users/user-management/components/forms/AssignDepartmentDialog';
 import {call} from '@/modules/users/user-management/lib/um-api';
 import {SectionHead} from '@/modules/users/user-management/components/ui/SectionHead';
 import {AddButton} from '@/modules/users/user-management/components/ui/AddButton';
@@ -95,7 +94,7 @@ export function UsersTab({
               <th>Full Name</th>
               <th>Email</th>
               <th>Position</th>
-              <th>Department</th>
+              <th style={{textAlign: 'center'}}>Department</th>
               <th>Role (Portal)</th>
               <th style={{minWidth: 250}}>Actions</th>
             </tr>
@@ -122,8 +121,8 @@ export function UsersTab({
                 <td>
                   <span className="badge-position">{u.position || 'Staff'}</span>
                 </td>
-                <td>
-                  <div style={{display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap'}}>
+                <td style={{textAlign: 'center'}}>
+                  <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap'}}>
                     {u.department_name ? (
                       <span
                         className="badge-position"
@@ -154,46 +153,6 @@ export function UsersTab({
                         <i className="fas fa-exclamation-circle" /> Unassigned
                       </span>
                     )}
-
-                    <button
-                      type="button"
-                      title={
-                        u.department_name
-                          ? `Transfer ${u.full_name || u.username} from ${u.department_name} to another department`
-                          : `Assign ${u.full_name || u.username} to department`
-                      }
-                      style={{
-                        border: '1px solid #cbd5e1',
-                        background: '#ffffff',
-                        color: '#002c5f',
-                        borderRadius: '4px',
-                        padding: '2px 6px',
-                        cursor: 'pointer',
-                        fontSize: '0.75rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 3,
-                        fontWeight: 700,
-                        transition: 'all 0.15s',
-                      }}
-                      onClick={() =>
-                        setDialog(
-                          <AssignDepartmentDialog
-                            title={`Transfer ${u.full_name || u.username} to Another Department`}
-                            users={data.users}
-                            departments={data.departments}
-                            initialUserId={u.id}
-                            onSave={payload =>
-                              act(() => call('/departments/assign-user', 'PUT', payload))
-                            }
-                            onClose={() => setDialog(null)}
-                          />,
-                        )
-                      }
-                    >
-                      <i className="fas fa-exchange-alt" style={{fontSize: '0.7rem', color: '#ff9900'}} />
-                      <span>Transfer</span>
-                    </button>
                   </div>
                 </td>
                 <td>

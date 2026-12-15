@@ -1205,6 +1205,7 @@ export default function InboxPage() {
                                         {doc.blockManualUpload && renderFormRedirectButton(selectedApp.id, doc)}
                                       </div>
                                     </div>
+                                    <UploadError message={uploadErrors[doc.id]} />
                                   </div>
                                 );
                               })}

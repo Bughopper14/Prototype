@@ -231,6 +231,7 @@ export function ApprovalDecisionDialog() {
   const requested = (a.documentChecks || []).filter((d: any) => d.source === 'ADDED');
 
   const close = () => {
+    if (busy) return;
     setGaps([]);
     setError('');
     setDecision(null);
@@ -335,7 +336,7 @@ export function ApprovalDecisionDialog() {
             <h3>{modalTitle}</h3>
             <p>{modalSubtitle}</p>
           </div>
-          <button type="button" className="r1-icon-btn" onClick={close} aria-label="Close">
+          <button type="button" className="r1-icon-btn" onClick={close} disabled={busy} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -557,7 +558,7 @@ export function ApprovalDecisionDialog() {
         </div>
 
         <div className="r1-modal-foot">
-          <button type="button" className="r1-btn-outline" onClick={close}>
+          <button type="button" className="r1-btn-outline" onClick={close} disabled={busy}>
             Cancel
           </button>
           <button
@@ -631,6 +632,7 @@ export function SubmitStageDialog() {
     : 'Approvers are notified according to the configured stage workflow.';
 
   const close = () => {
+    if (busy) return;
     setGaps([]);
     setModalError('');
     setSubmitStageCode(null);
@@ -689,7 +691,7 @@ export function SubmitStageDialog() {
               {a.customer?.companyName || 'Application'} ({a.applicationNumber || a.id})
             </p>
           </div>
-          <button type="button" className="r1-icon-btn" onClick={close} aria-label="Close">
+          <button type="button" className="r1-icon-btn" onClick={close} disabled={busy} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -781,7 +783,7 @@ export function SubmitStageDialog() {
         </div>
 
         <div className="r1-modal-foot">
-          <button type="button" className="r1-btn-outline" onClick={close}>
+          <button type="button" className="r1-btn-outline" onClick={close} disabled={busy}>
             Cancel
           </button>
           <button
