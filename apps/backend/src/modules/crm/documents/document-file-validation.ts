@@ -190,7 +190,7 @@ export function validateUploadedDocumentFile(
 } {
   const name = file.originalname || 'The file';
   if (!allowedTypes.length) {
-    throw new Problem(422, `${name}: no file-type business rule is set for this document type. Set one in Master Data, Document Rules.`);
+    throw new Problem(422, `Unable to upload ${name}. Please contact the IT team.`);
   }
   const detectedType = detectValidUploadType(file, allowedTypes);
   if (!detectedType) {

@@ -164,7 +164,7 @@ test('file type rules: value, code, text and which types an upload takes', async
   const mb = 1024 * 1024;
   assert.equal(
     uploadFileError({name: 'scan.pdf', size: 10, type: 'application/pdf'}, [], 20 * mb),
-    'scan.pdf: no file-type business rule is set for this document type. Set one in Master Data, Document Rules.',
+    'Unable to upload scan.pdf. Please contact the IT team.',
   );
   assert.equal(uploadFileError({name: 'scan.pdf', size: 25.3 * mb, type: 'application/pdf'}, ['PDF'], 20 * mb), 'scan.pdf is 25.3 MB. The limit is 20 MB.');
   assert.equal(uploadFileError({name: 'a.zip', size: 10, type: 'application/zip'}, ['PDF', 'PNG', 'JPEG'], 20 * mb), 'a.zip: file type ZIP is not allowed. Accepted files: PDF, PNG or JPG/JPEG.');

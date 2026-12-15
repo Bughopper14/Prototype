@@ -302,7 +302,7 @@ export function uploadFileError(
   }
   const allowed = normalizeDocumentFileTypes(allowedTypes);
   if (!allowed.length) {
-    return `${name}: no file-type business rule is set for this document type. Set one in Master Data, Document Rules.`;
+    return `Unable to upload ${name}. Please contact the IT team.`;
   }
   const detected = detectDocumentFileType(file.name, file.type);
   if (!detected || !allowed.includes(detected)) {

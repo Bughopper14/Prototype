@@ -139,7 +139,7 @@ export class PreAnalysisService {
       if (!match) continue; // not a file payload: leave what is stored
       const declared = detectDocumentFileType(null, match[1]);
       const allowed = await allowedUploadTypes(this.db.pool, UPLOAD_DOCUMENT.QA_DOCUMENT);
-      ensure(allowed.length > 0, 'No file-type business rule is set for the QA document. Set one in Master Data, Document Rules.', 422);
+      ensure(allowed.length > 0, 'Unable to upload the QA document. Please contact the IT team.', 422);
       const typeError = `This file type is not accepted here. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
       ensure(declared && allowed.includes(declared), typeError, 422);
       const tooBig = `The file is larger than the ${formatMegabytes(MAX_UPLOAD_BYTES)} limit.`;
