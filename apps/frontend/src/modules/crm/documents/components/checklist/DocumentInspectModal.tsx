@@ -4,7 +4,7 @@ import {ReopenedDetails} from '@/modules/crm/applications/components/workspace/R
 import {documentApproval, fileSteps, keptApproved, openedAgain, reopenCauses, stageTitle} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {SubmitApprovalConfirmModal} from '@/modules/crm/documents/components/checklist/SubmitApprovalConfirmModal';
 import {downloadChecklistZip} from '@/modules/crm/documents/lib/download-zip';
-import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
+import {formatBytes} from '@/shared/lib/format';
 import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/modules/crm/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
@@ -375,7 +375,7 @@ export function DocumentInspectModal({
           ) : (
             <>
               <div className="doc-inspect-file-name">{f.fileName}</div>
-              <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
+              <div className="doc-inspect-file-size">{formatBytes(f.fileSize, {style: 'units', placeholder: '—'})}</div>
             </>
           )}
           <div style={{marginTop: 3}}>
@@ -631,7 +631,7 @@ export function DocumentInspectModal({
                       </span>
                       <div style={{minWidth: 0, flex: 1}}>
                         <div className="doc-inspect-file-name">{f.fileName}</div>
-                        <div className="doc-inspect-file-size">{formatBytes(f.fileSize)}</div>
+                        <div className="doc-inspect-file-size">{formatBytes(f.fileSize, {style: 'units', placeholder: '—'})}</div>
                         <div style={{marginTop: 3}}>
                           <span
                             style={{
@@ -789,7 +789,7 @@ export function DocumentInspectModal({
                     </div>
                   )}
                   <div className="doc-inspect-meta-sub">
-                    {isPdf ? 'PDF document' : isImage ? 'Image' : `${activeBadge.label} file`}, {formatBytes(activeFile.fileSize)}
+                    {isPdf ? 'PDF document' : isImage ? 'Image' : `${activeBadge.label} file`}, {formatBytes(activeFile.fileSize, {style: 'units', placeholder: '—'})}
                   </div>
                   {(activeFile.uploadedBy || activeFile.createdAt) && (
                     <div className="doc-inspect-meta-sub">

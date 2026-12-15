@@ -57,7 +57,6 @@ export interface SystemNotificationItem {
   checklistId?: string | null;
   stepId?: string | null;
   levelNo?: number | null;
-  isLiveAction?: boolean;
   title: string;
   message: string;
   priority?: 'high' | 'normal';

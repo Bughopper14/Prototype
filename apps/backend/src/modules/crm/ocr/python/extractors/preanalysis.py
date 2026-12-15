@@ -909,9 +909,9 @@ def clean(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 elif k:
                     c.label = match_label(c.text)[1]  # "No. : 014/PREANA/..." or "Customer / Project PT Bumi ...": the label goes, the value stays
                     if c.words:  # text layer: cut whole words (a word is never part label, part value there)
-                        left = k
-                        while c.words and left > 0:
-                            left -= len(norm(c.words[0][0]))
+                        count = k
+                        while c.words and count > 0:
+                            count -= len(norm(c.words[0][0]))
                             c.words = c.words[1:]
                         c.text = " ".join(w[0] for w in c.words)
                         if c.words:

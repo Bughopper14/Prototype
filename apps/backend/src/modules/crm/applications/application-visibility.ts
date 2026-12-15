@@ -2,13 +2,10 @@ import type {Pool} from 'mysql2/promise';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem} from '../../../core/domain';
 import type {Actor} from '../../../core/http/session-port';
+import {actorHasAuthority} from '../../users/auth/session';
 
 export const APPLICATION_ADMIN_VIEW_AUTHORITY = 'CRM_APPLICATION_VIEW_ALL';
 export const APPLICATION_VIEW_AUTHORITIES = ['CRM_APPLICATION_VIEW', APPLICATION_ADMIN_VIEW_AUTHORITY] as const;
-
-export function actorHasAuthority(actor: Actor | undefined | null, authorityName: string): boolean {
-  return Boolean(actor?.authorities?.includes(authorityName));
-}
 
 export type VisibleApplicationRow = {
   id: string;

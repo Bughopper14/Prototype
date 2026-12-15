@@ -1,13 +1,7 @@
 import type {useMasterData} from '@/shared/master-data';
+import {formatDate} from '@/shared/lib/format';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-export function formatShortDate(raw: any): string {
-  if (!raw) return '—';
-  const d = new Date(raw);
-  if (isNaN(d.getTime())) return '—';
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
+export const formatShortDate = (raw: any): string => formatDate(raw, {placeholder: '—'});
 
 export function formatNpwpDisplay(raw?: string | null): string {
   const s = String(raw || '').trim();

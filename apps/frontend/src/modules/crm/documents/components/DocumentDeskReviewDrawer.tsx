@@ -12,7 +12,7 @@ import {
 } from '@/modules/crm/applications/components/workspace/approval-shared';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
-import {formatBytes} from '@/modules/crm/documents/lib/checklist/format-bytes';
+import {formatBytes} from '@/shared/lib/format';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
@@ -584,7 +584,7 @@ export function DocumentDeskReviewDrawer({
                             </div>
                             <div style={{display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0}}>
                               {f.fileSize ? (
-                                <span style={{fontSize: 12, color: '#64748b'}}>{formatBytes(f.fileSize)}</span>
+                                <span style={{fontSize: 12, color: '#64748b'}}>{formatBytes(f.fileSize, {style: 'units', placeholder: '—'})}</span>
                               ) : null}
                               {inspectRow && (
                                 <button

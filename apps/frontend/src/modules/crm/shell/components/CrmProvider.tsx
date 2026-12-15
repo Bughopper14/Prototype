@@ -406,7 +406,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   const openNotification = useCallback(
     (item: SystemNotificationItem) => {
-      if (isNotificationUnread(item) && !item.isLiveAction) {
+      if (isNotificationUnread(item)) {
         void markNotificationRead(item.id);
       } else {
         dismissBubble(item.id);

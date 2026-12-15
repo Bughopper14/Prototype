@@ -6,7 +6,6 @@ import {
   ABSOLUTE_LIFETIME_MINUTES,
   sessionCookie,
   readCookie,
-  withActor,
   setAuthenticator,
   type Actor,
   type SessionCheck,
@@ -290,5 +289,5 @@ export function requireCrmAccess(actor: Actor | null | undefined) {
 
 // The HTTP layer in core/ knows only the port (core/http/session-port.ts); this is the implementation behind it.
 // Everything that used to be defined here is re-exported so the module imports stay as they are.
-export {SESSION_COOKIE, sessionCookie, readCookie, withActor, type Actor, type SessionCheck};
+export {SESSION_COOKIE, sessionCookie, readCookie, type Actor, type SessionCheck};
 setAuthenticator(authenticate);

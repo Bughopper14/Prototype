@@ -25,7 +25,7 @@ export function NotificationCard({
   const clock = formatNotificationClock(item.createdAt);
 
   const handleOpen = () => {
-    if (isUnread && !item.isLiveAction) onMarkRead(item.id);
+    if (isUnread) onMarkRead(item.id);
     if (item.applicationId) onOpen(item);
   };
 

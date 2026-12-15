@@ -1427,6 +1427,34 @@
   display: flex;
 }
 
+@media (max-width: 1320px) {
+  .app-date-dropdown-popover {
+    left: auto;
+    right: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-date-dropdown-popover {
+    left: 0;
+    right: auto;
+    width: min(650px, calc(100vw - 32px));
+    overflow: hidden;
+  }
+  .app-date-popover-body {
+    flex-direction: column;
+    max-height: 75vh;
+    overflow-y: auto;
+  }
+  .app-date-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #f1f5f9;
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+  }
+}
+
 .app-date-sidebar {
   width: 140px;
   border-right: 1px solid #f1f5f9;
