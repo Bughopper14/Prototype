@@ -65,7 +65,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     setSelectedArchiveIdx,
     tabs,
     canEdit,
-    canFinance,
     applicationActivities,
     handleOpenSectionFromActivity,
   } = state;

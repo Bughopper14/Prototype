@@ -1,7 +1,6 @@
 import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
-import {exec, many, one} from '../../../core/db/query';
-import {hashPassword} from '../auth/password';
+import {many, one} from '../../../core/db/query';
 
 export async function getAuthoritiesForActor(
   _role: string,
@@ -25,33 +24,6 @@ export async function findUser(login: string, byId = false) {
     `SELECT * FROM ${USER_TABLES.users} WHERE ${byId ? 'id = ?' : 'username = ? OR email = ?'} LIMIT 1`,
     byId ? [login] : [login, login],
   );
-}
-
-export async function createUser(body: any, bootstrap = false) {
-  const result = await exec(
-    `INSERT INTO ${USER_TABLES.users}
-      (username, password_hash, full_name, position, dept_id, email, phone, is_active, is_admin)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      body.username,
-      await hashPassword(body.password),
-      body.full_name || body.username,
-      body.position || null,
-      body.dept_id ? Number(body.dept_id) : null,
-      body.email || null,
-      body.phone || null,
-      body.is_active === undefined ? 1 : body.is_active ? 1 : 0,
-      bootstrap || body.is_admin ? 1 : 0,
-    ],
-  );
-  if (bootstrap) {
-    await exec(
-      `INSERT IGNORE INTO ${USER_TABLES.user_app_roles} (user_id, app_id, role_id)
-       SELECT ?, r.app_id, r.id FROM ${USER_TABLES.roles} r WHERE r.role_name = 'Super Admin'`,
-      [result.insertId],
-    );
-  }
-  return result.insertId;
 }
 
 export async function syncCrmUser(input: {

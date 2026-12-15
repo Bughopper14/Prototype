@@ -1,7 +1,10 @@
 /**
- * The file types an upload can be. Which ones are allowed is a business rule (value type FILE, Master Data > Business Rules): the rule of
- * the upload's form field, else DEFAULT_UPLOAD_FILE_TYPES of the backend .env (DEFAULT_DOCUMENT_FILE_TYPES below when that is empty).
+ * The file types an upload can be. Which ones are allowed is controlled strictly by FILE business rules
+ * (Master Data > Business Rules & Document Rules / Document Types, with `OTHER` for custom typed documents).
+ * Without a FILE rule on the document type, uploads are refused until a rule is attached.
  */
+export const OTHER_DOCUMENT_CODE = 'OTHER';
+
 export const DOCUMENT_FILE_TYPE_OPTIONS = [
   {key: 'PDF', label: 'PDF', exts: ['.pdf'], mimes: ['application/pdf']},
   {key: 'PNG', label: 'PNG', exts: ['.png'], mimes: ['image/png']},
@@ -61,9 +64,6 @@ export const KNOWN_DOCUMENT_FILE_TYPES: readonly FileTypeOption[] = [
 ];
 
 export type DocumentFileTypeKey = string;
-
-/** The file types an upload takes when its form field has no file-type rule and the backend .env has no DEFAULT_UPLOAD_FILE_TYPES. */
-export const DEFAULT_DOCUMENT_FILE_TYPES: string[] = ['PDF'];
 
 /** The largest file an upload may be when the backend .env has no MAX_UPLOAD_FILE_MB. */
 export const DEFAULT_MAX_UPLOAD_MB = 20;
@@ -181,18 +181,18 @@ export function parseDocumentFileTypes(input?: string | readonly string[] | null
   });
 }
 
-/** Like parseDocumentFileTypes, but DEFAULT_DOCUMENT_FILE_TYPES when the list is empty. */
+/** Normalizes a comma-separated list or an array into canonical unique keys ([] when empty). */
 export function normalizeDocumentFileTypes(input?: string | readonly string[] | null): string[] {
-  const keys = parseDocumentFileTypes(input);
-  return keys.length ? keys : [...DEFAULT_DOCUMENT_FILE_TYPES];
+  return parseDocumentFileTypes(input);
 }
 
 /** The name people read for a type key: JPEG is "JPG/JPEG". */
 export const documentFileTypeLabel = (key: string) => OPTION_BY_KEY.get(key)?.label ?? key;
 
-/** Human-readable list, e.g. "PDF, PNG, JPG/JPEG or DOCX". */
+/** Human-readable list, e.g. "PDF, PNG, JPG/JPEG or DOCX" (or "none configured" when empty). */
 export function formatDocumentFileTypes(input?: string | readonly string[] | null): string {
   const keys = normalizeDocumentFileTypes(input).map(documentFileTypeLabel);
+  if (!keys.length) return 'none configured';
   if (keys.length === 1) return keys[0];
   if (keys.length === 2) return `${keys[0]} or ${keys[1]}`;
   return `${keys.slice(0, -1).join(', ')} or ${keys[keys.length - 1]}`;
@@ -301,6 +301,9 @@ export function uploadFileError(
     return `${name} is ${formatMegabytes(Number(file.size))}. The limit is ${formatMegabytes(maxBytes)}.`;
   }
   const allowed = normalizeDocumentFileTypes(allowedTypes);
+  if (!allowed.length) {
+    return `${name}: no file-type business rule is set for this document type. Set one in Master Data, Document Rules.`;
+  }
   const detected = detectDocumentFileType(file.name, file.type);
   if (!detected || !allowed.includes(detected)) {
     const shown = detected ? documentFileTypeLabel(detected) : String(file.name || '').match(/\.([a-z0-9]+)$/i)?.[1]?.toUpperCase();

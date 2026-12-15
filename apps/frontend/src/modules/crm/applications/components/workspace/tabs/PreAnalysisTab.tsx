@@ -35,8 +35,6 @@ export function PreAnalysisTab() {
           onChange={setPreAnalysisDraft}
           onApplicationChange={onChange}
           customer={draft.customer}
-          pic={draft.pic}
-          profile={draft}
           // the server records what the save changed (Activity tab); the activity lists only read it again
           onSaved={() => {
             window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));

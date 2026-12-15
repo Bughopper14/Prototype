@@ -299,7 +299,6 @@ export function FapFocusDocumentView({
               customer={a.customer}
               profile={a.profile || a}
               pic={a.pic}
-              isComparison={true}
               hideToolbar={true}
               diffSide="system"
               diffs={activeDiffs}
@@ -382,7 +381,6 @@ export function FapFocusDocumentView({
             ) : (
               <FapSheetPreview
                 data={ocrFapData}
-                isComparison={true}
                 hideToolbar={true}
                 diffSide="ocr"
                 diffs={activeDiffs}

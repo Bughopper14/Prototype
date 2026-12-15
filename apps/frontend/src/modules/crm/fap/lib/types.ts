@@ -49,8 +49,6 @@ export interface FapSheetPreviewProps {
   pic?: any;
   stakeholders?: any[];
   projects?: any[];
-  compact?: boolean;
-  readOnly?: boolean;
   activeSection?: string | null;
   activeField?: string | null;
   syncTick?: number;
@@ -58,10 +56,7 @@ export interface FapSheetPreviewProps {
   onPreviewCellClick?: (fieldKey: string, sectionId?: string, extraMeta?: any) => void;
   onPrint?: () => void | Promise<void>;
   hideToolbar?: boolean;
-  isComparison?: boolean;
   diffs?: any[];
   diffSide?: 'system' | 'ocr';
-  onDiffClick?: (field: string) => void;
   externalZoom?: number;
-  onZoomChange?: (z: number) => void;
 }

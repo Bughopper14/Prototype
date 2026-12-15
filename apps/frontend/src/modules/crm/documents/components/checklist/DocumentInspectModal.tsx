@@ -8,6 +8,7 @@ import {formatBytes} from '@/shared/lib/format';
 import {stakeholderDeedGroups, type StakeholderFileEntry} from '@/modules/crm/documents/lib/checklist/stakeholder-files';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {api} from '@/shared/lib/api';
+import {UploadError} from '@/shared/ui/UploadError';
 import {
   Check,
   CheckSquare,
@@ -50,6 +51,7 @@ export function DocumentInspectModal({
   onClose,
   onUpload,
   onDelete,
+  error,
   deletingFileId,
   onRequestApproval,
   onDownloadAll,
@@ -67,6 +69,8 @@ export function DocumentInspectModal({
   onClose: () => void;
   onUpload?: (code: string, chkId?: string, replaceFileId?: string) => void;
   onDelete?: (fileId: string, code: string) => void;
+  /** Why the last upload or action on this document failed (the message on the page is behind this dialog). */
+  error?: string | null;
   deletingFileId?: string | null;
   /** Resolves to false when the request failed: the dialog then stays open. */
   onRequestApproval?: (row: ChecklistRow) => Promise<boolean | void> | void;
@@ -519,6 +523,7 @@ export function DocumentInspectModal({
               actionLabel={!kept ? waitingFor || recorded?.inheritedFrom?.label || row.name : undefined}
             />
           )}
+          <UploadError message={error} style={{marginTop: 0}} />
         </div>
 
         {/* 3-Pane Body */}

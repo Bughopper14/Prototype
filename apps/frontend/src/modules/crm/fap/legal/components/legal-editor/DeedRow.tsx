@@ -151,6 +151,8 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
         action: 'SUBMIT',
         revision: x.approval?.revision || 1,
       });
+      // the rows are drawn from the draft: without this the deed keeps reading Draft (and its old revision) until a reload
+      if (updated?.legal) onChange(updated.legal);
       onApplicationUpdated?.(updated);
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
     } catch (err: any) {

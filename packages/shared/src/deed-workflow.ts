@@ -293,7 +293,11 @@ export function isStakeholderFieldEmpty(key: string, rawVal: unknown): boolean {
   return false;
 }
 
+/** The deed's own file as a form field (FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-FILE). Its value is the file linked to the deed (documentId). */
+export const DEED_FILE_FIELD = {key: 'deedFile', code: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-FILE', label: 'Deed File'} as const;
+
 function isDeedFieldEmpty(key: string, deed: any): boolean {
+  if (key === DEED_FILE_FIELD.key) return !(deed?.documentId || deed?.approval?.documentId);
   if (key === 'type') return !['establishment', 'amendment'].includes(String(deed?.type || '').toLowerCase());
   if (key === 'remarkCategoryIds') {
     const ids = Array.isArray(deed?.remarkCategoryIds) ? deed.remarkCategoryIds.filter(Boolean) : [];
@@ -313,6 +317,7 @@ const DEED_FIELD_ORDER: {key: string; label: string}[] = [
   ...legalDeedFields.map(f => ({key: f.key, label: f.label})),
   {key: 'remarkCategoryIds', label: 'Remarks Categories'},
   {key: 'remarks', label: 'Remarks'},
+  {key: DEED_FILE_FIELD.key, label: DEED_FILE_FIELD.label},
 ];
 
 /** Evaluates workflow-mandatory Deed (LEGAL-DEEDS-AMENDMENTS) and Stakeholder (SHAREHOLDERS-MANAGEMENT) fields for a single deed. */

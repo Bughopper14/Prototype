@@ -14,6 +14,7 @@ import {
   noRuleReason,
   normalizeRuleValue,
   ruleValueType,
+  type AttachedDocumentRule,
   type AttachedRule,
   type BusinessRule,
   type FieldKind,
@@ -44,6 +45,16 @@ export type RuleField = {
   /** How the field is filled in; FIELD_KINDS[kind].noRule says why some kinds take no rules. */
   kind: FieldKind;
   /** Codes of the rules on this field (the link table uses the rule code as its foreign key). */
+  ruleCodes: string[];
+};
+
+export type RuleDocument = {
+  code: string;
+  name: string;
+  title: string;
+  defaultSection: string | null;
+  description: string | null;
+  isOther: boolean;
   ruleCodes: string[];
 };
 
@@ -141,7 +152,9 @@ export class BusinessRulesRepository {
 
   async list(): Promise<BusinessRuleRow[]> {
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label, (SELECT COUNT(*) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.business_rule_code=br.code) AS used_by
+      `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label,
+              ((SELECT COUNT(*) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.business_rule_code=br.code) +
+               (SELECT COUNT(*) FROM ${CRM.masterDocumentTypeBusinessRules} d WHERE d.business_rule_code=br.code)) AS used_by
        FROM ${CRM.masterBusinessRules} br
        LEFT JOIN ${CRM.masterFormFields} cf ON cf.code=br.compare_field_code
        LEFT JOIN ${CRM.masterFormFields} cd ON cd.code=br.condition_field_code
@@ -214,7 +227,9 @@ export class BusinessRulesRepository {
 
   private async byId(id: string, conn?: PoolConnection): Promise<BusinessRuleRow> {
     const [rows] = await (conn ?? this.db.pool).query<any[]>(
-      `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label, (SELECT COUNT(*) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.business_rule_code=br.code) AS used_by
+      `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label,
+              ((SELECT COUNT(*) FROM ${CRM.masterFormFieldBusinessRules} l WHERE l.business_rule_code=br.code) +
+               (SELECT COUNT(*) FROM ${CRM.masterDocumentTypeBusinessRules} d WHERE d.business_rule_code=br.code)) AS used_by
        FROM ${CRM.masterBusinessRules} br LEFT JOIN ${CRM.masterFormFields} cf ON cf.code=br.compare_field_code
        LEFT JOIN ${CRM.masterFormFields} cd ON cd.code=br.condition_field_code WHERE br.id=?`,
       [id],
@@ -283,7 +298,7 @@ export class BusinessRulesRepository {
         sumFieldCodes: input?.sumFieldCodes !== undefined ? input.sumFieldCodes : current.sumFieldCodes,
         name: current.name, // the name is set when the rule is created (the code is made from it) and cannot be changed
       });
-      ensure(c.valueType === current.valueType || current.usedBy === 0, `The type cannot change while ${current.usedBy} field(s) use this rule.`, 409, 'valueType');
+      ensure(c.valueType === current.valueType || current.usedBy === 0, `The type cannot change while ${current.usedBy} field(s) or document type(s) use this rule.`, 409, 'valueType');
       const active = input?.isActive === undefined ? current.isActive : !!input.isActive;
       await this.ensureCompareField(conn, c);
       await this.ensureNotDuplicate(conn, c, id);
@@ -315,10 +330,10 @@ export class BusinessRulesRepository {
       await conn.query(`INSERT INTO ${CRM.masterBusinessRuleSumFields} (id, business_rule_code, form_field_code, sort_order, created_by) VALUES (?,?,?,?,?)`, [crypto.randomUUID(), ruleCode, f, i, by]);
   }
 
-  /** Deletes a rule no field uses; a rule in use can only be switched off. */
+  /** Deletes a rule no field or document type uses; a rule in use can only be switched off. */
   async remove(id: string): Promise<void> {
     const current = await this.byId(id);
-    ensure(current.usedBy === 0, `This rule is used by ${current.usedBy} field(s). Remove it from those fields first, or switch it off.`, 409);
+    ensure(current.usedBy === 0, `This rule is used by ${current.usedBy} field(s) or document type(s). Remove it from them first, or switch it off.`, 409);
     await this.db.pool.query(`DELETE FROM ${CRM.masterBusinessRules} WHERE id=?`, [id]);
     dropUploadFileTypes();
   }
@@ -358,5 +373,81 @@ export class BusinessRulesRepository {
 
   attached(): Promise<AttachedRule[]> {
     return loadAttachedRules(this.db.pool);
+  }
+
+  /** Every document type (including OTHER for custom typed documents) with its attached FILE business rule codes. */
+  async documents(): Promise<RuleDocument[]> {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT d.code, d.name, d.title, d.default_section, d.description,
+              (SELECT GROUP_CONCAT(l.business_rule_code ORDER BY l.created_at SEPARATOR '\n') FROM ${CRM.masterDocumentTypeBusinessRules} l WHERE l.document_code=d.code) AS rule_codes
+       FROM ${CRM.masterDocumentTypes} d
+       ORDER BY CASE WHEN d.code='OTHER' THEN 1 ELSE 0 END, d.sort_order, d.created_at, d.id`,
+    );
+    return rows.map(r => ({
+      code: String(r.code),
+      name: String(r.name),
+      title: String(r.title || r.name),
+      defaultSection: r.default_section ?? null,
+      description: r.description ?? null,
+      isOther: String(r.code).toUpperCase() === 'OTHER',
+      ruleCodes: r.rule_codes ? String(r.rule_codes).split('\n').filter(Boolean) : [],
+    }));
+  }
+
+  /** Replaces the FILE business rules of one document type (used by both Document Rules and Document Types drawer). */
+  async setDocumentRules(documentCode: string, ruleCodes: unknown, by: number | null, conn?: PoolConnection): Promise<RuleDocument> {
+    ensure(Array.isArray(ruleCodes) && ruleCodes.every(x => typeof x === 'string'), 'ruleCodes must be a list of rule codes');
+    const code = String(documentCode || '').trim().toUpperCase();
+    const ids = [...new Set((ruleCodes as string[]).map(x => x.trim()).filter(Boolean))];
+    await this.db.within(conn, async c => {
+      const [docs] = await c.query<any[]>(`SELECT code FROM ${CRM.masterDocumentTypes} WHERE code=?`, [code]);
+      ensure(docs[0], 'Document type not found', 404);
+      const [had] = await c.query<any[]>(`SELECT business_rule_code FROM ${CRM.masterDocumentTypeBusinessRules} WHERE document_code=?`, [code]);
+      const already = new Set(had.map(r => r.business_rule_code));
+      if (ids.length) {
+        const [rules] = await c.query<any[]>(`SELECT code, value_type, is_active FROM ${CRM.masterBusinessRules} WHERE code IN (?)`, [ids]);
+        ensure(rules.length === ids.length, 'A business rule was not found (it may have been deleted). Reload the page.', 404);
+        for (const r of rules) {
+          ensure(r.value_type === 'FILE', `${r.code} is a ${String(r.value_type).toLowerCase()} rule; document types take file type rules only.`, 422);
+          ensure(r.is_active || already.has(r.code), `${r.code} is switched off.`, 422);
+        }
+      }
+      await c.query(
+        `DELETE FROM ${CRM.masterDocumentTypeBusinessRules} WHERE document_code=?${ids.length ? ' AND business_rule_code NOT IN (?)' : ''}`,
+        ids.length ? [code, ids] : [code],
+      );
+      for (const id of ids.filter(x => !already.has(x))) {
+        await c.query(
+          `INSERT INTO ${CRM.masterDocumentTypeBusinessRules} (id, document_code, business_rule_code, created_by) VALUES (?,?,?,?)`,
+          [crypto.randomUUID(), code, id, by],
+        );
+      }
+    });
+    dropUploadFileTypes();
+    if (conn) {
+      return {code, name: code, title: code, defaultSection: null, description: null, isOther: code === 'OTHER', ruleCodes: ids};
+    }
+    return (await this.documents()).find(d => d.code === code)!;
+  }
+
+  /** Active FILE rules attached to document types, flat: what the upload screens and dropzones use. */
+  async attachedDocuments(): Promise<AttachedDocumentRule[]> {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT d.code AS document_code, d.name AS document_name,
+              br.code, br.name AS rule_name, br.value_type, br.operator_code, br.value
+       FROM ${CRM.masterDocumentTypeBusinessRules} l
+       JOIN ${CRM.masterBusinessRules} br ON br.code=l.business_rule_code AND br.is_active=1 AND br.value_type='FILE'
+       JOIN ${CRM.masterDocumentTypes} d ON d.code=l.document_code
+       ORDER BY d.code, br.code`,
+    );
+    return rows.map(r => ({
+      documentCode: String(r.document_code),
+      documentName: String(r.document_name),
+      code: String(r.code),
+      name: r.rule_name ?? null,
+      valueType: r.value_type,
+      operatorCode: String(r.operator_code),
+      value: String(r.value),
+    }));
   }
 }

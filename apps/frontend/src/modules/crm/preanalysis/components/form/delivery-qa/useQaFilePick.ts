@@ -2,13 +2,13 @@
  * upload size limit. A refused file gives `error`, shown in red right under the upload (no toast). */
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {useUploadRules} from '@/shared/master-data';
-import {UPLOAD_FIELD} from '@liugong/shared';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {useState} from 'react';
 
 export function useQaFilePick() {
   const {setData, scrollToPreviewElement} = usePreAnalysisContext();
   const [error, setError] = useState('');
-  const upload = useUploadRules(UPLOAD_FIELD.QA_DOCUMENT);
+  const upload = useUploadRules(UPLOAD_DOCUMENT.QA_DOCUMENT);
 
   const pick = (file?: File | null) => {
     if (!file) return;

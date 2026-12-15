@@ -7,7 +7,7 @@ export interface MasterCategoryDef {
   sectionTitle: string;
   subtitle: string;
   groupKey?: string;
-  special?: 'equipment' | 'location' | 'master-approval' | 'business-rules' | 'form-field-rules' | 'document-mapping';
+  special?: 'equipment' | 'location' | 'master-approval' | 'business-rules' | 'form-field-rules' | 'document-rules' | 'document-mapping';
   levelCount?: number;
   requiresAuthority?: string;
   searchKeywords?: string;
@@ -384,6 +384,18 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             subtitle:
               'Which business rules each form field checks. A field can have several rules and a value must pass all of them; only rules of the same type as the field can be added.',
             searchKeywords: 'form field business rule validation attach',
+          },
+          {
+            id: 'document-rules',
+            slug: 'document-rules',
+            special: 'document-rules',
+            title: 'Document Rules',
+            singular: 'document rule',
+            sectionId: 'business-rules',
+            sectionTitle: 'Business Rules',
+            subtitle:
+              'Which file-type business rules each document type (and Others for custom typed documents) accepts on upload.',
+            searchKeywords: 'document type file type pdf png jpeg xlsx others custom upload business rule',
           },
         ],
       },

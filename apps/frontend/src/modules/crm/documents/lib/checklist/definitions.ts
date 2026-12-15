@@ -18,9 +18,11 @@ export interface MasterDocDef {
   stageName: string;
 }
 
-/** Document types from Master Data (crm_master_document_types), in their configured order. */
+/** Document types from Master Data (crm_master_document_types), in their configured order (excluding the OTHER rule bucket). */
 export function documentDefinitions(master: MasterCatalog): MasterDocDef[] {
-  return (master.documents || []).map(x => ({
+  return (master.documents || [])
+    .filter(x => x.value !== 'OTHER')
+    .map(x => ({
       code: x.value,
       name: x.name,
       title: x.title || x.name,

@@ -10,6 +10,8 @@ export function ChecklistTable({
   application,
   uploadingCode,
   uploadErrors,
+  actionError,
+  onClearActionError,
   deletingFileId,
   onUpload,
   onDelete,
@@ -22,6 +24,9 @@ export function ChecklistTable({
   uploadingCode: string | null;
   /** Upload refusals by row (chkId, else code). */
   uploadErrors?: Record<string, string>;
+  /** Why the last delete, download or approval request failed: also shown inside the open document view, which covers the page. */
+  actionError?: string;
+  onClearActionError?: () => void;
   deletingFileId: string | null;
   onUpload: (code: string, chkId?: string, replaceFileId?: string) => void;
   onDelete: (fileId: string, code: string) => void;
@@ -56,6 +61,7 @@ export function ChecklistTable({
       isUploading={uploadingCode === (row.chkId || row.code)}
       uploadError={uploadErrors?.[row.chkId || row.code]}
       onInspect={(r, options) => {
+        onClearActionError?.();
         setInspectHistory(!!options?.history);
         setInspectingRowKey(r.chkId || `${r.stage}_${r.code}`);
       }}
@@ -195,6 +201,7 @@ export function ChecklistTable({
           onClose={() => setInspectingRowKey(null)}
           onUpload={onUpload}
           onDelete={onDelete}
+          error={uploadErrors?.[inspectingRow.chkId || inspectingRow.code] || actionError}
           deletingFileId={deletingFileId}
           onRequestApproval={onRequestApproval}
           onDownloadAll={onDownloadAll}

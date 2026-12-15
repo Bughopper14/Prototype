@@ -14,21 +14,6 @@ export const IDENTITY_TYPES = Object.keys(IDENTITY_FILE_PREFIX);
 export class IdentityDocumentsRepository {
   constructor(private readonly db: CrmDatabase) {}
 
-  /** The id of the application with this number (not deleted), or null. */
-  async applicationIdOfNumber(applicationNumber: string): Promise<string | null> {
-    const [rows] = await this.db.pool.execute<any[]>(
-      `SELECT id FROM ${CRM.applications} WHERE application_number = ? AND deleted_at IS NULL LIMIT 1`,
-      [applicationNumber],
-    );
-    return rows[0]?.id ?? null;
-  }
-
-  /** The number of the application with this id, or null when there is none (deleted ones included, as before). */
-  async applicationNumberOfId(applicationId: string): Promise<string | null> {
-    const [rows] = await this.db.pool.execute<any[]>(`SELECT application_number FROM ${CRM.applications} WHERE id = ? LIMIT 1`, [applicationId]);
-    return rows[0]?.application_number ?? null;
-  }
-
   /** The frozen workflow of an application (not deleted), or null. Runs on the connection of the caller's transaction. */
   async workflowFreezeIdOf(conn: Conn, applicationId: string): Promise<string | null> {
     const [[app]] = await conn.execute<any[]>(`SELECT workflow_freeze_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`, [applicationId]);

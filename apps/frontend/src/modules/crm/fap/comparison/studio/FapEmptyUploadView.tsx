@@ -4,12 +4,12 @@ import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
 import {useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
-import {UPLOAD_FIELD} from '@liugong/shared';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 
 export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
   const {a, busy, canUpload: mayUpload, activeItem, handleFileUpload, uploadError} = useDocumentsStudioContext();
   // the file-type rule of the signed FAP field (else the default rule) and the size limit
-  const {accept: acceptAttr, hint: acceptLabel} = useUploadRules(UPLOAD_FIELD.SIGNED_FAP);
+  const {accept: acceptAttr, hint: acceptLabel} = useUploadRules(UPLOAD_DOCUMENT.SIGNED_FAP);
   // nothing is added to the signed FAP once the FAP form is locked
   const canUpload = mayUpload && !activeItem?.chk?.addLocked;
   const [dragging, setDragging] = useState(false);

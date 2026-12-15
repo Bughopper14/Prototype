@@ -4,7 +4,6 @@ import {Plus, Trash2} from 'lucide-react';
 import {useId, type ChangeEvent, type CSSProperties, type FocusEventHandler, type MouseEventHandler} from 'react';
 import {DateInput} from '@/shared/ui/DateInput';
 import {NumberInput} from '@/shared/ui/NumberInput';
-import {TextInput} from '@/shared/ui/TextInput';
 import type {NumberField} from '@liugong/shared';
 
 const WHOLE_NUMBER: NumberField = {kind: 'INTEGER'};

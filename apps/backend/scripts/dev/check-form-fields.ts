@@ -32,7 +32,7 @@ const EXTRA_IN_MASTER: Record<string, string[]> = {
   [S.FAP_SEGMENTATION]: ['industrySegment', 'businessRole'],
   [S.FAP_BANKS]: ['referenceComments'],
   [S.FAP_FINANCIAL]: ['financialAudited', 'fiscalYear'],
-  [S.FAP_DEEDS]: ['type', 'remarkCategoryIds', 'remarks'],
+  [S.FAP_DEEDS]: ['type', 'remarkCategoryIds', 'remarks', 'deedFile'],
 };
 
 async function main() {

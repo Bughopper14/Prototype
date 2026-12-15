@@ -1,10 +1,20 @@
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanManageMasterData';
 import {api} from '@/shared/lib/api';
-import {MasterItemDialog, currentMasterData, locationGroups, saveCatalog, saveMasterItem, setMasterData} from '@/shared/master-data';
 import {
+  MasterItemDialog,
+  currentMasterData,
+  locationGroups,
+  refreshAttachedDocumentRules,
+  saveCatalog,
+  saveMasterItem,
+  setMasterData,
+} from '@/shared/master-data';
+import {
+  describeRule,
   masterGroups,
   sortableMasterGroups,
+  type BusinessRule,
   type MasterCatalog,
   type MasterItem,
 } from '@liugong/shared';
@@ -34,6 +44,7 @@ export function CatalogGroupView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [editing, setEditing] = useState<MasterItem | null | undefined>(undefined);
   const [usage, setUsage] = useState<MasterGroupUsagePayload | null>(null);
+  const [fileRulesByCode, setFileRulesByCode] = useState<Map<string, BusinessRule>>(new Map());
   const [togglingValue, setTogglingValue] = useState<string | null>(null);
   const [dragValue, setDragValue] = useState<string | null>(null);
   const [overValue, setOverValue] = useState<string | null>(null);
@@ -59,11 +70,24 @@ export function CatalogGroupView({
     }
   }, [groupKey]);
 
+  const isDocuments = groupKey === 'documents';
+
+  const loadFileRules = useCallback(async () => {
+    if (!isDocuments) return;
+    try {
+      const rules: BusinessRule[] = await api('/master-data/business-rules');
+      setFileRulesByCode(new Map(rules.filter(r => r.valueType === 'FILE').map(r => [r.code, r])));
+    } catch {
+      setFileRulesByCode(new Map());
+    }
+  }, [isDocuments]);
+
   useEffect(() => {
     setSearch('');
     setStatusFilter('all');
     void loadUsage();
-  }, [loadUsage]);
+    void loadFileRules();
+  }, [loadFileRules, loadUsage]);
 
   useEffect(() => {
     if (externalAddTrigger !== prevTriggerRef.current) {
@@ -218,6 +242,7 @@ export function CatalogGroupView({
     (canDrag ? 1 : 0) +
     (!isLocation ? 1 : 0) +
     (parentGroup ? 1 : 0) +
+    (isDocuments ? 1 : 0) +
     1 + // USED IN
     (hasActiveToggle ? 1 : 0) +
     1 + // LAST CHANGED
@@ -324,6 +349,7 @@ export function CatalogGroupView({
                 <th>NAME</th>
                 {!isLocation && <th>CODE</th>}
                 {parentGroup && <th>{parentGroup.name.toUpperCase()}</th>}
+                {isDocuments && <th>BUSINESS RULES (FILE TYPES)</th>}
                 <th>USED IN</th>
                 {hasActiveToggle && <th>ACTIVE</th>}
                 <th>LAST CHANGED</th>
@@ -403,6 +429,11 @@ export function CatalogGroupView({
                       {groupKey === 'currency' && x.symbol && (
                         <span className="master-inline-meta">{x.symbol}</span>
                       )}
+                      {isDocuments && x.value === 'OTHER' && (
+                        <span className="master-inline-meta" title="Applies to any custom document added by typing a new name on an application checklist">
+                          All custom typed documents
+                        </span>
+                      )}
                     </td>
                     {!isLocation && (
                       <td>
@@ -410,6 +441,31 @@ export function CatalogGroupView({
                       </td>
                     )}
                     {parentGroup && <td className="master-cell-muted">{parentLabel}</td>}
+                    {isDocuments && (
+                      <td>
+                        {(() => {
+                          const attached = (x.ruleCodes || [])
+                            .map(c => fileRulesByCode.get(c))
+                            .filter((r): r is BusinessRule => !!r);
+                          return attached.length ? (
+                            <div className="master-rules-chips">
+                              {attached.map(r => (
+                                <span
+                                  key={r.code}
+                                  className={`master-rule-chip${r.isActive ? '' : ' is-off'}`}
+                                  title={r.name ? `${r.name} (${r.code})` : r.code}
+                                >
+                                  {describeRule(r)}
+                                  {!r.isActive && <em>off</em>}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="master-cell-muted">No rules</span>
+                          );
+                        })()}
+                      </td>
+                    )}
                     <td className={u && u.usedIn > 0 ? 'master-cell-used' : 'master-cell-muted'}>
                       {u ? formatUsedInCount(u.usedIn) : '—'}
                     </td>
@@ -477,7 +533,13 @@ export function CatalogGroupView({
           groupKey={groupKey}
           item={editing || undefined}
           onClose={() => setEditing(undefined)}
-          onSaved={() => void loadUsage()}
+          onSaved={() => {
+            void loadUsage();
+            if (isDocuments) {
+              void loadFileRules();
+              void refreshAttachedDocumentRules();
+            }
+          }}
         />
       )}
     </div>

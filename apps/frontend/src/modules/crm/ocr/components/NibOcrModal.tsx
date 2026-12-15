@@ -102,7 +102,6 @@ export function NibOcrModal(props: NibOcrModalProps) {
             message="This NIB document has already been approved. Proceeding with this scan will upload a new file and restart its approval process."
             onCancel={state.cancelPendingFile}
             onConfirm={state.confirmPendingFile}
-            placement="center"
           />
         </div>
       </div>

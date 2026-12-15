@@ -116,7 +116,6 @@ export function FapSideBySideView({
               customer={a.customer}
               profile={a.profile || a}
               pic={a.pic}
-              isComparison={true}
               hideToolbar={true}
               diffSide="system"
               diffs={activeDiffs}
@@ -202,7 +201,6 @@ export function FapSideBySideView({
             ) : (
               <FapSheetPreview
                 data={ocrFapData}
-                isComparison={true}
                 hideToolbar={true}
                 diffSide="ocr"
                 diffs={activeDiffs}

@@ -443,7 +443,6 @@ export function EvidenceRedesignView({onOpenChecklist}: {onOpenChecklist?: () =>
           }
           setConfirmOpen(false);
         }}
-        placement="center"
       />
 
       {/* the same document view as the checklist and the approvals, to look at only */}

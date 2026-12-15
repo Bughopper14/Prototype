@@ -138,10 +138,13 @@ test('fieldKind separates single-value inputs from ticks, lists, notes, files an
 });
 
 test('file type rules: value, code, text and which types an upload takes', async () => {
-  const {UPLOAD_FIELD, uploadFileTypes, uploadFileError} = await import('@liugong/shared');
+  const {UPLOAD_FIELD, normalizeUploadDocumentCode, uploadFileTypes, uploadFileError} = await import('@liugong/shared');
   assert.equal(ruleValueType(UPLOAD_FIELD.QA_DOCUMENT), 'FILE');
   assert.equal(fieldKind(UPLOAD_FIELD.SIGNED_FAP), 'FILE');
-  assert.equal(noRuleReason(UPLOAD_FIELD.SIGNED_PRE_ANALYSIS), '');
+  assert.ok(noRuleReason(UPLOAD_FIELD.SIGNED_PRE_ANALYSIS).includes('Document'));
+  assert.equal(normalizeUploadDocumentCode('KTP-PASSPORT', new Set(['KTP-PASSPORT', 'OTHER'])), 'KTP-PASSPORT');
+  assert.equal(normalizeUploadDocumentCode('CUSTOM_12345678', new Set(['KTP-PASSPORT', 'OTHER'])), 'OTHER');
+  assert.equal(normalizeUploadDocumentCode('UNKNOWN-DOC', new Set(['KTP-PASSPORT', 'OTHER'])), 'OTHER');
   assert.deepEqual(operatorsFor('FILE').map(o => o.code), ['IN']);
   // aliases and order are cleaned; dangerous and unknown tokens are dropped
   assert.equal(normalizeRuleValue('FILE', 'jpg, pdf ,png,exe,svg'), 'PDF,PNG,JPEG');
@@ -153,13 +156,16 @@ test('file type rules: value, code, text and which types an upload takes', async
   // the saved form value of a file field is not checked against the rule (the upload is)
   assert.equal(passesRule(rule, 'scan.zip'), true);
   assert.equal(fieldRuleError(UPLOAD_FIELD.QA_DOCUMENT, [rule], 'scan.zip'), '');
-  // the field's rule replaces the default; several rules: every one must pass; none: the default, else PDF, PNG, JPEG
-  assert.deepEqual(uploadFileTypes([rule], ['PDF', 'PNG']), ['PDF', 'JPEG']);
-  assert.deepEqual(uploadFileTypes([rule, {...rule, value: 'JPEG,PNG'}], ['PDF']), ['JPEG']);
-  assert.deepEqual(uploadFileTypes([], ['DOCX', 'PDF']), ['PDF', 'DOCX']);
-  assert.deepEqual(uploadFileTypes([], []), ['PDF']);
+  // the document's FILE rule decides; several rules: every one must pass; none: [] (refused until a FILE rule is attached)
+  assert.deepEqual(uploadFileTypes([rule]), ['PDF', 'JPEG']);
+  assert.deepEqual(uploadFileTypes([rule, {...rule, value: 'JPEG,PNG'}]), ['JPEG']);
+  assert.deepEqual(uploadFileTypes([]), []);
   // what the screen says before sending
   const mb = 1024 * 1024;
+  assert.equal(
+    uploadFileError({name: 'scan.pdf', size: 10, type: 'application/pdf'}, [], 20 * mb),
+    'scan.pdf: no file-type business rule is set for this document type. Set one in Master Data, Document Rules.',
+  );
   assert.equal(uploadFileError({name: 'scan.pdf', size: 25.3 * mb, type: 'application/pdf'}, ['PDF'], 20 * mb), 'scan.pdf is 25.3 MB. The limit is 20 MB.');
   assert.equal(uploadFileError({name: 'a.zip', size: 10, type: 'application/zip'}, ['PDF', 'PNG', 'JPEG'], 20 * mb), 'a.zip: file type ZIP is not allowed. Accepted files: PDF, PNG or JPG/JPEG.');
   assert.equal(uploadFileError({name: 'photo.JPG', size: 10, type: 'image/jpeg'}, ['PDF', 'JPEG'], 20 * mb), '');

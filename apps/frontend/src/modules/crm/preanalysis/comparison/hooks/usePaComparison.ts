@@ -2,7 +2,7 @@
  * State and actions of the Pre-analysis signed-document comparison (the counterpart of useDocumentsStudio + useFapOcrPolling + useDocumentFileActions
  * for the FAP): the file on screen, its comparison (polled while the server is still reading), remarks, upload, re-scan and submit.
  */
-import {PA_COMPARISON_SECTION, UPLOAD_FIELD} from '@liugong/shared';
+import {PA_COMPARISON_SECTION, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
@@ -44,7 +44,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   useEffect(() => setChosenId(null), [currentFile?.id]);
 
   // the file-type rule of the signed Pre-analysis field (else the default rule) and the upload size limit
-  const uploadRules = useUploadRules(UPLOAD_FIELD.SIGNED_PRE_ANALYSIS);
+  const uploadRules = useUploadRules(UPLOAD_DOCUMENT.SIGNED_PRE_ANALYSIS);
   const acceptAttr = uploadRules.accept;
   const acceptLabel = uploadRules.hint;
   /** Why the last chosen file was not uploaded, shown in red at the upload box. */

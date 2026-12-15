@@ -6,11 +6,10 @@
  * A rule checks INPUT only: what the user types or changes. A value saved earlier stays valid when a rule changes later (there is no
  * frozen copy), and the stage submit does not check rules.
  *
- * FILE rules ("Is one of PDF, PNG, JPG/JPEG") say which file types an upload takes. A file field uses its own FILE rules; every other
- * upload uses DEFAULT_UPLOAD_FILE_TYPES of the backend .env (PDF when it is empty).
+ * FILE rules ("Is one of PDF, PNG, JPG/JPEG") say which file types an upload takes. Each document type (and OTHER for custom typed
+ * documents) uses its own FILE rules from crm_master_document_type_business_rules; without one, uploads of that document type are refused.
  */
 import {
-  DEFAULT_DOCUMENT_FILE_TYPES,
   documentFileTypeLabel,
   formatDocumentFileTypes,
   parseDocumentFileTypes,
@@ -245,6 +244,12 @@ export type AttachedRule = Pick<BusinessRule, 'code' | 'name' | 'valueType' | 'o
   sectionName?: string;
 };
 
+/** A FILE business rule attached to a document type (crm_master_document_type_business_rules), as the application screens load it. */
+export type AttachedDocumentRule = Pick<BusinessRule, 'code' | 'name' | 'valueType' | 'operatorCode' | 'value'> & {
+  documentCode: string;
+  documentName?: string;
+};
+
 /** Fields whose value is a date (YYYY-MM-DD). */
 export const DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
   'dateOfBirth',
@@ -293,7 +298,7 @@ export const FIELD_KINDS: Record<FieldKind, {label: string; noRule?: string}> = 
     label: 'Rich text notes',
     noRule: 'Formatted notes are free writing: they are not checked by rules.',
   },
-  FILE: {label: 'File'},
+  FILE: {label: 'File', noRule: 'File type rules are set on Document Types and Document Rules.'},
   AUTO: {label: 'Filled in by the system', noRule: 'Users do not type this value: the system fills it in.'},
 };
 
@@ -361,6 +366,7 @@ const OTHER_KINDS: Record<string, FieldKind> = {
   briefNote: 'NOTES',
   bowheerInfo: 'NOTES',
   signedFapDocument: 'FILE',
+  deedFile: 'FILE',
   signedPreAnalysisDocument: 'FILE',
   qaIlinkComment: 'FILE',
   preAnalysisNo: 'AUTO',
@@ -702,34 +708,46 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
 }
 
 /**
- * The file types an upload takes. `fieldRules` are the active FILE rules of the upload's form field (none for an upload that is not a
- * form field); with several, a file must pass all of them. Without field rules: the default list (DEFAULT_UPLOAD_FILE_TYPES of the
- * backend .env, sent by the server), else DEFAULT_DOCUMENT_FILE_TYPES.
+ * The file types an upload takes. `docRules` are the active FILE rules of the upload's document type (or OTHER for custom typed documents);
+ * with several, a file must pass all of them. Without rules: [] (no file types allowed until a FILE rule is attached).
  */
 export function uploadFileTypes(
-  fieldRules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
-  defaultTypes?: readonly string[] | null,
+  docRules: Pick<BusinessRule, 'valueType' | 'operatorCode' | 'value'>[],
 ): string[] {
-  const lists = fieldRules
+  const lists = docRules
     .filter(r => r.valueType === 'FILE' && r.operatorCode === 'IN')
     .map(r => parseDocumentFileTypes(r.value));
-  if (lists.length) {
-    const both = lists.reduce((a, b) => a.filter(t => b.includes(t)));
-    if (both.length) return both;
-  }
-  const fallback = parseDocumentFileTypes(defaultTypes ?? []);
-  return fallback.length ? fallback : [...DEFAULT_DOCUMENT_FILE_TYPES];
+  if (!lists.length) return [];
+  return lists.reduce((a, b) => a.filter(t => b.includes(t)));
 }
 
-/** The form fields that are a file upload: each can have its own FILE rules (Form Field Rules); other uploads use the default. */
+/** Resolves a checklist/upload document code to its master document rule code (`CUSTOM_*` or unknown custom rows map to `OTHER`). */
+export function normalizeUploadDocumentCode(code?: string | null, knownDocumentCodes?: ReadonlySet<string>): string | undefined {
+  const clean = String(code ?? '').trim().toUpperCase();
+  if (!clean) return undefined;
+  if (clean === 'OTHER' || clean.startsWith('CUSTOM_')) return 'OTHER';
+  if (knownDocumentCodes && !knownDocumentCodes.has(clean)) return 'OTHER';
+  return clean;
+}
+
+/** Standard master document codes for form & OCR file uploads. */
+export const UPLOAD_DOCUMENT = {
+  SIGNED_FAP: 'FAP',
+  SIGNED_PRE_ANALYSIS: 'PREANALYSIS',
+  QA_DOCUMENT: 'PREANALYSIS-QA',
+  NIB: 'NIB',
+  COMPANY_NPWP: 'NPWP',
+  DEED: 'DEED',
+  KTP_PASSPORT: 'KTP-PASSPORT',
+  NPWP_EKITAS: 'NPWP-EKITAS',
+  OTHER: 'OTHER',
+} as const;
+
+/** Kept for form field type tests; FILE rules themselves are attached to UPLOAD_DOCUMENT codes. */
 export const UPLOAD_FIELD = {
   SIGNED_FAP: 'FAP-FORM.DOCUMENT-COMPARISON.SIGNED-FAP-DOCUMENT',
   SIGNED_PRE_ANALYSIS: 'PRE-ANALYSIS-FORM.PA-DOCUMENT-COMPARISON.SIGNED-PRE-ANALYSIS-DOCUMENT',
   QA_DOCUMENT: 'PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT',
-  STAKEHOLDER_KTP: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.KTP-DOCUMENT',
-  STAKEHOLDER_NPWP: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.NPWP-DOCUMENT',
-  STAKEHOLDER_PASSPORT: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.PASSPORT-DOCUMENT',
-  STAKEHOLDER_KITAS: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.KITAS-DOCUMENT',
 } as const;
 
 /** The total rules of a field (SUM_LTE: the most the rows may add up to; SUM_EQ: what they must add up to when complete). null: no such rule. */

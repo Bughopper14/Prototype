@@ -8,7 +8,6 @@ export interface ConfirmUploadBubbleProps {
   message?: string;
   onCancel: () => void;
   onConfirm: () => void;
-  placement?: 'top' | 'bottom' | 'center';
 }
 
 /**

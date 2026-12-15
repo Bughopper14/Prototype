@@ -17,14 +17,8 @@ export interface MasterOverviewMetaPayload {
   approvalsCount: number;
   businessRulesCount: number;
   ruleFieldsCount: number;
+  ruleDocumentsCount: number;
   documentMappingsCount: number;
-}
-
-export interface MasterItemUsageApplication {
-  id: string;
-  applicationNumber: string;
-  companyName: string;
-  status: 'Approved' | 'In progress';
 }
 
 const DATE_FMT = new Intl.DateTimeFormat('en-GB', {

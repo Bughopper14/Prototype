@@ -95,17 +95,6 @@ function StepsList({approval}: {approval: MasterApproval}) {
   );
 }
 
-export function approvalSummary(approval: MasterApproval): string {
-  const layers = levelsOf(approval).map(layer => {
-    const a = layer.authorities;
-    if (a.length <= 1) return a[0] ?? '';
-    if (a.length === 2) return `${a[0]} dan ${a[1]}`;
-    return `${a.slice(0, -1).join(', ')} dan ${a[a.length - 1]}`;
-  }).filter(Boolean);
-  if (layers.length <= 1) return layers[0] ?? '';
-  return `${layers.slice(0, -1).join(', ')}, lalu ${layers[layers.length - 1]}`;
-}
-
 /**
  * The approval of ONE place: clean row showing its label, assigned approval + approver chain summary (with expandable steps),
  * and Change / Remove or + Add approval layer actions.

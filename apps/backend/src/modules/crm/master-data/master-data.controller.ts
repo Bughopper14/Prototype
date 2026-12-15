@@ -13,6 +13,7 @@ const groupKeyParam = (v: string) => z.string().trim().min(1).max(60).parse(v);
 const valueParam = (v: string) => z.string().trim().min(1).max(150).parse(v);
 const idParam = (v: string) => z.string().trim().uuid().parse(v);
 const fieldCodeParam = (v: string) => z.string().trim().min(1).max(100).parse(v);
+const documentCodeParam = (v: string) => z.string().trim().min(1).max(60).parse(v);
 
 @Controller(API_PREFIX)
 export class MasterDataController {
@@ -28,7 +29,7 @@ export class MasterDataController {
   async catalog(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireCrmAccess(req.actor);
     const data = await this.masterData.load();
-    const etag = `W/"master-${data.revision}-${data.allowedDocumentFileTypes.join(',')}-${this.masterData.gzip(data).length}"`;
+    const etag = `W/"master-${data.revision}-${this.masterData.gzip(data).length}"`;
     res.setHeader('ETag', etag).setHeader('Cache-Control', 'private, no-cache');
     if (req.headers.get('if-none-match') === etag) return res.status(304).end();
     if (String(req.headers.get('accept-encoding') || '').includes('gzip')) {
@@ -106,7 +107,6 @@ export class MasterDataController {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
     res.status(201);
     const rule = await this.businessRules.create(req.body || {}, userId(req.actor));
-    // the default file-type rule goes out with the master data (allowedDocumentFileTypes)
     this.masterData.invalidate();
     return rule;
   }
@@ -140,6 +140,29 @@ export class MasterDataController {
   setFormFieldRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
     return this.businessRules.setFieldRules(fieldCodeParam(req.params.fieldCode), req.body?.ruleCodes, userId(req.actor));
+  }
+
+  /** Every document type (including OTHER) with its attached FILE business rules (Master Data > Document Rules). */
+  @Get('master-data/document-rules')
+  documentRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.businessRules.documents();
+  }
+
+  /** Replaces the FILE business rules of one document type: {ruleCodes: [...]}. */
+  @Put('master-data/document-rules/:documentCode')
+  async setDocumentRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_MANAGE');
+    const saved = await this.businessRules.setDocumentRules(documentCodeParam(req.params.documentCode), req.body?.ruleCodes, userId(req.actor));
+    this.masterData.invalidate();
+    return saved;
+  }
+
+  /** The active FILE rules of every document type, for the upload hints and client-side file checks across the CRM. */
+  @Get('document-rules')
+  attachedDocumentRules(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireCrmAccess(req.actor);
+    return this.businessRules.attachedDocuments();
   }
 
   /** The active rules of every form field, for the red message under a field on the application screens. */

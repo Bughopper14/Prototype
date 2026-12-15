@@ -20,34 +20,43 @@ describe('StorageService.moveToBin (A-1: the move can be repeated)', () => {
 
   it('moves a file and answers the bin key', async () => {
     const {root, storage} = await makeStorage();
-    fs.mkdirSync(path.join(root, 'A-1'));
-    fs.writeFileSync(path.join(root, 'A-1', 'PREANALYSIS_A-1_01.pdf'), 'x');
-    assert.equal(await storage.moveToBin('A-1/PREANALYSIS_A-1_01.pdf'), 'A-1/bin/PREANALYSIS_A-1_01.pdf');
-    assert.ok(fs.existsSync(path.join(root, 'A-1', 'bin', 'PREANALYSIS_A-1_01.pdf')));
-    assert.ok(!fs.existsSync(path.join(root, 'A-1', 'PREANALYSIS_A-1_01.pdf')));
+    fs.mkdirSync(path.join(root, 'crm', 'A-1'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'crm', 'A-1', 'PREANALYSIS_A-1_01.pdf'), 'x');
+    assert.equal(await storage.moveToBin('crm/A-1/PREANALYSIS_A-1_01.pdf'), 'crm/A-1/bin/PREANALYSIS_A-1_01.pdf');
+    assert.ok(fs.existsSync(path.join(root, 'crm', 'A-1', 'bin', 'PREANALYSIS_A-1_01.pdf')));
+    assert.ok(!fs.existsSync(path.join(root, 'crm', 'A-1', 'PREANALYSIS_A-1_01.pdf')));
     fs.rmSync(root, {recursive: true, force: true});
   });
 
   it('a second move of the same key (a deadlock retry) invents no new name', async () => {
     const {root, storage} = await makeStorage();
-    fs.mkdirSync(path.join(root, 'A-1'));
-    fs.writeFileSync(path.join(root, 'A-1', 'f.pdf'), 'x');
-    const first = await storage.moveToBin('A-1/f.pdf');
-    const second = await storage.moveToBin('A-1/f.pdf');
+    fs.mkdirSync(path.join(root, 'crm', 'A-1'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'crm', 'A-1', 'f.pdf'), 'x');
+    const first = await storage.moveToBin('crm/A-1/f.pdf');
+    const second = await storage.moveToBin('crm/A-1/f.pdf');
     assert.equal(second, first);
-    assert.deepEqual(fs.readdirSync(path.join(root, 'A-1', 'bin')), ['f.pdf']);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'crm', 'A-1', 'bin')), ['f.pdf']);
     fs.rmSync(root, {recursive: true, force: true});
   });
 
   it('a file with the name of one already in the bin gets a new name', async () => {
     const {root, storage} = await makeStorage();
-    fs.mkdirSync(path.join(root, 'A-1', 'bin'), {recursive: true});
-    fs.writeFileSync(path.join(root, 'A-1', 'bin', 'f.pdf'), 'old');
-    fs.writeFileSync(path.join(root, 'A-1', 'f.pdf'), 'new');
-    const key = await storage.moveToBin('A-1/f.pdf');
-    assert.notEqual(key, 'A-1/bin/f.pdf');
+    fs.mkdirSync(path.join(root, 'crm', 'A-1', 'bin'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'crm', 'A-1', 'bin', 'f.pdf'), 'old');
+    fs.writeFileSync(path.join(root, 'crm', 'A-1', 'f.pdf'), 'new');
+    const key = await storage.moveToBin('crm/A-1/f.pdf');
+    assert.notEqual(key, 'crm/A-1/bin/f.pdf');
     assert.equal(fs.readFileSync(path.join(root, key), 'utf8'), 'new');
-    assert.equal(fs.readFileSync(path.join(root, 'A-1', 'bin', 'f.pdf'), 'utf8'), 'old');
+    assert.equal(fs.readFileSync(path.join(root, 'crm', 'A-1', 'bin', 'f.pdf'), 'utf8'), 'old');
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('requires an explicit module name on saveDocument and saveTemp', async () => {
+    const {root, storage} = await makeStorage();
+    assert.throws(() => storage.saveDocument('', 'A-1', 'NIB', '.pdf', Buffer.from('x')), /Storage module name is required/);
+    assert.throws(() => storage.saveTemp('', 'A-1', 'NIB', '.pdf', Buffer.from('x')), /Storage module name is required/);
+    const saved = await storage.saveDocument('crm', 'A-1', 'NIB', '.pdf', Buffer.from('x'));
+    assert.equal(saved.key, 'crm/A-1/NIB_A-1_001.pdf');
     fs.rmSync(root, {recursive: true, force: true});
   });
 });

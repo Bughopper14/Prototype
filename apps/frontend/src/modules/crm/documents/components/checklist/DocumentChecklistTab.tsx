@@ -195,6 +195,8 @@ export function DocumentChecklistTab({
           application={application}
           uploadingCode={c.uploadingCode}
           uploadErrors={c.uploadErrors}
+          actionError={c.error}
+          onClearActionError={c.clearError}
           deletingFileId={c.deletingFileId}
           onUpload={c.handleTriggerUpload}
           onDelete={c.handleDeleteManualFile}

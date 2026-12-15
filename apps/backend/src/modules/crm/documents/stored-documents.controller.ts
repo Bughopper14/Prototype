@@ -44,7 +44,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const INLINE_PREVIEW_EXTS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.avif', '.gif', '.bmp']);
 
-/** GET /documents/<application number>/<file>: a stored file, for signed-in users with a document authority who may also see its application. */
+/** GET /documents/crm/<application number>/<file>: a stored CRM file, for signed-in users with a document authority who may also see its application. */
 @Controller('documents')
 export class StoredDocumentsController {
   constructor(

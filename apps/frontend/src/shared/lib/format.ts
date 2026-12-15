@@ -1,13 +1,11 @@
 /**
  * Formatters. Existing exports: money, date, calculateAgeYearsMonths, deedValidity/deriveDeedSync.
  * Shared formatters (each documents its placeholder, so a local copy can be replaced without changing what the user sees):
- *  - formatDate(v, {placeholder = '-'})                 "05 Dec 2026" (en-GB)
  *  - formatDateTime(v, {placeholder = '', year = true, separator = ', '})   "05 Dec 2026, 14:30" / year:false, separator:' ' -> "05 Dec 14:30"
  *  - formatShortDateTime(v, placeholder = '')           "05 Dec, 14:30" (day, short month, time)
  *  - formatBytes(bytes, {style = 'kb', placeholder = '-'})  style 'kb': "512 KB" / "1.5 MB"; 'units': "1.5 KB" with Bytes/KB/MB/GB; 'b': "1.5 KB" with B/KB/MB
  *  - formatIdr(v, placeholder = '-')                    "Rp 1.500.000" (id-ID grouping); empty, 0 or not a number gives the placeholder
  *  - formatNumberId(v)                                  "1.500.000", "0" when empty or not a number
- *  - formatNumberOrDash(v)                              like formatNumberId, but empty or not a number gives an em dash
  *  - formatFullRp(amount)                               "Rp 1.500.000"; not positive gives "Rp 0" (compact amounts: money(x, true))
  *  - formatPercent(v)                                   "25" or "12.5": whole numbers without decimals, else up to 2 decimals without trailing zeros
  * An invalid date gives the placeholder (the old copies sometimes printed "Invalid Date").
@@ -32,13 +30,6 @@ const toValidDate = (v: unknown): Date | null => {
   const d = v instanceof Date ? v : new Date(v as string | number);
   return Number.isNaN(d.getTime()) ? null : d;
 };
-
-/** "05 Dec 2026". Empty or invalid input gives `placeholder` (default '-'; the old `date` export uses an em dash). */
-export function formatDate(v: unknown, opts: {placeholder?: string} = {}): string {
-  const d = toValidDate(v);
-  if (!d) return opts.placeholder ?? '-';
-  return d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'});
-}
 
 /** "05 Dec 2026, 14:30" (24 hour clock). year:false drops the year; separator joins date and time. */
 export function formatDateTime(v: unknown, opts: {placeholder?: string; year?: boolean; separator?: string} = {}): string {
@@ -100,14 +91,6 @@ export function formatNumberId(v: unknown): string {
 export function formatFullRp(amount: number): string {
   if (!amount || amount <= 0) return 'Rp 0';
   return `Rp ${amount.toLocaleString('id-ID')}`;
-}
-
-/** Like formatNumberId, but an empty or not a number value gives an em dash (a missing amount, not zero). */
-export function formatNumberOrDash(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
-  const num = typeof v === 'number' ? v : Number(v);
-  if (Number.isNaN(num)) return '—';
-  return num.toLocaleString('id-ID');
 }
 
 /** Share percentage: 25 gives "25", 12.5 gives "12.5", 33.333 gives "33.33"; empty or not finite gives "0". */

@@ -25,8 +25,8 @@ out/
 .turbo/
 .cache/
 *.tsbuildinfo
-apps/backend/ocr/tessdata/
-apps/backend/ocr/.venv/
+apps/backend/src/modules/crm/ocr/python/tessdata/
+apps/backend/src/modules/crm/ocr/python/.venv/
 ocr-lab/.venv/
 ocr-lab/dataset/
 ocr-lab/reports/

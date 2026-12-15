@@ -1,5 +1,5 @@
 import {PA_DOCUMENT} from '../constants';
-import {customerFields, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import {customerFields, DEED_FILE_FIELD, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -127,7 +127,8 @@ const SECTIONS: Record<string, Section> = {
     appKeys: new Set(['financialAudited']),
     booleanKeys: new Set(['financialAudited']),
   },
-  [DEED_SECTION]: list(d => d.legal?.deeds || [], deedName, undefined, 'LEGAL', undefined, deedIdOf),
+  // the deed file is the file linked to the deed
+  [DEED_SECTION]: list(d => d.legal?.deeds || [], deedName, k => (k === DEED_FILE_FIELD.key ? 'documentId' : k), 'LEGAL', undefined, deedIdOf),
   'SHAREHOLDERS-MANAGEMENT': {
     ...list(stakeholdersOf, (it, i) => `${it.firstName || it.name || `stakeholder ${i + 1}`} (deed ${it.__deed || '-'})`, undefined, 'LEGAL', it => String(it.__deedId ?? '')),
     groups: d => (d.legal?.deeds || []).map((deed: any, i: number) => ({id: deedIdOf(deed), item: deedName(deed, i)})),
@@ -179,6 +180,9 @@ const PRE_ANALYSIS: Section = {
     let v = pa[key];
     if (key === 'investmentPlan') {
       v = Array.isArray(pa.investmentPlanSelected) && pa.investmentPlanSelected.length ? pa.investmentPlanSelected : pa.investmentPlan;
+    } else if (key === 'qaIlinkComment') {
+      // an upload: filled by the stored file, not by the file name the form shows
+      v = pa.qaDocumentPath;
     } else if (key === 'applicantPefindoCheck') {
       const reviews = pa.entitySlikReviews && typeof pa.entitySlikReviews === 'object' ? Object.values(pa.entitySlikReviews) : [];
       const hasSlikData = reviews.some(

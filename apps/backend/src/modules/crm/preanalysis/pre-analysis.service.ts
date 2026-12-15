@@ -1,5 +1,5 @@
 import {
-  UPLOAD_FIELD,
+  UPLOAD_DOCUMENT,
   businessToday,
   detectDocumentFileType,
   documentFileTypeMime,
@@ -9,6 +9,7 @@ import {
   screenOfForm,
 } from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
+import {CRM_STORAGE_MODULE} from '../../../core/db/crm-tables';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
 import {StorageService} from '../../../core/storage';
@@ -36,7 +37,7 @@ const by = (actor: Actor) => userId(actor);
 export type PreAnalysisForm = {data: any; version: string; /** the stage was submitted or approved: the form cannot be changed */ locked?: boolean};
 
 /**
- * What the QA document may be: the FILE business rule of its form field (UPLOAD_FIELD.QA_DOCUMENT), else the default file-type rule
+ * What the QA document may be: the FILE business rule of its document type (UPLOAD_DOCUMENT.QA_DOCUMENT), else the default file-type rule
  * (SVG, HTML and scripts are never allowed). A file stored earlier is sent back with its own type, whatever the rule says now.
  */
 const mimeOfExtension = (ext: string) => {
@@ -137,7 +138,8 @@ export class PreAnalysisService {
       const match = /^data:([^;,]+);base64,(.*)$/s.exec(incoming);
       if (!match) continue; // not a file payload: leave what is stored
       const declared = detectDocumentFileType(null, match[1]);
-      const allowed = await allowedUploadTypes(this.db.pool, UPLOAD_FIELD.QA_DOCUMENT);
+      const allowed = await allowedUploadTypes(this.db.pool, UPLOAD_DOCUMENT.QA_DOCUMENT);
+      ensure(allowed.length > 0, 'No file-type business rule is set for the QA document. Set one in Master Data, Document Rules.', 422);
       const typeError = `This file type is not accepted here. Accepted files: ${formatDocumentFileTypes(allowed)}.`;
       ensure(declared && allowed.includes(declared), typeError, 422);
       const tooBig = `The file is larger than the ${formatMegabytes(MAX_UPLOAD_BYTES)} limit.`;
@@ -149,7 +151,7 @@ export class PreAnalysisService {
       const real = detectValidUploadType({buffer: body, mimetype: match[1].toLowerCase(), originalname: `file${ext}`}, allowed);
       ensure(real === declared, typeError, 422);
       if (current && (await this.storage.read(current).then(old => old.equals(body), () => false))) continue;
-      const saved = await this.storage.saveDocument(applicationNumber, field.jenis, ext, body);
+      const saved = await this.storage.saveDocument(CRM_STORAGE_MODULE, applicationNumber, field.jenis, ext, body);
       written.push(saved.key);
       if (current) toBin.push(current);
       columns[field.column] = saved.key;

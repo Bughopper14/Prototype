@@ -9,7 +9,7 @@ import {Problem} from '../../../core/domain';
 import {appLog, describeOcrTiming, logOcrWorkerLine, OCR_SLOW_MS, parseOcrTiming, type OcrTiming} from '../../../core/logging/app-logger';
 
 /**
- * Client for the Python OCR workers (apps/backend/ocr/ocr_worker.py).
+ * Client for the Python OCR workers (apps/backend/src/modules/crm/ocr/python/ocr_worker.py).
  *
  * Loading the OCR models takes a long time, so the worker processes are started once (warmUp, or the first use) and then reused. A worker
  * handles one document at a time, so several processes run side by side (a pool of OCR_WORKERS, default 2) and every request goes to the least
@@ -24,17 +24,17 @@ function resolveOcrDir(): string {
     const custom = path.resolve(process.env.OCR_DIR);
     if (existsSync(path.join(custom, 'ocr_worker.py'))) return custom;
   }
-  const inCwd = path.resolve(process.cwd(), 'ocr');
-  if (existsSync(path.join(inCwd, 'ocr_worker.py'))) return inCwd;
-  const inModules = path.resolve(__dirname, '../../../../ocr');
-  if (existsSync(path.join(inModules, 'ocr_worker.py'))) return inModules;
-  const inSrc = path.resolve(__dirname, '../../ocr');
-  if (existsSync(path.join(inSrc, 'ocr_worker.py'))) return inSrc;
-  const inBackend = path.resolve(__dirname, '../../../ocr');
-  if (existsSync(path.join(inBackend, 'ocr_worker.py'))) return inBackend;
-  const inRepo = path.resolve(__dirname, '../../../../../../apps/backend/ocr');
-  if (existsSync(path.join(inRepo, 'ocr_worker.py'))) return inRepo;
-  const fallback = path.resolve(process.env.OCR_DIR || 'ocr');
+  const candidates = [
+    path.resolve(__dirname, 'python'),
+    path.resolve(process.cwd(), 'src/modules/crm/ocr/python'),
+    path.resolve(__dirname, '../../../../../src/modules/crm/ocr/python'),
+    path.resolve(__dirname, '../../../../src/modules/crm/ocr/python'),
+    path.resolve(__dirname, '../../../../../../../apps/backend/src/modules/crm/ocr/python'),
+  ];
+  for (const dir of candidates) {
+    if (existsSync(path.join(dir, 'ocr_worker.py'))) return dir;
+  }
+  const fallback = path.resolve(process.env.OCR_DIR || 'src/modules/crm/ocr/python');
   if (!ocrDirWarned) {
     ocrDirWarned = true;
     console.warn(

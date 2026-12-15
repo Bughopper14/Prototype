@@ -157,8 +157,6 @@ export interface PreAnalysisFormProps {
   applicationId: string;
   application?: any;
   customer?: any;
-  pic?: any;
-  profile?: any;
   isNew?: boolean;
   busy?: boolean;
   assignedPreAnalysisNo?: string;

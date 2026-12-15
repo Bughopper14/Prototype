@@ -131,6 +131,7 @@ export function MasterDataSidebar({
     if (item.special === 'master-approval') return meta ? String(meta.approvalsCount) : '—';
     if (item.special === 'business-rules') return meta ? String(meta.businessRulesCount) : '—';
     if (item.special === 'form-field-rules') return meta ? String(meta.ruleFieldsCount) : '—';
+    if (item.special === 'document-rules') return meta ? String(meta.ruleDocumentsCount) : '—';
     if (item.special === 'document-mapping') return meta ? String(meta.documentMappingsCount) : '—';
     return String(item.groupKey ? data[item.groupKey]?.length || 0 : 0);
   }

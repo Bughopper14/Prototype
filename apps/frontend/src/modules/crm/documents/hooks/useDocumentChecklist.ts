@@ -7,7 +7,7 @@ import {api} from '@/shared/lib/api';
 import {downloadChecklistZip} from '@/modules/crm/documents/lib/download-zip';
 import {buildChecklistRows} from '@/modules/crm/documents/lib/checklist/build-rows';
 import {documentDefinitions} from '@/modules/crm/documents/lib/checklist/definitions';
-import {checkUploadFile, currentUploadTypes, useAllowedDocumentFileTypes, useAttachedRules, useMasterData} from '@/shared/master-data';
+import {checkUploadFile, currentUploadTypes, useAttachedDocumentRules, useMasterData} from '@/shared/master-data';
 import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
 import {hasAuthority} from '@/shared/lib/auth';
 import {collectStakeholders} from '@/modules/crm/documents/lib/checklist/collect-stakeholders';
@@ -35,10 +35,9 @@ export function useDocumentChecklist({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string; replaceFileId?: string} | null>(null);
   const master = useMasterData();
-  const allowedFileTypes = useAllowedDocumentFileTypes();
-  // loads the field rules once: the signed FAP row checks its own file-type rule (checkUploadFile)
-  useAttachedRules();
-  const [acceptAttr, setAcceptAttr] = useState(() => documentAcceptAttr(allowedFileTypes));
+  // loads the document FILE rules once so every checklist row checks its own document type's rule (checkUploadFile)
+  useAttachedDocumentRules();
+  const [acceptAttr, setAcceptAttr] = useState('');
   // Asking for the approval of one document (a document the workflow wants approved): the same people who may submit a stage
   const canRequestApproval = hasAuthority(user, 'CRM_WORKFLOW_SUBMIT');
   const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
@@ -175,6 +174,7 @@ export function useDocumentChecklist({
 
   return {
     error,
+    clearError: () => setError(''),
     canRequestApproval,
     approvalBusy,
     requestApproval,

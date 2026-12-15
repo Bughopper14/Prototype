@@ -1,13 +1,23 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
-import {checkUploadFile, currentUploadTypes, masterDisplayValue, useAttachedRules, useMasterData, useUploadRules} from '@/shared/master-data';
+import {
+  checkUploadFile,
+  currentMaxUploadBytes,
+  currentUploadTypes,
+  masterDisplayValue,
+  useAttachedDocumentRules,
+  useMasterData,
+  useMaxUploadBytes,
+} from '@/shared/master-data';
 import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
 import {UploadError} from '@/shared/ui/UploadError';
 import {
   comparisonProfileOfDocument,
   comparisonProfileOfSection,
   documentAcceptAttr,
+  formatDocumentFileTypes,
+  formatMegabytes,
 } from '@liugong/shared';
 import {
   AlertCircle,
@@ -84,9 +94,13 @@ export default function InboxPage() {
   const linkTargetRef = useRef<string | null>(null);
   const scrolledHighlightRef = useRef<string | null>(null);
   const master = useMasterData();
-  // the default file-type rule and the size limit (the hint under a drop zone); the signed FAP checks its own rule
-  const defaultUpload = useUploadRules();
-  useAttachedRules();
+  // loads the document FILE rules once so each drop zone shows and checks its own document type's allowed file types
+  const maxUploadBytes = useMaxUploadBytes();
+  useAttachedDocumentRules();
+  const uploadHintFor = (docCode?: string) => {
+    const types = currentUploadTypes(uploadFieldOf(docCode));
+    return types.length ? `${formatDocumentFileTypes(types)}, max ${formatMegabytes(maxUploadBytes || currentMaxUploadBytes())}` : 'No file-type rule configured';
+  };
 
   const deepLink = useMemo(() => {
     const rawTab = searchParams.get('tab');
@@ -546,7 +560,6 @@ export default function InboxPage() {
           name="inboxUploadFile"
           aria-label="Upload document file"
           type="file"
-          accept={defaultUpload.accept}
           style={{display: 'none'}}
           onChange={e => {
             const file = e.target.files?.[0];
@@ -1039,7 +1052,7 @@ export default function InboxPage() {
                                               </span>
                                             )}
                                           </div>
-                                          <div className="inbox-dropzone-hint">{defaultUpload.hint}</div>
+                                          <div className="inbox-dropzone-hint">{uploadHintFor(doc.documentCode)}</div>
                                         </div>
                                       )}
                                       <UploadError message={uploadErrors[doc.id]} />

@@ -13,6 +13,9 @@ const IDENTIFIER = /^[A-Za-z0-9_]*$/;
 
 export const CRM_PREFIX = process.env.CRM_PREFIX ?? 'crm_';
 
+/** Storage folder name for CRM files under STORAGE_ROOT and STORAGE_TEMP (`storage/documents/crm`, `storage/temp/crm`). */
+export const CRM_STORAGE_MODULE = 'crm';
+
 if (!IDENTIFIER.test(CRM_PREFIX))
   throw new Error(`CRM_PREFIX "${CRM_PREFIX}" is not valid: use letters, digits and underscores only.`);
 
@@ -61,6 +64,7 @@ export const CRM = {
   masterBusinessRules: crmTable('master_business_rules'),
   masterBusinessRuleSumFields: crmTable('master_business_rule_sum_fields'),
   masterFormFieldBusinessRules: crmTable('master_form_field_business_rules'),
+  masterDocumentTypeBusinessRules: crmTable('master_document_type_business_rules'),
   masterPreanalysisInvestmentOptions: crmTable('master_preanalysis_investment_options'),
   masterPreanalysisRecommendations: crmTable('master_preanalysis_recommendations'),
   masterPreanalysisProjectStatuses: crmTable('master_preanalysis_project_statuses'),

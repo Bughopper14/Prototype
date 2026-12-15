@@ -3,13 +3,12 @@ import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {checkUploadFile} from '@/shared/master-data';
-import {UPLOAD_FIELD} from '@liugong/shared';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
 
-/** The form field a document's upload fills: the signed FAP has its own file-type rule; other documents use the default. */
-export const uploadFieldOf = (code?: string) => (code === FAP_CODE ? UPLOAD_FIELD.SIGNED_FAP : undefined);
+/** The document code an upload checks its FILE business rules against (custom `CUSTOM_*` resolves to `OTHER` inside useUploadRules / checkUploadFile). */
+export const uploadFieldOf = (code?: string) => code || undefined;
 
 export function useDocumentFileActions({
   setUploadError,

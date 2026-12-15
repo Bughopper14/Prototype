@@ -33,10 +33,10 @@ import {Fields} from '@/shared/ui/Fields';
 import {
   documentFileBadgeInfo,
   SHARE_FIELD,
+  UPLOAD_DOCUMENT,
   FORM_SECTION,
   isImageDocumentFile,
   stakeholderFields,
-  UPLOAD_FIELD,
 } from '@liugong/shared';
 import {ChevronLeft, IdCard, Upload} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -211,13 +211,11 @@ export function DeedEditorStepPersonDetail({
   const {application, editorLocked, setFormError} = useLegalEditorContext();
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
-  // each identity document is wired to its own form field (linked to DEFAULT-FILE-TYPES in Form Field Rules by default)
-  const docUploadByType: Record<StakeholderDocType, ReturnType<typeof useUploadRules>> = {
-    KTP: useUploadRules(UPLOAD_FIELD.STAKEHOLDER_KTP),
-    NPWP: useUploadRules(UPLOAD_FIELD.STAKEHOLDER_NPWP),
-    PASSPORT: useUploadRules(UPLOAD_FIELD.STAKEHOLDER_PASSPORT),
-    KITAS: useUploadRules(UPLOAD_FIELD.STAKEHOLDER_KITAS),
-  };
+  // identity documents check their own document type's FILE business rules (KTP-PASSPORT for KTP/Passport, NPWP-EKITAS for NPWP/KITAS)
+  const ktpPassportUpload = useUploadRules(UPLOAD_DOCUMENT.KTP_PASSPORT);
+  const npwpEkitasUpload = useUploadRules(UPLOAD_DOCUMENT.NPWP_EKITAS);
+  const uploadRulesFor = (docType: StakeholderDocType) =>
+    docType === 'KTP' || docType === 'PASSPORT' ? ktpPassportUpload : npwpEkitasUpload;
 
   const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
@@ -396,7 +394,7 @@ export function DeedEditorStepPersonDetail({
     if (!f || editorLocked) return;
 
     const spec = DOC_SPECS[docType];
-    const refused = docUploadByType[docType].check(f);
+    const refused = uploadRulesFor(docType).check(f);
     if (refused) {
       setScanErrors(prev => ({
         ...prev,
@@ -678,7 +676,6 @@ export function DeedEditorStepPersonDetail({
               const docIsPdf = isPdfAsset(fileUrl, fileName, fileMime);
               const docIsImage = !docIsPdf && isImageDocumentFile(fileName, fileMime);
               const docBadge = documentFileBadgeInfo(fileName, fileMime);
-              const docRules = docUploadByType[docType];
               // fields the scan read: what the last scan of this document returned (kept on the person until it is scanned again)
               const scanned = (curVal[`${docType.toLowerCase()}Data`] || {}) as Record<string, unknown>;
               const READ_SKIP = new Set(['scan', 'rawText', 'fileUrl', 'fileName', 'documentPath', 'ocrRecordId', 'tempatTglLahir', 'tanggalLahir', 'nama', 'status', 'kewarganegaraan', 'rtRw']);
@@ -691,7 +688,8 @@ export function DeedEditorStepPersonDetail({
                       fileInputRefs.current[docType] = el;
                     }}
                     type="file"
-                    accept={docRules.accept}
+                    accept={uploadRulesFor(docType).accept}
+                    onChange={e => handleDocFileSelected(docType, e)}
                     onChange={e => handleDocFileSelected(docType, e)}
                     style={{display: 'none'}}
                   />
@@ -817,7 +815,7 @@ export function DeedEditorStepPersonDetail({
                         <span className="r1-file-badge img deed-doc-badge">{spec.badge}</span>
                         <div>
                           <strong>{spec.emptyTitle}</strong>
-                          <small>{spec.emptyHint} Accepted: {docRules.hint}.</small>
+                          <small>{spec.emptyHint} Accepted: {uploadRulesFor(docType).hint}.</small>
                         </div>
                       </div>
                       {!editorLocked && (

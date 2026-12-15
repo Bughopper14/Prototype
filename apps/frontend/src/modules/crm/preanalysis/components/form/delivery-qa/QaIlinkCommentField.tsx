@@ -4,12 +4,12 @@ import {QaDocumentCard} from '@/modules/crm/preanalysis/components/form/delivery
 import {QaUploadDropzone} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaUploadDropzone';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {useUploadRules} from '@/shared/master-data';
-import {UPLOAD_FIELD} from '@liugong/shared';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 
 export function QaIlinkCommentField() {
   const {data, reqMark} = usePreAnalysisContext();
   // the file types of the QA field's file-type rule and the size limit, the same the upload takes
-  const typesText = useUploadRules(UPLOAD_FIELD.QA_DOCUMENT).hint;
+  const typesText = useUploadRules(UPLOAD_DOCUMENT.QA_DOCUMENT).hint;
   return (
     <>
       {/* QA Comment — iLink/GPS Performance Check (Document Upload Only) */}
@@ -56,7 +56,8 @@ export function QaIlinkCommentField() {
           </div>
         </div>
 
-        {data.qaDocumentName || data.qaIlinkComment ? <QaDocumentCard /> : <QaUploadDropzone />}
+        {/* attached means there is a file: a name or text without one still asks for the upload */}
+        {data.qaDocumentFile ? <QaDocumentCard /> : <QaUploadDropzone />}
       </div>
     </>
   );

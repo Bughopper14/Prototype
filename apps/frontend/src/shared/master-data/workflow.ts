@@ -13,10 +13,6 @@ const stages = (catalog: MasterCatalog = currentMasterData()) =>
 export const workflowStatuses = (catalog?: MasterCatalog): MasterItem[] => statuses(catalog);
 export const workflowStages = (catalog?: MasterCatalog): MasterItem[] => stages(catalog);
 
-/** Display name of a status code (falls back to the code). */
-export const statusName = (code?: string | null, catalog?: MasterCatalog) =>
-  (code && statuses(catalog).find(s => s.value === code)?.name) || code || '';
-
 export const isTerminalStatus = (code?: string | null, catalog?: MasterCatalog) =>
   !!code && statuses(catalog).some(s => s.value === code && s.terminal);
 
