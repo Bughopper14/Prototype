@@ -175,10 +175,6 @@ export class PreAnalysisFreezeRepository {
     return readFrozenFormOf(this.db.pool, fileId);
   }
 
-  formById(freezeId: string) {
-    return readFrozenFormById(this.db.pool, freezeId);
-  }
-
   /**
    * The Pre-Analysis as it is now, in the same shape as formOf (what a signed document is compared with): frozen inside a transaction that is
    * always rolled back, so nothing is kept. Null when the form has no data yet.

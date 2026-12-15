@@ -629,25 +629,6 @@ def _rotate(image: np.ndarray, degrees: float) -> np.ndarray:
     return cv2.warpAffine(image, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
-def _picture_boxes(image: np.ndarray, cells: List[Cell]) -> List[List[float]]:
-    """Pictures of a scanned page: large areas with ink where no text line sits (the group chart). Boxes in 0..1."""
-    import cv2
-
-    h, w = image.shape[:2]
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
-    ink = (gray < 200).astype(np.uint8)
-    for c in cells:  # text lines are not pictures
-        ink[max(0, int(c.y1 * h) - 2):int(c.y2 * h) + 2, max(0, int(c.x1 * w) - 2):int(c.x2 * w) + 2] = 0
-    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
-    count, _, stats, _ = cv2.connectedComponentsWithStats(ink)
-    boxes = []
-    for i in range(1, count):
-        x, y, bw, bh, area = stats[i]
-        if bw > 0.2 * w and bh > 0.06 * h and area > 0.02 * w * h:
-            boxes.append([x / w, y / h, (x + bw) / w, (y + bh) / h])
-    return boxes
-
-
 def _read_score(image: np.ndarray):
     """How well a page reads in this orientation, on a small copy: sum of confidence times the length of each text line, and the share of
     horizontal boxes. Text upside down or sideways is found as lines but reads as garbage with a low confidence."""

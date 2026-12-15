@@ -310,7 +310,7 @@ export function DepartmentMembersListDialog({
             </div>
           ) : (
             <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
-              {filteredMembers.map((u, idx) => {
+              {filteredMembers.map(u => {
                 const nameInitials = (u.full_name || u.username || 'U')
                   .split(' ')
                   .map((n: string) => n[0])

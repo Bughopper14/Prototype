@@ -4,15 +4,13 @@ import {Minus, Plus} from 'lucide-react';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {useFitZoom} from '@/modules/crm/preanalysis/comparison/hooks/useFitZoom';
-import {PA_SECTIONS, type PaRow, paSystemHighlightKeys} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {PA_SECTIONS, paSystemHighlightKeys} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaSignedFilePane} from '@/modules/crm/preanalysis/comparison/studio/PaSignedFilePane';
 
 export function PaSideBySideView({
-  rows,
   viewMode,
   setViewMode,
 }: {
-  rows: PaRow[];
   viewMode: 'comparison' | 'side-by-side';
   setViewMode: (v: 'comparison' | 'side-by-side') => void;
 }) {

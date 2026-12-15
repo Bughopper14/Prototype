@@ -110,11 +110,6 @@ export class LegalRepository {
     return {deedKeys, stakeholderKeys, deedLabels, stakeholderLabels};
   }
 
-  /** The deed fields the workflow of this application marks mandatory (in any stage), by field key. */
-  async mandatoryDeedKeys(applicationId: string): Promise<string[]> {
-    return (await this.mandatoryLegalKeys(applicationId)).deedKeys;
-  }
-
   /* ---------- read ---------- */
 
   private async readStakeholder(row: any, files: any[]) {

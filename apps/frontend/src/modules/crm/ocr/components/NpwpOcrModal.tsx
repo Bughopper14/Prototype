@@ -1104,7 +1104,6 @@ export function NpwpOcrModal({
           message="This NPWP document has already been approved. Proceeding with this scan will upload a new file and restart its approval process."
           onCancel={cancelPendingFile}
           onConfirm={confirmPendingFile}
-          placement="center"
         />
       </div>
     </div>

@@ -21,13 +21,6 @@ export interface MasterOverviewMetaPayload {
   documentMappingsCount: number;
 }
 
-export interface MasterItemUsageApplication {
-  id: string;
-  applicationNumber: string;
-  companyName: string;
-  status: 'Approved' | 'In progress';
-}
-
 const DATE_FMT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',

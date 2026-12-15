@@ -1,7 +1,6 @@
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {hasAuthority} from '@/shared/lib/auth';
-import {formatDate} from '@/shared/lib/format';
 import {refreshMandatoryRules} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
@@ -13,7 +12,6 @@ import {ActivityLog} from '@/shared/ui/ActivityLog';
 import {workflowApi, type Catalog, type WorkflowHeader, type WorkflowLogRow} from './api';
 import {WorkflowHistory} from './WorkflowHistory';
 import {WorkflowEditor} from './editor/WorkflowEditor';
-import {GROUP_COLORS} from './palette';
 import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
 import {ErrorPage} from '@/shared/ui/ErrorPage';

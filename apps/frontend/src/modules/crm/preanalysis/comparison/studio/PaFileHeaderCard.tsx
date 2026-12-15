@@ -152,7 +152,6 @@ export function PaFileHeaderCard() {
           setPendingFile(null);
           setConfirmOpen(false);
         }}
-        placement="center"
       />
     </section>
   );

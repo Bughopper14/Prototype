@@ -77,7 +77,7 @@ export function PaRedesignView({
                 setViewMode={setViewMode}
               />
             ) : (
-              <PaSideBySideView rows={rows} viewMode={viewMode} setViewMode={setViewMode} />
+              <PaSideBySideView viewMode={viewMode} setViewMode={setViewMode} />
             )}
           </div>
         )}

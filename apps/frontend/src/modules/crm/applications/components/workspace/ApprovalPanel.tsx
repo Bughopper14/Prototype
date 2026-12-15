@@ -7,7 +7,7 @@ import {FORM_SECTION, SHARE_FIELD, comparisonProfileOfDocument, comparisonProfil
 import {useMemo} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
-import {date, formatDateTime} from '@/shared/lib/format';
+import {formatDateTime} from '@/shared/lib/format';
 import {SCREEN, useMinRows, useTotalLimits} from '@/shared/master-data';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';

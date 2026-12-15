@@ -5,7 +5,6 @@ import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-ed
 import {DUPLICATE_DEED_NUMBER} from '@/modules/crm/fap/legal/hooks/useLegalEditor';
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
-import {date} from '@/shared/lib/format';
 import {isFieldMandatory, useMandatoryRules, useRowsLimit, useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
@@ -26,10 +25,7 @@ function establishmentDeedValues(deed: any): Record<string, unknown> {
 
 export function DeedEditorStepDetails() {
   const {
-    value,
     application,
-    formError,
-    setFormError,
     editing,
     setEditing,
     amendmentRemarkCategories,

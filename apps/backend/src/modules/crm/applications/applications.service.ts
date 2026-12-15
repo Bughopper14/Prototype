@@ -36,7 +36,7 @@ import {ApplicationsRepository} from './repositories/applications.repository';
 import {MasterIdLookup} from './repositories/master-ids';
 import {MktPicLookup} from './mkt-pic.lookup';
 import {comparisonFileSubmittedInRounds} from './workflow/file-approval';
-import {deedFrozen, type FapStage} from './workflow/file-locks';
+import {deedFrozen} from './workflow/file-locks';
 import {checklistView, comparisonApproval, documentApprovals, uploadRule} from './workflow/document-follow';
 import {evaluateMandatoryRules} from './workflow/mandatory-check';
 import {calculateWeightedStageProgress} from './workflow/stage-progress';
@@ -898,11 +898,6 @@ export class ApplicationsService {
     } catch (e) {
       console.error('Checklist status not updated:', (e as Error).message);
     }
-  }
-
-  /** 404 when the application does not exist: the cheap check for routes that poll (the full `detail` runs dozens of queries). */
-  async assertExists(id: string): Promise<void> {
-    ensure(await this.apps.get(id), 'Application not found', 404);
   }
 
   async detailOr404(id: string, actor?: Actor): Promise<any> {

@@ -21,9 +21,6 @@ export const currentMasterData = () => catalog;
 /** The largest file an upload may be (MAX_UPLOAD_FILE_MB of the backend .env) outside React. */
 export const currentMaxUploadBytes = () => maxUploadBytes;
 
-/** The name of a branch from its code (the screens show the name, the code is only what is stored); the code itself when the branch is not in the list. */
-export const branchNameOf = (code?: string | null) => (code ? catalog.branchCode?.find(b => b.value === code)?.name || code : '');
-
 export function setMasterData(data: {catalog: MasterCatalog; revision: number; maxUploadBytes?: number}) {
   catalog = {...emptyMasterCatalog(), ...data.catalog};
   revision = data.revision;

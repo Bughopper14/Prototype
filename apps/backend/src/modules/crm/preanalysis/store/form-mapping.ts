@@ -10,7 +10,6 @@
  * blank form no input uses (holdingGroup, existingProjects, newProjects, hasExistingProjects, projectNameLocation,
  * starGroupMilestonesNarrative, businessDevBackground, operationalTeamInfo, hasGroupStructure).
  */
-import {businessToday} from '@liugong/shared';
 import {Problem} from '../../../../core/domain';
 import {numText, str} from '../../../../core/domain/normalize';
 import {cleanRichText} from '../../../../core/sanitize-html';

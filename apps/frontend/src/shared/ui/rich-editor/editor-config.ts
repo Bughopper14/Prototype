@@ -1,7 +1,6 @@
 /**
- * One TinyMCE configuration for every rich-text editor (FAP form editor, Pre-Analysis editor, remarks editor).
+ * One TinyMCE configuration for every rich-text editor (FAP form editor, Pre-Analysis editor).
  *  - fullEditorInit(overrides): the full editor (menubar, floating toolbar, image dialog, data URL images); overrides win.
- *  - remarksEditorInit(overrides): the small remarks editor (plugins and one row toolbar); overrides win.
  * Toolbar buttons and CSS of the toolbar live in ./editor-css.ts. The editors keep only what is theirs (height, setup, content_style).
  */
 import {CRM_EDITOR_TOOLBAR, CRM_EDITOR_TOOLBAR_GROUPS} from '@/shared/ui/rich-editor/editor-css';
@@ -86,33 +85,6 @@ export function fullEditorInit(overrides: Record<string, any> = {}): Record<stri
     file_picker_callback: pickImageFile,
     paste_data_images: true,
     images_upload_handler: imageUploadHandler,
-    ...overrides,
-  };
-}
-
-export function remarksEditorInit(overrides: Record<string, any> = {}): Record<string, any> {
-  return {
-    menubar: false,
-    plugins: [
-      'advlist',
-      'autolink',
-      'lists',
-      'link',
-      'charmap',
-      'searchreplace',
-      'visualblocks',
-      'code',
-      'fullscreen',
-      'insertdatetime',
-      'table',
-      'help',
-      'wordcount',
-    ],
-    toolbar:
-      'undo redo | blocks | bold italic underline forecolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | removeformat | help',
-    branding: false,
-    promotion: false,
-    statusbar: true,
     ...overrides,
   };
 }

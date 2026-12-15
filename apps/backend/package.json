@@ -16,7 +16,6 @@
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
-    "bcryptjs": "^3.0.2",
     "compression": "^1.7.5",
     "decimal.js": "^10.4.3",
     "express": "^5.2.1",

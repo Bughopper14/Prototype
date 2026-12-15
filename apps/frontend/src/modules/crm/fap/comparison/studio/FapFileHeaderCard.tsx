@@ -180,7 +180,6 @@ export function FapFileHeaderCard() {
           }
           setConfirmOpen(false);
         }}
-        placement="center"
       />
     </section>
   );

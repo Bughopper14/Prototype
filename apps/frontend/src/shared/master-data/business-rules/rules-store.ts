@@ -42,9 +42,6 @@ export function fetchAttachedRules(): Promise<AttachedRule[]> {
   return inFlight;
 }
 
-/** The rules in memory, outside React (empty until /field-rules answered once). */
-export const currentAttachedRules = () => cache;
-
 /** Re-reads the rules after they were changed in Master Data. */
 export function refreshAttachedRules() {
   inFlight = null;
