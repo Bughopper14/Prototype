@@ -690,7 +690,6 @@ export function DeedEditorStepPersonDetail({
                     type="file"
                     accept={uploadRulesFor(docType).accept}
                     onChange={e => handleDocFileSelected(docType, e)}
-                    onChange={e => handleDocFileSelected(docType, e)}
                     style={{display: 'none'}}
                   />
 

@@ -1,7 +1,11 @@
 import type {useMasterData} from '@/shared/master-data';
-import {formatDate} from '@/shared/lib/format';
+import {date} from '@/shared/lib/format';
 
-export const formatShortDate = (raw: any): string => formatDate(raw, {placeholder: '—'});
+export const formatShortDate = (raw: any): string => {
+  if (!raw) return '—';
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? '—' : date(parsed);
+};
 
 export function formatNpwpDisplay(raw?: string | null): string {
   const s = String(raw || '').trim();
