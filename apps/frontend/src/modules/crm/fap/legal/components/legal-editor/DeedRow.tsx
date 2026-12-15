@@ -20,7 +20,7 @@ const ruleKey = (r: MandatoryRule) => fieldKeyOfCode(r.code);
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {DEED_EDIT_AUTHORITY, DEED_FILE_FIELD, DEED_SECTION, deedDocumentMandatory, FORM_SECTION, deedApprovalStatus, deedMandatoryGaps} from '@liugong/shared';
+import {DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, deedApprovalStatus, deedMandatoryGaps} from '@liugong/shared';
 import {MoreHorizontal, Trash2} from 'lucide-react';
 import {useState} from 'react';
 
@@ -433,8 +433,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             const mandatoryGaps = deedMandatoryGaps(
               {...x, stakeholders: stakeholdersList},
               {
-                // a mandatory deed document asks every deed for its own file, the same as the field
-                deedMandatoryKeys: [...deedRules.map(ruleKey), ...(deedDocumentMandatory(application?.documentChecks) ? [DEED_FILE_FIELD.key] : [])],
+                deedMandatoryKeys: deedRules.map(ruleKey),
                 stakeholderMandatoryKeys: stakeholderRules.map(ruleKey),
                 deedLabels: labelMap(deedRules),
                 stakeholderLabels: labelMap(stakeholderRules),

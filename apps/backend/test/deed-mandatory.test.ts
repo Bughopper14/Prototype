@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {DEED_FILE_FIELD, deedDocumentMandatory, deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
+import {DEED_FILE_FIELD, deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
 import {mandatoryGaps} from '../src/modules/crm/applications/workflow/mandatory-check';
 
 describe('isStakeholderFieldEmpty', () => {
@@ -109,12 +109,6 @@ describe('deed file field', () => {
     assert.equal(gaps[0].target, 'LEGAL');
     assert.match(String(gaps[0].detail), /deed 45/);
     assert.doesNotMatch(String(gaps[0].detail), /deed 12/);
-  });
-
-  it('follows a mandatory deed document', () => {
-    assert.equal(deedDocumentMandatory([{documentCode: 'DEED', isMandatory: true}]), true);
-    assert.equal(deedDocumentMandatory([{documentCode: 'DEED', isMandatory: false}, {documentCode: 'NIB', isMandatory: true}]), false);
-    assert.equal(deedDocumentMandatory(undefined), false);
   });
 });
 

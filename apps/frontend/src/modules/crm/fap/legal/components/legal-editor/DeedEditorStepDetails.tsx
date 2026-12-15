@@ -11,7 +11,7 @@ import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
-import {compareKey, DEED_FILE_FIELD, deedDocumentMandatory, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
+import {compareKey, DEED_FILE_FIELD, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
@@ -111,8 +111,8 @@ export function DeedEditorStepDetails() {
   };
 
   const deedChecklist = (application?.documentChecks || []).find((d: any) => d.documentCode === 'DEED');
-  // every deed needs its own file when the Deed File field or the deed document is mandatory in the workflow
-  const deedFileRequired = isFieldMandatory(mandatoryRules, DEED_FILE_FIELD.code) || deedDocumentMandatory(application?.documentChecks);
+  // every deed needs its own file when the Deed File field is mandatory in the workflow (a mandatory deed document is a matter of the checklist)
+  const deedFileRequired = isFieldMandatory(mandatoryRules, DEED_FILE_FIELD.code);
   const deedFiles: any[] = deedChecklist?.files || [];
   const attachedId = editing.documentId || editing.approval?.documentId || '';
   const attachedFile = editing.uploadedDeedFile || deedFiles.find((f: any) => f.id === attachedId) || null;
@@ -320,7 +320,9 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
                     ? 'This deed document is locked and cannot accept new files.'
                     : deedFileRequired
                       ? 'Required by the workflow. Every deed needs its own file before it is submitted.'
-                      : 'Optional — you can also upload or attach files before submitting.'}
+                      : deedChecklist?.isMandatory
+                        ? 'Required by the workflow. At least one deed file must be uploaded before the stage is submitted.'
+                        : 'Optional — you can also upload or attach files before submitting.'}
               </small>
             </div>
             <button

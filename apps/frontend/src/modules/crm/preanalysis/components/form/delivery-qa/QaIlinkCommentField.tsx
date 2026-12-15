@@ -4,13 +4,10 @@ import {QaDocumentCard} from '@/modules/crm/preanalysis/components/form/delivery
 import {QaUploadDropzone} from '@/modules/crm/preanalysis/components/form/delivery-qa/QaUploadDropzone';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {useUploadRules} from '@/shared/master-data';
-import {RequiredAsterisk} from '@/shared/ui/RequiredStar';
 import {UPLOAD_DOCUMENT} from '@liugong/shared';
 
 export function QaIlinkCommentField() {
-  const {data, reqMark, props} = usePreAnalysisContext();
-  // the star: the field is mandatory, or the workflow makes the QA document of this application mandatory
-  const documentMandatory = (props.application?.documentChecks || []).some((d: any) => d.documentCode === UPLOAD_DOCUMENT.QA_DOCUMENT && d.isMandatory);
+  const {data, reqMark} = usePreAnalysisContext();
   // the file types of the QA field's file-type rule and the size limit, the same the upload takes
   const typesText = useUploadRules(UPLOAD_DOCUMENT.QA_DOCUMENT).hint;
   return (
@@ -51,7 +48,7 @@ export function QaIlinkCommentField() {
               }}
             >
               <FileText size={15} color="#2563eb" />
-              <span>QA Comment — iLink/GPS Performance Check{reqMark('PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT') || (documentMandatory && <RequiredAsterisk />)}</span>
+              <span>QA Comment — iLink/GPS Performance Check{reqMark('PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT')}</span>
             </label>
             <div style={{fontSize: '0.68rem', color: '#64748b', marginTop: '2px'}}>
               Upload official QA / iLink GPS performance check document ({typesText})

@@ -296,10 +296,6 @@ export function isStakeholderFieldEmpty(key: string, rawVal: unknown): boolean {
 /** The deed's own file as a form field (FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-FILE). Its value is the file linked to the deed (documentId). */
 export const DEED_FILE_FIELD = {key: 'deedFile', code: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-FILE', label: 'Deed File'} as const;
 
-/** True when the workflow makes the deed document mandatory for this application: every deed then needs its own file, as with the field itself. */
-export const deedDocumentMandatory = (documentChecks: unknown): boolean =>
-  Array.isArray(documentChecks) && documentChecks.some((d: any) => d?.documentCode === 'DEED' && d.isMandatory);
-
 function isDeedFieldEmpty(key: string, deed: any): boolean {
   if (key === DEED_FILE_FIELD.key) return !(deed?.documentId || deed?.approval?.documentId);
   if (key === 'type') return !['establishment', 'amendment'].includes(String(deed?.type || '').toLowerCase());

@@ -10,7 +10,7 @@ import {MasterIdLookup, type CodeMaster} from '../../applications/repositories/m
 import {numOrNull, parseAmount} from '../../../../core/domain/normalize';
 import {IDENTITY_FILE_PREFIX} from '../identity-documents/identity-documents.repository';
 import {userNames} from '../../../../core/db/user-names';
-import {DEED_FILE_FIELD, DEED_SECTION, fieldKeyOfCode, FORM_SECTION, storedDeedType} from '@liugong/shared';
+import {DEED_SECTION, fieldKeyOfCode, FORM_SECTION, storedDeedType} from '@liugong/shared';
 import {type UserId} from '../../../../core/db/user-id';
 import {cleanRichText} from '../../../../core/sanitize-html';
 
@@ -78,10 +78,7 @@ export class LegalRepository {
     private readonly ids: MasterIdLookup,
   ) {}
 
-  /**
-   * The enforceable deed and stakeholder fields marked mandatory by the application's workflow. A mandatory deed document makes the deed file
-   * of every deed mandatory too (DEED_FILE_FIELD), whether or not the field itself is ticked.
-   */
+  /** The enforceable deed and stakeholder fields marked mandatory by the application's workflow. */
   async mandatoryLegalKeys(applicationId: string): Promise<{
     deedKeys: string[];
     stakeholderKeys: string[];
@@ -108,20 +105,6 @@ export class LegalRepository {
       } else if (r.section_code === FORM_SECTION.FAP_STAKEHOLDERS) {
         stakeholderKeys.push(key);
         if (r.label) stakeholderLabels[key] = r.label;
-      }
-    }
-    if (!deedKeys.includes(DEED_FILE_FIELD.key)) {
-      const [documents] = await this.db.pool.query<any[]>(
-        `SELECT 1 FROM ${CRM.applicationDocumentChecklists} c
-         JOIN ${CRM.applications} a ON a.id=c.application_id
-         LEFT JOIN ${CRM.applicationDocumentOverrides} o ON o.id=c.override_id
-         LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd ON sd.workflow_freeze_id=a.workflow_freeze_id AND sd.stage_code=c.stage_code AND sd.document_code=c.document_code
-         WHERE c.application_id=? AND c.document_code='DEED' AND COALESCE(o.is_mandatory,sd.is_mandatory,0)=1 LIMIT 1`,
-        [applicationId],
-      );
-      if (documents.length) {
-        deedKeys.push(DEED_FILE_FIELD.key);
-        deedLabels[DEED_FILE_FIELD.key] = DEED_FILE_FIELD.label;
       }
     }
     return {deedKeys, stakeholderKeys, deedLabels, stakeholderLabels};
