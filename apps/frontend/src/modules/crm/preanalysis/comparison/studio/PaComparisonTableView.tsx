@@ -1,6 +1,7 @@
 /** The Pre-analysis data comparison table: FIELD / SYSTEM DATA / SIGNED FORM (OCR) / STATUS by section, with "View on document" on each row (the counterpart of FapComparisonTableView). */
 import {Fragment, useMemo, useState} from 'react';
 import {AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Columns2, HelpCircle, Loader2} from 'lucide-react';
+import {RerunOcrNotice} from '@/modules/crm/fap/components/RerunOcrNotice';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
 import {PaDiffActions} from '@/modules/crm/preanalysis/comparison/studio/PaDiffActions';
 import {PaVerificationRemarks} from '@/modules/crm/preanalysis/comparison/studio/PaVerificationRemarks';
@@ -33,7 +34,7 @@ export function PaComparisonTableView({
   viewMode: 'comparison' | 'side-by-side';
   setViewMode: (v: 'comparison' | 'side-by-side') => void;
 }) {
-  const {comparison, scanning: scanningNow, stillReading, reload, activeFile} = usePaStudio();
+  const {comparison, preDoc, scanning: scanningNow, stillReading, reload, activeFile} = usePaStudio();
   const scanning = scanningNow || stillReading;
 
   const notReadCount = rows.filter(r => r.status !== 'match' && r.detail === 'NOT_READ').length;
@@ -168,17 +169,7 @@ export function PaComparisonTableView({
         </div>
       )}
 
-      {comparison?.needsRerun && (
-        <div className="fap-r2-banner warn">
-          <div className="fap-r2-banner-left">
-            <AlertTriangle size={16} style={{flexShrink: 0}} />
-            <span>
-              <strong>The form data changed after this file was uploaded.</strong> The results below compare the file with the data from the upload and may be
-              out of date. Upload the signed Pre-analysis document again to compare with the current data.
-            </span>
-          </div>
-        </div>
-      )}
+      {comparison?.needsRerun && <RerunOcrNotice documentName="Pre-analysis document" inApproval={!!preDoc?.replaceLocked} />}
 
       {comparison?.isCurrent === false && (
         <div className="fap-r2-banner warn">

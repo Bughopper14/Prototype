@@ -160,7 +160,7 @@ export class FapComparisonService {
         }
         // The review of this file was closed while the OCR ran (approved / dismissed): the decision stands.
         const current = await this.ocr.read(id, file.id);
-        if (current && FINAL_COMPARISON.includes(current.status)) return {...current, isCurrent};
+        if (current && FINAL_COMPARISON.includes(current.status)) return {...current, isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'fap', actor)};
         const form = await this.formFor(id, file.id, actor);
         const comparedSheet = !!(form.sheet && extractedData!.cells);
         const fields = [
@@ -185,7 +185,8 @@ export class FapComparisonService {
             actor,
           );
         }
-        return {...(await this.complete(await this.ocr.read(id, file.id), form)), isCurrent};
+        // a re-scan compares with the same frozen form again: a form changed since the upload is still out of date
+        return {...(await this.complete(await this.ocr.read(id, file.id), form)), isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'fap', actor)};
       } catch (err) {
         if (err instanceof Problem) throw err;
         // a full scanner pool is a 503; any other failure is logged and reported, never turned into "no comparison"

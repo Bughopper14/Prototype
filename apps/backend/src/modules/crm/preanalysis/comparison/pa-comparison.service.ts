@@ -203,7 +203,7 @@ export class PaComparisonService {
         lap(preExtracted ? 'read reused' : 'read done');
         // the review of this file was closed while the scan ran: the decision stands
         const closed = await this.ocr.read(id, file.id);
-        if (closed && FINAL_PA_COMPARISON.includes(closed.status)) return {...(await this.complete(closed, file)), isCurrent};
+        if (closed && FINAL_PA_COMPARISON.includes(closed.status)) return {...(await this.complete(closed, file)), isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'pa', actor)};
         // a file uploaded before the freeze existed is frozen now
         if (!(await this.freezes.formOf(file.id)) && !(await this.freezeForUpload(id, actor, file.id))) return null;
         const made = (await this.frozen(file.id))!;
@@ -220,7 +220,8 @@ export class PaComparisonService {
         }
         await this.logScan(id, file, rows, rescan, actor);
         await this.notifyRead(id, actor, true);
-        return {...(await this.complete(await this.ocr.read(id, file.id), file)), isCurrent};
+        // a re-scan compares with the same frozen form again: a form changed since the upload is still out of date
+        return {...(await this.complete(await this.ocr.read(id, file.id), file)), isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'pa', actor)};
       } catch (err) {
         await this.notifyRead(id, actor, false);
         if (err instanceof Problem) throw err;

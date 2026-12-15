@@ -45,7 +45,7 @@ export function FapComparisonTableView({
   viewMode: 'comparison' | 'side-by-side';
   setViewMode: (v: 'comparison' | 'side-by-side') => void;
 }) {
-  const {activeFile, fapComparison, isFapOcrScanning} = useDocumentsStudioContext();
+  const {activeFile, activeItem, fapComparison, isFapOcrScanning} = useDocumentsStudioContext();
 
   const diffRows = rows.filter(r => r.status !== 'match');
   const matchRows = rows.filter(r => r.status === 'match');
@@ -188,7 +188,7 @@ export function FapComparisonTableView({
         </div>
       )}
 
-      {fapComparison?.needsRerun && <RerunOcrNotice />}
+      {fapComparison?.needsRerun && <RerunOcrNotice documentName="FAP" inApproval={!!activeItem?.chk?.replaceLocked} />}
 
       {!isFapOcrScanning && fapComparison && !fapComparison.comparedSheet && fapComparison.status !== 'processing' && (
         <div className="fap-r2-banner info">
