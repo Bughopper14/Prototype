@@ -49,3 +49,16 @@ test('an item is a match when all entries match, extra when the system has none,
   const missing = groupPaRows([row('competitionTable-0-finco', 'Competitor 1, finco', 'BCA', '', 'different', 'MISSING')]);
   assert.equal(missing[0].detail, 'MISSING');
 });
+
+test('a unit table without a unit reads as empty, the status stays as the server decided', () => {
+  const total = (sys: string, doc: string, status: PaRow['status']) => row('unitComposition-total', 'Unit composition, total', sys, doc, status);
+  const extra = row('extra-16@unitComposition:head', 'Current Unit Composition', '', 'Heavy Equipment LiuGong 4 Truck Hino 2', 'different', 'EXTRA');
+  const [filled] = groupPaRows([extra, total('TOTAL 0', 'TOTAL 6', 'different')]);
+  assert.deepEqual([filled.systemValue, filled.ocrValue, filled.status], ['', 'Heavy Equipment LiuGong 4 Truck Hino 2 TOTAL 6', 'different']);
+  const [both] = groupPaRows([total('TOTAL 0', 'TOTAL 0', 'match')]);
+  assert.deepEqual([both.systemValue, both.ocrValue, both.status], ['', '', 'match']);
+  const [ten] = groupPaRows([total('TOTAL 10', 'TOTAL 10', 'match')]);
+  assert.equal(ten.systemValue, 'TOTAL 10');
+  const [zero] = groupPaRows([row('unitComposition-0-brand', 'Unit 1, brand', 'Hino', 'Hino', 'match'), row('unitComposition-0-qty', 'Unit 1, qty', '0', '0', 'match'), total('TOTAL 0', 'TOTAL 0', 'match')]);
+  assert.equal(zero.systemValue, 'Hino 0 TOTAL 0');
+});

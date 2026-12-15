@@ -14,6 +14,9 @@ export function paListOf(row: Pick<PaRow, 'field' | 'label'>): string | null {
   return PA_LISTS.find(l => l.test.test(key))?.key ?? null;
 }
 
+/** A unit table without a unit prints only its total ("TOTAL 0"): shown as an empty value, like any other empty field. */
+const unitText = (list: string, text: string) => (list === 'unitComposition' && /^TOTAL\s*0$/i.test(text) ? '' : text);
+
 /**
  * One item per label for the table, the focus list and the counts: the rows of a list (every milestone, every lender ...) run together as one
  * paragraph. The system value joins the entries the system has, the signed value what the document says for them (and the text only it has).
@@ -37,12 +40,12 @@ export function groupPaRows(rows: PaRow[]): PaRow[] {
     }
     item.members!.push(row);
   }
-  for (const item of at.values()) {
+  for (const [list, item] of at) {
     const members = item.members!;
     const own = members.filter(m => !m.noSystemField);
     const open = members.filter(m => m.status !== 'match');
-    item.systemValue = join(own, m => m.systemValue);
-    item.ocrValue = join(members, m => m.ocrValue);
+    item.systemValue = unitText(list, join(own, m => m.systemValue));
+    item.ocrValue = unitText(list, join(members, m => m.ocrValue));
     item.noSystemField = own.length === 0;
     item.status = open.some(m => m.status === 'different') ? 'different' : open.length ? 'noted' : 'match';
     const real = open.filter(m => m.detail !== 'NOT_READ');
