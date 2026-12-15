@@ -17,7 +17,7 @@ import {cleanRichText} from '../../../../core/sanitize-html';
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string, status = 422, code?: ErrorCode) => new Problem(status, message, [], undefined, code);
 
-/** A deed is valid for five years from its date; after that it is INACTIVE. */
+/** An amendment deed is valid for five years from its date; after that it is INACTIVE. An establishment deed does not expire. */
 const DEED_VALID_YEARS = 5;
 
 /** Stakeholder API field → column of crm_fap_legal_stakeholders. */
@@ -185,9 +185,14 @@ export class LegalRepository {
         remarkCategoryIds: codes,
         remarks: row.remarks || '',
         parties: {representative: row.representative_note || ''},
-        // follows the expiry date at the time of reading (the stored deed_status only changes when the deed is saved)
-        status: row.valid_until ? (clean(row.valid_until, 'date') as string) >= new Date().toISOString().slice(0, 10) ? 'ACTIVE' : 'INACTIVE' : row.deed_status,
-        expiryDate: clean(row.valid_until, 'date'),
+        // follows the expiry date at the time of reading (the stored deed_status only changes when the deed is saved); an establishment deed does not expire
+        status:
+          row.deed_type === 'ESTABLISHMENT'
+            ? 'ACTIVE'
+            : row.valid_until
+              ? (clean(row.valid_until, 'date') as string) >= new Date().toISOString().slice(0, 10) ? 'ACTIVE' : 'INACTIVE'
+              : row.deed_status,
+        expiryDate: row.deed_type === 'ESTABLISHMENT' ? null : clean(row.valid_until, 'date'),
         isLatestDeed: !!row.is_latest_deed,
         shareholders: deedStakeholders.filter(s => Number(s.sharePercentage) > 0).length,
         stakeholders: deedStakeholders,
@@ -411,7 +416,8 @@ export class LegalRepository {
       const type = storedDeedType(d.type, i) === 'establishment' ? 'ESTABLISHMENT' : 'AMENDMENT';
       const deedDate = clean(d.deedDate, 'date') as string | null;
       let validUntil: string | null = null;
-      if (deedDate) {
+      // only an amendment deed expires
+      if (deedDate && type === 'AMENDMENT') {
         const until = new Date(deedDate + 'T00:00:00Z');
         until.setUTCFullYear(until.getUTCFullYear() + DEED_VALID_YEARS);
         validUntil = until.toISOString().slice(0, 10);
