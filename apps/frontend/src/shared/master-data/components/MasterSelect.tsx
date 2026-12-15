@@ -56,6 +56,7 @@ export function MasterSelect({
       disabled={disabled}
       value={selectedValue}
       options={options}
+      maxVisibleOptions={fieldKey === 'postalCode' ? 3 : undefined}
       onFocus={onFocus}
       onChange={onChange}
     />
