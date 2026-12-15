@@ -131,9 +131,9 @@ export function logOcrWorkerLine(line: string, pid?: number) {
 }
 
 /** "ApplicationsService.save applications.service.js:512": the first place in our own code the error passed through. */
-function whereThrown(error: Error) {
+export function whereThrown(error: Error) {
   for (const line of (error.stack ?? '').split('\n').slice(1)) {
-    if (/node_modules|node:internal/.test(line)) continue;
+    if (/node_modules|node:/.test(line)) continue;
     // "at Class.method (C:\path\file.js:12:5)" or "at C:\path\file.js:12:5"
     const named = /at (?:async )?(\S+) \((?:.*[\\/])?([^\\/]+:\d+):\d+\)/.exec(line);
     if (named) return `${named[1]} ${named[2]}`;

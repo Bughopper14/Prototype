@@ -3,7 +3,7 @@ import type {Response} from 'express';
 import {sessionCookie} from './session-port';
 import {Problem} from '../domain';
 import {toApiRequest, type HttpRequest} from './api-request';
-import {SessionRequired, sendError, sessionBody, toProblem} from './problem';
+import {SessionRequired, hiddenCause, sendError, sessionBody, toProblem} from './problem';
 
 /** Every error becomes the one error body of the API (see errorBody in problem.ts), or the session-expired answer. */
 @Catch()
@@ -33,7 +33,8 @@ export class ProblemFilter implements ExceptionFilter {
       .map((e: {field?: string; detail?: string}) => (e.field ? `${e.field}: ${e.detail}` : String(e.detail ?? '')))
       .filter(text => text && !String(body.message ?? '').includes(text.replace(/^[^:]*: /, '')))
       .slice(0, 5);
-    res.locals.logMessage = String(body.message ?? '') + (fields.length ? ` (${fields.join('; ')})` : '');
+    // a 4xx made from a library or system error (MySQL names the refused column there) keeps that error in the log line; a 5xx is logged with its stack
+    res.locals.logMessage = String(body.message ?? '') + (fields.length ? ` (${fields.join('; ')})` : '') + (status < 500 ? hiddenCause(cause) : '');
     sendError(res, status, body);
   }
 }
