@@ -37,45 +37,67 @@ const formatSavedDate = (iso: string | null) => {
   return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
 };
 
-/** Numbered workflow steps with vertical stage names; stages in the same step show a bracket and "same time". */
+/** Numbered workflow steps (by group order); stages within the same step only show "same time" when they share the same stage order. */
 function StepsSummary({flow}: {flow: Flow}) {
   const steps = useMemo(() => {
-    const out: {order: number; stages: {name: string; toneIdx: number}[]}[] = [];
+    const byGroup = new Map<number, {order: number; buckets: Map<number, {name: string; toneIdx: number}[]>}>();
     flow.forEach((g, gi) => {
+      if (!g.stages.length) return;
       const sorted = [...g.stages].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-      const existing = out.find(s => s.order === g.order);
-      const items = sorted.map(s => ({name: s.name, toneIdx: gi % STAGE_CHIP_TONES.length}));
-      if (existing) existing.stages.push(...items);
-      else out.push({order: g.order, stages: items});
+      let group = byGroup.get(g.order);
+      if (!group) {
+        group = {order: g.order, buckets: new Map()};
+        byGroup.set(g.order, group);
+      }
+      for (const s of sorted) {
+        const list = group.buckets.get(s.order) ?? [];
+        list.push({name: s.name, toneIdx: gi % STAGE_CHIP_TONES.length});
+        group.buckets.set(s.order, list);
+      }
     });
-    return out.sort((a, b) => a.order - b.order);
+    return [...byGroup.values()]
+      .sort((a, b) => a.order - b.order)
+      .map(g => ({
+        order: g.order,
+        subSteps: [...g.buckets.entries()].sort((a, b) => a[0] - b[0]).map(([stageOrder, stages]) => ({stageOrder, stages})),
+      }));
   }, [flow]);
 
   if (!steps.length) return <span className="wf-muted-sm">No steps yet</span>;
 
   return (
     <div className="wf-steps-col">
-      {steps.map((step, si) => {
-        const together = step.stages.length > 1;
-        return (
-          <div key={step.order} className={`wf-step-line ${si < steps.length - 1 ? 'has-next' : ''}`}>
-            <span className="wf-step-num">{si + 1}</span>
-            <div className="wf-step-stages">
-              {step.stages.map((st, idx) => (
-                <span key={`${st.name}-${idx}`} className="wf-stage-name">
-                  {st.name}
-                </span>
-              ))}
-            </div>
-            {together && (
-              <span className="wf-step-sametime">
-                <span className="wf-step-bracket" aria-hidden="true" />
-                same time
-              </span>
-            )}
+      {steps.map((step, si) => (
+        <div key={step.order} className={`wf-step-line ${si < steps.length - 1 ? 'has-next' : ''}`}>
+          <span className="wf-step-num">{si + 1}</span>
+          <div className="wf-step-stages">
+            {step.subSteps.map(sub => {
+              const together = sub.stages.length > 1;
+              return together ? (
+                <div key={sub.stageOrder} style={{display: 'flex', alignItems: 'center', gap: 10}}>
+                  <div className="wf-step-stages">
+                    {sub.stages.map((st, idx) => (
+                      <span key={`${st.name}-${idx}`} className="wf-stage-name">
+                        {st.name}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="wf-step-sametime">
+                    <span className="wf-step-bracket" aria-hidden="true" />
+                    same time
+                  </span>
+                </div>
+              ) : (
+                sub.stages.map((st, idx) => (
+                  <span key={`${sub.stageOrder}-${st.name}-${idx}`} className="wf-stage-name">
+                    {st.name}
+                  </span>
+                ))
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

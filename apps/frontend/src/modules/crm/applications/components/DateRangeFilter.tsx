@@ -1,7 +1,7 @@
 /** The date filter of a list toolbar: a button that opens quick ranges, From / To and two calendars. Used by the application list and Activity. */
 import '@/modules/crm/applications/components/ApplicationTable.css';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react';
-import {useMemo, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 
 const QUICK_RANGES = [
@@ -99,7 +99,34 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
   const [tempFromInput, setTempFromInput] = useState<string>('');
   const [tempToInput, setTempToInput] = useState<string>('');
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(() => new Date());
+  const [popoverPos, setPopoverPos] = useState<{top: number; left: number} | null>(null);
   const datePopoverRef = useRef<HTMLDivElement>(null);
+  const popoverPanelRef = useRef<HTMLDivElement>(null);
+
+  const updatePopoverPosition = useCallback(() => {
+    const triggerEl = datePopoverRef.current;
+    if (!triggerEl) return;
+    const rect = triggerEl.getBoundingClientRect();
+    const margin = 16;
+    const width = popoverPanelRef.current?.offsetWidth || Math.min(650, window.innerWidth - margin * 2);
+    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+    const left = Math.min(Math.max(rect.left, margin), maxLeft);
+    setPopoverPos({top: rect.bottom + 6, left});
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!datePopoverOpen) {
+      setPopoverPos(null);
+      return;
+    }
+    updatePopoverPosition();
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
+    };
+  }, [datePopoverOpen, updatePopoverPosition]);
 
   useClickOutside(datePopoverRef, () => setDatePopoverOpen(false), datePopoverOpen);
 
@@ -277,7 +304,15 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
       </button>
 
       {datePopoverOpen && (
-        <div className="app-date-dropdown-popover">
+        <div
+          ref={popoverPanelRef}
+          className="app-date-dropdown-popover"
+          style={
+            popoverPos
+              ? {position: 'fixed', top: popoverPos.top, left: popoverPos.left, right: 'auto'}
+              : undefined
+          }
+        >
           <div className="app-date-popover-body">
             {/* Left Column: Quick Range */}
             <div className="app-date-sidebar">
