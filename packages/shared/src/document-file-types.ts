@@ -127,7 +127,7 @@ export function isOcrReadableDocumentType(key?: string | null): boolean {
 
 /**
  * Candidate master document codes for an identity / OCR scan upload, ordered by precedence:
- * NIB -> NIB, KTP/Passport -> KTP-PASSPORT, Stakeholder NPWP -> NPWP-EKITAS (or fallback NPWP),
+ * NIB -> NIB, KTP/Passport -> KTP-PASSPORT, Stakeholder NPWP -> NPWP-EKITAS,
  * Company NPWP -> NPWP, KITAS -> NPWP-EKITAS.
  */
 export function identityDocumentChecklistCodes(docType?: string | null, isStakeholder = false): string[] {
@@ -136,7 +136,7 @@ export function identityDocumentChecklistCodes(docType?: string | null, isStakeh
     nib: ['NIB'],
     ktp: ['KTP-PASSPORT'],
     passport: ['KTP-PASSPORT'],
-    npwp: isStakeholder ? ['NPWP-EKITAS', 'NPWP'] : ['NPWP'],
+    npwp: isStakeholder ? ['NPWP-EKITAS'] : ['NPWP'],
     kitas: ['NPWP-EKITAS'],
   };
   return table[key] ?? [];

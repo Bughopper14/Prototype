@@ -76,23 +76,19 @@ export function mergedProposal(draft: any) {
   const column = (Object.entries(FAP_TERMS_COLUMNS).find(([, code]) => code === method)?.[0] ||
     '') as keyof typeof FAP_TERMS_COLUMNS | '';
   const terms = (column && fp[column]) || {};
+  const optMoney = (v: any): number | null =>
+    v === undefined || v === null || String(v).trim() === '' ? null : parseMoney(v);
   const pick = (formValue: any, fallback: any) =>
-    formValue !== undefined && formValue !== '' ? parseMoney(formValue) : fallback;
+    formValue !== undefined ? optMoney(formValue) : fallback ? optMoney(fallback) : null;
   return {
     ...(draft.proposal || {}),
     financingMethod: method,
     currency: fp.facilityProposed?.currencyChoice || terms.currency || draft.proposal?.currency || '',
-    financingValue: pick(
-      fp.facilityProposed?.financingValue,
-      draft.proposal?.financingValue !== undefined ? parseMoney(draft.proposal.financingValue) : null,
-    ),
-    downPaymentValue: pick(terms.downPayment, parseMoney(draft.proposal?.downPaymentValue)),
-    securityDeposit: pick(terms.securityDeposit, parseMoney(draft.proposal?.securityDeposit)),
-    interestRate: pick(terms.interestRate, parseMoney(draft.proposal?.interestRate)),
-    tenorMonths: pick(
-      terms.tenor,
-      draft.proposal?.tenorMonths ? parseMoney(draft.proposal.tenorMonths) : null,
-    ),
+    financingValue: pick(fp.facilityProposed?.financingValue, draft.proposal?.financingValue),
+    downPaymentValue: pick(terms.downPayment, draft.proposal?.downPaymentValue),
+    securityDeposit: pick(terms.securityDeposit, draft.proposal?.securityDeposit),
+    interestRate: pick(terms.interestRate, draft.proposal?.interestRate),
+    tenorMonths: pick(terms.tenor, draft.proposal?.tenorMonths),
     paymentMethod: normalizePaymentMethod(
       terms.paymentMethod !== undefined ? terms.paymentMethod : draft.proposal?.paymentMethod,
     ),
