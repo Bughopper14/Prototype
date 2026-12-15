@@ -21,6 +21,7 @@ export function ClearableSelect({
   disabled = false,
   required,
   ariaInvalid,
+  maxVisibleOptions,
   onChange,
   onFocus,
 }: {
@@ -37,6 +38,7 @@ export function ClearableSelect({
   disabled?: boolean;
   required?: boolean;
   ariaInvalid?: boolean;
+  maxVisibleOptions?: number;
   onChange: (value: string) => void;
   onFocus?: () => void;
 }) {
@@ -86,7 +88,23 @@ export function ClearableSelect({
     }
 
     const top = rect.bottom + 1;
-    const menuH = Math.min(260, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || 260);
+    let maxH = 260;
+    if (maxVisibleOptions && maxVisibleOptions > 0 && menuRef.current) {
+      const opts = menuRef.current.querySelectorAll<HTMLElement>('[role="option"]');
+      if (opts.length > 0) {
+        const cs = getComputedStyle(menuRef.current);
+        const padY =
+          (parseFloat(cs.paddingTop) || 0) +
+          (parseFloat(cs.paddingBottom) || 0) +
+          (parseFloat(cs.borderTopWidth) || 0) +
+          (parseFloat(cs.borderBottomWidth) || 0);
+        let h = padY;
+        const count = Math.min(maxVisibleOptions, opts.length);
+        for (let i = 0; i < count; i++) h += opts[i].offsetHeight;
+        if (h > 0) maxH = Math.min(260, Math.ceil(h));
+      }
+    }
+    const menuH = Math.min(maxH, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || maxH);
     const clipTop = Math.max(0, boundsTop - top);
     const clipBottom = Math.max(0, top + menuH - boundsBottom);
     const hidden = top >= boundsBottom || top + menuH <= boundsTop || clipTop + clipBottom >= menuH;
@@ -95,7 +113,7 @@ export function ClearableSelect({
       position: 'fixed',
       left: rect.left,
       width: rect.width,
-      maxHeight: 260,
+      maxHeight: maxH,
       top,
       clipPath: `inset(${clipTop}px 0px ${clipBottom}px 0px)`,
       ...(hidden ? {opacity: 0, pointerEvents: 'none'} : {}),
