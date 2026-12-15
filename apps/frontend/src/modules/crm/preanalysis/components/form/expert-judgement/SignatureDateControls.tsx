@@ -1,4 +1,4 @@
-/** Default signature date (follows today when the document is opened). */
+/** Default signature date: the last saved one, or today when none was saved yet. */
 import {
   formatSignatureDateDisplay,
   getTodaySignatureDate,
@@ -65,7 +65,7 @@ export function SignatureDateControls() {
             fontWeight: 700,
           }}
         >
-          ✓ Auto-updates to today's date on open
+          ✓ Keeps the last saved date
         </span>
         <button
           type="button"
