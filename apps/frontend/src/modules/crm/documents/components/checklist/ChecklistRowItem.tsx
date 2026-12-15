@@ -27,7 +27,7 @@ export function ChecklistRowItem({
   /** Why the last files chosen for this row were not uploaded (type, size or the server). */
   uploadError?: string;
   onInspect: (row: ChecklistRow, options?: {history?: boolean}) => void;
-  onUpload: (code: string, chkId?: string) => void;
+  onUpload: (code: string, chkId?: string, replaceFileId?: string) => void;
   onRequestApproval?: (row: ChecklistRow) => void;
 }) {
 

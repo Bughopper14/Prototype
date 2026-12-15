@@ -17,6 +17,7 @@ export interface MasterOverviewMetaPayload {
   approvalsCount: number;
   businessRulesCount: number;
   ruleFieldsCount: number;
+  documentMappingsCount: number;
 }
 
 export interface MasterItemUsageApplication {

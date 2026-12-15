@@ -407,7 +407,12 @@ export class LegalRepository {
       kept.push(id);
       if (selected && selected === d.id) selected = id;
       d.id = id;
-      if (frozen.has(id)) continue; // submitted or approved: the stored deed and its stakeholders are left alone
+      if (frozen.has(id)) {
+        // submitted or approved: the stored deed and its stakeholders are left alone, and a change sent for it is refused (not dropped without a word)
+        const what = await this.frozenDeedChange(conn, id, d, i);
+        if (what) throw bad(`${d.deedNumber ? `Deed ${d.deedNumber}` : 'This deed'} is submitted or approved, so its ${what} cannot be changed.`, 409, 'LOCKED');
+        continue;
+      }
       const type = storedDeedType(d.type, i) === 'establishment' ? 'ESTABLISHMENT' : 'AMENDMENT';
       const deedDate = clean(d.deedDate, 'date') as string | null;
       let validUntil: string | null = null;
@@ -431,7 +436,8 @@ export class LegalRepository {
           application_id: applicationId,
           deed_type: type,
           deed_number: clean(d.deedNumber) ?? '',
-          deed_date: deedDate ?? today,
+          // an empty date stays empty (a deed is saved as it is; sending it for approval asks for the date)
+          deed_date: deedDate,
           deed_status: !validUntil || validUntil >= today ? 'ACTIVE' : 'INACTIVE',
           valid_until: validUntil,
           ministerial_decree_number: clean(d.ministerialDecreeNumber),
@@ -518,6 +524,63 @@ export class LegalRepository {
     if (frozen.size && selected)
       await conn.execute(`UPDATE ${CRM.fapLegalDeeds} SET is_selected=(id=?) WHERE application_id=? AND deleted_at IS NULL`, [selected, applicationId]);
     await this.syncLatestDeed(conn, applicationId, by, removedDeeds);
+  }
+
+  /**
+   * What a save would change on a submitted or approved deed (null: nothing). The sent deed is brought into the stored form with the same rules
+   * as the save (type, dates, rich text remarks, master codes, the full address of a stakeholder) and compared with the stored rows. The selected
+   * deed, and the parts the request leaves out (remark categories, representative, stakeholders, file), are not compared.
+   */
+  private async frozenDeedChange(conn: Conn, id: string, d: any, index: number): Promise<string | null> {
+    const norm = (v: unknown): string | number | null => {
+      if (v === undefined || v === null) return null;
+      if (v instanceof Date) return v.toISOString().slice(0, 10);
+      const t = String(v).trim();
+      if (!t) return null;
+      if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+      return /^\d{4}-\d{2}-\d{2}T/.test(t) ? t.slice(0, 10) : t;
+    };
+    const same = (a: unknown, b: unknown) => norm(a) === norm(b);
+    const [[row]] = await conn.execute<any[]>(`SELECT * FROM ${CRM.fapLegalDeeds} WHERE id=?`, [id]);
+    if (!row) return null;
+    const date = (v: unknown) => clean(v, 'date');
+    const checks: [string, unknown, unknown][] = [
+      ['type', storedDeedType(d.type, index) === 'establishment' ? 'ESTABLISHMENT' : 'AMENDMENT', row.deed_type],
+      ['deed number', clean(d.deedNumber) ?? '', row.deed_number],
+      ['deed date', date(d.deedDate), date(row.deed_date)],
+      ['decree number', clean(d.ministerialDecreeNumber), row.ministerial_decree_number],
+      ['decree date', date(d.ministerialDecreeDate), date(row.ministerial_decree_date)],
+    ];
+    if (d.remarks !== undefined) checks.push(['remarks', cleanRichText(clean(d.remarks)), row.remarks]);
+    if (d.parties?.representative !== undefined) checks.push(['representative', clean(d.parties.representative), row.representative_note]);
+    const rawDocId = d.documentId !== undefined ? d.documentId : d.approval?.documentId;
+    if (rawDocId !== undefined) checks.push(['file', clean(rawDocId), row.document_file_id]);
+    for (const [label, sent, stored] of checks) if (!same(sent, stored)) return label;
+    if (Array.isArray(d.remarkCategoryIds) || d.remarkCategoryId !== undefined) {
+      const sent: string[] = Array.isArray(d.remarkCategoryIds) && d.remarkCategoryIds.length ? d.remarkCategoryIds : d.remarkCategoryId ? [d.remarkCategoryId] : [];
+      const [cats] = await conn.execute<any[]>(
+        `SELECT m.code FROM ${CRM.fapLegalDeedRemarkCategories} c JOIN ${CRM.masterLegalRemarkCategories} m ON m.id=c.remark_category_id WHERE c.deed_id=?`,
+        [id],
+      );
+      if ([...new Set(sent.map(String))].sort().join('|') !== cats.map(c => String(c.code)).sort().join('|')) return 'remark categories';
+    }
+    if (Array.isArray(d.stakeholders)) {
+      const [people] = await conn.execute<any[]>(`SELECT * FROM ${CRM.fapLegalStakeholders} WHERE deed_id=? AND is_active=1`, [id]);
+      const byId = new Map(people.map(p => [p.id as string, p]));
+      const sent = d.stakeholders.filter((s: any) => s && typeof s === 'object');
+      if (sent.length !== people.length || sent.some((s: any) => !byId.has(s.id))) return 'stakeholders';
+      for (const s of sent) {
+        const stored = byId.get(s.id);
+        // the age follows the date of birth and the day it is read: it is not part of what the user changes
+        const {age_years, age_months, ...values} = await this.stakeholderValues(conn, s);
+        for (const [column, v] of Object.entries(values)) {
+          if (!(column in stored)) continue;
+          const storedValue = /date/.test(column) ? date(stored[column]) : stored[column];
+          if (!same(/date/.test(column) ? date(v) : v, storedValue)) return 'stakeholders';
+        }
+      }
+    }
+    return null;
   }
 
   /** Flags the newest deed (is_latest_deed) and copies establishment / latest deed numbers to the FAP profile (clearing deleted ones). */

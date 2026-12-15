@@ -29,6 +29,22 @@ describe('addLocked when the stage is submitted', () => {
     const allFrozen = [{frozen: true, submittedAt: '2026-12-02T09:00:00Z', stakeholderIds: []}];
     assert.equal(lockDocument(doc(), {ownApproval: false, stageSubmittedAt: [], fapStage: submitted, deeds: allFrozen}).addLocked, true);
   });
+  it('a KTP with an approval of its own follows only that approval, like NIB: an opened deed does not open its approved file', () => {
+    const ktp = (status: string | null) => ({files: [{id: 'k1', createdAt: '2026-12-01T10:00:00Z', approvalStatus: status, stakeholderId: 's1'}]});
+    const openedDeed = [{frozen: false, submittedAt: null, stakeholderIds: ['s1']}];
+    const frozenDeed = [{frozen: true, submittedAt: '2026-12-02T09:00:00Z', stakeholderIds: ['s1']}];
+    // stage rejected (form open), deed opened again with it
+    assert.equal(lockDocument(ktp('APPROVED'), {ownApproval: true, stageSubmittedAt: [], fapStage: open, deeds: openedDeed}).files[0].locked, true);
+    assert.equal(lockDocument(ktp(null), {ownApproval: false, stageSubmittedAt: [], fapStage: open, deeds: openedDeed}).files[0].locked, false);
+    // its own approval opened again (ticked): the file opens although the deed is still approved
+    const reopened = {...ktp('APPROVED'), approvalStatus: 'REJECTED'};
+    assert.equal(lockDocument(reopened, {ownApproval: true, stageSubmittedAt: [], fapStage: open, deeds: frozenDeed}).files[0].locked, false);
+    assert.equal(lockDocument(ktp(null), {ownApproval: false, stageSubmittedAt: [], fapStage: open, deeds: frozenDeed}).files[0].locked, true);
+    // an approved deed still locks the file before the KTP's own approval started (it cannot be deleted under the approved deed)
+    assert.equal(lockDocument(ktp(null), {ownApproval: true, stageSubmittedAt: [], fapStage: open, deeds: frozenDeed}).files[0].locked, true);
+    // and an opened deed leaves a KTP that was never approved open
+    assert.equal(lockDocument(ktp(null), {ownApproval: true, stageSubmittedAt: [], fapStage: open, deeds: openedDeed}).files[0].locked, false);
+  });
   it('a document without a stage state (nothing known) stays open', () => {
     assert.equal(lockDocument(doc(), {ownApproval: false, stageSubmittedAt: []}).addLocked, false);
   });

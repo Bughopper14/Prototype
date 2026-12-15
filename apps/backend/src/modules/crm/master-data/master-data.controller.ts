@@ -4,6 +4,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../co
 import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
 import {MasterDataService} from './master-data.service';
 import {BusinessRulesRepository} from './repositories/business-rules.repository';
+import {DocumentMastersRepository} from './repositories/document-masters.repository';
 import {MandatoryRulesRepository} from './repositories/mandatory-rules.repository';
 import {MasterUsageRepository} from './repositories/master-usage.repository';
 import {userId} from '../../../core/db/user-id';
@@ -20,6 +21,7 @@ export class MasterDataController {
     private readonly mandatoryRules: MandatoryRulesRepository,
     private readonly usage: MasterUsageRepository,
     private readonly businessRules: BusinessRulesRepository,
+    private readonly documentMasters: DocumentMastersRepository,
   ) {}
 
   @Get('master-data')
@@ -87,6 +89,12 @@ export class MasterDataController {
   }
 
   /** Business rules (Master Data > Business Rules): every rule with how many fields use it. */
+  @Get('master-data/document-mappings')
+  documentMappingList(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');
+    return this.documentMasters.mappingList();
+  }
+
   @Get('master-data/business-rules')
   businessRuleList(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_MASTER-DATA_VIEW', 'CRM_MASTER-DATA_MANAGE');

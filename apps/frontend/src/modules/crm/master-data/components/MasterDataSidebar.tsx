@@ -8,6 +8,7 @@ import {
   ChevronsRight,
   FileCheck,
   FileText,
+  LayoutGrid,
   ListChecks,
   MapPin,
   Search,
@@ -25,6 +26,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   'project-asset': Briefcase,
   legal: FileText,
   financing: Banknote,
+  general: LayoutGrid,
   address: MapPin,
   'documents-approval': FileCheck,
   'business-rules': ListChecks,
@@ -129,6 +131,7 @@ export function MasterDataSidebar({
     if (item.special === 'master-approval') return meta ? String(meta.approvalsCount) : '—';
     if (item.special === 'business-rules') return meta ? String(meta.businessRulesCount) : '—';
     if (item.special === 'form-field-rules') return meta ? String(meta.ruleFieldsCount) : '—';
+    if (item.special === 'document-mapping') return meta ? String(meta.documentMappingsCount) : '—';
     return String(item.groupKey ? data[item.groupKey]?.length || 0 : 0);
   }
 

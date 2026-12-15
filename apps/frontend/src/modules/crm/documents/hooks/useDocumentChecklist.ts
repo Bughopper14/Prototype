@@ -33,7 +33,7 @@ export function useDocumentChecklist({
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string} | null>(null);
+  const [targetUpload, setTargetUpload] = useState<{code: string; chkId?: string; replaceFileId?: string} | null>(null);
   const master = useMasterData();
   const allowedFileTypes = useAllowedDocumentFileTypes();
   // loads the field rules once: the signed FAP row checks its own file-type rule (checkUploadFile)
@@ -89,10 +89,11 @@ export function useDocumentChecklist({
   };
 
   // Handler Upload File
-  const handleTriggerUpload = (code: string, chkId?: string) => {
+  /** `replaceFileId`: the new file takes the place of that file of the document (the old one goes to history when it was handed in). */
+  const handleTriggerUpload = (code: string, chkId?: string, replaceFileId?: string) => {
     const nextAccept = documentAcceptAttr(currentUploadTypes(uploadFieldOf(code)));
     setAcceptAttr(nextAccept);
-    setTargetUpload({code, chkId});
+    setTargetUpload({code, chkId, replaceFileId});
     if (fileInputRef.current) {
       fileInputRef.current.accept = nextAccept;
       fileInputRef.current.value = '';
@@ -104,8 +105,8 @@ export function useDocumentChecklist({
     // the FAP has one current signed file; every other document can have several (a KTP per stakeholder, several deeds)
     const picked = Array.from(e.target.files || []);
     if (!targetUpload || !picked.length) return;
-    const {code: docCode, chkId} = targetUpload;
-    const files = docCode === 'FAP' ? picked.slice(0, 1) : picked;
+    const {code: docCode, chkId, replaceFileId} = targetUpload;
+    const files = docCode === 'FAP' || replaceFileId ? picked.slice(0, 1) : picked;
     if (!files.length) return;
 
     const targetRow = chkId ? checklistRows.find(r => r.chkId === chkId) : checklistRows.find(r => r.code === docCode);
@@ -130,6 +131,7 @@ export function useDocumentChecklist({
           formData.append('file', file);
           formData.append('checklistId', checklistId);
           formData.append('documentCode', docCode);
+          if (replaceFileId) formData.append('replaceFileId', replaceFileId);
           await api(`/applications/${a.id}/documents/upload`, 'POST', formData);
           done++;
         } catch (err: any) {

@@ -524,7 +524,7 @@ export class DocumentsRepository {
      * the file to the bin AFTER the commit (`moveRemovedToBin`); any other stays as history. The file never moves inside the transaction, so a rollback or a
      * deadlock retry leaves it where its row says.
      */
-    replace?: {mode: 'SINGLE_DOC' | 'STAKEHOLDER_PREFIX'; prefix?: string; plainReplace?: boolean; submitted?: Set<string>},
+    replace?: {mode: 'SINGLE_DOC' | 'STAKEHOLDER_PREFIX' | 'FILE'; prefix?: string; fileId?: string; plainReplace?: boolean; submitted?: Set<string>},
   ) {
     const row = await this.checklistRow(conn, applicationId, checklistIdOrCode);
     ensure(row, 'Checklist item not found', 404);
@@ -540,6 +540,14 @@ export class DocumentsRepository {
           `SELECT id,approval_status,storage_path FROM ${CRM.applicationDocumentFiles}
            WHERE checklist_id=? AND stakeholder_id IS NULL AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
           [row.id],
+        );
+        existingRows = rows;
+      } else if (replace.mode === 'FILE' && replace.fileId) {
+        // the one file the user chose to replace
+        const [rows] = await conn.execute<any[]>(
+          `SELECT id,approval_status,storage_path FROM ${CRM.applicationDocumentFiles}
+           WHERE id=? AND checklist_id=? AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
+          [replace.fileId, row.id],
         );
         existingRows = rows;
       } else if (replace.mode === 'STAKEHOLDER_PREFIX' && file.stakeholderId && replace.prefix) {

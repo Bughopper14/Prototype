@@ -11,6 +11,7 @@ import {ReopenedNotice} from '@/modules/crm/applications/components/workspace/Re
 import {asShown, decideTitle, documentOfScope, isMyTurn, isDocumentScope, layersOf, rejectedPart, reopenCauses, shownStatus, stageTitle, whoOf, type Approval, type Scope, type Shown, type Step, filesOfDeed} from '@/modules/crm/applications/components/workspace/approval-shared';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {SCREEN} from '@/shared/master-data';
+import {deedApprovalStatus} from '@liugong/shared';
 import {DocumentInspectModal} from '@/modules/crm/documents/components/checklist/LazyDocumentInspectModal';
 import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {AlertCircle, Check, ChevronRight, Clock, Lock, Paperclip, X} from 'lucide-react';
@@ -189,6 +190,8 @@ export function ApproverView() {
   const deedScopes = stageItemScopes.filter(c => !isDocumentScope(c));
   const approvedDocsCount = docScopes.filter(c => c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED')).length;
   const pendingDeeds = deedScopes.filter(c => !c.steps.every(s => s.status === 'APPROVED'));
+  // no approval for the deeds: a deed is done once it is submitted (stored as approved, with the deed's own Submit or with the stage of the FAP form)
+  const unsubmittedDeeds = deedScopes.length ? 0 : deeds.filter(d => deedApprovalStatus(d) !== 'APPROVED').length;
   const ocrDiffCount = Number(a.fapComparison?.diffCount ?? a.ocrDiffCount ?? 0);
 
   // Filter for Document & Deed approvals list
@@ -470,7 +473,7 @@ export function ApproverView() {
 
                       <div className="r1-before-row">
                         <span className="r1-before-left">
-                          {pendingDeeds.length === 0 && (deedScopes.length > 0 || deeds.length === 0 || deeds.some(d => d.approvalStatus === 'APPROVED')) ? (
+                          {pendingDeeds.length === 0 && unsubmittedDeeds === 0 ? (
                             <span className="r1-status-icon approved" style={{width: 18, height: 18, marginTop: 0}}>
                               <Check size={11} strokeWidth={3} />
                             </span>
@@ -486,9 +489,11 @@ export function ApproverView() {
                             ? `${pendingDeeds.length} still in approval`
                             : deedScopes.length > 0
                               ? 'All approved'
-                              : deeds.length > 0 && !deeds.some(d => d.approvalStatus === 'APPROVED')
-                                ? 'Not submitted'
-                                : 'None required'}
+                              : unsubmittedDeeds > 0
+                                ? `${unsubmittedDeeds} not submitted`
+                                : deeds.length > 0
+                                  ? 'All submitted'
+                                  : 'None required'}
                         </span>
                       </div>
                     </>

@@ -7,7 +7,7 @@ import {FORM_SECTION, SHARE_FIELD, comparisonProfileOfDocument, comparisonProfil
 import {useMemo} from 'react';
 import {AlertCircle, AlertTriangle, ArrowRight, Check, CheckCircle2, Circle, Clock, Lock, UserRound, X} from 'lucide-react';
 import {hasAuthority} from '@/shared/lib/auth';
-import {date} from '@/shared/lib/format';
+import {date, formatDateTime} from '@/shared/lib/format';
 import {SCREEN, useMinRows, useTotalLimits} from '@/shared/master-data';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
 import {GAP_PLACE, stripStageSuffix, type Gap} from './dialogs/ApprovalDialogs';
@@ -540,15 +540,21 @@ export function ApprovalPanel() {
   const stageMissing = (st: StageProgressItem) => (missingByStage[st.stage] || []).length;
   /** The rejections that left this stage to be submitted again. */
   const rejectionsOf = (st?: StageProgressItem) => rejected.filter(r => r.open.some(o => o.stage === st?.stage));
+  /** The newest of them: the one Marketing answers now (the older ones are in the approval history). */
+  const latestRejectionOf = (st?: StageProgressItem) =>
+    [...rejectionsOf(st)].sort((x, y) => new Date(y.decision?.decidedAt || 0).getTime() - new Date(x.decision?.decidedAt || 0).getTime()).slice(0, 1);
 
   /** A rejected group is told once, above the stages it opened again: never under one stage, as if only that stage was rejected. */
   const groupRejections = (own: boolean) =>
     rejected
       .filter(r => r.scope.scope === 'GROUP' && (r.scope.groupCode === selectedStage?.groupCode) === own)
-      .map(r => {
-        const names = joinNames(r.open.map(st => st.name));
+      // only the stages where it is still the newest rejection: a stage submitted again and rejected once more answers to that newer one
+      .map(r => ({r, still: r.open.filter(st => latestRejectionOf(st)[0]?.step.id === r.step.id)}))
+      .filter(({still}) => still.length > 0)
+      .map(({r, still}) => {
+        const names = joinNames(still.map(st => st.name));
         // the full reason is in the submit card when the stage on screen is one of them
-        const inSubmitCard = r.open.some(st => st.stage === selectedStage?.stage);
+        const inSubmitCard = still.some(st => st.stage === selectedStage?.stage);
         const reason = plainText(r.decision?.remarks);
         return (
           <div key={r.step.id} className="ap-rejected sub-group-rejected">
@@ -559,7 +565,7 @@ export function ApprovalPanel() {
               </b>
               {!inSubmitCard && reason && <p>{reason}</p>}
               <small>
-                {names} {r.open.length > 1 ? 'are' : 'is'} rejected.
+                {names} {still.length > 1 ? 'are' : 'is'} rejected.
               </small>
             </div>
           </div>
@@ -701,7 +707,7 @@ export function ApprovalPanel() {
                 </button>
               </div>
             )}
-            {rejectionsOf(selectedStage).map(r => {
+            {latestRejectionOf(selectedStage).map(r => {
               const items = needsChanges(selectedStage ? [selectedStage] : []);
               const changes = [...items.documents.map(name => `Document ${name}`), ...items.deeds.map(name => `Legal deed ${name}`)];
               const reason = plainText(r.decision?.remarks);
@@ -711,7 +717,7 @@ export function ApprovalPanel() {
                   <div>
                     <b>
                       {rejectedPart({scope: r.scope.scope, name: r.scope.scopeName || r.step.name})} rejected by {r.decision?.by || 'an approver'}
-                      {r.decision?.decidedAt ? ` on ${date(r.decision.decidedAt)}` : ''}
+                      {r.decision?.decidedAt ? ` on ${formatDateTime(r.decision.decidedAt)}` : ''}
                       {r.decision?.via === 'LARK' ? ' (from Lark)' : ''}
                     </b>
                     {reason && <p>{reason}</p>}

@@ -7,7 +7,7 @@ export interface MasterCategoryDef {
   sectionTitle: string;
   subtitle: string;
   groupKey?: string;
-  special?: 'equipment' | 'location' | 'master-approval' | 'business-rules' | 'form-field-rules';
+  special?: 'equipment' | 'location' | 'master-approval' | 'business-rules' | 'form-field-rules' | 'document-mapping';
   levelCount?: number;
   requiresAuthority?: string;
   searchKeywords?: string;
@@ -256,34 +256,40 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             sectionTitle: 'Financing',
             subtitle: 'Pre-analysis investment plan choices available to credit teams.',
           },
+        ],
+      },
+      {
+        id: 'general',
+        title: 'General',
+        items: [
           {
             id: 'preanRecommendations',
             slug: 'preanalysis-recommendations',
             groupKey: 'preanRecommendations',
-            title: 'Pre-Analysis Recommendations',
+            title: 'Recommendations',
             singular: 'recommendation',
-            sectionId: 'financing',
-            sectionTitle: 'Financing',
+            sectionId: 'general',
+            sectionTitle: 'General',
             subtitle: 'Recommendation choices of the Pre-analysis preliminary assessment.',
           },
           {
             id: 'preanProjectStatuses',
             slug: 'preanalysis-project-statuses',
             groupKey: 'preanProjectStatuses',
-            title: 'Pre-Analysis Project Statuses',
+            title: 'Project Statuses',
             singular: 'project status',
-            sectionId: 'financing',
-            sectionTitle: 'Financing',
+            sectionId: 'general',
+            sectionTitle: 'General',
             subtitle: 'Project status choices of the Pre-analysis project information.',
           },
           {
             id: 'preanSignatoryRoles',
             slug: 'preanalysis-signatory-roles',
             groupKey: 'preanSignatoryRoles',
-            title: 'Pre-Analysis Signatory Roles',
+            title: 'Signatory Roles',
             singular: 'signatory role',
-            sectionId: 'financing',
-            sectionTitle: 'Financing',
+            sectionId: 'general',
+            sectionTitle: 'General',
             subtitle: 'Roles that sign the Pre-analysis (propose, review, approve).',
           },
         ],
@@ -320,11 +326,22 @@ export const MASTER_OVERVIEW_COLUMNS: MasterOverviewColumn[] = [
             id: 'documents',
             slug: 'document-types',
             groupKey: 'documents',
-            title: 'Document Types & Required',
+            title: 'Document Types',
             singular: 'document type',
             sectionId: 'documents-approval',
             sectionTitle: 'Documents & Approval',
             subtitle: 'Master checklist document types linked across workflow stages.',
+          },
+          {
+            id: 'document-mapping',
+            slug: 'document-mapping',
+            special: 'document-mapping',
+            title: 'Document Mapping',
+            singular: 'document mapping',
+            sectionId: 'documents-approval',
+            sectionTitle: 'Documents & Approval',
+            subtitle: 'Which form or section each document type follows: its approval when it has none of its own, and where it is uploaded.',
+            searchKeywords: 'document mapping follows form section inherit approval upload',
           },
           {
             id: 'master-approval',

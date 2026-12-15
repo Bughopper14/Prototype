@@ -69,7 +69,11 @@ export class LegalService {
     await this.db.transaction(async conn => {
       // inside the transaction: the deeds are locked, the save of an older view is refused and a deed submitted meanwhile counts as frozen too
       const locked = await this.legal.lockAndCheck(conn, id, incoming.revision, by(actor));
-      await this.legal.save(conn, id, merged, by(actor), new Set([...frozen.map(d => d.id), ...locked]));
+      const frozenIds = new Set([...frozen.map(d => d.id), ...locked]);
+      // mergeLegal puts the stored copy in place of an approved deed: the save gets the deed as it was sent, so it can refuse a change of it (it writes none)
+      const sent = new Map(((incoming.deeds || []) as any[]).map(d => [d.id, d]));
+      const deeds = ((merged.deeds || []) as any[]).map(d => (frozenIds.has(d.id) && sent.has(d.id) ? sent.get(d.id) : d));
+      await this.legal.save(conn, id, {...merged, deeds}, by(actor), frozenIds);
     });
     if ((incoming.deeds || []).some((d: any) => !known.has(d.id))) await this.applications.restartStageApproval(id, actor);
   }

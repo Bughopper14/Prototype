@@ -96,6 +96,17 @@ export class DocumentUploadService {
     const uploadField = checklistCode === FAP_DOCUMENT_CODE ? UPLOAD_FIELD.SIGNED_FAP : checklistCode === PA_DOCUMENT ? UPLOAD_FIELD.SIGNED_PRE_ANALYSIS : undefined;
     const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, uploadField));
     await this.assertAllowed(id, current, row, code, checklistCode);
+    // one file of a checklist document replaced by the new one (the signed FAP and Pre-analysis replace their one file on their own): a file of this
+    // document that is not locked; a file that was handed in before stays as history, one that never was is thrown away like a deleted file
+    const replaceFileId = String(req.body.replaceFileId || '').trim() || null;
+    let replacedName: string | null = null;
+    if (replaceFileId) {
+      ensure(row && checklistCode !== FAP_DOCUMENT_CODE && checklistCode !== PA_DOCUMENT, 'Only a file of a checklist document can be replaced here.', 422);
+      const target = ((current.documentChecks as any[]).find(d => d.id === row.id)?.files || []).find((f: any) => f.id === replaceFileId);
+      ensure(target, 'The file to replace is not in this document.', 404);
+      ensure(!target.locked, 'The file is submitted or approved, so it cannot be replaced.', 409, undefined, 'LOCKED');
+      replacedName = String(target.originalFileName || target.fileName || '');
+    }
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
     const mappings = await this.documents.mappings();
     if (screen === 'COMPARISON') ensure(checklistCode === FAP_DOCUMENT_CODE, 'Only the FAP document can be uploaded here.', 422);
@@ -184,7 +195,11 @@ export class DocumentUploadService {
           targetKey,
           {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
           by,
-          isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted} : undefined,
+          isSingleDoc
+            ? {mode: 'SINGLE_DOC', plainReplace: true, submitted}
+            : replaceFileId
+              ? {mode: 'FILE', fileId: replaceFileId, plainReplace: true, submitted: submittedFiles(current.documentChecks || [])}
+              : undefined,
         );
         // a signed FAP or Pre-analysis: the form it is compared with is frozen with the file, in this transaction
         await this.signed.freezeUpload(conn, added.documentCode, id, current, req.actor, added.id);
@@ -221,7 +236,7 @@ export class DocumentUploadService {
           ...itemOfDocument(saved.documentCode),
           actionType: 'UPDATE',
           title: `Document uploaded: ${original === fileName ? fileName : `${original} (${fileName})`}`,
-          details: `${checklistRow?.documentName || saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
+          details: `${checklistRow?.documentName || saved.documentCode}, ${file.mimetype}, ${file.size} bytes${replacedName ? `, replaces ${replacedName}` : ''}`,
           previousStatus: current.status,
           newStatus: current.status,
         },
