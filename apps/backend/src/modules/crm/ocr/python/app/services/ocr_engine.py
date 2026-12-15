@@ -1,7 +1,7 @@
 """
 RapidOCR (ONNX PaddleOCR) engine wrapper with automatic GPU/CPU provider selection.
 
-GPU Acceleration Setup (run inside apps/backend/ocr/.venv):
+GPU Acceleration Setup (run inside apps/backend/src/modules/crm/ocr/python/.venv):
   1. Windows GPU (NVIDIA / AMD / Intel via DirectML — no CUDA Toolkit required):
        .venv\\Scripts\\python.exe -m pip uninstall -y onnxruntime
        .venv\\Scripts\\python.exe -m pip install onnxruntime-directml

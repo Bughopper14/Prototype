@@ -23,6 +23,7 @@ import {CatalogGroupView} from './catalog/CatalogGroupView';
 import {EquipmentConfiguration} from './equipment/EquipmentConfiguration';
 import {LocationConfiguration} from './location/LocationConfiguration';
 import {BusinessRulesView} from './rules/BusinessRulesView';
+import {DocumentRulesView} from './rules/DocumentRulesView';
 import {FormFieldRulesView} from './rules/FormFieldRulesView';
 import {DocumentMappingView} from './mapping/DocumentMappingView';
 
@@ -109,6 +110,8 @@ export function MasterDataWorkspace() {
           <BusinessRulesView externalAddTrigger={addTrigger} onChanged={loadOverview} />
         ) : activeCategory.special === 'form-field-rules' ? (
           <FormFieldRulesView onChanged={loadOverview} />
+        ) : activeCategory.special === 'document-rules' ? (
+          <DocumentRulesView onChanged={loadOverview} />
         ) : activeCategory.special === 'document-mapping' ? (
           <DocumentMappingView />
         ) : activeCategory.special === 'equipment' ? (

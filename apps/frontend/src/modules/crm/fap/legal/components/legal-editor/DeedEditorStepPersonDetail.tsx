@@ -33,6 +33,7 @@ import {Fields} from '@/shared/ui/Fields';
 import {
   documentFileBadgeInfo,
   SHARE_FIELD,
+  UPLOAD_DOCUMENT,
   FORM_SECTION,
   isImageDocumentFile,
   stakeholderFields,
@@ -210,10 +211,11 @@ export function DeedEditorStepPersonDetail({
   const {application, editorLocked, setFormError} = useLegalEditorContext();
   const master = useMasterData();
   const mandatoryRules = useMandatoryRules();
-  // identity documents are not form fields: the default file-type rule and the size limit
-  const docUpload = useUploadRules();
-  const docAcceptAttr = docUpload.accept;
-  const docAcceptLabel = docUpload.hint;
+  // identity documents check their own document type's FILE business rules (KTP-PASSPORT for KTP/Passport, NPWP-EKITAS for NPWP/KITAS)
+  const ktpPassportUpload = useUploadRules(UPLOAD_DOCUMENT.KTP_PASSPORT);
+  const npwpEkitasUpload = useUploadRules(UPLOAD_DOCUMENT.NPWP_EKITAS);
+  const uploadRulesFor = (docType: StakeholderDocType) =>
+    docType === 'KTP' || docType === 'PASSPORT' ? ktpPassportUpload : npwpEkitasUpload;
 
   const stepRootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRefs = useRef<Partial<Record<StakeholderDocType, HTMLInputElement | null>>>({});
@@ -392,7 +394,7 @@ export function DeedEditorStepPersonDetail({
     if (!f || editorLocked) return;
 
     const spec = DOC_SPECS[docType];
-    const refused = docUpload.check(f);
+    const refused = uploadRulesFor(docType).check(f);
     if (refused) {
       setScanErrors(prev => ({
         ...prev,
@@ -686,7 +688,7 @@ export function DeedEditorStepPersonDetail({
                       fileInputRefs.current[docType] = el;
                     }}
                     type="file"
-                    accept={docAcceptAttr}
+                    accept={uploadRulesFor(docType).accept}
                     onChange={e => handleDocFileSelected(docType, e)}
                     style={{display: 'none'}}
                   />
@@ -812,7 +814,7 @@ export function DeedEditorStepPersonDetail({
                         <span className="r1-file-badge img deed-doc-badge">{spec.badge}</span>
                         <div>
                           <strong>{spec.emptyTitle}</strong>
-                          <small>{spec.emptyHint} Accepted: {docAcceptLabel}.</small>
+                          <small>{spec.emptyHint} Accepted: {uploadRulesFor(docType).hint}.</small>
                         </div>
                       </div>
                       {!editorLocked && (

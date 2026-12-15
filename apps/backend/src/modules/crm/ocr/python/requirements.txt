@@ -1,4 +1,4 @@
-# Python OCR worker (apps/backend/ocr/ocr_worker.py, started by the NestJS API; ocr_cli.py is for use by hand).
+# Python OCR worker (apps/backend/src/modules/crm/ocr/python/ocr_worker.py, started by the NestJS API; ocr_cli.py is for use by hand).
 # Versions are the ones installed in .venv. Direct dependencies only; onnxruntime comes with rapidocr-onnxruntime
 # (OCR_DEVICE=auto uses DirectML when onnxruntime-directml is installed instead).
 rapidocr-onnxruntime==1.4.4

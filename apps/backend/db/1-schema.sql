@@ -1757,6 +1757,20 @@ CREATE TABLE IF NOT EXISTS `crm_master_districts` (
   KEY `idx_master_dist_city` (`city_id`),
   CONSTRAINT `fk_master_dist_city` FOREIGN KEY (`city_id`) REFERENCES `crm_master_cities` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `crm_master_document_type_business_rules` (
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `document_code` varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `business_rule_code` varchar(300) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_doc_type_business_rule` (`document_code`,`business_rule_code`),
+  KEY `idx_doc_type_business_rule_rule` (`business_rule_code`),
+  CONSTRAINT `fk_doc_type_business_rule_doc` FOREIGN KEY (`document_code`) REFERENCES `crm_master_document_types` (`code`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_doc_type_business_rule_rule` FOREIGN KEY (`business_rule_code`) REFERENCES `crm_master_business_rules` (`code`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `crm_master_document_types` (
   `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `code` varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

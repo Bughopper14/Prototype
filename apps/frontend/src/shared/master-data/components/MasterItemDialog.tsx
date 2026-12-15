@@ -1,9 +1,11 @@
 /** Slide-over side drawer to add or edit one master-data item (with full cascading parent chain & DB usage summary). */
 import {api} from '@/shared/lib/api';
 import {
+  describeRule,
   masterGroups,
   safeUUID,
   sortableMasterGroups,
+  type BusinessRule,
   type MasterItem,
 } from '@liugong/shared';
 import {X} from 'lucide-react';
@@ -18,6 +20,7 @@ import {
   setMasterData,
   useMasterData,
 } from '../catalog/store';
+import {refreshAttachedDocumentRules} from '../business-rules';
 
 interface DrawerUsageSummary {
   usedIn: number;
@@ -185,6 +188,7 @@ export function MasterItemDialog({
   defaultVillageId?: string;
 }) {
   const data = useMasterData();
+  const [fileRules, setFileRules] = useState<BusinessRule[]>([]);
   const group = masterGroups.find(x => x.key === groupKey)!;
   const singular = GROUP_SINGULAR_LABELS[groupKey] || group.name.toLowerCase();
   const displaySection = GROUP_SECTIONS[groupKey] || group.section;
@@ -230,6 +234,7 @@ export function MasterItemDialog({
           title: '',
           section: '',
           description: '',
+          ruleCodes: [],
         },
   );
   const [submitError, setSubmitError] = useState('');
@@ -275,6 +280,21 @@ export function MasterItemDialog({
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [busy, onClose]);
+
+  useEffect(() => {
+    if (groupKey !== 'documents') return;
+    let active = true;
+    api('/master-data/business-rules')
+      .then((res: BusinessRule[]) => {
+        if (active && Array.isArray(res)) setFileRules(res.filter(r => r.valueType === 'FILE'));
+      })
+      .catch(() => {
+        if (active) setFileRules([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [groupKey]);
 
   useEffect(() => {
     if (!item) {
@@ -432,6 +452,7 @@ export function MasterItemDialog({
       } else {
         if (item) await saveMasterItem(groupKey, row);
         else await addMasterItem(groupKey, row);
+        if (groupKey === 'documents') void refreshAttachedDocumentRules();
       }
       onSaved?.(row);
       onClose();
@@ -914,6 +935,49 @@ export function MasterItemDialog({
                     value={draft.description || ''}
                     onChange={e => setDraft({...draft, description: e.target.value})}
                   />
+                </div>
+                <div className="master-drawer-field">
+                  <label>File-type business rules (optional)</label>
+                  <span className="master-field-hint">
+                    {draft.value === 'OTHER'
+                      ? 'Applies to every custom document added by typing a new name ("Others"). Without a ticked rule, uploads are refused until a rule is set.'
+                      : 'Tick every file-type rule uploads of this document must pass. Without a ticked rule, uploads are refused until a rule is set.'}
+                  </span>
+                  {(() => {
+                    const currentCodes = new Set(draft.ruleCodes || []);
+                    const visibleFileRules = fileRules.filter(r => r.isActive || currentCodes.has(r.code));
+                    return visibleFileRules.length ? (
+                      <div className="master-rule-options" role="group" aria-label="File-type business rules" style={{marginTop: 6}}>
+                        {visibleFileRules.map(r => {
+                          const checked = currentCodes.has(r.code);
+                          return (
+                            <label key={r.code} className={`master-rule-option${checked ? ' is-picked' : ''}`}>
+                              <input
+                                name={`doc-item-rule-${r.code}`}
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const next = new Set(draft.ruleCodes || []);
+                                  if (next.has(r.code)) next.delete(r.code);
+                                  else next.add(r.code);
+                                  setDraft({...draft, ruleCodes: [...next]});
+                                }}
+                              />
+                              <span className="master-rule-option-text">
+                                <strong>{r.name || describeRule(r)}</strong>
+                                <span className="master-rule-option-cond">{describeRule(r)}</span>
+                              </span>
+                              {!r.isActive && <em className="master-rule-option-off">off</em>}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="master-rules-none" style={{marginTop: 4}}>
+                        No file-type rules yet. Add a File type rule in Business Rules.
+                      </p>
+                    );
+                  })()}
                 </div>
               </>
             )}

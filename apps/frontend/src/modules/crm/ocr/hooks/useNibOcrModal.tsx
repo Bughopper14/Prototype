@@ -12,6 +12,7 @@ import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-requ
 import {rescanSavedFile, useSavedDocument} from '@/modules/crm/ocr/hooks/useSavedDocument';
 import {extractNibTextFromDocument} from '@/modules/crm/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {useMasterData, useUploadRules} from '@/shared/master-data';
 import {
   formatCompanyName,
@@ -66,8 +67,8 @@ export function useNibOcrModal({
   isApproved,
 }: NibOcrModalProps) {
   const master = useMasterData();
-  // the NIB scan is not a form field: the default file-type rule and the size limit
-  const nibUpload = useUploadRules();
+  // the NIB scan uses the NIB document type's FILE business rules (or the default) and the size limit
+  const nibUpload = useUploadRules(UPLOAD_DOCUMENT.NIB);
   const nibAcceptAttr = nibUpload.accept;
   const nibAcceptLabel = nibUpload.hint;
   const fileInputRef = useRef<HTMLInputElement>(null);

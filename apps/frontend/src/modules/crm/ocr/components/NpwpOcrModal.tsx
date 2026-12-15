@@ -24,6 +24,7 @@ import {
 import {api} from '@/shared/lib/api';
 import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {useUploadRules} from '@/shared/master-data';
 import {
   isImageDocumentFile,
@@ -79,8 +80,8 @@ export function NpwpOcrModal({
   onDocumentUploaded,
   isApproved,
 }: NpwpOcrModalProps) {
-  // the NPWP scan is not a form field: the default file-type rule and the size limit
-  const npwpUpload = useUploadRules();
+  // the NPWP scan uses the NPWP document type's FILE business rules (or the default) and the size limit
+  const npwpUpload = useUploadRules(UPLOAD_DOCUMENT.COMPANY_NPWP);
   const npwpAcceptAttr = npwpUpload.accept;
   const npwpAcceptLabel = npwpUpload.hint;
   const fileInputRef = useRef<HTMLInputElement>(null);

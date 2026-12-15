@@ -3,7 +3,20 @@ import {CRM} from '../../../core/db/crm-tables';
 import type {VisibleApplicationRow} from '../applications/application-visibility';
 
 /**
- * The application a stored file (`<application number>/<file>` under STORAGE_ROOT) belongs to, so GET /documents can apply the same visibility
+ * Extracts the application folder name from a storage key (`crm/<application number>/<file>` or legacy `<application number>/<file>`).
+ */
+export function applicationFolderFromStorageKey(key: string): string {
+  const parts = String(key || '')
+    .replace(/\\/g, '/')
+    .replace(/^documents\//i, '')
+    .split('/')
+    .filter(Boolean);
+  if (parts[0]?.toLowerCase() === 'crm') return parts[1] || '';
+  return parts[0] || '';
+}
+
+/**
+ * The application a stored file (`crm/<application number>/<file>` under STORAGE_ROOT) belongs to, so GET /documents can apply the same visibility
  * rule as the application page (BUG-001). First the row that stores the path (live file, frozen file, frozen FAP upload, Pre-analysis QA document),
  * else the folder name as application number (user, 2026-12-08). Null when neither is found.
  */
@@ -19,7 +32,7 @@ export async function applicationOfStoredFile(pool: Pool, key: string): Promise<
     [keys, keys, keys, keys, keys],
   );
   const id = rows[0]?.id ? String(rows[0].id) : null;
-  const folder = key.split('/')[0] || '';
+  const folder = applicationFolderFromStorageKey(key);
   const [[app]] = await pool.query<any[]>(
     id
       ? `SELECT id, workflow_freeze_id, created_by, mkt_pic_id FROM ${CRM.applications} WHERE id=? AND deleted_at IS NULL LIMIT 1`

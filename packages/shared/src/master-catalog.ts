@@ -19,11 +19,12 @@ export type MasterItem = {
   institutionType?: string;
   /** ALL / ESTABLISHMENT / AMENDMENT (crm_master_legal_remark_categories.deed_scope). */
   deedScope?: string;
-  /** Document types: display title, default section, description and workflow stage code. */
+  /** Document types: display title, default section, description, workflow stage code, and attached FILE business rule codes. */
   title?: string;
   section?: string;
   description?: string;
   stage?: string;
+  ruleCodes?: string[];
   /** FAP checklist options: the FAP sheet cell id, the group heading and whether the box is shown. */
   paramKey?: string;
   groupLabel?: string;
@@ -201,6 +202,9 @@ export function validateMasterGroupItems(
             ...(typeof row.description === 'string' && row.description.trim()
               ? {description: row.description.trim().slice(0, 500)}
               : {}),
+            ...(Array.isArray(row.ruleCodes)
+              ? {ruleCodes: [...new Set<string>(row.ruleCodes.map((c: unknown) => String(c || '').trim()).filter(Boolean))]}
+              : {}),
           }
         : {}),
       ...(groupKey === 'industrySegment' || groupKey === 'businessRole'
@@ -215,8 +219,8 @@ export function validateMasterGroupItems(
   });
 
   if (groupKey === 'documents') {
-    if (!result.some(x => x.value === 'NPWP-EKITAS') || !result.some(x => x.value === 'LEGAL-OPINION')) {
-      throw Error('NPWP / E-KITAS and Legal opinion documents must be retained for the review workflow.');
+    if (!result.some(x => x.value === 'NPWP-EKITAS') || !result.some(x => x.value === 'LEGAL-OPINION') || !result.some(x => x.value === 'OTHER')) {
+      throw Error('NPWP / E-KITAS, Legal opinion and Others documents must be retained for the review workflow.');
     }
   }
 

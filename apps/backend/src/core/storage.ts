@@ -73,8 +73,17 @@ export function documentBase(jenisDoc: string, appNumber: string, stakeholderSeq
   return seq !== null ? `${cleanJenis}_${cleanApp}_${seq}` : `${cleanJenis}_${cleanApp}`;
 }
 
-/** The folder name of an application under STORAGE_ROOT and STORAGE_TEMP. */
-const folderOf = (applicationNumber: string) => String(applicationNumber || 'unassigned').replace(/[^a-zA-Z0-9_-]/g, '') || 'unassigned';
+/** Clean path segment under STORAGE_ROOT and STORAGE_TEMP. */
+const cleanSegment = (value: string, fallback: string) => String(value || fallback).replace(/[^a-zA-Z0-9_-]/g, '') || fallback;
+const folderOf = (applicationNumber: string) => cleanSegment(applicationNumber, 'unassigned');
+function moduleOf(moduleName: string): string {
+  const mod = String(moduleName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  if (!mod) throw new Error('Storage module name is required');
+  return mod;
+}
 
 /** Temp folder for the scans OCR read: STORAGE_TEMP, default ./storage/temp. Nothing is deleted from it automatically (housekeeping is manual, once a year). */
 function storageTemp() {
@@ -93,10 +102,12 @@ function storageTemp() {
 }
 
 /**
- * File storage on local disk or a mounted NAS. Files of an application live under STORAGE_ROOT/<application number>/ as
+ * File storage on local disk or a mounted NAS, partitioned per module (`crm`, etc.).
+ * Files of an application live under STORAGE_ROOT/<module>/<application number>/ as
  * `<JENIS>_<application number>_<NNN>.<ext>` (`NIB_A-001-26-00001_001.pdf`); NNN counts per document type from 001 (the last one + 1) and the
- * storage key of a file is that relative path. The scans OCR reads are written to STORAGE_TEMP/<application number>/ as
- * `<JENIS>_<application number>_<NNN>_T<NN>.<ext>` (NNN the document number the scan would get, T the attempt under it) and are not deleted automatically.
+ * storage key of a file is that relative path (`<module>/<application number>/<file>`). The scans OCR reads are written to
+ * STORAGE_TEMP/<module>/<application number>/ as `<JENIS>_<application number>_<NNN>_T<NN>.<ext>` (NNN the document number the scan would get,
+ * T the attempt under it) and are not deleted automatically.
  */
 @Injectable()
 export class StorageService {
@@ -141,14 +152,24 @@ export class StorageService {
   private static readonly number = (n: number) => String(n).padStart(3, '0');
 
   /**
-   * Stores a file of an application (the document itself): `<JENIS>_<application number>_<NNN>` (or `<JENIS>_<application number>_<stakeholderSeq>_<NNN>`
-   * for stakeholder identity docs), NNN counting per document type from 001 (the highest number of that type + 1), or `preferred` (the number its scan was
-   * filed under in temp) when nobody took it meanwhile. Returns the storage key and name.
+   * Stores a file of an application (the document itself) under `<module>/<application number>/`: `<JENIS>_<application number>_<NNN>` (or
+   * `<JENIS>_<application number>_<stakeholderSeq>_<NNN>` for stakeholder identity docs), NNN counting per document type from 001 (the highest
+   * number of that type + 1), or `preferred` (the number its scan was filed under in temp) when nobody took it meanwhile. Returns the storage key and name.
    */
-  saveDocument(applicationNumber: string, jenisDoc: string, ext: string, body: Buffer, preferred?: number, stakeholderSeq?: number | null) {
+  saveDocument(
+    moduleName: string,
+    applicationNumber: string,
+    jenisDoc: string,
+    ext: string,
+    body: Buffer,
+    preferred?: number,
+    stakeholderSeq?: number | null,
+  ) {
+    const mod = moduleOf(moduleName);
     const folder = folderOf(applicationNumber);
-    return this.serial(folder, async () => {
-      const dir = path.join(this.rootDir, folder);
+    const relDir = `${mod}/${folder}`;
+    return this.serial(relDir, async () => {
+      const dir = path.join(this.rootDir, mod, folder);
       await fs.mkdir(dir, {recursive: true});
       const base = documentBase(jenisDoc, applicationNumber, stakeholderSeq);
       const used = await this.usedNumbers(dir, base);
@@ -157,7 +178,7 @@ export class StorageService {
         const fileName = `${base}_${StorageService.number(n)}${ext}`;
         try {
           await fs.writeFile(path.join(dir, fileName), body, {flag: 'wx'});
-          return {key: `${folder}/${fileName}`, fileName, number: n};
+          return {key: `${relDir}/${fileName}`, fileName, number: n};
         } catch (e: any) {
           if (e?.code !== 'EEXIST') throw e;
         }
@@ -166,18 +187,20 @@ export class StorageService {
   }
 
   /**
-   * Writes a scan for OCR to the temp folder of its application and returns its path. It is named after the document number it would get:
-   * `<JENIS>_<application number>_<NNN>_T<NN>`, NNN the next free document number of that type (from 001), NN the running number (from 01) of the scans
-   * filed under that NNN (a scan that was not kept, e.g. the wrong document, leaves NNN free, so the next scan is NNN_T02). Nothing is deleted from the
-   * temp folder automatically.
+   * Writes a scan for OCR to the temp folder of its module and application (`<module>/<application number>/`) and returns its path. It is named after
+   * the document number it would get: `<JENIS>_<application number>_<NNN>_T<NN>`, NNN the next free document number of that type (from 001), NN the
+   * running number (from 01) of the scans filed under that NNN (a scan that was not kept, e.g. the wrong document, leaves NNN free, so the next scan
+   * is NNN_T02). Nothing is deleted from the temp folder automatically.
    */
-  saveTemp(applicationNumber: string, jenisDoc: string, ext: string, body: Buffer) {
+  saveTemp(moduleName: string, applicationNumber: string, jenisDoc: string, ext: string, body: Buffer) {
+    const mod = moduleOf(moduleName);
     const folder = folderOf(applicationNumber);
-    return this.serial(folder, async () => {
+    const relDir = `${mod}/${folder}`;
+    return this.serial(relDir, async () => {
       const base = documentBase(jenisDoc, applicationNumber);
-      const used = await this.usedNumbers(path.join(this.rootDir, folder), base);
+      const used = await this.usedNumbers(path.join(this.rootDir, mod, folder), base);
       const n = used.length ? Math.max(...used) + 1 : 1;
-      const dir = path.join(this.tempDir, folder);
+      const dir = path.join(this.tempDir, mod, folder);
       await fs.mkdir(dir, {recursive: true});
       const prefix = `${base}_${StorageService.number(n)}_T`;
       const taken = (await fs.readdir(dir)).filter(name => name.startsWith(prefix)).map(name => /_T(\d+)\.[^.]+$/.exec(name)).filter((m): m is RegExpExecArray => !!m).map(m => Number(m[1]));
@@ -185,7 +208,7 @@ export class StorageService {
         const fileName = `${prefix}${String(t).padStart(2, '0')}${ext}`;
         try {
           await fs.writeFile(path.join(dir, fileName), body, {flag: 'wx'});
-          return {key: `${folder}/${fileName}`, fileName, absolutePath: path.join(dir, fileName), number: n};
+          return {key: `${relDir}/${fileName}`, fileName, absolutePath: path.join(dir, fileName), number: n};
         } catch (e: any) {
           if (e?.code !== 'EEXIST') throw e;
         }
@@ -194,26 +217,27 @@ export class StorageService {
   }
 
   /**
-   * Moves a soft-deleted document into `<application number>/bin/<fileName>` under STORAGE_ROOT and returns its new storage key.
-   * Safe when the file is already in `bin/` or missing on disk.
+   * Moves a soft-deleted document into `<parent folder>/bin/<fileName>` (e.g. `<module>/<application number>/bin/<fileName>`) under STORAGE_ROOT
+   * and returns its new storage key. Safe when the file is already in `bin/` or missing on disk.
    */
   async moveToBin(key: string): Promise<string> {
     const src = this.within(key);
     if (!src) throw new Error('Invalid storage key');
     // the same cleaned key as within(): an old key may still start with "documents/"
     const parts = path.relative(this.rootDir, src).split(path.sep).filter(Boolean);
-    if (parts.length >= 2 && parts[1] === 'bin') return parts.join('/');
-    // a key without a folder (only a file name) goes to the unassigned bin, not to a folder named after the file
-    const folder = parts.length >= 2 ? parts[0] : 'unassigned';
+    if (parts.length >= 2 && parts[parts.length - 2] === 'bin') return parts.join('/');
+    // a key without a folder (only a file name) goes to unassigned/bin, not to a folder named after the file
+    const folderParts = parts.length >= 2 ? parts.slice(0, -1) : ['unassigned'];
+    const folderRel = folderParts.join('/');
     const fileName = parts[parts.length - 1] || path.basename(src);
-    const binDir = path.join(this.rootDir, folder, 'bin');
+    const binDir = path.join(this.rootDir, ...folderParts, 'bin');
     await fs.mkdir(binDir, {recursive: true});
     const ext = path.extname(fileName);
     const stem = path.basename(fileName, ext);
     let targetName = fileName;
     let dst = path.join(binDir, targetName);
     // not on disk (moved by an earlier attempt, or lost): nothing to move, so no new name is invented for a file that does not exist
-    if (!(await fs.stat(src).then(() => true, () => false))) return `${folder}/bin/${targetName}`;
+    if (!(await fs.stat(src).then(() => true, () => false))) return `${folderRel}/bin/${targetName}`;
     if (await fs.stat(dst).then(() => true, () => false)) {
       targetName = `${stem}_${Date.now()}${ext}`;
       dst = path.join(binDir, targetName);
@@ -228,7 +252,7 @@ export class StorageService {
         throw e;
       }
     }
-    return `${folder}/bin/${targetName}`;
+    return `${folderRel}/bin/${targetName}`;
   }
 
   /** Puts a moved file back at its earlier storage key (nothing to do when it never moved). */
@@ -249,7 +273,7 @@ export class StorageService {
     return fs.readFile(file);
   }
 
-  /** The absolute path of a file in the temp folder from its key (`<application number>/<file>`), or null when the key leaves the temp folder. */
+  /** The absolute path of a file in the temp folder from its key (`<module>/<application number>/<file>`), or null when the key leaves the temp folder. */
   tempAbsolute(key: string) {
     const file = path.resolve(this.tempDir, ...String(key).split(/[\/]+/).filter(Boolean));
     return file.startsWith(this.tempDir + path.sep) ? file : null;

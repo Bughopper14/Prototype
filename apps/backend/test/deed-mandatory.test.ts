@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
+import {DEED_FILE_FIELD, deedDocumentMandatory, deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
+import {mandatoryGaps} from '../src/modules/crm/applications/workflow/mandatory-check';
 
 describe('isStakeholderFieldEmpty', () => {
   it('treats blank values and placeholders as empty while keeping zero numeric values valid', () => {
@@ -89,5 +90,41 @@ describe('deedMandatoryGaps', () => {
     const gaps = deedMandatoryGaps(deed, {deedMandatoryKeys, stakeholderMandatoryKeys});
     assert.deepEqual(gaps, {deedMissing: [], stakeholderMissing: []});
     assert.equal(formatDeedMandatoryError(deed, gaps), '');
+  });
+});
+
+describe('deed file field', () => {
+  const options = {deedMandatoryKeys: [DEED_FILE_FIELD.key], stakeholderMandatoryKeys: []};
+
+  it('is missing on a deed without its own file and filled by the linked file', () => {
+    assert.deepEqual(deedMandatoryGaps({deedNumber: '1'}, options).deedMissing, [{key: 'deedFile', label: 'Deed File'}]);
+    assert.deepEqual(deedMandatoryGaps({deedNumber: '1', documentId: 'file-1'}, options).deedMissing, []);
+  });
+
+  it('lists every deed without a file at the stage check, not the deeds that have one', () => {
+    const rule = {stageCode: 'FAP-STAGE', formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS', section: 'Legal Deeds', code: DEED_FILE_FIELD.code, fieldLabel: 'Deed File', enforceable: true};
+    const detail = {legal: {deeds: [{id: 'a', deedNumber: '12', documentId: 'file-1'}, {id: 'b', deedNumber: '45', documentId: null}]}};
+    const gaps = mandatoryGaps(detail, [rule], () => undefined);
+    assert.equal(gaps.length, 1);
+    assert.equal(gaps[0].target, 'LEGAL');
+    assert.match(String(gaps[0].detail), /deed 45/);
+    assert.doesNotMatch(String(gaps[0].detail), /deed 12/);
+  });
+
+  it('follows a mandatory deed document', () => {
+    assert.equal(deedDocumentMandatory([{documentCode: 'DEED', isMandatory: true}]), true);
+    assert.equal(deedDocumentMandatory([{documentCode: 'DEED', isMandatory: false}, {documentCode: 'NIB', isMandatory: true}]), false);
+    assert.equal(deedDocumentMandatory(undefined), false);
+  });
+});
+
+describe('QA document field', () => {
+  const rule = {stageCode: 'PRE-ANALYSIS', formCode: 'PRE-ANALYSIS-FORM', sectionCode: 'UNIT-DELIVERY-STATUS-QA-CHECK', section: 'QA', code: 'PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.QA-ILINK-COMMENT', fieldLabel: 'QA Comment', enforceable: true};
+  const missing = (preAnalysis: any) => mandatoryGaps({preAnalysis}, [rule], () => undefined).length;
+
+  it('is filled by the stored file, not by its name or a text', () => {
+    assert.equal(missing({}), 1);
+    assert.equal(missing({qaIlinkComment: 'iLink active', qaDocumentName: 'qa.pdf', qaDocumentPath: ''}), 1);
+    assert.equal(missing({qaIlinkComment: 'qa.pdf', qaDocumentPath: 'crm/A-001-26-00001/PREANALYSIS_QA_A-001-26-00001_001.pdf'}), 0);
   });
 });

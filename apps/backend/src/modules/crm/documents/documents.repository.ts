@@ -3,6 +3,7 @@ import {Injectable} from '@nestjs/common';
 import {COMPARISON_PROFILES, COMPARISON_SECTION, comparisonProfileOfDocument, DEED_SECTION, screenOfForm} from '@liugong/shared';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
+import {OTHER_DOCUMENT_CODE} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {ensure} from '../../../core/domain';
 import {PA_DOCUMENT, PA_QA_DOCUMENT} from '../applications/constants';
@@ -160,12 +161,13 @@ export class DocumentsRepository {
     );
     const [masters] = await this.db.pool.execute<any[]>(
       `SELECT t.code,t.name FROM ${CRM.masterDocumentTypes} t
-       WHERE NOT EXISTS (SELECT 1 FROM ${CRM.frozenWorkflowStageDocuments} sd
+       WHERE t.code<>?
+         AND NOT EXISTS (SELECT 1 FROM ${CRM.frozenWorkflowStageDocuments} sd
                          WHERE sd.workflow_freeze_id=? AND sd.document_type_id=t.id)
          AND NOT EXISTS (SELECT 1 FROM ${CRM.applicationDocumentOverrides} o
                          WHERE o.application_id=? AND o.document_type_id=t.id AND o.is_active=1)
        ORDER BY t.sort_order`,
-      [workflowFreezeId, applicationId],
+      [OTHER_DOCUMENT_CODE, workflowFreezeId, applicationId],
     );
     const [overrides] = await this.db.pool.execute<any[]>(
       `SELECT o.id,o.action,o.stage_code,o.reason,o.custom_name,

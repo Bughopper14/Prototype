@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
+import {OTHER_DOCUMENT_CODE} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {WorkflowFreezeRepository} from './workflow-freeze.repository';
@@ -107,7 +108,8 @@ export class WorkflowsService {
    */
   async catalog() {
     const [docs] = await this.db.pool.query<any[]>(
-      `SELECT code,name FROM ${CRM.masterDocumentTypes} ORDER BY sort_order`,
+      `SELECT code,name FROM ${CRM.masterDocumentTypes} WHERE code<>? ORDER BY sort_order`,
+      [OTHER_DOCUMENT_CODE],
     );
     // the fields of every form come from the master (crm_master_form_fields); enforceable = the system can check it
     const [fields] = await this.db.pool.query<any[]>(
@@ -300,7 +302,7 @@ export class WorkflowsService {
   }
 
   private async documentCodes(): Promise<Set<string>> {
-    const [docs] = await this.db.pool.query<any[]>(`SELECT code FROM ${CRM.masterDocumentTypes}`);
+    const [docs] = await this.db.pool.query<any[]>(`SELECT code FROM ${CRM.masterDocumentTypes} WHERE code<>?`, [OTHER_DOCUMENT_CODE]);
     return new Set(docs.map(d => d.code));
   }
 

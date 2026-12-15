@@ -28,6 +28,8 @@ export interface MasterOverviewMeta {
   businessRulesCount: number;
   /** Form fields that have at least one business rule. */
   ruleFieldsCount: number;
+  /** Document types (including OTHER) that have at least one FILE business rule. */
+  ruleDocumentsCount: number;
   /** Rows of Document Mapping (crm_master_mapping_documents). */
   documentMappingsCount: number;
 }
@@ -105,6 +107,7 @@ const OVERVIEW_CHANGE_TABLES = [
   CRM.masterPaymentTimings,
   CRM.masterBusinessRules,
   CRM.masterFormFieldBusinessRules,
+  CRM.masterDocumentTypeBusinessRules,
   CRM.masterBusinessRuleSumFields,
   CRM.masterFapDocumentRequirements,
   CRM.masterLegalRemarkCategories,
@@ -407,6 +410,15 @@ const GROUP_SPECS: Record<string, GroupSpec> = {
     hasActiveToggle: false,
     customUsage: async db => countDocuments(db),
     customAppIds: async (q, masterId, value) => {
+      if (value === 'OTHER') {
+        const [rows] = await q.query<any[]>(
+          `SELECT DISTINCT o.application_id AS app_id
+           FROM ${CRM.applicationDocumentOverrides} o
+           JOIN ${CRM.applications} a ON a.id = o.application_id AND a.deleted_at IS NULL
+           WHERE o.action='ADD' AND o.is_active=1 AND o.document_type_id IS NULL AND o.document_code IS NULL AND o.custom_name IS NOT NULL`,
+        );
+        return rows.map(r => String(r.app_id));
+      }
       const [rows] = await q.query<any[]>(
         `SELECT DISTINCT u.app_id FROM (
            SELECT c.application_id AS app_id
@@ -500,11 +512,10 @@ async function countDeedRemarkCategories(db: CrmDatabase | Queryable): Promise<M
 
 async function countDocuments(db: CrmDatabase | Queryable): Promise<Map<string, number>> {
   const [rows] = await dbOf(db).query<any[]>(
-    `SELECT COALESCE(m.code, c.document_code) AS k, COUNT(DISTINCT c.application_id) AS n
+    `SELECT COALESCE(m.code, c.document_code, 'OTHER') AS k, COUNT(DISTINCT c.application_id) AS n
      FROM ${CRM.applicationDocumentChecklists} c
      JOIN ${CRM.applications} a ON a.id = c.application_id AND a.deleted_at IS NULL
      LEFT JOIN ${CRM.masterDocumentTypes} m ON m.id = c.document_type_id
-     WHERE COALESCE(m.code, c.document_code) IS NOT NULL
      GROUP BY k`,
   );
   return rowsToUsageMap(rows);
@@ -534,6 +545,7 @@ export class MasterUsageRepository {
     const [[ruleCountRow]] = await this.db.pool.query<any[]>(
       `SELECT (SELECT COUNT(*) FROM ${CRM.masterBusinessRules}) AS rules,
               (SELECT COUNT(DISTINCT form_field_code) FROM ${CRM.masterFormFieldBusinessRules}) AS fields,
+              (SELECT COUNT(DISTINCT document_code) FROM ${CRM.masterDocumentTypeBusinessRules}) AS documents,
               (SELECT COUNT(*) FROM ${CRM.masterMappingDocuments}) AS mappings`,
     );
     const latest = latestRows[0];
@@ -543,6 +555,7 @@ export class MasterUsageRepository {
       approvalsCount: Number(approvalCountRow?.n || 0),
       businessRulesCount: Number(ruleCountRow?.rules || 0),
       ruleFieldsCount: Number(ruleCountRow?.fields || 0),
+      ruleDocumentsCount: Number(ruleCountRow?.documents || 0),
       documentMappingsCount: Number(ruleCountRow?.mappings || 0),
     };
   }

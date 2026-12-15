@@ -4,12 +4,25 @@
  * value that was already there (saved under an older rule) never shows one. The server refuses the same values on save.
  */
 import {api} from '@/shared/lib/api';
-import {compareKey, fieldRuleError, isListOperator, readRuleValue, ruleValueType, totalLimits, type AttachedRule} from '@liugong/shared';
+import {
+  compareKey,
+  fieldRuleError,
+  isListOperator,
+  readRuleValue,
+  ruleValueType,
+  totalLimits,
+  type AttachedDocumentRule,
+  type AttachedRule,
+} from '@liugong/shared';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 let cache: AttachedRule[] = [];
 let inFlight: Promise<AttachedRule[]> | null = null;
 const EVENT = 'field-rules-updated';
+
+let docCache: AttachedDocumentRule[] = [];
+let docInFlight: Promise<AttachedDocumentRule[]> | null = null;
+const DOC_EVENT = 'document-rules-updated';
 
 export function fetchAttachedRules(): Promise<AttachedRule[]> {
   if (inFlight) return inFlight;
@@ -36,6 +49,53 @@ export const currentAttachedRules = () => cache;
 export function refreshAttachedRules() {
   inFlight = null;
   return fetchAttachedRules();
+}
+
+export function fetchAttachedDocumentRules(): Promise<AttachedDocumentRule[]> {
+  if (docInFlight) return docInFlight;
+  docInFlight = api('/document-rules')
+    .then((data: any) => {
+      docInFlight = null;
+      if (Array.isArray(data)) {
+        docCache = data;
+        window.dispatchEvent(new Event(DOC_EVENT));
+      }
+      return docCache;
+    })
+    .catch(() => {
+      docInFlight = null;
+      return docCache;
+    });
+  return docInFlight;
+}
+
+/** Active FILE rules attached to document types, outside React (empty until /document-rules answered once). */
+export const currentAttachedDocumentRules = () => docCache;
+
+/** Re-reads the document FILE rules after they were changed in Master Data. */
+export function refreshAttachedDocumentRules() {
+  docInFlight = null;
+  return fetchAttachedDocumentRules();
+}
+
+export function useAttachedDocumentRules(): AttachedDocumentRule[] {
+  const [rules, setRules] = useState<AttachedDocumentRule[]>(docCache);
+  useEffect(() => {
+    let active = true;
+    void fetchAttachedDocumentRules().then(data => active && setRules(data));
+    const update = () => active && setRules(docCache);
+    window.addEventListener(DOC_EVENT, update);
+    return () => {
+      active = false;
+      window.removeEventListener(DOC_EVENT, update);
+    };
+  }, []);
+  return rules;
+}
+
+export function documentRulesOf(rules: AttachedDocumentRule[], documentCode: string): AttachedDocumentRule[] {
+  const clean = String(documentCode || '').trim().toUpperCase();
+  return rules.filter(r => r.documentCode.toUpperCase() === clean);
 }
 
 export function useAttachedRules(): AttachedRule[] {

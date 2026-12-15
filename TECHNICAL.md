@@ -10,7 +10,7 @@ changing the code.
 | --- | --- |
 | `apps/frontend` | Vite 6, React 19, React Router 7, plain CSS (`login.css`, `portal.css`, CRM styles in `modules/crm/shell/styles/*.css`, injected by `CrmStyles.tsx` only inside the CRM), lucide icons, FontAwesome 6 for portal icons, TinyMCE, tesseract.js |
 | `apps/backend` | NestJS 11 on Express, `mysql2` (no ORM), JWT session cookie, helmet, compression, local disk or NAS storage |
-| `apps/backend/ocr` | Python 3.12: RapidOCR, PyMuPDF, Tesseract fallback, kept alive as a worker process started by the backend |
+| `apps/backend/src/modules/crm/ocr/python` | Python 3.12: RapidOCR, PyMuPDF, Tesseract fallback, kept alive as a worker process started by the backend |
 | `packages/shared` | Framework-free TypeScript used by both sides (field definitions, input validation, master catalog, deed workflow), built to ESM + CJS with tsup |
 | Tooling | pnpm workspaces, Turborepo (build order + cache), TypeScript 5, Prettier |
 
@@ -25,7 +25,7 @@ pnpm user:create admin "<password>" "System Admin" --admin       # fresh databas
 pnpm dev                                         # frontend http://localhost:3000, API http://localhost:3001
 ```
 
-OCR: `python -m venv apps/backend/ocr/.venv`, then `apps/backend/ocr/.venv/Scripts/pip install -r apps/backend/ocr/requirements.txt`
+OCR: `python -m venv apps/backend/src/modules/crm/ocr/python/.venv`, then `apps/backend/src/modules/crm/ocr/python/.venv/Scripts/pip install -r apps/backend/src/modules/crm/ocr/python/requirements.txt`
 (`.venv/bin/pip` on Linux/macOS). The backend finds that virtual environment on its own; `PYTHON_PATH` overrides it.
 
 Root scripts (run through Turborepo, `packages/shared` is always built first):
@@ -117,14 +117,13 @@ apps/
                                     legal/ (legal draft and deed approval); identity-documents/ (KTP / NPWP / passport / KITAS)
           documents/                uploads, signed file links, document desk, /documents/* files
           freeze/  approvals/       application snapshots; approval steps
-          workflows/  master-approvals/  master-data/  activity/  ocr/
+          workflows/  master-approvals/  master-data/  activity/  ocr/ (incl. python/ OCR service)
                                     workflow editor; master approvals; master catalog, mandatory rules, wilayah lookup;
-                                    activity feed and notifications; Python OCR worker client
+                                    activity feed and notifications; Python OCR worker client & service
         system/  client-logs/       health checks; browser log intake (neither users nor CRM)
     db/                             1-schema.sql (all DDL), 2-seed.sql (reference data and default workflow),
                                     3-CRM_Liugong_Database.xlsx (design workbook), PREANALYSIS.xlsx (Pre-Analysis design)
     test/                           *.test.ts (node --test); _e2e, _sum, _fixture are tools for the Pre-Analysis comparison
-    ocr/                            Python OCR service (see OCR below)
     scripts/                        create-user.ts, dev/ (mint-session, check-password, check-form-fields)
 packages/
   shared/src/                       one file per topic, all re-exported by index.ts:
@@ -264,7 +263,7 @@ rendered), `OCR_MAX_QUEUE` (requests allowed to wait), `OCR_THREADS` (CPU thread
 `TESSERACT_CMD`.
 
 ```
-apps/backend/ocr/
+apps/backend/src/modules/crm/ocr/python/
   ocr_service.py        process_document(): PDF/image reading, fallbacks, document type detection
   ocr_worker.py         long-lived process used by the backend
   ocr_cli.py            one-shot: python ocr_cli.py <file> [type]
@@ -279,7 +278,7 @@ apps/backend/ocr/
   tessdata/             Tesseract language data (git-ignored, exported as TESSDATA_PREFIX)
 ```
 
-The backend looks for the service in `./ocr` relative to `apps/backend` (`OCR_DIR` overrides it). OCR output is a
+The backend looks for the service in `./src/modules/crm/ocr/python` relative to `apps/backend` (`OCR_DIR` overrides it). OCR output is a
 suggestion: names and dates need to be checked by a person.
 
 ## Deployment
@@ -292,7 +291,7 @@ suggestion: names and dates need to be checked by a person.
   can be cached for a year.
 - Backend: `pnpm build`, then `node apps/backend/dist/main.js` from `apps/backend` with its `.env`. Set `JWT_SECRET`
   (32+ characters, required unless `NODE_ENV=development`) and `TRUST_PROXY` for the reverse proxy.
-- OCR: the Python virtual environment must exist next to the backend (`apps/backend/ocr/.venv`) or `PYTHON_PATH` must point to one.
+- OCR: the Python virtual environment must exist inside `apps/backend/src/modules/crm/ocr/python/.venv` or `PYTHON_PATH` must point to one.
 
 ## Performance notes
 
@@ -305,7 +304,7 @@ suggestion: names and dates need to be checked by a person.
 ## Testing
 
 Run `pnpm test` (CI runs it too, see `.github/workflows/ci.yml`). Frontend unit tests (region matching) run with the backend's tsx:
-`cd apps/backend && npx tsx --test ../frontend/test/wilayah.test.ts`. OCR limits: `apps/backend/ocr/.venv/Scripts/python.exe apps/backend/ocr/tests_caps.py`. `apps/backend/scripts/dev/mint-session.ts <username>` prints a session cookie for manual API checks with curl.
+`cd apps/backend && npx tsx --test ../frontend/test/wilayah.test.ts`. OCR limits: `apps/backend/src/modules/crm/ocr/python/.venv/Scripts/python.exe apps/backend/src/modules/crm/ocr/python/tests_caps.py`. `apps/backend/scripts/dev/mint-session.ts <username>` prints a session cookie for manual API checks with curl.
 
 ## Known gaps
 

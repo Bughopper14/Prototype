@@ -6,12 +6,12 @@ import {DUPLICATE_DEED_NUMBER} from '@/modules/crm/fap/legal/hooks/useLegalEdito
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {date} from '@/shared/lib/format';
-import {useRowsLimit, useUploadRules} from '@/shared/master-data';
+import {isFieldMandatory, useMandatoryRules, useRowsLimit, useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
-import {RequiredStar} from '@/shared/ui/RequiredStar';
-import {compareKey, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields} from '@liugong/shared';
+import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
+import {compareKey, DEED_FILE_FIELD, deedDocumentMandatory, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
@@ -45,8 +45,9 @@ export function DeedEditorStepDetails() {
     notify,
   } = useLegalEditorContext();
 
-  // the deed file is not a form field: the default file-type rule and the size limit
-  const deedUpload = useUploadRules();
+  // the deed file uses the DEED document type's FILE business rules (or the default) and the size limit
+  const deedUpload = useUploadRules(UPLOAD_DOCUMENT.DEED);
+  const mandatoryRules = useMandatoryRules();
   /** Why the chosen deed file was not uploaded, in red under the upload. */
   const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -110,6 +111,8 @@ export function DeedEditorStepDetails() {
   };
 
   const deedChecklist = (application?.documentChecks || []).find((d: any) => d.documentCode === 'DEED');
+  // every deed needs its own file when the Deed File field or the deed document is mandatory in the workflow
+  const deedFileRequired = isFieldMandatory(mandatoryRules, DEED_FILE_FIELD.code) || deedDocumentMandatory(application?.documentChecks);
   const deedFiles: any[] = deedChecklist?.files || [];
   const attachedId = editing.documentId || editing.approval?.documentId || '';
   const attachedFile = editing.uploadedDeedFile || deedFiles.find((f: any) => f.id === attachedId) || null;
@@ -248,8 +251,8 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
       </div>
 
       {/* Deed file upload */}
-      <div className="deed-editor-block">
-        <span className="field-label">Deed file</span>
+      <div className="deed-editor-block" data-field={DEED_FILE_FIELD.code}>
+        <span className="field-label">Deed file{deedFileRequired && <RequiredAsterisk />}</span>
         <input
           ref={fileRef}
           type="file"
@@ -315,8 +318,8 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
                   ? 'Save the application first to upload deed documents.'
                   : deedChecklist?.addLocked
                     ? 'This deed document is locked and cannot accept new files.'
-                    : deedChecklist?.isMandatory
-                      ? 'Required by the workflow — a deed file must be uploaded before the stage is submitted.'
+                    : deedFileRequired
+                      ? 'Required by the workflow. Every deed needs its own file before it is submitted.'
                       : 'Optional — you can also upload or attach files before submitting.'}
               </small>
             </div>

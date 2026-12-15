@@ -222,7 +222,7 @@ pnpm dev                                          # app: http://localhost:3000, 
 
 Open the app at **<http://localhost:3000>**. Port 3001 is the API only, not a screen.
 
-Document OCR (KTP, NPWP, NIB, FAP, passport, KITAS, signed Pre-Analysis) uses the Python service in `apps/backend/ocr`. How to install it is in the OCR
+Document OCR (KTP, NPWP, NIB, FAP, passport, KITAS, signed Pre-Analysis) uses the Python service in `apps/backend/src/modules/crm/ocr/python`. How to install it is in the OCR
 section of [TECHNICAL.md](TECHNICAL.md).
 
 Technical documentation (monorepo layout, database, API, security, scripts, performance) is in **[TECHNICAL.md](TECHNICAL.md)**.

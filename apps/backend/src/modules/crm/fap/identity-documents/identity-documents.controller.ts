@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {API_PREFIX, ApiReq, type ApiRequest} from '../../../../core/http/api-request';
 import {CrmDatabase} from '../../../../core/db/crm-database';
-import {CRM} from '../../../../core/db/crm-tables';
+import {CRM, CRM_STORAGE_MODULE} from '../../../../core/db/crm-tables';
 import {ensure, Problem} from '../../../../core/domain';
 import {
   detectDocumentFileType,
@@ -16,6 +16,7 @@ import {validateUploadedDocumentFile} from '../../documents/document-file-valida
 import {allowedUploadTypes} from '../../documents/upload-file-types';
 import {ApplicationsService} from '../../applications/applications.service';
 import {assertCanViewApplication} from '../../applications/application-visibility';
+import {applicationFolderFromStorageKey} from '../../documents/stored-document-owner';
 import {DocumentsRepository} from '../../documents/documents.repository';
 import {OcrWorkerService, scrubFilePaths, toOcrProblem} from '../../ocr/ocr-worker.service';
 import {requireAuthority, type Actor} from '../../../users/auth/session';
@@ -220,13 +221,14 @@ export class IdentityDocumentsController {
     let jenisDoc = named![1];
     const detectedKeepType = detectDocumentFileType(info.originalName || name);
     const keepMime = (detectedKeepType && documentFileTypeMime(detectedKeepType)) || 'application/octet-stream';
+    const keepDocCode = checklistCodes(normDocType, !!stakeholderId)[0];
     const validatedKeep = validateUploadedDocumentFile(
       {
         buffer: body,
         originalname: info.originalName || name,
         mimetype: keepMime,
       },
-      await allowedUploadTypes(this.db.pool),
+      await allowedUploadTypes(this.db.pool, keepDocCode),
     );
     let stakeholderSeq: number | null = null;
     if (stakeholderId) {
@@ -240,6 +242,7 @@ export class IdentityDocumentsController {
       if (stakeholderJenis[normDocType]) jenisDoc = stakeholderJenis[normDocType];
     }
     const stored = await this.storage.saveDocument(
+      CRM_STORAGE_MODULE,
       folder,
       jenisDoc,
       validatedKeep.extension || named![3],
@@ -341,7 +344,8 @@ export class IdentityDocumentsController {
       appNumber = appRows[0]?.application_number || appId;
     }
 
-    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool));
+    const scanDocCode = checklistCodes(docType, !!stakeholderId || subType === 'NPWPSTAKEHOLDER')[0];
+    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, scanDocCode));
 
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.
@@ -353,7 +357,7 @@ export class IdentityDocumentsController {
     const workerOptions = jenisDoc ? {sub_type: jenisDoc} : undefined;
 
     if (savedApplication) {
-      const temp = await this.storage.saveTemp(appNumber, jenisDoc, ext, file.buffer);
+      const temp = await this.storage.saveTemp(CRM_STORAGE_MODULE, appNumber, jenisDoc, ext, file.buffer);
       tempKey = temp.key;
       tempAbsolutePath = temp.absolutePath;
       // what ocr/keep needs later: the name the user uploaded (the file itself only has the renamed one)
@@ -474,7 +478,7 @@ export class IdentityDocumentsController {
     const tempKey = String(data?.temp_key || '');
     if (!tempKey) return {status: 'unchanged', stakeholder_id, doc_type: type, file_name: null, document_path: null};
     // a scan can only be filed for a stakeholder of the application it was made in
-    ensure(tempKey.split('/')[0] === appNumber, 'This scan belongs to another application', 422);
+    ensure(applicationFolderFromStorageKey(tempKey) === appNumber, 'This scan belongs to another application', 422);
     const kept = await this.keepScan(
       tempKey,
       type,
@@ -501,7 +505,7 @@ export class IdentityDocumentsController {
     const file = await this.identities.latestFile(req.params.stakeholderId, type);
     if (!file) throw new Problem(404, 'No document of this type has been saved for the stakeholder.');
     if (!appNumber) {
-      const folder = file.storagePath.split('/')[0];
+      const folder = applicationFolderFromStorageKey(file.storagePath);
       if (folder) await assertAppVisible(folder);
     }
     const documentPath = `documents/${file.storagePath}`;

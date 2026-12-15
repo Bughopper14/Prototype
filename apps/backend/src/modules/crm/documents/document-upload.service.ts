@@ -1,6 +1,6 @@
 import {Injectable, Logger} from '@nestjs/common';
-import {UPLOAD_FIELD} from '@liugong/shared';
-import {CRM} from '../../../core/db/crm-tables';
+import {OTHER_DOCUMENT_CODE} from '@liugong/shared';
+import {CRM, CRM_STORAGE_MODULE} from '../../../core/db/crm-tables';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem, ensure} from '../../../core/domain';
 import type {ApiRequest, ApiResponse} from '../../../core/http/api-request';
@@ -92,9 +92,9 @@ export class DocumentUploadService {
     let row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
     const code = String(row?.code || req.body.documentCode || '').toUpperCase();
     const checklistCode = (row?.code || String(req.body.documentCode || req.body.checklistId || '')).toUpperCase();
-    // the signed FAP and the signed Pre-analysis are form fields with their own file-type rule; every other document uses the default
-    const uploadField = checklistCode === FAP_DOCUMENT_CODE ? UPLOAD_FIELD.SIGNED_FAP : checklistCode === PA_DOCUMENT ? UPLOAD_FIELD.SIGNED_PRE_ANALYSIS : undefined;
-    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, uploadField));
+    // each document type (and OTHER for custom typed checklist items without a master code) uses its own FILE business rules, else the default
+    const uploadDocCode = row ? String(row.code || OTHER_DOCUMENT_CODE).toUpperCase() : checklistCode || OTHER_DOCUMENT_CODE;
+    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, uploadDocCode));
     await this.assertAllowed(id, current, row, code, checklistCode);
     // one file of a checklist document replaced by the new one (the signed FAP and Pre-analysis replace their one file on their own): a file of this
     // document that is not locked; a file that was handed in before stays as history, one that never was is thrown away like a deleted file
@@ -166,7 +166,7 @@ export class DocumentUploadService {
     // ONE copy, under the folder of the application, named <JENIS>_<application number>_<NNN>; the name the user uploaded is kept in the database only, never shown.
     const storedExt = validated.extension;
     const storedMime = validated.mimeType;
-    const stored = await this.storage.saveDocument(appNumber, jenisDoc, storedExt, file.buffer);
+    const stored = await this.storage.saveDocument(CRM_STORAGE_MODULE, appNumber, jenisDoc, storedExt, file.buffer);
     const fileName = stored.fileName;
     const storagePath = stored.key;
     const by = userId(req.actor);

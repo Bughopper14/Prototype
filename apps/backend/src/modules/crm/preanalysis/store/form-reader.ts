@@ -78,10 +78,10 @@ export async function readDerived(q: Queryable, applicationId: string) {
   return {taxId: (rows[0]?.npwp as string | null) ?? '', fapNumber: (rows[0]?.fap_number as string | null) ?? ''};
 }
 
-/** The form as the screens and the mandatory check read it, or null when the application has none yet. The files (QA document, group chart) are not read here. */
+/** The form as the mandatory check reads it, or null when the application has none yet. The QA file itself is not read, only where it is stored (qaDocumentPath, empty without a file). */
 export async function readPreAnalysisForm(q: Queryable, applicationId: string): Promise<Record<string, any> | null> {
   const stored = await readRows(q, applicationId);
   if (!stored) return null;
   const [masters, derived] = await Promise.all([readMasters(q), readDerived(q, applicationId)]);
-  return fromRows(stored.rows, masters, derived);
+  return {...fromRows(stored.rows, masters, derived), qaDocumentPath: stored.rows.header.qa_document_path ?? ''};
 }

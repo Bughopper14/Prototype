@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPANY_NAME_FIELD, validateDateInputs, validateStakeholderCapitals, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_FILE_FIELD, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPANY_NAME_FIELD, validateDateInputs, validateStakeholderCapitals, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -3137,15 +3137,17 @@ export class ApplicationsService {
       onlyStage ? [cfg.id, onlyStage] : [cfg.id],
     );
     const stageName = (code: string) => (onlyStage ? undefined : cfg.stageByCode.get(code)?.name);
-    const evaluated = evaluateMandatoryRules(
-      detail,
-      // the field by its code, the label from the master field
-      rules.map(r => ({stageCode: r.stage_code, formCode: r.form_code, sectionCode: r.section_code, section: r.section_name, code: r.code, fieldLabel: r.label, enforceable: !!r.is_enforceable})),
-      stageName,
-    );
+    // the field by its code, the label from the master field
+    const fieldRules = rules.map(r => ({stageCode: r.stage_code, formCode: r.form_code, sectionCode: r.section_code, section: r.section_name, code: r.code, fieldLabel: r.label, enforceable: !!r.is_enforceable}));
+    // a mandatory deed document asks every deed for its own file, the same as the Deed File field
+    const deedDocument = (detail.documentChecks || []).find((d: any) => d.documentCode === DEED_DOCUMENT && d.isMandatory && (!onlyStage || d.stageCode === onlyStage));
+    if (deedDocument && !fieldRules.some(r => r.code === DEED_FILE_FIELD.code))
+      fieldRules.push({stageCode: deedDocument.stageCode, formCode: 'FAP-FORM', sectionCode: DEED_SECTION, section: 'Legal', code: DEED_FILE_FIELD.code, fieldLabel: DEED_FILE_FIELD.label, enforceable: true});
+    const evaluated = evaluateMandatoryRules(detail, fieldRules, stageName);
     const gaps: {target: string; label: string; detail?: string}[] = evaluated.gaps;
     const checks: any[] = detail.documentChecks || [];
-    const missingDocs = checks.filter((d: any) => d.isMandatory && !(d.files || []).length && (!onlyStage || d.stageCode === onlyStage));
+    // the deed document is checked deed by deed (the Deed File field), so it is not listed here as one document
+    const missingDocs = checks.filter((d: any) => d.isMandatory && d.documentCode !== DEED_DOCUMENT && !(d.files || []).length && (!onlyStage || d.stageCode === onlyStage));
     // The deeds are filled in the stage whose workflow has the approval of the deed section; without one, in the first stage.
     const [deedPlace] = await this.apps.pool.query<any[]>(
       `SELECT stage_code FROM ${CRM.frozenWorkflowApprovalAssignments} WHERE workflow_freeze_id=? AND scope_type='SECTION' AND section_code=? LIMIT 1`,

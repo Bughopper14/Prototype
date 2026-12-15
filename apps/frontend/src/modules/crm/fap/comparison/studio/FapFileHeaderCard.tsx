@@ -7,7 +7,7 @@ import {useDocumentsStudioContext} from '@/modules/crm/documents/components/stud
 import {hasAuthority} from '@/shared/lib/auth';
 import {useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
-import {UPLOAD_FIELD} from '@liugong/shared';
+import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {formatDateTime} from '@/shared/lib/format';
 
 export function FapFileHeaderCard() {
@@ -32,7 +32,7 @@ export function FapFileHeaderCard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const fapAcceptAttr = useUploadRules(UPLOAD_FIELD.SIGNED_FAP).accept;
+  const fapAcceptAttr = useUploadRules(UPLOAD_DOCUMENT.SIGNED_FAP).accept;
 
   const isEarlier =
     fapComparison?.isCurrent === false || activeFile?.isCurrent === false || activeFile?.isActive === false;
