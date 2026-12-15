@@ -4,7 +4,7 @@ import {FapRemarksTinyMCE} from '@/modules/crm/fap/components/FapRemarksTinyMCE'
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 
 export function PaVerificationRemarks() {
-  const {a, busy, comparison, remarks, setRemarks, remarksStatus, setRemarksStatus, locked} = usePaStudio();
+  const {a, busy, comparison, remarks, setRemarks, remarksStatus, setRemarksStatus, reviewLocked} = usePaStudio();
   return (
     <div className="fap-diff-remarks-card">
       <div className="fap-diff-remarks-head">
@@ -32,9 +32,9 @@ export function PaVerificationRemarks() {
       </div>
 
       <FapRemarksTinyMCE
-        key={`${a.id}-${comparison?.fileId || comparison?.signedFile?.id || 'pa'}-${locked ? 'ro' : 'rw'}`}
+        key={`${a.id}-${comparison?.fileId || comparison?.signedFile?.id || 'pa'}-${reviewLocked ? 'ro' : 'rw'}`}
         initialContent={remarks}
-        disabled={busy || locked}
+        disabled={busy || reviewLocked}
         onChange={content => {
           setRemarks(content);
           setRemarksStatus('unsaved');

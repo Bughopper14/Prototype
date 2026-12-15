@@ -11,13 +11,12 @@ import {ApplicationsService} from '../applications/applications.service';
 import {APPLICATION_VIEW_AUTHORITIES, assertCanViewApplication} from '../applications/application-visibility';
 import {PA_DOCUMENT} from '../applications/constants';
 import {requireAuthority, signFileToken, verifyFileToken} from '../../users/auth/session';
-import {FapComparisonService} from '../fap/fap-comparison.service';
-import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {
   isImageDocumentFile,
   isPdfFile,
 } from '@liugong/shared';
+import {SignedDocumentFreeze} from './signed-document-freeze';
 import {DocumentDeskRepository} from './document-desk.repository';
 import {DocumentUploadService, type UploadScreen} from './document-upload.service';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
@@ -29,11 +28,10 @@ export class DocumentsController {
     private readonly db: CrmDatabase,
     private readonly applications: ApplicationsService,
     private readonly documents: DocumentsRepository,
-    private readonly comparisons: FapComparisonService,
-    private readonly paComparisons: PaComparisonService,
     private readonly storage: StorageService,
     private readonly uploads: DocumentUploadService,
     private readonly desk: DocumentDeskRepository,
+    private readonly signed: SignedDocumentFreeze,
   ) {}
 
   @Get('document-desk')
@@ -92,7 +90,8 @@ export class DocumentsController {
     // a file can be taken back by anyone as long as it was not submitted: a submitted or approved one is locked for everyone
     if (
       (current.documentChecks as any[]).some(d => d.files.some((f: any) => f.id === fileId && f.locked)) ||
-      submittedFiles(current.documentChecks || []).has(fileId)
+      submittedFiles(current.documentChecks || []).has(fileId) ||
+      (await this.documents.wasSubmitted(this.db.pool, fileId))
     ) {
       throw new Problem(409, 'The file is submitted or approved, so it cannot be deleted.', [], undefined, 'LOCKED');
     }
@@ -119,8 +118,7 @@ export class DocumentsController {
       for (const m of moved) await this.storage.moveBack(m.to, m.from).catch(err => console.error(`Could not move ${m.to} back to ${m.from}:`, err));
       throw e;
     }
-    await this.comparisons.forget(fileId);
-    await this.paComparisons.forget(fileId);
+    await this.signed.forget(fileId);
     const owner = (current.documentChecks as any[]).find(d => d.files.some((f: any) => f.id === fileId));
     await recordActivity(
       {

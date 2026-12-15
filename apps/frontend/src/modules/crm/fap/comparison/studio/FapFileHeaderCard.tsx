@@ -79,7 +79,7 @@ export function FapFileHeaderCard() {
   const historyCount = activeFiles.length + (activeItem.chk?.historicalFiles || []).length;
 
   // handed in (or an earlier file): the result stays as it is
-  const scanLocked = fapComparison?.isCurrent === false || !!a.comparisonLocked;
+  const scanLocked = fapComparison?.isCurrent === false || !!a.comparisonLocked || !!a.comparisonReviewLocked;
   const uploadedDate = formatDateTime(activeFile?.uploadedAt || activeFile?.createdAt);
   const uploadedBy = activeFile?.uploadedByName || activeFile?.uploadedBy || activeFile?.createdBy || '';
   const metaParts = [

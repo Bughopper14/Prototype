@@ -14,7 +14,7 @@ export function FapVerificationRemarks() {
     setRemarksSaveStatus,
   } = useDocumentsStudioContext();
   // only read once the comparison is handed in, and for an earlier file
-  const readOnly = fapComparison?.isCurrent === false || !!a.comparisonLocked;
+  const readOnly = fapComparison?.isCurrent === false || !!a.comparisonLocked || !!a.comparisonReviewLocked;
   return (
     <div className="fap-diff-remarks-card">
       <div className="fap-diff-remarks-head">

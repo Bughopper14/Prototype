@@ -181,6 +181,8 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
   const canUpload = mayUpload && !inApproval && !a.paComparisonLocked;
   // handed in (or an earlier file): the result stays as it is
   const locked = comparison?.isCurrent === false || !!a.paComparisonLocked;
+  // Re-scan OCR and remarks lock permanently for a file once that file has been submitted, even after rejection
+  const reviewLocked = locked || !!a.paComparisonReviewLocked;
 
   async function upload(file: File) {
     if (!preDoc) {
@@ -316,6 +318,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     canUpload,
     mayUpload,
     locked,
+    reviewLocked,
     approvalStatus,
     inApproval,
     upload,

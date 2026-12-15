@@ -134,7 +134,11 @@ export class FapComparisonService {
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
     // a comparison that was handed in, and the one of an earlier file, are read only
-    if (isCurrent) ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the comparison cannot be changed.', 409, undefined, 'LOCKED');
+    if (isCurrent) {
+      const detail: any = await this.applications.detail(id, actor);
+      ensure(!detail?.comparisonLocked, 'The FAP document is submitted or approved, so the comparison cannot be changed.', 409, undefined, 'LOCKED');
+      ensure(!detail?.comparisonReviewLocked, 'The FAP document was already submitted, so the comparison cannot be changed. Upload a new file to scan again.', 409, undefined, 'LOCKED');
+    }
     // an earlier file is not scanned again: it would be compared with the data of today
     else throw new Problem(409, 'An earlier file cannot be scanned again; its comparison is read only.');
     const key = `${id}:${file.id}`;
@@ -224,7 +228,9 @@ export class FapComparisonService {
 
   async saveRemarks(id: string, remarks: string, actor: Actor) {
     const file = await this.currentFileOrRefuse(id);
-    ensure(!(await this.applications.detail(id, actor))?.comparisonLocked, 'The FAP document is submitted or approved, so the verification remarks cannot be changed.', 409, undefined, 'LOCKED');
+    const detail: any = await this.applications.detail(id, actor);
+    ensure(!detail?.comparisonLocked, 'The FAP document is submitted or approved, so the verification remarks cannot be changed.', 409, undefined, 'LOCKED');
+    ensure(!detail?.comparisonReviewLocked, 'The FAP document was already submitted, so the verification remarks cannot be changed.', 409, undefined, 'LOCKED');
     const plain = (html?: string | null) => htmlToPlain(html, {lines: false});
     const before = plain((await this.ocr.read(id, file.id))?.remarks);
     await this.ocr.saveRemarks(id, file.id, remarks, userId(actor));

@@ -179,6 +179,23 @@ export class PreAnalysisFreezeRepository {
     return readFrozenFormById(this.db.pool, freezeId);
   }
 
+  /**
+   * The Pre-Analysis as it is now, in the same shape as formOf (what a signed document is compared with): frozen inside a transaction that is
+   * always rolled back, so nothing is kept. Null when the form has no data yet.
+   */
+  async liveForm(applicationId: string, stageCode: string, actor: FreezeActor) {
+    const conn = await this.db.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const snapshot = await this.applicationFreeze.freeze(conn, applicationId, stageCode, actor, 'UPLOADED');
+      const {freezeId} = await this.freeze(conn, applicationId, stageCode, actor, 'UPLOADED', snapshot.freezeId);
+      return await readFrozenFormById(conn, freezeId);
+    } finally {
+      await conn.rollback().catch(() => undefined);
+      conn.release();
+    }
+  }
+
   /** Removes the snapshots made when a signed document was uploaded (UPLOADED), for a file thrown away before it was submitted. */
   async dropUploaded(fileId: string) {
     await this.db.transaction(async conn => {

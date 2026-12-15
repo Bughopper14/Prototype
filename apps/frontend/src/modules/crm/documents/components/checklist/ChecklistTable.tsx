@@ -23,7 +23,7 @@ export function ChecklistTable({
   /** Upload refusals by row (chkId, else code). */
   uploadErrors?: Record<string, string>;
   deletingFileId: string | null;
-  onUpload: (code: string, chkId?: string) => void;
+  onUpload: (code: string, chkId?: string, replaceFileId?: string) => void;
   onDelete: (fileId: string, code: string) => void;
   onRequestApproval?: (row: ChecklistRow) => void;
   onDownloadAll?: () => void;

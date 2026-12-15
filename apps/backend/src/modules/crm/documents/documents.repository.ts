@@ -170,10 +170,13 @@ export class DocumentsRepository {
     const [overrides] = await this.db.pool.execute<any[]>(
       `SELECT o.id,o.action,o.stage_code,o.reason,o.custom_name,
               o.department_code,o.is_mandatory,o.created_by,o.created_at,
-              COALESCE(t.code,t2.code) AS code,COALESCE(t.name,t2.name,o.custom_name) AS name
+              COALESCE(t.code,t2.code) AS code,COALESCE(t.name,t2.name,o.custom_name) AS name,
+              IF(o.action='REMOVE',COALESCE(sd.is_mandatory,0),0) AS was_mandatory
        FROM ${CRM.applicationDocumentOverrides} o
        LEFT JOIN ${CRM.masterDocumentTypes} t ON t.id=o.document_type_id
        LEFT JOIN ${CRM.masterDocumentTypes} t2 ON t2.code=o.document_code
+       LEFT JOIN ${CRM.frozenWorkflowStageDocuments} sd
+              ON o.action='REMOVE' AND sd.workflow_freeze_id=o.workflow_freeze_id AND sd.stage_code=o.stage_code AND sd.document_code=o.document_code
        WHERE o.application_id=? AND o.is_active=1 ORDER BY o.created_at`,
       [applicationId],
     );
@@ -195,6 +198,8 @@ export class DocumentsRepository {
         customName: r.custom_name,
         departmentCode: r.department_code,
         isMandatory: r.is_mandatory === null ? null : !!r.is_mandatory,
+        /** A default document taken off this application that the workflow makes mandatory. */
+        wasMandatory: !!Number(r.was_mandatory),
         reason: r.reason,
         by: who(r.created_by),
         at: r.created_at,
@@ -519,7 +524,7 @@ export class DocumentsRepository {
      * the file to the bin AFTER the commit (`moveRemovedToBin`); any other stays as history. The file never moves inside the transaction, so a rollback or a
      * deadlock retry leaves it where its row says.
      */
-    replace?: {mode: 'SINGLE_DOC' | 'STAKEHOLDER_PREFIX'; prefix?: string; plainReplace?: boolean; submitted?: Set<string>},
+    replace?: {mode: 'SINGLE_DOC' | 'STAKEHOLDER_PREFIX' | 'FILE'; prefix?: string; fileId?: string; plainReplace?: boolean; submitted?: Set<string>},
   ) {
     const row = await this.checklistRow(conn, applicationId, checklistIdOrCode);
     ensure(row, 'Checklist item not found', 404);
@@ -535,6 +540,14 @@ export class DocumentsRepository {
           `SELECT id,approval_status,storage_path FROM ${CRM.applicationDocumentFiles}
            WHERE checklist_id=? AND stakeholder_id IS NULL AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
           [row.id],
+        );
+        existingRows = rows;
+      } else if (replace.mode === 'FILE' && replace.fileId) {
+        // the one file the user chose to replace
+        const [rows] = await conn.execute<any[]>(
+          `SELECT id,approval_status,storage_path FROM ${CRM.applicationDocumentFiles}
+           WHERE id=? AND checklist_id=? AND deleted_at IS NULL AND is_active=1 FOR UPDATE`,
+          [replace.fileId, row.id],
         );
         existingRows = rows;
       } else if (replace.mode === 'STAKEHOLDER_PREFIX' && file.stakeholderId && replace.prefix) {
@@ -577,12 +590,13 @@ export class DocumentsRepository {
     return {id, checklistId: row.id, documentCode: row.code, removed, binMoves};
   }
 
-  /** A file that was submitted before (see addFile): it is in a submitted application snapshot, or it is a signed FAP whose review was closed. */
-  private async wasSubmitted(conn: Conn, fileId: string) {
+  /** A file that was submitted before: it is in a submitted application snapshot, or it is a signed FAP / Pre-analysis whose review was closed. */
+  async wasSubmitted(conn: Conn, fileId: string) {
     const [[past]] = await conn.execute<any[]>(
       `SELECT EXISTS(SELECT 1 FROM ${CRM.frozenApplicationDocumentFiles} x JOIN ${CRM.frozenApplications} fa ON fa.id=x.application_freeze_id WHERE x.source_file_id=? AND fa.status_code_at_freeze<>'UPLOADED')
-           OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
-      [fileId, fileId],
+           OR EXISTS(SELECT 1 FROM ${CRM.fapDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED')
+           OR EXISTS(SELECT 1 FROM ${CRM.preanalysisDocumentOcrComparisons} WHERE document_file_id=? AND comparison_status='APPROVED') AS submitted`,
+      [fileId, fileId, fileId],
     );
     return Number(past.submitted) === 1;
   }
@@ -832,9 +846,9 @@ export class DocumentsRepository {
   }
 
   /** The current file of the signed FAP form, if any. */
-  async currentFapFile(applicationId: string) {
+  async currentFapFile(applicationId: string, documentCode: string = FAP_DOCUMENT_CODE) {
     const docs = await this.read(applicationId);
-    const fap = docs.find(d => d.documentCode === FAP_DOCUMENT_CODE);
+    const fap = docs.find(d => d.documentCode === documentCode);
     const file = fap?.files.find(f => f.isCurrent) || fap?.files[fap.files.length - 1];
     return {fap, file};
   }

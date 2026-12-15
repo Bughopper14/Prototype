@@ -65,7 +65,7 @@ export function DocumentInspectModal({
   /** Opens with the drawer of earlier files shown (from the History button of the row). */
   openHistory?: boolean;
   onClose: () => void;
-  onUpload?: (code: string, chkId?: string) => void;
+  onUpload?: (code: string, chkId?: string, replaceFileId?: string) => void;
   onDelete?: (fileId: string, code: string) => void;
   deletingFileId?: string | null;
   /** Resolves to false when the request failed: the dialog then stays open. */
@@ -256,6 +256,13 @@ export function DocumentInspectModal({
   // only the FAP is one file that a new one replaces: any other document takes one more file, also beside a locked one
   const canAdd = !!onUpload && !isInReview && !formOnly && !row.check?.addLocked && !(row.code === 'FAP' && row.check?.replaceLocked);
   const isSubmitting = approvalBusy === row.chkId;
+  // one file replaced by a new one (the old one goes to history when it was handed in): an open file of a checklist document; the signed FAP and
+  // Pre-analysis replace their one file through their own screen, a stakeholder's file through its form
+  const canReplaceFile = (f: any) =>
+    !!onUpload && !isInReview && !formOnly && !row.check?.addLocked && !f.locked && !f.stakeholderId && row.code !== 'FAP' && row.code !== 'PREANALYSIS';
+  // the button at the bottom replaces the document's one file; with several files each has its own Replace (and Add file adds one), so it is not shown
+  const soleFile = files.length === 1 && canReplaceFile(files[0]) ? files[0] : null;
+  const replaceSole = () => onUpload!(row.code, row.chkId, soleFile!.id);
 
   // opened again by the rejection of its stage or group: it keeps reading Approved (the rejected part says why)
   const statusText = isRejected
@@ -383,6 +390,27 @@ export function DocumentInspectModal({
             </span>
           </div>
         </div>
+        {canReplaceFile(f) && (
+          <span
+            role="button"
+            tabIndex={0}
+            title="Replace this file"
+            style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 4, borderRadius: 6, color: '#00285a', flexShrink: 0, cursor: 'pointer'}}
+            onClick={e => {
+              e.stopPropagation();
+              onUpload!(row.code, row.chkId, f.id);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                onUpload!(row.code, row.chkId, f.id);
+              }
+            }}
+          >
+            <RefreshCw size={13} />
+          </span>
+        )}
         {onDelete && !isInReview && !fSubmitted && fStatus !== 'APPROVED' && !f.locked && (
           <span
             role="button"
@@ -819,12 +847,12 @@ export function DocumentInspectModal({
                 </>
               ) : canSubmit ? (
                 <>
-                  {canReplace && onUpload && (
+                  {canReplace && soleFile && (
                     <button
                       type="button"
                       className="doc-inspect-btn"
                       disabled={isSubmitting}
-                      onClick={() => onUpload(row.code, row.chkId)}
+                      onClick={replaceSole}
                     >
                       <RefreshCw size={13} />
                       <span>Replace</span>
@@ -846,11 +874,11 @@ export function DocumentInspectModal({
                     <CheckSquare size={14} />
                     <span>Approved and locked</span>
                   </span>
-                  {canReplace && onUpload && (
+                  {canReplace && soleFile && (
                     <button
                       type="button"
                       className="doc-inspect-btn"
-                      onClick={() => onUpload(row.code, row.chkId)}
+                      onClick={replaceSole}
                     >
                       <RefreshCw size={13} />
                       <span>Re-upload</span>
@@ -863,8 +891,8 @@ export function DocumentInspectModal({
                     <Clock size={14} color="#d97706" />
                     <span>Waiting for {waitingFor}</span>
                   </span>
-                  {canReplace && onUpload && (
-                    <button type="button" className="doc-inspect-btn" onClick={() => onUpload(row.code, row.chkId)}>
+                  {canReplace && soleFile && (
+                    <button type="button" className="doc-inspect-btn" onClick={replaceSole}>
                       <RefreshCw size={13} />
                       <span>Re-upload</span>
                     </button>
@@ -876,11 +904,11 @@ export function DocumentInspectModal({
                   <span>In approval ({approvedSteps}/{totalSteps})</span>
                 </span>
               ) : (
-                canReplace && onUpload && (
+                canReplace && soleFile && (
                   <button
                     type="button"
                     className="doc-inspect-btn"
-                    onClick={() => onUpload(row.code, row.chkId)}
+                    onClick={replaceSole}
                   >
                     <RefreshCw size={13} />
                     <span>Replace</span>

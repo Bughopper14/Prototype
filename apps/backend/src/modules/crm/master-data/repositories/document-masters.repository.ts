@@ -16,6 +16,34 @@ export class DocumentMastersRepository {
   static readonly groups = ['documents'];
   constructor(private readonly db: CrmDatabase) {}
 
+  /**
+   * Master Data > Document Mapping (read only): which form or section each document type follows (crm_master_mapping_documents), with the names.
+   * Without an approval of its own in a workflow a document follows that approval (inherit_approval) and is uploaded only through it (block_manual_upload).
+   */
+  async mappingList() {
+    const [rows] = await this.db.pool.query<any[]>(
+      `SELECT m.document_code,d.name AS document_name,m.target_type,m.target_code,m.inherit_approval,m.block_manual_upload,
+              COALESCE(f.name,s.name) AS target_name,sf.name AS section_form_name
+       FROM ${CRM.masterMappingDocuments} m
+       LEFT JOIN ${CRM.masterDocumentTypes} d ON d.code=m.document_code
+       LEFT JOIN ${CRM.masterForms} f ON m.target_type='FORM' AND f.code=m.target_code
+       LEFT JOIN ${CRM.masterFormSections} s ON m.target_type='SECTION' AND s.code=m.target_code
+       LEFT JOIN ${CRM.masterForms} sf ON sf.code=s.form_code
+       ORDER BY d.sort_order,m.document_code`,
+    );
+    return rows.map(r => ({
+      documentCode: String(r.document_code),
+      documentName: r.document_name ?? String(r.document_code),
+      targetType: String(r.target_type) as 'FORM' | 'SECTION',
+      targetCode: String(r.target_code),
+      targetName: r.target_name ?? String(r.target_code),
+      /** For a section: the form it is in. */
+      formName: r.section_form_name ?? null,
+      inheritApproval: !!Number(r.inherit_approval),
+      blockManualUpload: !!Number(r.block_manual_upload),
+    }));
+  }
+
   async catalog(catalog: MasterCatalog): Promise<MasterCatalog> {
     const [rows] = await this.db.pool.query<any[]>(
       `SELECT d.code,d.name,d.title,d.default_section,d.description FROM ${CRM.masterDocumentTypes} d

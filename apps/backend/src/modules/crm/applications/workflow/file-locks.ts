@@ -48,11 +48,18 @@ export function lockDocument(doc: any, ctx: LockContext) {
   const deeds = ctx.deeds || [];
   const coveredBy = (f: any, at: number) => !Number.isNaN(at) && ms(f.createdAt) <= at;
   const files = (doc.files || []).map((f: any) => {
+    // a document with an approval of its own (a KTP with one) that was opened again (the approver chose it, like NIB): its files open, also under an approved deed
+    if (ctx.ownApproval && needsChanges) return {...f, locked: false};
     // a stakeholder's own document follows the deed that holds the stakeholder, not the other deeds
     const own = f.stakeholderId ? deeds.filter(d => d.stakeholderIds.includes(f.stakeholderId)) : [];
-    if (own.length) return {...f, locked: own.some(d => d.frozen && (!!ctx.fapStage?.locked || coveredBy(f, latest(d.submittedAt, ...ctx.stageSubmittedAt))))};
-    // a file given with a frozen deed stays, also while another deed needs changes (a corrected file is added beside it)
-    if (deeds.some(d => d.frozen && coveredBy(f, ms(d.submittedAt)))) return {...f, locked: true};
+    if (own.length) {
+      const byDeed = own.some(d => d.frozen && (!!ctx.fapStage?.locked || coveredBy(f, latest(d.submittedAt, ...ctx.stageSubmittedAt))));
+      // a deed opened again does not open what has an approval of its own: that approval still locks it (below), like NIB
+      if (byDeed || !ctx.ownApproval) return {...f, locked: byDeed};
+    } else if (deeds.some(d => d.frozen && coveredBy(f, ms(d.submittedAt)))) {
+      // a file given with a frozen deed stays, also while another deed needs changes (a corrected file is added beside it)
+      return {...f, locked: true};
+    }
     if (needsChanges) return {...f, locked: false};
     const locked =
       !!ctx.fapStage?.closed ||

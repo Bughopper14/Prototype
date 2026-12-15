@@ -28,6 +28,8 @@ export interface MasterOverviewMeta {
   businessRulesCount: number;
   /** Form fields that have at least one business rule. */
   ruleFieldsCount: number;
+  /** Rows of Document Mapping (crm_master_mapping_documents). */
+  documentMappingsCount: number;
 }
 
 export interface MasterItemUsageApplication {
@@ -531,7 +533,8 @@ export class MasterUsageRepository {
     );
     const [[ruleCountRow]] = await this.db.pool.query<any[]>(
       `SELECT (SELECT COUNT(*) FROM ${CRM.masterBusinessRules}) AS rules,
-              (SELECT COUNT(DISTINCT form_field_code) FROM ${CRM.masterFormFieldBusinessRules}) AS fields`,
+              (SELECT COUNT(DISTINCT form_field_code) FROM ${CRM.masterFormFieldBusinessRules}) AS fields,
+              (SELECT COUNT(*) FROM ${CRM.masterMappingDocuments}) AS mappings`,
     );
     const latest = latestRows[0];
     return {
@@ -540,6 +543,7 @@ export class MasterUsageRepository {
       approvalsCount: Number(approvalCountRow?.n || 0),
       businessRulesCount: Number(ruleCountRow?.rules || 0),
       ruleFieldsCount: Number(ruleCountRow?.fields || 0),
+      documentMappingsCount: Number(ruleCountRow?.mappings || 0),
     };
   }
 

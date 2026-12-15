@@ -1,5 +1,5 @@
 import {Injectable, Logger} from '@nestjs/common';
-import {UPLOAD_FIELD, screenOfForm} from '@liugong/shared';
+import {UPLOAD_FIELD} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem, ensure} from '../../../core/domain';
@@ -10,12 +10,12 @@ import {ApplicationsService} from '../applications/applications.service';
 import {DEED_DOCUMENT, NPWP_COMPANY_KIND, PA_DOCUMENT} from '../applications/constants';
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FapComparisonService} from '../fap/fap-comparison.service';
-import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
 import {userId} from '../../../core/db/user-id';
 import {validateUploadedDocumentFile} from './document-file-validation';
 import {allowedUploadTypes} from './upload-file-types';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
+import {SignedDocumentFreeze} from './signed-document-freeze';
 
 export type UploadScreen = 'CHECKLIST' | 'COMPARISON' | 'PA_COMPARISON' | 'LEGAL';
 
@@ -30,8 +30,8 @@ export class DocumentUploadService {
     private readonly documents: DocumentsRepository,
     private readonly comparisons: FapComparisonService,
     private readonly storage: StorageService,
-    private readonly freezes: FapFreezeRepository,
     private readonly paComparisons: PaComparisonService,
+    private readonly signed: SignedDocumentFreeze,
   ) {}
 
   /** The result of `work` when it comes within 6 seconds, else `fallback`; a failure of `work` also gives `fallback`. The timer is cleared, so none stays alive. */
@@ -96,6 +96,17 @@ export class DocumentUploadService {
     const uploadField = checklistCode === FAP_DOCUMENT_CODE ? UPLOAD_FIELD.SIGNED_FAP : checklistCode === PA_DOCUMENT ? UPLOAD_FIELD.SIGNED_PRE_ANALYSIS : undefined;
     const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, uploadField));
     await this.assertAllowed(id, current, row, code, checklistCode);
+    // one file of a checklist document replaced by the new one (the signed FAP and Pre-analysis replace their one file on their own): a file of this
+    // document that is not locked; a file that was handed in before stays as history, one that never was is thrown away like a deleted file
+    const replaceFileId = String(req.body.replaceFileId || '').trim() || null;
+    let replacedName: string | null = null;
+    if (replaceFileId) {
+      ensure(row && checklistCode !== FAP_DOCUMENT_CODE && checklistCode !== PA_DOCUMENT, 'Only a file of a checklist document can be replaced here.', 422);
+      const target = ((current.documentChecks as any[]).find(d => d.id === row.id)?.files || []).find((f: any) => f.id === replaceFileId);
+      ensure(target, 'The file to replace is not in this document.', 404);
+      ensure(!target.locked, 'The file is submitted or approved, so it cannot be replaced.', 409, undefined, 'LOCKED');
+      replacedName = String(target.originalFileName || target.fileName || '');
+    }
     // which documents only come in through their form is set in crm_master_mapping_documents (block_manual_upload)
     const mappings = await this.documents.mappings();
     if (screen === 'COMPARISON') ensure(checklistCode === FAP_DOCUMENT_CODE, 'Only the FAP document can be uploaded here.', 422);
@@ -160,25 +171,38 @@ export class DocumentUploadService {
     const storagePath = stored.key;
     const by = userId(req.actor);
     const isSingleDoc = checklistCode === FAP_DOCUMENT_CODE || checklistCode === PA_DOCUMENT;
-    const fapStage = ((current.workflow?.stages || []) as any[]).find(s => screenOfForm(s.formCode) === 'FAP')?.code || current.stage;
     let saved!: {id: string; checklistId: string; documentCode: string; removed: string[]; binMoves: {id: string; storagePath: string}[]};
     try {
       saved = await this.db.transaction(async conn => {
         const targetRow =
           row || (code === DEED_DOCUMENT || code === FAP_DOCUMENT_CODE || code === PA_DOCUMENT ? await this.documents.ensureMasterChecklistRow(conn, id, code, by) : null);
         const targetKey = targetRow?.id || String(req.body.checklistId || req.body.documentCode || '');
+        const submitted = isSingleDoc ? submittedFiles(current.documentChecks || []) : undefined;
+        if (submitted) {
+          for (const [docCode, locked] of [
+            [FAP_DOCUMENT_CODE, current.comparisonReviewLocked],
+            [PA_DOCUMENT, current.paComparisonReviewLocked],
+          ] as const) {
+            if (!locked) continue;
+            const doc = (current.documentChecks as any[]).find(d => String(d.documentCode).toUpperCase() === docCode);
+            const cur = doc?.files?.find((x: any) => x.isCurrent) || doc?.files?.[doc.files.length - 1];
+            if (cur?.id) submitted.add(cur.id);
+          }
+        }
         const added = await this.documents.addFile(
           conn,
           id,
           targetKey,
           {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
           by,
-          isSingleDoc ? {mode: 'SINGLE_DOC', plainReplace: true, submitted: submittedFiles(current.documentChecks || [])} : undefined,
+          isSingleDoc
+            ? {mode: 'SINGLE_DOC', plainReplace: true, submitted}
+            : replaceFileId
+              ? {mode: 'FILE', fileId: replaceFileId, plainReplace: true, submitted: submittedFiles(current.documentChecks || [])}
+              : undefined,
         );
-        if (added.documentCode === FAP_DOCUMENT_CODE) {
-          // Freeze the FAP form atomically with the new file so concurrent edits cannot slip in between.
-          await this.freezes.freeze(conn, id, fapStage, req.actor, 'UPLOADED');
-        }
+        // a signed FAP or Pre-analysis: the form it is compared with is frozen with the file, in this transaction
+        await this.signed.freezeUpload(conn, added.documentCode, id, current, req.actor, added.id);
         return added;
       });
     } catch (e) {
@@ -192,17 +216,12 @@ export class DocumentUploadService {
     // the signed file it replaced was never submitted: its comparison and its upload snapshot go with it (the activity log keeps what happened)
     for (const old of saved.removed) {
       try {
-        if (saved.documentCode === PA_DOCUMENT) {
-          await this.paComparisons.forget(old);
-          continue;
-        }
-        await this.comparisons.forget(old);
-        await this.freezes.dropUploaded(old);
+        await this.signed.forget(old);
       } catch (e) {
         this.logger.error(`The comparison of the replaced file ${old} could not be removed: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    // the Pre-analysis is frozen and compared from the moment the file is saved (in the background: the freeze reads the form as it is now)
+    // the Pre-analysis is compared from the moment the file is saved, in the background (its form was frozen with the file)
     const paStarted = saved.documentCode === PA_DOCUMENT ? this.paComparisons.begin(id, req.actor, saved.id, preExtractedPa) : null;
 
     // the audit entries and the restart of the stage approval are logged when they fail: the file is saved, the answer must say so
@@ -217,7 +236,7 @@ export class DocumentUploadService {
           ...itemOfDocument(saved.documentCode),
           actionType: 'UPDATE',
           title: `Document uploaded: ${original === fileName ? fileName : `${original} (${fileName})`}`,
-          details: `${checklistRow?.documentName || saved.documentCode}, ${file.mimetype}, ${file.size} bytes`,
+          details: `${checklistRow?.documentName || saved.documentCode}, ${file.mimetype}, ${file.size} bytes${replacedName ? `, replaces ${replacedName}` : ''}`,
           previousStatus: current.status,
           newStatus: current.status,
         },
