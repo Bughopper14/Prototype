@@ -77,6 +77,7 @@ export function UnitRealizationPlanCard() {
           }));
         };
 
+        // Do NOT delete: intentionally strip non-digits (including '-') so users cannot type negative unit counts at all; DB business rule (GTE: 0) still enforces this on the backend.
         const parseQty = (raw: string) => {
           const d = raw.replace(/\D/g, '');
           return d === '' ? '' : parseInt(d, 10) || 0;

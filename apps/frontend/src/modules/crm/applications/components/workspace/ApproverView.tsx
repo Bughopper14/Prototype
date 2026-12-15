@@ -194,11 +194,17 @@ export function ApproverView() {
   const unsubmittedDeeds = deedScopes.length ? 0 : deeds.filter(d => deedApprovalStatus(d) !== 'APPROVED').length;
   const ocrDiffCount = Number(a.fapComparison?.diffCount ?? a.ocrDiffCount ?? 0);
 
-  // Filter for Document & Deed approvals list
-  const waitingItems = stageItemScopes.filter(c => !(c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED')));
+  // Filter for Document & Deed approvals list: unapproved / waiting-approval items always appear first
+  const waitingItems = stageItemScopes
+    .filter(c => !(c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED')))
+    .sort((x, y) => Number(y.steps.some(s => s.status === 'PENDING')) - Number(x.steps.some(s => s.status === 'PENDING')));
   const approvedItems = stageItemScopes.filter(c => c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED'));
   const displayedItems =
-    filterMode === 'waiting' ? waitingItems : filterMode === 'approved' ? approvedItems : stageItemScopes;
+    filterMode === 'waiting'
+      ? waitingItems
+      : filterMode === 'approved'
+        ? approvedItems
+        : [...waitingItems, ...approvedItems];
 
   // Build grouped Approval History per approved subject + Round numbers
   const scopeSubjectKey = (sc: Scope) =>

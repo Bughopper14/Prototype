@@ -4,15 +4,27 @@ import path from 'node:path';
 import {Global, Injectable, Module} from '@nestjs/common';
 import {KNOWN_DOCUMENT_FILE_TYPES} from '@liugong/shared';
 
-/** Storage root: STORAGE_ROOT (relative to the backend folder, or absolute such as a NAS mount), default ./storage/documents. */
+/** Backend package directory (apps/backend), regardless of whether Node was started from repo root or apps/backend. */
+function backendDir(): string {
+  for (const rel of ['../..', '../../..']) {
+    const candidate = path.resolve(__dirname, rel);
+    if (existsSync(path.join(candidate, 'package.json'))) return candidate;
+  }
+  return process.cwd();
+}
+
+const resolveFromBackend = (p: string) => (path.isAbsolute(p) ? p : path.resolve(backendDir(), p));
+
+/** Storage root: STORAGE_ROOT (relative to the backend folder, or absolute such as a NAS mount), default ./storage/crm/documents. */
 function storageRoot() {
   if (process.env.STORAGE_ROOT) {
-    return path.resolve(process.cwd(), process.env.STORAGE_ROOT);
+    return resolveFromBackend(process.env.STORAGE_ROOT);
   }
+  const base = backendDir();
   const candidates = [
-    path.resolve(process.cwd(), './storage/documents'),
-    path.resolve(process.cwd(), '../../storage/documents'),
-    path.resolve(process.cwd(), '../storage/documents'),
+    path.resolve(base, './storage/crm/documents'),
+    path.resolve(base, './storage/documents'),
+    path.resolve(base, '../../storage/documents'),
   ];
   for (const c of candidates) {
     if (existsSync(c)) return c;
@@ -76,15 +88,16 @@ export function documentBase(jenisDoc: string, appNumber: string, stakeholderSeq
 /** The folder name of an application under STORAGE_ROOT and STORAGE_TEMP. */
 const folderOf = (applicationNumber: string) => String(applicationNumber || 'unassigned').replace(/[^a-zA-Z0-9_-]/g, '') || 'unassigned';
 
-/** Temp folder for the scans OCR read: STORAGE_TEMP, default ./storage/temp. Nothing is deleted from it automatically (housekeeping is manual, once a year). */
+/** Temp folder for the scans OCR read: STORAGE_TEMP, default ./storage/crm/temp. Nothing is deleted from it automatically (housekeeping is manual, once a year). */
 function storageTemp() {
   if (process.env.STORAGE_TEMP) {
-    return path.resolve(process.cwd(), process.env.STORAGE_TEMP);
+    return resolveFromBackend(process.env.STORAGE_TEMP);
   }
+  const base = backendDir();
   const candidates = [
-    path.resolve(process.cwd(), './storage/temp'),
-    path.resolve(process.cwd(), '../../storage/temp'),
-    path.resolve(process.cwd(), '../storage/temp'),
+    path.resolve(base, './storage/crm/temp'),
+    path.resolve(base, './storage/temp'),
+    path.resolve(base, '../../storage/temp'),
   ];
   for (const c of candidates) {
     if (existsSync(c)) return c;

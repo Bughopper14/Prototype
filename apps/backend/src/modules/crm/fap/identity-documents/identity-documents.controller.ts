@@ -10,6 +10,7 @@ import {
   documentFileTypeMime,
   identityDocumentChecklistCodes,
   isOcrReadableDocumentType,
+  UPLOAD_FIELD,
 } from '@liugong/shared';
 import {StorageService} from '../../../../core/storage';
 import {validateUploadedDocumentFile} from '../../documents/document-file-validation';
@@ -341,7 +342,13 @@ export class IdentityDocumentsController {
       appNumber = appRows[0]?.application_number || appId;
     }
 
-    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool));
+    const IDENTITY_UPLOAD_FIELD: Record<string, string> = {
+      KTP: UPLOAD_FIELD.STAKEHOLDER_KTP,
+      NPWP: UPLOAD_FIELD.STAKEHOLDER_NPWP,
+      PASSPORT: UPLOAD_FIELD.STAKEHOLDER_PASSPORT,
+      KITAS: UPLOAD_FIELD.STAKEHOLDER_KITAS,
+    };
+    const validated = validateUploadedDocumentFile(file, await allowedUploadTypes(this.db.pool, IDENTITY_UPLOAD_FIELD[jenisDoc]));
 
     // A scan of a saved application is written to the temp folder first (<JENIS>_<application number>_<NNN>_T<NN>, never deleted automatically) and OCR reads
     // that file. Without an application there is nothing to file it under: OCR reads it from memory and nothing is kept.
