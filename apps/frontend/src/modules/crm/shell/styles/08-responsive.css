@@ -109,10 +109,4 @@
   .modal-actions {
     padding: 10px 16px !important;
   }
-  .modal-side-by-side-body,
-  .modal-stakeholder-ktp .modal-side-by-side-body {
-    padding: 12px 16px !important;
-    gap: 14px !important;
-    max-height: calc(88vh - 105px) !important;
-  }
 }

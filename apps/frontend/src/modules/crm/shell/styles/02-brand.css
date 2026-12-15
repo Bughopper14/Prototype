@@ -81,12 +81,6 @@ h6 {
   border: 1px solid #e2e8f0 !important;
 }
 
-.business-section {
-  background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-}
-
-.business-section-heading p,
 .repeater-description {
   color: #64748b !important;
 }
@@ -183,46 +177,9 @@ a:focus-visible {
   color: #001f42 !important;
 }
 
-.legal-add-stakeholder {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #002c5f !important;
-}
-
-.legal-stakeholder-summary {
-  background: #f8fafc !important;
-  border: 1px solid #e2e8f0 !important;
-}
-
 .signoffs {
   background: #f1f5f9 !important;
   color: #002c5f !important;
-}
-
-.audit-item {
-  border-bottom: 1px solid #e2e8f0 !important;
-}
-
-.audit-icon {
-  background: #f1f5f9 !important;
-  color: #002c5f !important;
-}
-
-.audit-item b {
-  color: #001f42 !important;
-}
-
-.audit-role {
-  color: #475569 !important;
-  background: #f1f5f9 !important;
-}
-
-.audit-item p {
-  color: #334155 !important;
-}
-
-.audit-item small {
-  color: #64748b !important;
 }
 
 .badge {
@@ -250,10 +207,5 @@ a:focus-visible {
   border: 1px solid #cbd5e1 !important;
 }
 .legal-count-link {
-  color: #002c5f !important;
-}
-.legal-add-stakeholder {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
   color: #002c5f !important;
 }

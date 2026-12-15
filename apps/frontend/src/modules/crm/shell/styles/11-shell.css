@@ -701,24 +701,6 @@ aside.crm-sidebar-drawer.drawer-open {
   color: #ffffff !important;
 }
 
-.topbar-drawer-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  margin-right: 6px !important;
-}
-
-.topbar {
-  height: 50px !important;
-  background: #ffffff !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 0 24px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 20px !important;
-}
-
 /* PreAnalysis & Accordion Form Labels - Keep asterisks inline beside the title */
 .pre-analysis-container label,
 .fap-accordion-group label {
@@ -728,12 +710,6 @@ aside.crm-sidebar-drawer.drawer-open {
   flex-wrap: wrap;
   gap: 2px;
   margin-bottom: 4px;
-}
-
-.pre-analysis-container label.label-space-between,
-.fap-accordion-group label.label-space-between {
-  display: flex !important;
-  justify-content: space-between !important;
 }
 
 .pre-analysis-container .field-required,

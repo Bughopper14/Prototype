@@ -23,21 +23,6 @@
   border-top-right-radius: 12px;
 }
 
-.app-table-toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  flex: 1;
-}
-
-.app-table-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
 .app-table-search {
   position: relative;
   display: flex;
@@ -387,13 +372,6 @@
 .app-table-search input:focus {
   border-color: #3b82f6;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
-}
-
-.app-table-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .app-table-select-wrapper {
@@ -1921,68 +1899,6 @@
   letter-spacing: -0.01em;
 }
 
-.app-stage-hover-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 9999px;
-}
-
-.app-stage-hover-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.app-stage-hover-status--not-started {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  color: #64748b;
-}
-.app-stage-hover-status--not-started .app-stage-hover-status-dot {
-  background: #64748b;
-}
-
-.app-stage-hover-status--in-progress {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #2563eb;
-}
-.app-stage-hover-status--in-progress .app-stage-hover-status-dot {
-  background: #2563eb;
-}
-
-.app-stage-hover-status--waiting-approval {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #d97706;
-}
-.app-stage-hover-status--waiting-approval .app-stage-hover-status-dot {
-  background: #d97706;
-}
-
-.app-stage-hover-status--needs-changes {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #dc2626;
-}
-.app-stage-hover-status--needs-changes .app-stage-hover-status-dot {
-  background: #dc2626;
-}
-
-.app-stage-hover-status--approved {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #16a34a;
-}
-.app-stage-hover-status--approved .app-stage-hover-status-dot {
-  background: #16a34a;
-}
-
 .app-stage-hover-meta {
   display: flex;
   flex-direction: column;
@@ -2168,10 +2084,6 @@
 .app-stage-hover-doc-circle.is-uploaded {
   background: #10b981;
   border: none;
-}
-
-.app-stage-hover-doc-circle-inner {
-  display: none;
 }
 
 .app-stage-hover-doc-name {
@@ -2464,52 +2376,6 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.app-quick-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 9999px;
-}
-
-.app-quick-status-pill.is-approved {
-  background: #ecfdf5;
-  color: #15803d;
-  border: 1px solid #bbf7d0;
-}
-
-.app-quick-status-pill.is-waiting {
-  background: #fffbeb;
-  color: #b45309;
-  border: 1px solid #fef3c7;
-}
-
-.app-quick-status-pill.is-needs-changes {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
-}
-
-.app-quick-status-pill.is-in-progress {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-}
-
-.app-quick-status-pill.is-not-started {
-  background: #f8fafc;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
-}
-
-.app-quick-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
 }
 
 .app-quick-meta-text {

@@ -220,8 +220,7 @@
   padding: 6px 20px;
 }
 .um-btn.primary:hover,
-.um-btn.outline:hover,
-.um-btn.ghost:hover {
+.um-btn.outline:hover {
   background: #ff9900;
   border-color: #ff9900;
   color: #fff;
@@ -238,13 +237,6 @@
 .um-btn.outline {
   color: #002c5f;
   border-color: #002c5f;
-}
-.um-btn.ghost {
-  color: #64748b;
-  border-color: #cbd5e1;
-}
-.um-btn.ghost i {
-  color: #ff9900;
 }
 .um-btn.danger-outline {
   color: #dc2626;

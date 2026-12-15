@@ -240,15 +240,6 @@
   display: flex;
 }
 
-.doc-inspect-preview-iframe {
-  width: 100%;
-  height: 100%;
-  min-height: 460px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
 .doc-inspect-preview-img {
   max-width: none;
   margin: auto;
@@ -313,109 +304,6 @@
 }
 
 /* Vertical approval stepper with connecting line (garis ke bawah) */
-.doc-inspect-stepper {
-  display: flex;
-  flex-direction: column;
-}
-
-.doc-inspect-step {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding-bottom: 18px;
-}
-
-.doc-inspect-step:last-child {
-  padding-bottom: 0;
-}
-
-.doc-inspect-step-rail {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.doc-inspect-step:not(:last-child) .doc-inspect-step-rail::after {
-  content: '';
-  position: absolute;
-  top: 24px;
-  bottom: -18px;
-  left: 50%;
-  width: 2px;
-  transform: translateX(-50%);
-  background: #cbd5e1;
-}
-
-.doc-inspect-step.is-approved:not(:last-child) .doc-inspect-step-rail::after {
-  background: #86efac;
-}
-
-.doc-inspect-step-node {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  border: 1.5px solid #cbd5e1;
-  background: #ffffff;
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  z-index: 1;
-}
-
-.doc-inspect-step.is-approved .doc-inspect-step-node {
-  background: #16a34a;
-  border-color: #16a34a;
-  color: #ffffff;
-}
-
-.doc-inspect-step.is-pending .doc-inspect-step-node {
-  background: #fffbeb;
-  border-color: #d97706;
-  color: #d97706;
-}
-
-.doc-inspect-step.is-rejected .doc-inspect-step-node {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #ffffff;
-}
-
-.doc-inspect-step-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 1px;
-}
-
-.doc-inspect-step-role {
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.doc-inspect-step-desc {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.doc-inspect-step.is-approved .doc-inspect-step-desc {
-  color: #16a34a;
-}
-
-.doc-inspect-step.is-pending .doc-inspect-step-desc {
-  color: #d97706;
-}
-
-.doc-inspect-step.is-rejected .doc-inspect-step-desc {
-  color: #dc2626;
-}
 
 .doc-inspect-right-footer {
   padding: 8px 12px;
@@ -704,7 +592,6 @@
   position: relative;
 }
 
-
 .doc-inspect-zoom-group {
   display: inline-flex;
   align-items: center;
@@ -951,11 +838,6 @@
 .doc-chk-tier-circle.is-reopened {
   background: #ffedd5;
   border-color: #c2410c;
-  color: #c2410c;
-}
-
-.doc-chk-dot--reopened {
-  background: #ffedd5;
   color: #c2410c;
 }
 

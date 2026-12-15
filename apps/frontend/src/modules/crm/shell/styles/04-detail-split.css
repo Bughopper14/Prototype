@@ -2,46 +2,6 @@
 /* ==========================================================================
    Side-by-Side Split Screens (Modal & Workspace Detail)
    ========================================================================== */
-.modal.modal-side-by-side {
-  width: min(1180px, 90vw) !important;
-  max-width: 90vw !important;
-  height: auto !important;
-  max-height: 86vh !important;
-  display: flex !important;
-  flex-direction: column !important;
-}
-
-.modal-side-by-side-body {
-  display: flex !important;
-  flex-direction: row !important;
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  gap: 20px !important;
-  padding: 16px 20px !important;
-  max-height: calc(86vh - 125px) !important;
-}
-
-.modal-side-form-pane {
-  width: 440px !important;
-  min-width: 440px !important;
-  max-width: 440px !important;
-  overflow-y: auto !important;
-  padding-right: 12px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 12px !important;
-}
-
-.modal-side-preview-pane {
-  flex: 1 !important;
-  min-width: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-  border-left: 1px solid #cbd5e1 !important;
-  padding-left: 16px !important;
-}
 
 /* Detail Workspace Side-by-Side */
 /* Detail Workspace Side-by-Side (50-50 Split) */
@@ -103,18 +63,6 @@
   top: 0 !important;
   z-index: 10 !important;
   flex-shrink: 0 !important;
-}
-
-.fap-detail-preview-col .excel-fap-viewport {
-  flex: 1 1 auto !important;
-  width: 100% !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  overflow-x: auto !important;
-  overflow-y: auto !important;
-  padding: 12px 14px !important;
-  box-sizing: border-box !important;
-  scroll-behavior: smooth !important;
 }
 
 /* Auto-Sync Target Highlighting */
@@ -290,38 +238,6 @@
 }
 
 /* Per-field Sync View Trigger Button */
-.field-sync-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3.5px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  color: #2563eb;
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 1.5px 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  line-height: 1.25;
-  white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-
-.field-sync-btn:hover {
-  background: #eff6ff;
-  border-color: #93c5fd;
-  color: #1d4ed8;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.18);
-  transform: translateY(-0.5px);
-}
-
-.field-sync-btn.active {
-  background: #2563eb;
-  border-color: #1d4ed8;
-  color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
-}
 
 @keyframes formFieldSlowPulse {
   0% {
@@ -491,17 +407,6 @@ label.field-active-sync .field-label {
   box-shadow: 0 1px 3px rgba(29, 78, 216, 0.2);
 }
 
-.excel-sync-bar-label {
-  font-size: 0.68rem;
-  color: #93c5fd;
-  font-weight: 700;
-  margin-right: 4px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
 .excel-chip-btn {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -557,21 +462,4 @@ label.field-active-sync .field-label {
   background: #002060;
   color: #ffffff;
   border-color: #002060;
-}
-
-/* Section Dividers for Excel Form */
-.exact-section-divider {
-  margin: 16px 0 6px 0;
-  border-top: 2px solid #002060;
-  border-bottom: 1px solid #2563eb;
-  padding: 4px 0;
-  background: #f8fafc;
-}
-
-.exact-section-header {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #002060;
-  letter-spacing: 0.5px;
-  text-align: center;
 }

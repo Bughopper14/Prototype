@@ -562,16 +562,6 @@
   line-height: 1.35;
 }
 
-.dd-chevron-cell {
-  width: 36px;
-  text-align: right;
-  color: #94a3b8;
-}
-
-.dd-table tbody tr:hover .dd-chevron-cell {
-  color: #334155;
-}
-
 /* Footer Pagination */
 .dd-footer {
   display: flex;
