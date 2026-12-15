@@ -222,10 +222,10 @@ export const stakeholderFields = [
   f('cityRegency', 'City / Regency'),
   f('district', 'District'),
   f('village', 'Village / Sub-District'),
-  f('rt', 'RT'),
-  f('rw', 'RW'),
   f('address', 'Address'),
   f('postalCode', 'Postal / ZIP Code'),
+  f('rt', 'RT'),
+  f('rw', 'RW'),
 ];
 
 /** Value of every address field of a foreign stakeholder (citizenship FOREIGN, identified by PASSPORT - KITAS): the Indonesian region lists do not apply. */

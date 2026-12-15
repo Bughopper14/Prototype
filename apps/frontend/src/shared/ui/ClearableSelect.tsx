@@ -86,7 +86,8 @@ export function ClearableSelect({
     }
 
     const top = rect.bottom + 1;
-    const menuH = Math.min(260, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || 260);
+    const maxAllowedH = Math.min(260, Math.max(0, boundsBottom - top));
+    const menuH = Math.min(maxAllowedH, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || maxAllowedH);
     const clipTop = Math.max(0, boundsTop - top);
     const clipBottom = Math.max(0, top + menuH - boundsBottom);
     const hidden = top >= boundsBottom || top + menuH <= boundsTop || clipTop + clipBottom >= menuH;
@@ -95,7 +96,7 @@ export function ClearableSelect({
       position: 'fixed',
       left: rect.left,
       width: rect.width,
-      maxHeight: 260,
+      maxHeight: maxAllowedH,
       top,
       clipPath: `inset(${clipTop}px 0px ${clipBottom}px 0px)`,
       ...(hidden ? {opacity: 0, pointerEvents: 'none'} : {}),
