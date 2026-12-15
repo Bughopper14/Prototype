@@ -1,8 +1,12 @@
 /**
  * The one line format of every log file, backend and frontend alike (the backend writes both):
  *
- *   TIMESTAMP               | LEVEL | SERVICE | MODULE | TOOK     | STATUS | METHOD | ENDPOINT                      | USER   | REQ-ID   | MESSAGE
- *   2026-12-02 16:31:04.512 | INFO  | API     | CRM    |     12ms | 200    | GET    | /applications/A-021-26-00032  | angel  | a1b2c3d4 | ok
+ *   TIMESTAMP               | LEVEL | SERVICE | MODULE | TOOK     | STATUS | METHOD | ENDPOINT                      | USER   | REQ-ID   | MESSAGE | REASON
+ *   2026-12-02 16:31:04.512 | INFO  | API     | CRM    |     12ms | 200    | GET    | /applications/A-021-26-00032  | angel  | a1b2c3d4 | ok | -
+ *   2026-12-02 16:31:09.020 | WARN  | API     | CRM    |     40ms | 422    | PUT    | /applications/.../page-legal  | angel  | e5f6a7b8 | One or more fields contain an invalid value | Error (ER_BAD_NULL_ERROR): Column 'deed_date' cannot be null at LegalRepository.upsert legal.repository.ts:371
+ *
+ * MESSAGE is what happened as the user saw it (the answer's text, "ok"); REASON is the real error behind it (its type, code, the
+ * database's own text and the first place in our code it passed through), "-" when there is none.
  *
  * One event is one line. The columns are padded and separated by " | " (a value longer than its column pushes the rest right, the
  * bars still mark the columns), so the files read as a table and can be searched with grep (for example `grep ERROR`, or `grep a1b2c3d4` to follow one request from the browser to the API).
@@ -53,6 +57,8 @@ export type LogEvent = {
   user?: string;
   reqId?: string;
   message: string;
+  /** the real error behind the message: "Error (ER_BAD_NULL_ERROR): Column 'deed_date' cannot be null at LegalRepository.upsert legal.repository.ts:371" */
+  reason?: string;
   /** more lines (a stack trace), written indented under the event */
   detail?: string;
 };
@@ -102,7 +108,7 @@ const word = (value: string | undefined, max: number) =>
 const text = (value: string, max: number) => value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim().slice(0, max);
 
 export function logHeader() {
-  return `${COLUMNS.map(([name, width, right]) => pad(name, width, right)).join(' | ')} | MESSAGE`;
+  return `${COLUMNS.map(([name, width, right]) => pad(name, width, right)).join(' | ')} | MESSAGE | REASON`;
 }
 
 export function formatLogLine(event: LogEvent) {
@@ -120,7 +126,7 @@ export function formatLogLine(event: LogEvent) {
     word(event.user, 40),
     word(event.reqId, 8),
   ];
-  const line = cells.map((cell, i) => pad(cell, COLUMNS[i][1], COLUMNS[i][2])).join(' | ') + ` | ${text(event.message, 2000) || '-'}`;
+  const line = cells.map((cell, i) => pad(cell, COLUMNS[i][1], COLUMNS[i][2])).join(' | ') + ` | ${text(event.message, 2000) || '-'} | ${text(event.reason ?? '', 1000) || '-'}`;
   const detail = (event.detail ?? '')
     .split('\n')
     .map(l => l.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trimEnd())

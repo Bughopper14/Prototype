@@ -56,7 +56,7 @@ export const appLog = {
   info: (message: string) => logBackend({level: 'INFO', service: 'APP', message}),
   warn: (message: string) => logBackend({level: 'WARN', service: 'APP', message}),
   error: (message: string, error?: unknown) =>
-    logBackend({level: 'ERROR', service: 'APP', message: errorText(message, error), detail: errorStack(error)}),
+    logBackend({level: 'ERROR', service: 'APP', message, reason: error instanceof Error ? errorReason(error) : error ? String(error) : undefined, detail: errorStack(error)}),
   /** One OCR job: how long it took and what it was. */
   ocr: (level: LogLevel, tookMs: number, message: string) => logBackend({level, service: 'OCR', tookMs, message}),
 };
@@ -143,9 +143,13 @@ export function whereThrown(error: Error) {
   return 'unknown place';
 }
 
-function errorText(message: string, error?: unknown) {
-  const reason = error instanceof Error ? error.message : error ? String(error) : '';
-  return reason && !message.includes(reason) ? `${message}: ${reason}` : message;
+/** The REASON of a log line: "Error (ER_BAD_NULL_ERROR): Column 'deed_date' cannot be null at LegalRepository.upsert legal.repository.ts:371". */
+export function errorReason(error: Error) {
+  const e = error as Error & {code?: unknown; sqlMessage?: unknown};
+  const code = e.code ? ` (${String(e.code)})` : '';
+  const text = String(e.sqlMessage || e.message || '').replace(/\s+/g, ' ');
+  const where = whereThrown(e);
+  return `${e.name}${code}: ${text}${where === 'unknown place' ? '' : ` at ${where}`}`;
 }
 /**
  * Everything that helps to fix an error, as the extra lines of its log entry: the error code, the SQL of a database error,
@@ -246,9 +250,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
     // sizes are only worth a word when they are big: an upload (in) or a large answer (out), which is often why a request is slow
     const received = Number(req.headers['content-length']) || 0;
     const parts = [
-      cause
-        ? `${cause.name}${(cause as {code?: unknown}).code ? ` (${String((cause as {code?: unknown}).code)})` : ''}: ${cause.message} [${whereThrown(cause)}]`
-        : failure || (slow ? '' : 'ok'),
+      failure || (cause ? 'An unexpected server error occurred' : slow ? '' : 'ok'),
       slow ? 'slow request' : '',
       received >= SIZE_NOTED_BYTES ? `in ${formatBytes(received)}` : '',
       sentBytes >= SIZE_NOTED_BYTES ? `out ${formatBytes(sentBytes)}` : '',
@@ -265,6 +267,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
       user: userOf(req),
       reqId,
       message: parts.join(', ') || 'ok',
+      // why it failed for real: the error of a server error, or the library / system error behind a general 4xx answer (see hiddenReason in problem.ts)
+      reason: cause ? errorReason(cause) : (res.locals.logReason as string | undefined),
       detail: cause ? errorStack(cause) : undefined,
     });
   });
