@@ -26,11 +26,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from limits import DocumentTooLarge, check_pixels
+from limits import MAX_PDF_PAGES_ALLOWED, DocumentTooLarge, check_pixels
 
 # the upload size limit of the server (MAX_UPLOAD_FILE_MB of apps/backend/.env, passed by ocr-worker.service.ts), default 20 MB
 MAX_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES") or 20 * 1024 * 1024)
-MAX_PAGES = 30
+# pages a signed Pre-analysis PDF may have: OCR_MAX_PAGES of apps/backend/.env (limits.py, default 30), the same as every other upload
+MAX_PAGES = MAX_PDF_PAGES_ALLOWED
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
 # What the document prints but that is not a value: labels, table headers, fixed words, section titles.
@@ -1130,7 +1131,7 @@ def chart_text(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def read_document(path: Optional[str] = None, data: Optional[bytes] = None, name: Optional[str] = None, force_ocr: bool = False, max_pages: int = 30, first_only: bool = False) -> Dict[str, Any]:
+def read_document(path: Optional[str] = None, data: Optional[bytes] = None, name: Optional[str] = None, force_ocr: bool = False, max_pages: int = MAX_PAGES, first_only: bool = False) -> Dict[str, Any]:
     import pymupdf
 
     p = Path(path) if path else None
