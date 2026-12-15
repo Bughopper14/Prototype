@@ -66,6 +66,9 @@ export function FapDiffActions() {
   const canSubmit =
     hasAuthority(user, 'CRM_WORKFLOW_SUBMIT') && (plain ? !plain.submitted : !!approval && ['NONE', 'REJECTED', 'REOPENED'].includes(state));
   const mayDecide = state === 'OPEN' && canActOn(round);
+  // the server refuses a signed file that no longer matches the form
+  const blockedReason: string | undefined =
+    approval?.blockedReason || (fapComparison?.needsRerun ? 'The form was changed after this file was uploaded. Upload the newly signed FAP first.' : undefined);
 
   const submit = async () => {
     setSubmitting(true);
@@ -118,8 +121,8 @@ export function FapDiffActions() {
             type="button"
             className="doc-inspect-btn doc-inspect-btn--primary"
             style={{flex: 'none'}}
-            disabled={busy || submitting || !!approval?.blockedReason}
-            title={approval?.blockedReason || undefined}
+            disabled={busy || submitting || !!blockedReason}
+            title={blockedReason}
             onClick={() => setConfirming(true)}
           >
             <Send size={13} />

@@ -212,11 +212,9 @@ export class FapComparisonService {
     if (!stored) return null;
     const form = await this.formFor(id, file.id, actor, isCurrent);
     const full = await this.complete(stored, form);
-    if (!isCurrent || FINAL_COMPARISON.includes(stored.status)) return {...full, isCurrent};
-    const detail: any = await this.applications.detail(id, actor);
-    if (detail.comparisonLocked) return {...full, isCurrent};
-    // compared with the data frozen at the upload: the screen says when the form changed since
-    return {...full, isCurrent, needsRerun: new Date(detail.updatedAt).getTime() > new Date(form.frozenAt || stored.comparedAt).getTime()};
+    if (!isCurrent) return {...full, isCurrent};
+    // compared with the data frozen at the upload: the screen says when the form changed since, also after the file was submitted (the same check as the Submit tab)
+    return {...full, isCurrent, needsRerun: await this.applications.signedFileOutOfDate(id, 'fap', actor)};
   }
 
   /** The review is closed or edited on the current file only: an earlier file is history. */
