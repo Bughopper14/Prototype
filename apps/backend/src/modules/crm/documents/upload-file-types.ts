@@ -1,4 +1,4 @@
-import {normalizeUploadDocumentCode, uploadFileTypes, type BusinessRule} from '@liugong/shared';
+import {normalizeUploadDocumentCode, parseDocumentFileTypes, uploadFileTypes, type BusinessRule} from '@liugong/shared';
 import type {Pool} from 'mysql2/promise';
 import {CRM} from '../../../core/db/crm-tables';
 

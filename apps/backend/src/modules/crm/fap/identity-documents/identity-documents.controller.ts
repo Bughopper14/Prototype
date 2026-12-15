@@ -37,7 +37,7 @@ const OCR_AUTHORITIES = [
 
 /**
  * The checklist documents a scan can be filed under, the first one the application has wins. KTP and passport are the primary identity of a stakeholder,
- * NPWP and E-KITAS the second one; the NPWP of the company is its own document, and also takes a stakeholder NPWP when the checklist has no second one.
+ * stakeholder NPWP and E-KITAS map to NPWP-EKITAS (auto-added to Optional if not yet in the checklist), and company NPWP maps to NPWP.
  */
 const checklistCodes = (docType: string, ofStakeholder: boolean): string[] =>
   identityDocumentChecklistCodes(docType, ofStakeholder);
