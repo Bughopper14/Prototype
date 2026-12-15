@@ -1,6 +1,5 @@
 import {experienceFromEstablishmentDate, extractStreetAddress} from '@liugong/shared';
 import {lookalikeDigits, parseAmount, parseReadAmount, toIsoDate} from '../../../core/domain/normalize';
-import {NOT_READ} from './fap-form-cells';
 
 /** One compared field of the system data and the signed FAP document; '' means the value is empty. `matched`: the two are the same. */
 export type FapDiff = {field: string; label: string; oldValue: string; newValue: string; section?: string; matched?: boolean};
@@ -243,10 +242,10 @@ export function computeFapFields(app: any, extracted: any, rule: RuleLookup): Fa
   const diffs: FapDiff[] = [];
   const unread = new Set<string>(extracted.unread || []);
   for (const f of FIELDS) {
-    // a cell the reader could not locate (or a field of a page that is not in the file) is reported, never counted as a match
-    if (unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
+    // a cell the reader could not locate counts as empty on the document: a difference when the system has a value
+    if (extracted.cells && unread.has(`fap-cell-${SHEET_CELL[f.key] || f.key}`)) {
       const system = f.key === 'stakeholders' ? formatStakeholders(f.system(app)) : text(f.system(app));
-      diffs.push(withRule(f, rule, {field: f.key, label: f.label, oldValue: system, newValue: NOT_READ, matched: false}));
+      if (system) diffs.push(withRule(f, rule, {field: f.key, label: f.label, oldValue: system, newValue: '', matched: false}));
       continue;
     }
     if (extracted[f.key] === null || extracted[f.key] === undefined) continue;

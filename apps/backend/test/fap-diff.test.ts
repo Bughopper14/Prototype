@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {computeFapFields, differs} from '../src/modules/crm/fap/fap-diff';
+import {computeSheetFields} from '../src/modules/crm/fap/fap-form-cells';
 import {parseReadAmount} from '../src/core/domain/normalize';
 
 const same = (key: string, a: string, b: string, num = false) => assert.equal(differs(key, a, b, num), false, `${key}: "${a}" vs "${b}" should match`);
@@ -132,8 +133,21 @@ test('computeFapFields: matched flags, unread cells and the branch raw code', ()
   assert.equal(byField.interestRate.matched, true);
   assert.equal(out.length, 4);
   const unread = computeFapFields(app, {cells: true, unread: ['fap-cell-companyName']}, rule);
-  assert.equal(unread[0].newValue, 'Not read');
+  assert.equal(unread[0].newValue, '');
   assert.equal(unread[0].matched, false);
+  assert.equal(unread.length, 1);
+});
+
+test('a cell not found on the file (also of a page that was not uploaded) is empty, the same as the Pre-analysis', () => {
+  const field = (key: string, kind: any, value: string) => ({key, label: key, section: 'S', kind, value});
+  const out = computeSheetFields(
+    [field('a', 'text', 'PT A'), field('b', 'text', ''), field('c', 'check', '✓'), field('d', 'number', '0'), field('e', 'number', '3')] as any,
+    {},
+    ['a', 'b', 'c', 'd', 'e'],
+  );
+  assert.deepEqual(out.map(d => [d.field, d.newValue, d.matched]), [['a', '', false], ['c', '', false], ['e', '', false]]);
+  // the system is empty too: no difference
+  assert.deepEqual(computeFapFields({companyName: ''}, {cells: true, unread: ['fap-cell-companyName']}, () => undefined), []);
 });
 
 test('scan tolerance (BUG-09): mixed thousands marks and look-alike digits in number and code fields only', () => {
@@ -149,16 +163,4 @@ test('scan tolerance (BUG-09): mixed thousands marks and look-alike digits in nu
   same('latestDeedNo', '10', 'lO');
   diff('companyName', 'PT ABC 10', 'PT ABC lO');
   diff('npwp', '01.234.567.8-901.000', '01.234.567.8-901.008');
-});
-
-test('computeFapFields: a page that is not in the file (BUG-18) gives Not read, never a blank paper value', () => {
-  const app: any = {companyName: 'PT A', proposal: {financingValue: '1500000.00', interestRate: '11.50'}};
-  const rule = () => undefined;
-  // the template reader without the cell reader: page 2 missing, its fields left out and listed as unread
-  const out = computeFapFields(app, {companyName: 'PT A', financingValue: null, interestRate: null, currency: null, unread: ['fap-cell-prop-val', 'fap-cell-interestRate', 'fap-cell-currency'], missingPages: [2]}, rule);
-  const byField = Object.fromEntries(out.map(d => [d.field, d]));
-  assert.equal(byField.companyName.matched, true);
-  assert.equal(byField.financingValue.newValue, 'Not read');
-  assert.equal(byField.financingValue.matched, false);
-  assert.equal(byField.interestRate.newValue, 'Not read');
 });
