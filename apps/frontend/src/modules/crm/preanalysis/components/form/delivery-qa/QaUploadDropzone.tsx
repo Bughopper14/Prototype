@@ -8,6 +8,7 @@ export function QaUploadDropzone() {
   return (
     <>
       <label
+        data-edit-only
         style={{
           display: 'flex',
           flexDirection: 'column',

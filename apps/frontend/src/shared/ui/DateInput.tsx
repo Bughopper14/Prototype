@@ -113,6 +113,7 @@ export function DateInput({value, onValueChange, wrapperStyle, style, disabled, 
         <button
           type="button"
           tabIndex={-1}
+          data-edit-only
           aria-label="Open calendar"
           title="Open calendar"
           onClick={openCalendar}

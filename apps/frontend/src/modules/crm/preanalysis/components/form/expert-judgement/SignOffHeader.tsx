@@ -38,6 +38,7 @@ export function SignOffHeader() {
         </span>
         <button
           type="button"
+          data-edit-only
           onClick={handleAddSignatory}
           style={{
             fontSize: '0.75rem',

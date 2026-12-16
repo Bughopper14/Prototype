@@ -5,6 +5,7 @@ import {richEditorCss} from '@/shared/ui/rich-editor/editor-css';
 import {fullEditorInit} from '@/shared/ui/rich-editor/editor-config';
 import {useRef, useMemo} from 'react';
 import {getStaticAssetUrl} from '@/shared/lib/static-asset';
+import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {Editor} from '@tinymce/tinymce-react';
 
 export function PreAnalysisRichEditor({
@@ -22,6 +23,8 @@ export function PreAnalysisRichEditor({
   dataField?: string;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // a locked form (submitted, approved) is read-only: the editor sits in its own frame, so the fieldset of the form does not reach it
+  const {locked} = usePreAnalysisContext();
   const tinymceSrc = getStaticAssetUrl('tinymce/tinymce.min.js');
 
   const triggerEditorFocus = () => {
@@ -73,6 +76,7 @@ export function PreAnalysisRichEditor({
       <style>{richEditorCss(true)}</style>
       <Editor
         licenseKey="gpl"
+        disabled={locked}
         tinymceScriptSrc={tinymceSrc}
         value={value || ''}
         initialValue={initialHtml}

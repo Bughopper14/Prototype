@@ -109,6 +109,7 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
           {chosen ? (
             <button
               type="button"
+              data-edit-only
               onClick={e => {
                 e.stopPropagation();
                 handleUpdateSignatory(idx, {signatureDate: ''});
