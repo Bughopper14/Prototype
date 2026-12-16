@@ -2,6 +2,7 @@
 import {useEffect, useRef} from 'react';
 import {FileSpreadsheet, ZoomIn, ZoomOut, RotateCcw, Printer, ChevronLeft, ChevronRight} from 'lucide-react';
 import {FAP_SECTION_NAMES, fapSectionChip} from '@/modules/crm/fap/lib/fap-section-names';
+import {PrintDateButton} from '@/shared/ui/PrintDateButton';
 
 const SECTION_CHIPS = FAP_SECTION_NAMES.map(s => ({id: s.id, label: fapSectionChip(s.id)}));
 
@@ -45,15 +46,10 @@ export function SheetRibbon({
       {/* Top Utility Tier: Document Info, Zoom, Print */}
       <div className="excel-ribbon-top-tier">
         <div className="excel-ribbon-left">
-          <FileSpreadsheet size={16} className="excel-brand-icon" />
+          <FileSpreadsheet size={18} className="excel-brand-icon" />
           <div className="excel-file-badge">
-            <span className="excel-file-name">Application Form APPROVED.xlsx</span>
-            <span className="excel-tab-badge">Sheet: APPROVED v01.2025</span>
+            <span className="excel-file-name">FAP Form</span>
           </div>
-          <span className="excel-live-tag">
-            <i className="excel-live-dot" />
-            LIVE AUTOFILLED
-          </span>
         </div>
 
         <div className="excel-ribbon-right">
@@ -73,6 +69,7 @@ export function SheetRibbon({
             <Printer size={13} />
             <span>Print</span>
           </button>
+          <PrintDateButton />
         </div>
       </div>
 

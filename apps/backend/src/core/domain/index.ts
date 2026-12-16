@@ -20,7 +20,7 @@ export function ensure(ok: unknown, message: string, status = 422, field?: strin
 export const money = (v: any) => new Decimal(v ?? 0);
 /** Monthly installment of an annuity; paid in advance when the payment timing is ADVANCE (crm_master_payment_timings). */
 export function installment(p: any, inAdvance = false) {
-  const principal = money(p.financingValue).minus(p.downPaymentValue),
+  const principal = money(p.financingValue).minus(money(p.downPaymentValue)),
     rate = money(p.interestRate).div(1200);
   if (!p.tenorMonths) return null;
   if (rate.isZero()) return principal.div(p.tenorMonths).toFixed(2);

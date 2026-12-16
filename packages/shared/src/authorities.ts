@@ -50,4 +50,8 @@ export const AUTHORITY_CATALOG = [
   {name: 'CRM_MASTER-APPROVAL_EDIT', description: 'Create, change, clone, activate, deactivate and delete Master Approval drafts'},
   {name: 'CRM_WORKFLOW_SUBMIT', description: 'Submit a financing application draft to the file verification stage (Submit)'},
   {name: 'CRM_WORKFLOW_START-REVIEW', description: 'Start the credit analysis and legal review (Start Review)'},
+  {
+    name: 'CRM_CHANGE_FOOTER_DATE',
+    description: 'Change the printout footer date on FAP Form and Pre-Analysis previews',
+  },
 ] as const satisfies readonly AuthorityDef[];

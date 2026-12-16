@@ -1,5 +1,6 @@
 /** One field of a Fields grid: label with required star, and the right input for its type. */
 import {
+  clearSaveRuleError,
   compareLabels,
   isFieldMandatory,
   MasterSelect,
@@ -8,13 +9,16 @@ import {
   useMandatoryRules,
   useMasterData,
   useRuleError,
+  useSaveRuleError,
 } from '@/shared/master-data';
 import {
   fieldCodeOf,
   fieldInputError,
   fieldKeyOfCode,
+  fieldRuleError,
   formatCompanyName,
   inputLimits,
+  isListOperator,
   label,
   masterGroups,
   masterKey,
@@ -123,12 +127,27 @@ export function FieldCell({
   // a number field (field-types.ts) gets the NumberInput, which only takes what the field allows
   const numberDef = digitsOnly ? digitsInput(f.key) : numberField(f.key);
   const ruleCheck = useRuleError(businessRules, fieldValue, otherValue);
+  const saveRuleMsg = useSaveRuleError(code);
+  const serverRuleErr = saveRuleMsg
+    ? businessRules.length && !businessRules.some(r => isListOperator(r.operatorCode))
+      ? fieldRuleError(code, businessRules, fieldValue, otherValue)
+      : saveRuleMsg
+    : '';
+  const displayedRuleErr = ruleCheck.error || serverRuleErr;
   const update = (raw: string) => {
     if (isAgeField) return;
     ruleCheck.markChanged();
+    if (saveRuleMsg && (!businessRules.length || businessRules.some(r => isListOperator(r.operatorCode)))) {
+      clearSaveRuleError(code);
+    }
     onChange(applyFieldValue({f, fields, value, raw, master}));
   };
-  const fieldError = customErrors?.[f.key] || fieldInputError(f.key, fieldValue) || ruleCheck.error;
+  const fieldErrors = [
+    customErrors?.[f.key],
+    fieldInputError(f.key, fieldValue),
+    displayedRuleErr,
+  ].filter((e, i, arr): e is string => !!e && arr.indexOf(e) === i);
+  const fieldError = fieldErrors[0] || '';
   const isMaster = f.master !== false && masterGroups.some(g => g.key === masterKey(f.key));
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isAgeField) return;
@@ -383,11 +402,11 @@ export function FieldCell({
           onChange={handleInputChange}
         />
       )}
-      {fieldError && (
-        <small className="input-validation-error" role="alert" title={fieldError}>
-          {fieldError}
+      {fieldErrors.map(err => (
+        <small key={err} className="input-validation-error" role="alert" title={err}>
+          {err}
         </small>
-      )}
+      ))}
       {!fieldError && customFieldFooters?.[f.key]}
     </label>
   );

@@ -1,9 +1,61 @@
+import type {AttachedRule} from '@liugong/shared';
+
+export interface ParsedBusinessRuleError {
+  code: string;
+  sectionCode: string;
+  message: string;
+}
+
+/**
+ * Matches server-returned business rule refusal lines ("Business rule: <Label> (<Section>): <Message>")
+ * back to their attached rule metadata (formFieldCode & sectionCode).
+ */
+export function parseBusinessRuleErrors(saveError: string, rules: AttachedRule[]): ParsedBusinessRuleError[] {
+  if (!saveError || !rules.length) return [];
+  const rawParts: string[] = [];
+  for (const line of saveError.split('\n')) {
+    const clean = line.trim().replace(/^Business rule:\s*/i, '');
+    if (!clean) continue;
+    const multiPrefix = clean.match(/^\d+\s+values break a business rule:\s*(.+)$/i);
+    if (multiPrefix) {
+      for (const part of multiPrefix[1].split('; ')) {
+        if (part.trim()) rawParts.push(part.trim());
+      }
+    } else {
+      rawParts.push(clean);
+    }
+  }
+  const found: ParsedBusinessRuleError[] = [];
+  const seen = new Set<string>();
+  for (const part of rawParts) {
+    for (const r of rules) {
+      if (seen.has(r.formFieldCode)) continue;
+      const head = r.label || r.formFieldCode;
+      const sec = r.sectionName || '';
+      if (sec) {
+        if (!part.startsWith(`${head} (${sec}`)) continue;
+        const sep = part.indexOf(': ', head.length + sec.length + 2);
+        if (sep < 0) continue;
+        seen.add(r.formFieldCode);
+        found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice(sep + 2).trim()});
+        break;
+      } else {
+        if (!part.startsWith(`${head}: `)) continue;
+        seen.add(r.formFieldCode);
+        found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice(head.length + 2).trim()});
+        break;
+      }
+    }
+  }
+  return found;
+}
+
 /**
  * After a refused save: bring the message into view. The field whose red message (.input-validation-error) appears in the save error
- * comes first, so the user sees the field and its message together and the cursor goes into it; otherwise the fallback (the save banner).
- * A red message that the save error does not mention (an older one elsewhere on the page) is skipped.
+ * comes first (or a visible [data-field] matching `fieldCodes`), so the user sees the field and its message together and the cursor goes into it;
+ * otherwise the fallback (the save banner). A red message that the save error does not mention (an older one elsewhere on the page) is skipped.
  */
-export function scrollToSaveError(saveError: string, fallback?: HTMLElement | null) {
+export function scrollToSaveError(saveError: string, fallback?: HTMLElement | null, fieldCodes?: string[]) {
   if (!saveError) return;
   window.requestAnimationFrame(() => {
     const messages = [...document.querySelectorAll<HTMLElement>('.input-validation-error')];
@@ -11,11 +63,18 @@ export function scrollToSaveError(saveError: string, fallback?: HTMLElement | nu
       const text = m.textContent?.trim();
       return !!text && m.offsetParent !== null && saveError.includes(text);
     });
-    if (!target) {
+    const byFieldCode =
+      !target && fieldCodes?.length
+        ? fieldCodes
+            .map(c => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(c)}"]`))
+            .find((el): el is HTMLElement => !!el && el.offsetParent !== null)
+        : null;
+    const node = target || byFieldCode;
+    if (!node) {
       fallback?.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
-    const field = target.closest<HTMLElement>('label, [data-field], .field-group') || target;
+    const field = node.closest<HTMLElement>('label, [data-field], .field-group') || node;
     field.scrollIntoView({behavior: 'smooth', block: 'center'});
     field
       .querySelector<HTMLElement>(

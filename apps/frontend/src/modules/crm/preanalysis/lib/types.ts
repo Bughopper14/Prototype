@@ -31,7 +31,7 @@ export interface MilestoneItem {
 export interface UnitCompItem {
   kategoriAset?: string;
   brand: string;
-  qty: number;
+  qty: number | '';
 }
 
 export interface LenderExposureItem {

@@ -5,8 +5,8 @@
  * through on save (user decision 2026-12-11) and refuses a changed one that breaks a rule.
  * `code` is the field code (crm_master_form_fields.code, form.section.field).
  */
-import {otherValuesKey, rulesOf, useAttachedRules} from '@/shared/master-data';
-import {fieldRuleError, readRuleValue, ruleValueType} from '@liugong/shared';
+import {otherValuesKey, rulesOf, useAttachedRules, useSaveRuleError} from '@/shared/master-data';
+import {fieldRuleError, isListOperator, readRuleValue, ruleValueType} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
 
 import {fieldKeyOfCode} from '@liugong/shared';
@@ -19,6 +19,7 @@ export function FieldRuleNote(props: {code: string; value: unknown; valueOf?: (f
   // only a valueOf the caller passed: reading it from props unchecked would give Object.prototype.valueOf when it is left out
   const valueOf = Object.hasOwn(props, 'valueOf') ? props.valueOf : undefined;
   const rules = rulesOf(useAttachedRules(), code);
+  const saveRuleMsg = useSaveRuleError(code);
   const others = otherValuesKey(rules, valueOf);
   const latest = useRef({value, others});
   latest.current = {value, others};
@@ -37,10 +38,16 @@ export function FieldRuleNote(props: {code: string; value: unknown; valueOf?: (f
     document.addEventListener('focusin', take, true);
     return stop;
   }, []);
-  if (!rules.length || !opened) return null;
+  if (!rules.length) return null;
   const type = ruleValueType(code);
-  if (readRuleValue(type, value) === readRuleValue(type, opened.value) && others === opened.others) return null;
-  const error = fieldRuleError(code, rules, value, valueOf);
+  const changed = !!opened && (readRuleValue(type, value) !== readRuleValue(type, opened.value) || others !== opened.others);
+  const error = changed
+    ? fieldRuleError(code, rules, value, valueOf)
+    : saveRuleMsg
+      ? !rules.some(r => isListOperator(r.operatorCode))
+        ? fieldRuleError(code, rules, value, valueOf)
+        : saveRuleMsg
+      : '';
   return error ? (
     <small className="input-validation-error" role="alert" title={error}>
       {error}

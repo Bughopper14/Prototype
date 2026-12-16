@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from 'react';
 import {FileSpreadsheet, ZoomIn, ZoomOut, RotateCcw, Printer, ChevronLeft, ChevronRight} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {PA_SECTION_NAMES, paSectionChip} from '@/modules/crm/preanalysis/lib/pa-section-names';
+import {PrintDateButton} from '@/shared/ui/PrintDateButton';
 
 const SECTION_CHIPS = PA_SECTION_NAMES.map(s => ({n: Number(s.id), label: paSectionChip(s.id)}));
 
@@ -56,15 +57,10 @@ export function PreviewToolbar() {
     <div className="excel-fap-ribbon">
       <div className="excel-ribbon-top-tier">
         <div className="excel-ribbon-left">
-          <FileSpreadsheet size={16} className="excel-brand-icon" />
+          <FileSpreadsheet size={18} className="excel-brand-icon" />
           <div className="excel-file-badge">
             <span className="excel-file-name">Pre-Analysis {data.preAnalysisNo || ''}</span>
-            <span className="excel-tab-badge">Expert Judgement (Quick Screening, Interview Base)</span>
           </div>
-          <span className="excel-live-tag">
-            <i className="excel-live-dot" />
-            LIVE AUTOFILLED
-          </span>
         </div>
 
         <div className="excel-ribbon-right">
@@ -84,6 +80,7 @@ export function PreviewToolbar() {
             <Printer size={13} />
             <span>Print</span>
           </button>
+          <PrintDateButton />
         </div>
       </div>
 

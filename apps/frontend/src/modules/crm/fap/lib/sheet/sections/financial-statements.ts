@@ -32,10 +32,9 @@ export function applyFinancialStatements({
   const finList = d.financialStatements || [];
 
   const fmtFinVal = (val: any) => {
-    if (val === undefined || val === null || val === '') return '';
-    if (val === 0 || val === '0' || val === '0.00' || val === 0.0) return '';
+    if (val === undefined || val === null || String(val).trim() === '') return '';
     const num = Number(val);
-    if (isNaN(num) || num === 0) return '';
+    if (isNaN(num)) return '';
     return num.toLocaleString('id-ID');
   };
 

@@ -18,6 +18,7 @@ import {Search} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import './filters.css';
 
 export type FilterOption = {value: string; label?: string; count?: number};
@@ -49,6 +50,12 @@ export function MultiSelectFilter({
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const popoverStyle = useViewportPopoverPosition(open, ref, panelRef, {
+    fallbackWidth: wide ? 340 : 260,
+    fallbackHeight: 340,
+    minHeight: 200,
+  });
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
 
@@ -90,7 +97,7 @@ export function MultiSelectFilter({
       </button>
 
       {open && (
-        <div className={`app-branch-dropdown-popover${wide ? ' msf-popover-wide' : ''}`}>
+        <div ref={panelRef} className={`app-branch-dropdown-popover${wide ? ' msf-popover-wide' : ''}`} style={popoverStyle}>
           {showSearch && (
             <div className="app-branch-search">
               <Search size={13} className="app-branch-search-icon" />

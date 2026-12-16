@@ -1,5 +1,4 @@
-/** Left half of the screen: the action header and the seven collapsible sections of the form. */
-import {FormActionHeader} from '@/modules/crm/preanalysis/components/form/FormActionHeader';
+/** Left half of the screen: the seven collapsible sections of the form. */
 import {GeneralInfoSection} from '@/modules/crm/preanalysis/components/form/general-info/GeneralInfoSection';
 import {ProjectInfoSection} from '@/modules/crm/preanalysis/components/form/project-info/ProjectInfoSection';
 import {CustomerGroupSection} from '@/modules/crm/preanalysis/components/form/customer-group/CustomerGroupSection';
@@ -42,9 +41,6 @@ export function FormColumn() {
         fontFamily: "'Outfit', sans-serif", // the app font
       }}
     >
-      {/* Sticky Action Header */}
-      <FormActionHeader />
-
       {/* ACCORDION SECTIONS 1 TO 7 */}
       {/* locked (submitted, approved): every field and button of the form is disabled, the buttons that only edit (add, delete, reset,
           upload, calendar) are hidden; the section headers are no buttons, so the sections still open to be read */}

@@ -84,11 +84,11 @@ export function FinancialStatementsCarousel() {
             duplicateYear={uniqueYears && r.fiscalYear !== undefined && r.fiscalYear !== '' && rows.some((x: any, j: number) => j !== currentIndex && String(x.fiscalYear) === String(r.fiscalYear))}
           />
 
-          {/* Inputs: 2-Column Responsive Grid (Neraca & Laba Rugi) */}
+          {/* Inputs: Stacked 1-Column Layout (Neraca & Laba Rugi) */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gridTemplateColumns: '1fr',
               gap: '20px',
               marginBottom: 20,
             }}

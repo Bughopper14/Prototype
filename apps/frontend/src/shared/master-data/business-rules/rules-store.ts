@@ -183,3 +183,30 @@ export function useRuleError(rules: AttachedRule[], value: unknown, valueOf?: (f
   const unchanged = readRuleValue(type, value) === readRuleValue(type, before.current.value) && otherValuesKey(rules, valueOf) === openedOthers.current;
   return {error: unchanged ? '' : fieldRuleError(code, rules, value, valueOf), markChanged};
 }
+
+let saveErrors: Record<string, string> = {};
+const SAVE_ERROR_EVENT = 'save-rule-errors-updated';
+
+/** Publishes server-refused business rule messages per field code so closed/remounted sections still display them under the field. */
+export function setSaveRuleErrors(next: Record<string, string>) {
+  saveErrors = next;
+  window.dispatchEvent(new Event(SAVE_ERROR_EVENT));
+}
+
+export function clearSaveRuleError(code: string) {
+  if (!code || !(code in saveErrors)) return;
+  const {[code]: _, ...rest} = saveErrors;
+  saveErrors = rest;
+  window.dispatchEvent(new Event(SAVE_ERROR_EVENT));
+}
+
+export function useSaveRuleError(code: string): string {
+  const [msg, setMsg] = useState<string>(() => (code ? saveErrors[code] || '' : ''));
+  useEffect(() => {
+    setMsg(code ? saveErrors[code] || '' : '');
+    const update = () => setMsg(code ? saveErrors[code] || '' : '');
+    window.addEventListener(SAVE_ERROR_EVENT, update);
+    return () => window.removeEventListener(SAVE_ERROR_EVENT, update);
+  }, [code]);
+  return msg;
+}

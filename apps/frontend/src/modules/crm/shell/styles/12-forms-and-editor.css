@@ -215,6 +215,12 @@ th.fap-preview-sync-highlight,
   cursor: not-allowed !important;
 }
 
+.crm-clearable-select.terms-select-input:disabled {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
 .deed-people-role-cell .crm-clearable-select {
   height: 36px;
   padding: 6px 10px 6px 12px;

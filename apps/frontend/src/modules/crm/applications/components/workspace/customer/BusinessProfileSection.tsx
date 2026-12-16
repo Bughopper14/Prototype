@@ -3,7 +3,6 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {Fields} from '@/shared/ui/Fields';
 import {type Field, profileFields, FORM_SECTION} from '@liugong/shared';
-import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
 import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
@@ -12,10 +11,8 @@ export function BusinessProfileSection() {
     draft,
     setDraft,
     openSections,
-    setOpenSections,
     activeFieldKey,
     handleTriggerFieldSync,
-    handleTriggerSync,
     toggleSection,
     liveEstablishmentDate,
     canEditCustomerPic,
@@ -28,22 +25,6 @@ export function BusinessProfileSection() {
       onToggle={() => toggleSection('fap-preview-sec-business')}
       step={fapSectionStep('fap-preview-sec-business')}
       title={fapSectionTitle('fap-preview-sec-business')}
-      subtitle="Main business sector, operational experience, source of funds, and latest deed number"
-      badge={{text: <>{draft.mainBusiness || 'Not filled'}</>, success: !!(draft.mainBusiness)}}
-      actions={
-        <button
-          type="button"
-          className="fap-acc-sync-btn"
-          title="Sync preview document to this section"
-          onClick={e => {
-            e.stopPropagation();
-            handleTriggerSync('fap-preview-sec-business');
-            setOpenSections(s => ({...s, ['fap-preview-sec-business']: true}));
-          }}
-        >
-          <Eye size={12} /> Sync View
-        </button>
-      }
     >
       <div style={{marginBottom: 14}}>
         <h5 style={{margin: '0 0 6px 0', fontSize: '0.82rem', color: '#1e293b', fontWeight: 700}}>

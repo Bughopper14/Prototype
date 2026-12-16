@@ -82,7 +82,7 @@ function StepsSummary({flow}: {flow: Flow}) {
                   </div>
                   <span className="wf-step-sametime">
                     <span className="wf-step-bracket" aria-hidden="true" />
-                    same time
+                    parallel
                   </span>
                 </div>
               ) : (
