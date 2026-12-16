@@ -304,6 +304,54 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
         <div className="legal-row-buttons">
           {section === 'drafts' && isRejectedOrReopened && (
             <>
+              {!rowLocked ? (
+                <>
+                  <button
+                    type="button"
+                    className="r1-btn-outline sm"
+                    onClick={() =>
+                      setEditing({
+                        ...structuredClone(x),
+                        stakeholders: stakeholdersList,
+                        initialStep: 1,
+                        fixAndSend: true,
+                      })
+                    }
+                  >
+                    Revise deed
+                  </button>
+                  {masterApproves && !String(x.id).startsWith('system-') && (
+                    <ApprovalSlot
+                      scope="SECTION"
+                      code={DEED_SECTION}
+                      subjectId={x.id}
+                      hideStatusPill
+                      submitLabel="Submit again"
+                      onOpenApproval={() => onOpenApproval(x.id)}
+                      confirmSubmit={send => setSubmitAsk({send})}
+                      onError={setSlotError}
+                    />
+                  )}
+                  {!masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && (
+                    <button
+                      type="button"
+                      className="r1-btn-navy sm"
+                      disabled={submitBusy || String(x.id).startsWith('system-')}
+                      onClick={() => setSubmitAsk({send: handleDirectSubmit})}
+                    >
+                      {submitBusy ? 'Submitting...' : 'Submit again'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="r1-btn-outline sm legal-view-btn"
+                  onClick={() => openView()}
+                >
+                  View
+                </button>
+              )}
               {!rowLocked && !reopened && (
                 <button
                   type="button"
@@ -313,30 +361,6 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   onClick={() => setDeleting(x)}
                 >
                   <Trash2 size={15} />
-                </button>
-              )}
-              {!rowLocked ? (
-                <button
-                  type="button"
-                  className="r1-btn-navy sm"
-                  onClick={() =>
-                    setEditing({
-                      ...structuredClone(x),
-                      stakeholders: stakeholdersList,
-                      initialStep: 1,
-                      fixAndSend: true,
-                    })
-                  }
-                >
-                  Revise deed
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="r1-btn-outline sm legal-view-btn"
-                  onClick={() => openView()}
-                >
-                  View
                 </button>
               )}
             </>

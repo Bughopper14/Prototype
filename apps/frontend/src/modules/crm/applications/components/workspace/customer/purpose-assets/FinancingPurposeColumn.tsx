@@ -65,6 +65,8 @@ export function FinancingPurposeColumn() {
                   data-field="FAP-FORM.PURPOSE-OF-FINANCING-FIXED-ASSETS.FINANCING-PURPOSE-DETAIL"
                   style={{
                     display: 'flex',
+                    flexDirection: 'row',
+                    flexWrap: 'nowrap',
                     alignItems: 'center',
                     gap: 8,
                     fontSize: '0.78rem',
@@ -84,9 +86,9 @@ export function FinancingPurposeColumn() {
                     checked={checked}
                     disabled={!canEdit}
                     onChange={() => togglePurpose(item.value)}
-                    style={{cursor: canEdit ? 'pointer' : 'default', accentColor: '#2563eb'}}
+                    style={{cursor: canEdit ? 'pointer' : 'default', accentColor: '#2563eb', flexShrink: 0, margin: 0}}
                   />
-                  <span style={{lineHeight: 1.35}}>
+                  <span style={{lineHeight: 1.35, flex: 1, minWidth: 0}}>
                     {item.name}
                     {(!item.active || !purpose.active) && ' (Inactive)'}
                   </span>
