@@ -1,6 +1,6 @@
 /**
  * Redesign 1 approval dialogs:
- * 1) ApprovalDecisionDialog — Reject modal (with Reason chips, what opens again, Note for Marketing) & Approve confirmation.
+ * 1) ApprovalDecisionDialog — Reject modal (with Reason chips, what opens again, Note for the person responsible) & Approve confirmation.
  * 2) SubmitStageDialog — Clean confirmation modal with "What happens next" bullet card and optional note to approvers.
  */
 import {asShown} from '@/modules/crm/applications/components/workspace/approval-shared';
@@ -144,28 +144,28 @@ export function ApprovalDecisionDialog() {
       ...(a.documentChecks || [])
         .filter((d: any) => (d.files || []).some((f: any) => f.locked))
         .filter((d: any) => (!d.approval ? d.stageCode === stageCode : d.approval.inheritedFrom?.type === 'FORM' && (stageOfForm(d.approval.inheritedFrom.code) ?? d.stageCode) === stageCode))
-        .map((d: any) => ({key: `doc-${d.id}`, name: String(d.documentName || d.documentCode), note: 'Marketing can upload a new file.'})),
+        .map((d: any) => ({key: `doc-${d.id}`, name: String(d.documentName || d.documentCode), note: 'A new file can be uploaded.'})),
       ...rounds
         .filter((c: any) => c.scope === 'DOCUMENT' && c.checklistId)
-        .map((c: any) => ({key: `docap-${c.checklistId}`, name: String(c.scopeName).replace(/^Document\s+/, ''), note: `${again} Marketing submits the document again.`})),
+        .map((c: any) => ({key: `docap-${c.checklistId}`, name: String(c.scopeName).replace(/^Document\s+/, ''), note: `${again} The document needs to be submitted again.`})),
       ...(screenOfForm((a.workflow?.stages || []).find((s: any) => s.code === stageCode)?.formCode) === 'FAP'
-        ? (a.legal?.deeds || []).filter((d: any) => d.approval?.submittedOnly).map((d: any) => ({key: `deed-${d.id}`, name: `Legal deed: Deed ${d.deedNumber || '-'}`, note: 'Marketing can correct it in Legal and submits it again.'}))
+        ? (a.legal?.deeds || []).filter((d: any) => d.approval?.submittedOnly).map((d: any) => ({key: `deed-${d.id}`, name: `Legal deed: Deed ${d.deedNumber || '-'}`, note: 'It can be corrected in Legal and needs to be submitted again.'}))
         : []),
       ...rounds
         .filter((c: any) => c.scope === 'SECTION' && c.subjectId)
-        .map((c: any) => ({key: `deedap-${c.subjectId}`, name: `Legal deed: ${String(c.scopeName).replace(/^.* - /, '')}`, note: `${again} Marketing submits it again in Legal.`})),
+        .map((c: any) => ({key: `deedap-${c.subjectId}`, name: `Legal deed: ${String(c.scopeName).replace(/^.* - /, '')}`, note: `${again} It needs to be submitted again in Legal.`})),
       ...rounds
         .filter((c: any) => c.scope === 'SECTION' && !c.subjectId)
         .map((c: any) => ({
           key: `sec-${c.sectionCode}`,
           name: String(c.scopeName).replace(/^Section\s+/, ''),
-          note: `${again} Marketing sends it again, after uploading a newly signed ${comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'} if the form changed.`,
+          note: `${again} It needs to be submitted again, after uploading a newly signed ${comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'} if the form changed.`,
         })),
     ];
   };
   /** The list of what opens again with a stage, its form data first. `indent` when not already in an indented list. */
   const opensBox = (stageCode: string, formName: string, indent: boolean) => {
-    const lines = [{key: 'form', name: `${formName} Form data`, note: 'Marketing can change it and submits the stage again.'}, ...opensWith(stageCode)];
+    const lines = [{key: 'form', name: `${formName} Form data`, note: 'It can be changed, and the stage needs to be submitted again.'}, ...opensWith(stageCode)];
     return (
       <div className="r1-follow-box" style={{marginLeft: indent ? 22 : 0, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc'}}>
         {lines.map((l, i) => (
@@ -181,7 +181,7 @@ export function ApprovalDecisionDialog() {
   };
   const opensNotice = (
     <div role="note" style={{padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, fontWeight: 600}}>
-      Everything below opens again, also what was already approved. Marketing must submit each item again.
+      Everything below opens again, also what was already approved. The person responsible for this application stage needs to submit each item again.
     </div>
   );
 
@@ -272,7 +272,6 @@ export function ApprovalDecisionDialog() {
       : String(activeRound?.scopeName || decision.step || 'item').replace(/^(Document|Section)\s+/i, '');
 
   const roundNo = activeRound?.roundNo || 1;
-  const picLabel = a.mktPicName || 'Marketing';
   const stageLabelClean = /\bstage\b/i.test(scopeLabel) ? scopeLabel : `${scopeLabel} stage`;
   const modalTitle = reject
     ? activeRound?.scope === 'STAGE'
@@ -283,7 +282,7 @@ export function ApprovalDecisionDialog() {
       : `Approve ${scopeLabel}?`;
 
   const modalSubtitle = reject
-    ? `${a.customer?.companyName || 'Application'} (Round ${roundNo}), goes back to Marketing (${picLabel})`
+    ? `${a.customer?.companyName || 'Application'} (Round ${roundNo}), goes back to the person responsible for this application stage${a.mktPicName ? ` (${a.mktPicName})` : ''}`
     : `${a.customer?.companyName || 'Application'} (${a.applicationNumber || a.id}), Round ${roundNo}`;
 
   const canConfirm = !busy && (!reject || (comments || '').trim().length > 0) && (!pickStages || reopen.length > 0);
@@ -396,10 +395,10 @@ export function ApprovalDecisionDialog() {
                 </div>
               )}
 
-              {/* Note for Marketing */}
+              {/* Note for the person responsible */}
               <div>
                 <label htmlFor="r1-reject-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
-                  Note for Marketing <span style={{color: '#dc2626'}}>*</span>
+                  Note for the person responsible <span style={{color: '#dc2626'}}>*</span>
                 </label>
                 <textarea name="rejectNote"
                   id="r1-reject-note"
@@ -409,7 +408,7 @@ export function ApprovalDecisionDialog() {
                   placeholder="Describe what needs to be fixed before re-submitting..."
                 />
                 <div style={{fontSize: 11.5, color: '#64748b', marginTop: 6}}>
-                  Marketing fixes what is needed and submits again as round {roundNo + 1}.
+                  The person responsible for this application stage fixes what is needed and submits again as round {roundNo + 1}.
                 </div>
               </div>
 
@@ -428,7 +427,7 @@ export function ApprovalDecisionDialog() {
                 >
                   <div style={{fontSize: 12, color: '#475569'}}>
                     <strong style={{color: '#0f172a'}}>Is a document missing?</strong>
-                    <div>Add it to the application checklist for Marketing to upload.</div>
+                    <div>Add it to the application checklist so it can be uploaded.</div>
                     {requested.length > 0 && (
                       <div style={{marginTop: 4, fontSize: 11.5, color: '#1d4ed8', fontWeight: 600}}>
                         {requested.length} additional document{requested.length === 1 ? '' : 's'} requested
