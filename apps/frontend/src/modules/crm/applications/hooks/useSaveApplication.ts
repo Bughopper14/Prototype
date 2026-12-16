@@ -93,12 +93,8 @@ export function useSaveApplication({
         safeProfileData.latestDeedNo = null;
       }
 
-      const resolvedName =
-        liveCompanyName ||
-        customerDraft?.companyName ||
-        draft.customer?.companyName ||
-        draft.companyName ||
-        'New Company (Draft)';
+      // the name in the Company Name box as it is: an emptied box is sent empty, so the save is refused instead of keeping another name
+      const resolvedName = liveCompanyName;
       const pickCustomerField = (key: string, fallback: any) => {
         if (customerDraft && Object.prototype.hasOwnProperty.call(customerDraft, key) && customerDraft[key] !== undefined) {
           return customerDraft[key];

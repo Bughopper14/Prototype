@@ -65,13 +65,7 @@ export function useNewApplication({
       if (customerCategory === 'EXISTING') {
         id = selectedCustomer?.id || matchedExisting?.id;
         if (!id) {
-          const resolvedName =
-            liveCompanyName ||
-            customerDraft?.companyName ||
-            draft?.customer?.companyName ||
-            draft?.companyName ||
-            preAnalysisDraft?.customerProjectName ||
-            '';
+          const resolvedName = liveCompanyName;
           if (!resolvedName.trim()) throw new Error('Company name of the debtor is required.');
           const customerToSave = {
             ...customerDraft,
@@ -90,13 +84,7 @@ export function useNewApplication({
           id = matchedExisting.id;
           setCustomerId(id);
         } else {
-          const resolvedName =
-            liveCompanyName ||
-            customerDraft?.companyName ||
-            draft?.customer?.companyName ||
-            draft?.companyName ||
-            preAnalysisDraft?.customerProjectName ||
-            '';
+          const resolvedName = liveCompanyName;
           if (!resolvedName.trim()) throw new Error('Company name of the new debtor is required.');
           const customerToSave = {
             ...customerDraft,
@@ -112,13 +100,7 @@ export function useNewApplication({
         }
       }
       const {isNew, customer, id: _draftId, ...profileData} = draft;
-      const finalCompanyName =
-        liveCompanyName ||
-        customerDraft?.companyName ||
-        draft?.customer?.companyName ||
-        draft?.companyName ||
-        preAnalysisDraft?.customerProjectName ||
-        '';
+      const finalCompanyName = liveCompanyName;
       const safePayload = {
         branchCode: profileData.branchCode || '',
         companyName: finalCompanyName,
