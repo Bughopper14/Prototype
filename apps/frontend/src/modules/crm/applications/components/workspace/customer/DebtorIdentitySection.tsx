@@ -40,7 +40,16 @@ export function DebtorIdentitySection() {
     sanitizeCustomer,
     onChange,
     notify,
+    error,
   } = useWorkspace();
+  // a save refused because the Company Name box is empty: the refusal is shown under the box (as the New application dialog does), so the page
+  // goes to the box instead of the banner (scrollToSaveError) and the banner is left out (saveErrorShownAtFields)
+  const companyNameError = String(customerDraft?.companyName ?? '').trim()
+    ? ''
+    : String(error || '')
+        .split(/\n|; /)
+        .map(line => line.trim())
+        .find(line => /company name.*required/i.test(line)) || '';
   // An existing customer is chosen from the customer directory; its identity then comes from that record.
   const [query, setQuery] = useState('');
   const choosing = draft.isNew && customerCategory === 'EXISTING';
@@ -351,6 +360,7 @@ export function DebtorIdentitySection() {
           onFieldFocus={k => handleTriggerFieldSync(k, 'customer')}
           activeFieldKey={activeFieldKey}
           onChange={syncCustomer}
+          customErrors={companyNameError ? {companyName: companyNameError} : undefined}
         />
       </div>
     </AccordionSection>
