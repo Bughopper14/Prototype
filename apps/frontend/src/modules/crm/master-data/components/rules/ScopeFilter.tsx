@@ -7,6 +7,7 @@ import {Check, Minus, X} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import '@/shared/ui/filters.css';
 
 export type ScopeMark = 'in' | 'out';
@@ -26,6 +27,12 @@ export function sectionPasses(marks: ScopeMarks, sectionCode: string) {
 export function ScopeFilter({forms, marks, onChange}: {forms: ScopeForm[]; marks: ScopeMarks; onChange: (marks: ScopeMarks) => void}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const popoverStyle = useViewportPopoverPosition(open, ref, panelRef, {
+    fallbackWidth: 340,
+    fallbackHeight: 340,
+    minHeight: 200,
+  });
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
 
@@ -61,7 +68,7 @@ export function ScopeFilter({forms, marks, onChange}: {forms: ScopeForm[]; marks
         {text}
       </button>
       {open && (
-        <div className="app-branch-dropdown-popover msf-popover-wide">
+        <div ref={panelRef} className="app-branch-dropdown-popover msf-popover-wide" style={popoverStyle}>
           <div className="app-branch-popover-header">
             <span className="app-branch-header-title">Click to include, double click to exclude</span>
           </div>

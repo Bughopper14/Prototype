@@ -1,9 +1,7 @@
 /** Customer section 02: Registration Office & Domicile. */
 import {useWorkspace} from '@/modules/crm/applications/components/workspace/WorkspaceContext';
-import {masterDisplayValue, useMasterData} from '@/shared/master-data';
 import {Fields} from '@/shared/ui/Fields';
 import {profileFields, FORM_SECTION} from '@liugong/shared';
-import {Eye} from 'lucide-react';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
 import {fapSectionStep, fapSectionTitle} from '@/modules/crm/fap/lib/fap-section-names';
 
@@ -12,16 +10,11 @@ export function RegistrationOfficeSection() {
     draft,
     setDraft,
     openSections,
-    setOpenSections,
     activeFieldKey,
     handleTriggerFieldSync,
-    handleTriggerSync,
     toggleSection,
     canEditCustomerPic,
   } = useWorkspace();
-  const master = useMasterData();
-  const resolvedCity = masterDisplayValue(master, 'city', draft.city) || draft.city;
-  const resolvedBranch = draft.branchCode ? masterDisplayValue(master, 'branchCode', draft.branchCode) : '';
 
   return (
     <AccordionSection
@@ -31,22 +24,6 @@ export function RegistrationOfficeSection() {
       onToggle={() => toggleSection('fap-preview-sec-company')}
       step={fapSectionStep('fap-preview-sec-company')}
       title={fapSectionTitle('fap-preview-sec-company')}
-      subtitle="Application branch, domicile ownership, full address, and official contact"
-      badge={{text: <>{draft.city ? `${resolvedCity} (${resolvedBranch || 'Branch'})` : 'Not filled'}</>, success: !!(draft.city && (draft.companyAddress || draft.companyFullAddress))}}
-      actions={
-        <button
-          type="button"
-          className="fap-acc-sync-btn"
-          title="Sync preview document to this section"
-          onClick={e => {
-            e.stopPropagation();
-            handleTriggerSync('fap-preview-sec-company');
-            setOpenSections(s => ({...s, ['fap-preview-sec-company']: true}));
-          }}
-        >
-          <Eye size={12} /> Sync View
-        </button>
-      }
     >
       <div style={{marginBottom: 14}}>
         <h5 style={{margin: '0 0 6px 0', fontSize: '0.82rem', color: '#1e293b', fontWeight: 700}}>

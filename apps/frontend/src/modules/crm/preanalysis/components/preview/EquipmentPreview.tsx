@@ -75,7 +75,7 @@ export function EquipmentPreview() {
                       </td>
                       <td id={`preana-preview-cell-unitComposition-${idx}-brand`} style={{padding: '3px 6px', border: '1px solid #e2e8f0'}}>{u.brand}</td>
                       <td id={`preana-preview-cell-unitComposition-${idx}-qty`} style={{padding: '3px 6px', border: '1px solid #e2e8f0', textAlign: 'right'}}>
-                        {u.qty}
+                        {u.qty === '' || u.qty === null || u.qty === undefined ? '' : u.qty}
                       </td>
                     </tr>
                   ))}
@@ -86,7 +86,7 @@ export function EquipmentPreview() {
                       TOTAL
                     </td>
                     <td style={{padding: '4px 6px', border: '1px solid #cbd5e1', textAlign: 'right'}}>
-                      {totalUnits}
+                      {(data.unitComposition || []).some(u => u.qty !== '' && u.qty !== null && u.qty !== undefined) ? totalUnits : ''}
                     </td>
                   </tr>
                 </tfoot>

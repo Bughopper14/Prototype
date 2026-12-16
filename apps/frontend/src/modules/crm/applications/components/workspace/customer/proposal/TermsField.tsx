@@ -116,7 +116,7 @@ export function TermsField({group, field}: {group: TermsGroupKey; field: TermsFi
         <ClearableSelect
           id={`fap-form-${field.dataField}`}
           dataField={field.code}
-          className="field-input"
+          className="field-input terms-select-input"
           style={{width: '100%', boxSizing: 'border-box'}}
           value={normalizedValue}
           disabled={isDisabled}

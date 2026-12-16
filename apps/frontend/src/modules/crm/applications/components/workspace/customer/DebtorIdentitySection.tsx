@@ -5,7 +5,7 @@ import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {Fields} from '@/shared/ui/Fields';
 import {blank, customerFields, FORM_SECTION} from '@liugong/shared';
-import {Eye, Search, X} from 'lucide-react';
+import {Search, X} from 'lucide-react';
 import {useState} from 'react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
@@ -19,18 +19,14 @@ export function DebtorIdentitySection() {
     setCustomerDraft,
     setNibOcrOpen,
     setNpwpOcrOpen,
-    selectedCustomer,
     fapCustomerFields,
     changeCategory,
     draft,
     setDraft,
     openSections,
-    setOpenSections,
     activeFieldKey,
     handleTriggerFieldSync,
-    handleTriggerSync,
     toggleSection,
-    liveCompanyName,
     canEditCustomerPic,
     canUploadNib,
     canUploadNpwp,
@@ -99,33 +95,6 @@ export function DebtorIdentitySection() {
       onToggle={() => toggleSection('fap-preview-sec-header')}
       step={fapSectionStep('fap-preview-sec-header')}
       title={fapSectionTitle('fap-preview-sec-header')}
-      subtitle="Customer category (Existing / New), FAP registration number, NIB, and NPWP"
-      badge={{
-        text: (
-          <>
-            {customerCategory === 'EXISTING'
-              ? selectedCustomer
-                ? selectedCustomer.companyName
-                : 'Select Debtor'
-              : liveCompanyName || 'New Debtor'}
-          </>
-        ),
-        success: !!liveCompanyName,
-      }}
-      actions={
-        <button
-          type="button"
-          className="fap-acc-sync-btn"
-          title="Sync preview document to this section"
-          onClick={e => {
-            e.stopPropagation();
-            handleTriggerSync('fap-preview-sec-header');
-            setOpenSections(s => ({...s, ['fap-preview-sec-header']: true}));
-          }}
-        >
-          <Eye size={12} /> Sync View
-        </button>
-      }
     >
       <div
         className="intake-system-fields"

@@ -1,6 +1,7 @@
 /** Segmented All / Unread tabs, optional searchable admin recipient filter, and search input matching the redesigned notifications bar. */
 import {Check, ChevronDown, Search, UserCheck, X} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 
 export type NotificationFilter = 'all' | 'unread';
 
@@ -22,7 +23,14 @@ function RecipientDropdown({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const popoverStyle = useViewportPopoverPosition(open, wrapRef, panelRef, {
+    fallbackWidth: 260,
+    fallbackHeight: 320,
+    minHeight: 180,
+    matchTriggerMinWidth: true,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -112,6 +120,7 @@ function RecipientDropdown({
 
       {open && (
         <div
+          ref={panelRef}
           role="listbox"
           aria-label="Recipient options"
           style={{
@@ -119,13 +128,16 @@ function RecipientDropdown({
             top: 'calc(100% + 6px)',
             left: 0,
             minWidth: 260,
-            width: '100%',
+            width: 'max-content',
             background: '#ffffff',
             border: '1px solid #cbd5e1',
             borderRadius: 10,
             boxShadow: '0 12px 28px rgba(15, 23, 42, 0.12)',
-            zIndex: 40,
+            zIndex: 60,
             overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            ...popoverStyle,
           }}
         >
           <div style={{padding: 8, borderBottom: '1px solid #e2e8f0', position: 'relative'}}>
@@ -184,7 +196,7 @@ function RecipientDropdown({
             )}
           </div>
 
-          <div style={{maxHeight: 250, overflowY: 'auto', padding: 4}}>
+          <div style={{flex: '1 1 auto', minHeight: 0, maxHeight: 250, overflowY: 'auto', padding: 4}}>
             {showAllItem && (
               <button
                 type="button"

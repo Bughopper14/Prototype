@@ -19,6 +19,12 @@ export type SessionUser = {
 };
 
 const SessionContext = createContext<SessionUser | null>(null);
+let currentSessionUser: SessionUser | null = null;
+
+/** Signed-in user display name for non-React utilities (e.g. printed document footers). */
+export function getSessionUserName(): string {
+  return currentSessionUser?.name || currentSessionUser?.username || 'System User';
+}
 
 /**
  * Gate for every signed-in page (replaces the Next.js middleware + server guard). The API still validates the
@@ -42,6 +48,7 @@ export function RequireSession({children}: {children: ReactNode}) {
             window.location.replace(`/login?reason=${takeSessionReason() || 'no-session'}&next=${encodeURIComponent(next)}`);
             return;
           }
+          currentSessionUser = me;
           setUser(me);
         })
         .catch((err) => {

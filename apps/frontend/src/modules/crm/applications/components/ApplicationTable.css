@@ -431,13 +431,18 @@
   top: calc(100% + 6px);
   left: 0;
   width: 260px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
   padding: 14px 14px 12px;
-  z-index: 50;
+  z-index: 60;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .app-branch-search {
@@ -500,6 +505,8 @@
 }
 
 .app-branch-list {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 180px;
   overflow-y: auto;
   display: flex;
@@ -772,15 +779,18 @@
   top: calc(100% + 6px);
   left: 0;
   width: 330px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
   padding: 14px 14px 12px;
-  z-index: 50;
+  z-index: 60;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .app-user-search {
@@ -835,6 +845,8 @@
 }
 
 .app-user-teams-tree {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 250px;
   overflow-y: auto;
   display: flex;
@@ -1389,20 +1401,24 @@
   left: 0;
   width: 650px;
   max-width: calc(100vw - 32px);
-  max-height: none;
+  max-height: calc(100vh - 32px);
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
   z-index: 60;
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .app-date-popover-body {
   display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
 }
 
 @media (max-width: 1320px) {
@@ -1693,6 +1709,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   padding: 12px 20px;
   border-top: 1px solid #f1f5f9;
   background: #fafbfc;

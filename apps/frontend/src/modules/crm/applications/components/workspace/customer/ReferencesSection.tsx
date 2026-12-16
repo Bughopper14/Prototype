@@ -4,7 +4,6 @@ import {FapRichTextEditor} from '@/modules/crm/fap/components/FapRichTextEditor'
 import {Repeater} from '@/shared/ui/Repeater';
 import {money} from '@/shared/lib/format';
 import {bankFields, FORM_SECTION} from '@liugong/shared';
-import {Eye} from 'lucide-react';
 import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {AccordionSection} from '@/shared/ui/AccordionSection';
@@ -17,9 +16,7 @@ export function ReferencesSection() {
     customerDraft,
     setDraft,
     openSections,
-    setOpenSections,
     handleTriggerFieldSync,
-    handleTriggerSync,
     toggleSection,
     canEdit,
     activeFieldKey,
@@ -34,22 +31,6 @@ export function ReferencesSection() {
       onToggle={() => toggleSection('fap-preview-sec-banks')}
       step={fapSectionStep('fap-preview-sec-banks')}
       title={fapSectionTitle('fap-preview-sec-banks')}
-      subtitle="Existing company credit facilities, bank references, and loans"
-      badge={{text: <>{draft.bankReferences?.length || 0} References</>, success: !!((draft.bankReferences?.length || 0) > 0)}}
-      actions={
-        <button
-          type="button"
-          className="fap-acc-sync-btn"
-          title="Sync preview document to this section"
-          onClick={e => {
-            e.stopPropagation();
-            handleTriggerSync('fap-preview-sec-banks');
-            setOpenSections(s => ({...s, ['fap-preview-sec-banks']: true}));
-          }}
-        >
-          <Eye size={12} /> Sync View
-        </button>
-      }
     >
       <Repeater
         title="References"

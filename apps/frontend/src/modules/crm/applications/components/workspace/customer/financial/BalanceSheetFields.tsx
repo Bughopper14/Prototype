@@ -78,12 +78,7 @@ export function BalanceSheetFields({
                   borderColor: item.isTotal ? '#93c5fd' : '#cbd5e1',
                 }}
                 disabled={!canFinance}
-                value={
-                  r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
-                    ? ''
-                    : (r[item.key] ?? '')
-                }
-                placeholder="0"
+                value={r[item.key] ?? ''}
                 onValueChange={v => {
                   updateField(currentIndex, item.key, v);
                   handleTriggerFieldSync(item.key, 'fap-preview-sec-financial', {

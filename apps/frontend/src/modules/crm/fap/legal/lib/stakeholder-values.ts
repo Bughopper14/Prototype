@@ -71,8 +71,8 @@ export function stakeholderEditorValues(s: any) {
     mobilePhone: s.mobilePhone || '',
     gender: s.gender || '',
     sharePercentage: s.sharePercentage ?? 0,
-    depositedCapital: s.depositedCapital ?? s.shareAmount ?? 0,
-    primaryCapital: s.primaryCapital ?? 0,
+    depositedCapital: s.depositedCapital ?? s.shareAmount ?? '',
+    primaryCapital: s.primaryCapital ?? '',
     citizenship: s.citizenship || (s.nationalityType === 'WNA' ? 'FOREIGN' : 'INDONESIAN'),
     country: s.country || '',
     // the database keeps the full address; the form shows its street part (it is composed again when saved)
@@ -134,11 +134,20 @@ export function stakeholderForSave(s: any) {
     taxNumber: s.idNumberSecondary || s.taxId || s.npwp || null,
     email: s.email || '',
     mobilePhone: s.mobilePhone || '',
+    depositedCapital:
+      s.depositedCapital !== undefined && s.depositedCapital !== null && s.depositedCapital !== ''
+        ? s.depositedCapital
+        : null,
     primaryCapital:
       s.primaryCapital !== undefined && s.primaryCapital !== null && s.primaryCapital !== ''
         ? s.primaryCapital
-        : (s.depositedCapital ?? s.shareAmount ?? 0),
-    shareAmount: s.depositedCapital ?? 0,
+        : s.depositedCapital !== undefined && s.depositedCapital !== null && s.depositedCapital !== ''
+          ? s.depositedCapital
+          : null,
+    shareAmount:
+      s.depositedCapital !== undefined && s.depositedCapital !== null && s.depositedCapital !== ''
+        ? s.depositedCapital
+        : null,
     // an emptied share input is kept as '' while typing; it is saved as 0
     sharePercentage: s.sharePercentage === '' || s.sharePercentage === undefined || s.sharePercentage === null ? 0 : s.sharePercentage,
   };

@@ -95,6 +95,41 @@
   font-size: 12.5px;
 }
 
+.r1-btn-amber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.r1-btn-amber:hover:not(:disabled) {
+  background: #fde68a;
+  border-color: #d97706;
+}
+
+.r1-btn-amber:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.r1-btn-amber.sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
 .r1-btn-approve {
   display: inline-flex;
   align-items: center;
@@ -3237,27 +3272,27 @@ main:has(.master-split-layout) {
 /* 6-column Drafts table */
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(1),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(1) {
-  width: 23%;
+  width: 18%;
 }
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(2),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(2) {
-  width: 12%;
+  width: 10%;
 }
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(3),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(3) {
-  width: 17%;
+  width: 13%;
 }
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(4),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(4) {
-  width: 15%;
+  width: 13%;
 }
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(5),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(5) {
-  width: 15%;
+  width: 14%;
 }
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) th:nth-child(6),
 .legal-r1-wrap .legal-section-drafts .legal-deed-table:not(.stakeholder-deed-table) td:nth-child(6) {
-  width: 18%;
+  width: 32%;
 }
 
 /* 5-column Waiting / Active / History tables */
@@ -4688,11 +4723,13 @@ main:has(.master-split-layout) {
 /* Legal deed rows: the buttons are 6px rounded and semibold, as in the Legal flow design */
 .legal-deed-table .r1-btn-navy.sm,
 .legal-deed-table .r1-btn-outline.sm,
+.legal-deed-table .r1-btn-amber.sm,
 .legal-deed-table .legal-trash-icon-btn {
   border-radius: 6px;
 }
 .legal-deed-table .r1-btn-navy.sm,
-.legal-deed-table .r1-btn-outline.sm {
+.legal-deed-table .r1-btn-outline.sm,
+.legal-deed-table .r1-btn-amber.sm {
   font-weight: 600;
 }
 
@@ -4718,6 +4755,12 @@ main:has(.master-split-layout) {
   margin: 12px 0 0;
   font-size: 12px;
   color: #475569;
+}
+.legal-deed-table .legal-request-btn,
+.legal-deed-table .legal-revise-btn,
+.legal-deed-table .legal-direct-submit-btn {
+  min-width: 136px;
+  justify-content: center;
 }
 .deed-confirm-primary,
 .legal-deed-table .legal-request-btn {

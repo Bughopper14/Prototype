@@ -30,9 +30,26 @@ import {
   type ApplicationWorkspaceProps,
 } from '@/modules/crm/applications/hooks/useApplicationWorkspace';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
-import {saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
-import {SCREEN} from '@/shared/master-data';
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {parseBusinessRuleErrors, saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
+import {SCREEN, setSaveRuleErrors, useAttachedRules} from '@/shared/master-data';
+import {FORM_SECTION} from '@liugong/shared';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+
+const SECTION_ACCORDION_KEY: Record<string, string> = {
+  [FORM_SECTION.FAP_DEBTOR]: 'fap-preview-sec-header',
+  [FORM_SECTION.FAP_REGISTRATION]: 'fap-preview-sec-company',
+  [FORM_SECTION.FAP_BUSINESS]: 'fap-preview-sec-business',
+  [FORM_SECTION.FAP_PIC]: 'fap-preview-sec-pic',
+  [FORM_SECTION.FAP_PURPOSE]: 'fap-preview-sec-purpose-assets',
+  [FORM_SECTION.FAP_SEGMENTATION]: 'fap-preview-sec-projects',
+  [FORM_SECTION.FAP_BANKS]: 'fap-preview-sec-banks',
+  [FORM_SECTION.FAP_FACILITY]: 'fap-preview-sec-proposal',
+  [FORM_SECTION.FAP_TERMS]: 'fap-preview-sec-proposal',
+  [FORM_SECTION.FAP_REALIZATION]: 'fap-preview-sec-proposal',
+  [FORM_SECTION.FAP_NOTES]: 'fap-preview-sec-proposal',
+  [FORM_SECTION.FAP_DOCUMENTS]: 'fap-preview-sec-proposal',
+  [FORM_SECTION.FAP_FINANCIAL]: 'fap-preview-sec-financial',
+};
 
 export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   const state = useApplicationWorkspace(props);
@@ -75,12 +92,53 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     activeStageCode: state.activeStageCode,
   });
   const stageIsBlocked = Boolean(lockedStage.isLocked && lockedStage.activeStageTab);
+  const attachedRules = useAttachedRules();
+  const parsedRuleErrors = useMemo(() => parseBusinessRuleErrors(error, attachedRules), [error, attachedRules]);
+  const parsedRuleKey = parsedRuleErrors.map(m => `${m.code}:${m.message}`).join('\u0001');
+  const [serverRulesReady, setServerRulesReady] = useState(false);
+
+  useEffect(() => () => setSaveRuleErrors({}), []);
+
+  // Sync server business-rule errors to fields and auto-open any collapsed FAP Form accordion section holding them
+  useLayoutEffect(() => {
+    if (!error) {
+      setSaveRuleErrors({});
+      setServerRulesReady(false);
+      return;
+    }
+    const nextMap = Object.fromEntries(parsedRuleErrors.map(m => [m.code, m.message]));
+    setSaveRuleErrors(nextMap);
+    if (tab === 0) {
+      const toOpen: Record<string, boolean> = {};
+      for (const m of parsedRuleErrors) {
+        const key = SECTION_ACCORDION_KEY[m.sectionCode];
+        if (key && !state.openSections[key]) toOpen[key] = true;
+      }
+      if (Object.keys(toOpen).length) {
+        state.setOpenSections(prev => ({...prev, ...toOpen}));
+      }
+    }
+    setServerRulesReady(true);
+  }, [error, parsedRuleKey, tab]);
+
   // a refused save: go to the field whose message the error names, else to this banner (Save sits at the bottom of a long form)
   const errorRef = useRef<HTMLDivElement>(null);
-  useEffect(() => scrollToSaveError(error, errorRef.current), [error]);
   // a business rule refusal whose messages are already under the fields needs no banner as well
   const [errorAtFields, setErrorAtFields] = useState(false);
-  useLayoutEffect(() => setErrorAtFields(saveErrorShownAtFields(error)), [error]);
+  useLayoutEffect(() => {
+    setErrorAtFields(saveErrorShownAtFields(error));
+  }, [error, serverRulesReady, state.openSections, parsedRuleKey, tab]);
+  const hasClosingPendingAccordion =
+    tab === 0 && parsedRuleErrors.some(m => SECTION_ACCORDION_KEY[m.sectionCode] && !state.openSections[SECTION_ACCORDION_KEY[m.sectionCode]]);
+  const hideBannerForPendingFields = Boolean(error && parsedRuleErrors.length > 0 && tab === 0 && (!serverRulesReady || hasClosingPendingAccordion));
+  useEffect(() => {
+    if (!error || !serverRulesReady || hasClosingPendingAccordion) return;
+    scrollToSaveError(
+      error,
+      errorAtFields || hideBannerForPendingFields ? null : errorRef.current,
+      parsedRuleErrors.map(m => m.code),
+    );
+  }, [error, errorAtFields, serverRulesReady, hasClosingPendingAccordion, parsedRuleKey, tab]);
   return (
     <WorkspaceContext.Provider value={state}>
       <>
@@ -91,7 +149,7 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         <DetailHeading />
         <ChevronStepper />
         <DetailTabs />
-        {error && !errorAtFields && (
+        {error && !errorAtFields && !hideBannerForPendingFields && (
           <div className="error" role="alert" ref={errorRef}>
             {error}
           </div>

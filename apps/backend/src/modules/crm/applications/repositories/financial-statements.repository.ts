@@ -55,7 +55,10 @@ export class FinancialStatementsRepository {
     const blank = (v: unknown) => v === undefined || v === null || String(v).trim() === '';
     if (Array.isArray(input))
       input = input.filter((r: any) => !r || typeof r !== 'object' || Object.keys(METRICS).some(k => !blank(r[k])));
-    const amount = z.union([z.string().regex(/^-?\d{1,18}(\.\d{1,2})?$/), z.number().finite()]).transform(String);
+    const amount = z.preprocess(
+      v => (v === undefined || v === null || String(v).trim() === '' ? null : v),
+      z.union([z.string().regex(/^-?\d{1,18}(\.\d{1,2})?$/), z.number().finite()]).transform(String).nullable(),
+    );
     const rows = z
       .array(
         z.object({
@@ -77,8 +80,10 @@ export class FinancialStatementsRepository {
     );
     for (const row of rows as any[]) {
       const ratio = ratios(row);
-      const assets = money(row.currentAssets).plus(row.nonCurrentAssets);
-      const liabilitiesAndEquity = money(row.currentLiabilities).plus(row.nonCurrentLiabilities).plus(row.equity);
+      const assets = money(row.currentAssets).plus(money(row.nonCurrentAssets));
+      const liabilitiesAndEquity = money(row.currentLiabilities)
+        .plus(money(row.nonCurrentLiabilities))
+        .plus(money(row.equity));
       const values: Record<string, any> = {
         is_audited: row.isAudited ? 1 : 0,
         ...Object.fromEntries(Object.entries(METRICS).map(([key, column]) => [column, row[key]])),

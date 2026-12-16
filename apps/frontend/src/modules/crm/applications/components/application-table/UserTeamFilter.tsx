@@ -1,6 +1,7 @@
 import {ChevronDown, ChevronRight, Search} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import {getInitials} from './table-helpers';
 
 export type UsersData = {
@@ -25,6 +26,12 @@ export function UserTeamFilter({
   const [userSearch, setUserSearch] = useState('');
   const [expandedTeams, setExpandedTeams] = useState<Set<string>>(new Set());
   const userPopoverRef = useRef<HTMLDivElement>(null);
+  const popoverPanelRef = useRef<HTMLDivElement>(null);
+  const popoverStyle = useViewportPopoverPosition(userPopoverOpen, userPopoverRef, popoverPanelRef, {
+    fallbackWidth: 330,
+    fallbackHeight: 380,
+    minHeight: 200,
+  });
   useClickOutside(userPopoverRef, () => setUserPopoverOpen(false), userPopoverOpen);
 
   // Types for User & Team Filter
@@ -334,7 +341,7 @@ export function UserTeamFilter({
       </button>
 
       {userPopoverOpen && (
-        <div className="app-user-dropdown-popover">
+        <div ref={popoverPanelRef} className="app-user-dropdown-popover" style={popoverStyle}>
           {/* Search */}
           <div className="app-user-search">
             <Search size={13} className="app-user-search-icon" />

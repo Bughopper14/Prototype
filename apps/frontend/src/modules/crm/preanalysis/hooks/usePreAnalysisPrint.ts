@@ -1,4 +1,6 @@
 /** Prints the document through a hidden frame. */
+import {getPrintFooterDate} from '@/shared/lib/print-date';
+import {getSessionUserName} from '@/shared/lib/session';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
 
 /** The width of the document on screen (DigitalTwinDocument) and of an A4 page, in CSS pixels. */
@@ -48,6 +50,7 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
 
     // the app's print stylesheet sets its own page font size: the document keeps the text size it inherits on screen
     const screen = window.getComputedStyle(docElement);
+    const footerText = `Printed by system, by ${getSessionUserName()}, on ${getPrintFooterDate()}`;
 
     frameDoc.open();
     frameDoc.write(`
@@ -101,7 +104,7 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
         <body><table style="${BARE}width:100%;border-collapse:collapse">
           <thead><tr><td style="${BARE}"><div style="height:${PAGE_EDGE}"></div></td></tr></thead>
           <tbody><tr style="page-break-inside:auto !important"><td style="${BARE}">${docElement.outerHTML}</td></tr></tbody>
-          <tfoot><tr><td style="${BARE}"><div style="height:${PAGE_EDGE}"></div></td></tr></tfoot>
+          <tfoot><tr><td style="${BARE}"><div style="height:${PAGE_EDGE};display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-family:Calibri,Arial,sans-serif;font-size:9px;color:#475569"><span>Liugong Finance Indonesia</span><span>${escapeHtml(footerText)}</span></div></td></tr></tfoot>
         </table></body>
       </html>
     `);

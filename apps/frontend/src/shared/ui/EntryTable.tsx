@@ -14,6 +14,8 @@ export type EntryTableColumn = {
   width?: string;
   /** number: a whole number kept as a number (0 when empty); year: up to four digits kept as typed (empty stays empty). */
   type?: 'text' | 'number' | 'date' | 'year';
+  /** Keep empty string '' instead of coercing to 0 when the number field is blank. */
+  blankWhenEmpty?: boolean;
   align?: 'right';
 };
 
@@ -78,8 +80,20 @@ export function EntryTable({
                       dataField={c.code}
                       ariaLabel={`${c.label} ${idx + 1}`}
                       align={c.align}
-                      value={c.type === 'number' ? Number(row[c.key]) || 0 : row[c.key] || ''}
-                      onChange={v => set(idx, c.key, c.type === 'number' ? Number(v) || 0 : v)}
+                      value={
+                        c.type === 'number'
+                          ? c.blankWhenEmpty && (row[c.key] === '' || row[c.key] === null || row[c.key] === undefined)
+                            ? ''
+                            : Number(row[c.key]) || 0
+                          : row[c.key] || ''
+                      }
+                      onChange={v =>
+                        set(
+                          idx,
+                          c.key,
+                          c.type === 'number' ? (c.blankWhenEmpty && v === '' ? '' : Number(v) || 0) : v,
+                        )
+                      }
                       onFocus={onFocus}
                     />
                     {c.code ? <FieldRuleNote code={c.code} value={row[c.key]} valueOf={paRowValueOf(row)} /> : null}

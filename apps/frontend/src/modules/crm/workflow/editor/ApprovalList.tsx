@@ -85,7 +85,7 @@ function StepsList({approval}: {approval: MasterApproval}) {
             {layer.authorities.length > 1 && (
               <span className="wf-step-sametime">
                 <span className="wf-step-bracket" aria-hidden="true" />
-                same time
+                parallel
               </span>
             )}
           </div>

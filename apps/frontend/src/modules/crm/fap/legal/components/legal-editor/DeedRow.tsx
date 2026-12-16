@@ -308,7 +308,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                 <>
                   <button
                     type="button"
-                    className="r1-btn-outline sm"
+                    className="r1-btn-amber sm legal-revise-btn"
                     onClick={() =>
                       setEditing({
                         ...structuredClone(x),
@@ -335,7 +335,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                   {!masterApproves && hasAuthority(user, DEED_EDIT_AUTHORITY) && (
                     <button
                       type="button"
-                      className="r1-btn-navy sm"
+                      className="r1-btn-navy sm legal-direct-submit-btn"
                       disabled={submitBusy || String(x.id).startsWith('system-')}
                       onClick={() => setSubmitAsk({send: handleDirectSubmit})}
                     >
