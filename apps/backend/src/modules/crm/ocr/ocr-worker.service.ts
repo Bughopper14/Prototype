@@ -108,8 +108,9 @@ export function toOcrProblem<E>(err: E): E | Problem {
     if (/most allowed is|too large to read/i.test(err.message)) return new Problem(422, scrubFilePaths(err.message));
     // a password-protected PDF (PyMuPDF: "document closed or encrypted")
     if (/closed or encrypted|password/i.test(err.message)) return new Problem(422, 'The PDF is password-protected. Upload a copy without a password.');
-    // a file that claims to be a PDF or an image but cannot be opened (a header with something else behind it, a cut-off file)
-    if (/failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|must be a PDF or an image|contains no pages/i.test(err.message))
+    // a file that claims to be a PDF or an image but cannot be opened (a header with something else behind it, a cut-off file);
+    // a PDF whose pages cannot be found (PyMuPDF: "page 0 not in document")
+    if (/failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|must be a PDF or an image|contains no pages|not in document/i.test(err.message))
       return new Problem(422, 'The file could not be read. Upload a valid PDF or image.');
     if (/^OCR (request )?timed out/i.test(err.message)) return new Problem(504, 'The document took too long to read. Try a smaller or clearer file.');
   }
