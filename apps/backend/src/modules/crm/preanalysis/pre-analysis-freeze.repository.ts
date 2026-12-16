@@ -80,7 +80,6 @@ export class PreAnalysisFreezeRepository {
     await insert(conn, CRM.frozenPreanalysisForms, {
       id: freezeId,
       source_application_id: applicationId,
-      source_form_id: h?.id ?? null,
       application_number: context?.application_number,
       workflow_freeze_id: context?.workflow_freeze_id,
       freeze_version: version,
