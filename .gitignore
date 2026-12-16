@@ -109,3 +109,9 @@ UAT/
 # Local agent rules
 CLAUDE.md
 AGENTS.md
+
+# Large Pre-analysis test fixtures, kept on this PC only (the M and L tests skip without them)
+apps/backend/test/fixtures/pa/data_M.json
+apps/backend/test/fixtures/pa/data_L.json
+apps/backend/test/fixtures/pa/_read_M.json
+apps/backend/test/fixtures/pa/_read_L.json

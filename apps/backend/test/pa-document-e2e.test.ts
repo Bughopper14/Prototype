@@ -1,7 +1,8 @@
 /**
  * The reader (the text layer of a printed Pre-analysis) and the expected text (pa-doc-fields.ts) must agree on a real print of the document.
- * R and S are committed under test/fixtures/pa (data_<size>.json = the form, _read_<size>.json = what the reader returned, positions removed), so
- * these two always run. M and L are bigger and only run when the generated set is on this PC (md/preanalysis/test-set, git-ignored); skipped without it.
+ * The fixtures are in test/fixtures/pa (data_<size>.json = the form, _read_<size>.json = what the reader returned, positions removed). R and S are
+ * committed and always run. M (7 pages) and L (10 pages) are git-ignored: they run on a PC that has them and are skipped elsewhere
+ * (how to make them again: md/preanalysis/test-set/README.txt).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,12 +12,10 @@ import {alignDocument} from '../src/modules/crm/preanalysis/comparison/align-doc
 import {paDocumentSections} from '../src/modules/crm/preanalysis/comparison/pa-doc-fields';
 
 const fixtures = path.resolve(__dirname, 'fixtures/pa');
-const generated = path.resolve(__dirname, '../../../md/preanalysis/test-set');
 
 for (const size of ['R', 'S', 'M', 'L']) {
-  const base = fs.existsSync(path.join(fixtures, `data_${size}.json`)) ? fixtures : generated;
-  const dataFile = path.join(base, `data_${size}.json`);
-  const readFile = path.join(base, `_read_${size}.json`);
+  const dataFile = path.join(fixtures, `data_${size}.json`);
+  const readFile = path.join(fixtures, `_read_${size}.json`);
   test(`every piece of the printed ${size} document is read and matches`, {skip: !fs.existsSync(dataFile) || !fs.existsSync(readFile)}, () => {
     const {form} = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
     const read = JSON.parse(fs.readFileSync(readFile, 'utf8'));

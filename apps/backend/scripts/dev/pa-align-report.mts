@@ -1,10 +1,10 @@
 // one-off tool (not a test): aligns a generated print of the Pre-analysis with its form and lists the pieces below 0.98.
-// Run from apps/backend:  npx tsx scripts/dev/pa-align-report.mts [R|S|M|L] [read.json]   (needs md/preanalysis/test-set, git-ignored)
+// Run from apps/backend:  npx tsx scripts/dev/pa-align-report.mts [R|S|M|L] [read.json]   (form and default read from test/fixtures/pa)
 import fs from 'node:fs';
 import path from 'node:path';
 import {paDocumentSections} from '../../src/modules/crm/preanalysis/comparison/pa-doc-fields';
 import {alignDocument} from '../../src/modules/crm/preanalysis/comparison/align-document';
-const base = path.resolve(import.meta.dirname, '../../../../md/preanalysis/test-set');
+const base = path.resolve(import.meta.dirname, '../../test/fixtures/pa');
 const [size, readFile] = [process.argv[2] || 'M', process.argv[3] || path.join(base, `_read_${process.argv[2] || 'M'}.json`)];
 const {form} = JSON.parse(fs.readFileSync(path.join(base, `data_${size}.json`), 'utf8'));
 const names = {projectStatus: form.projectStatus ? 'Others' : '', recommendation: !form.recommendation ? '' : size === 'M' ? 'Not Recommend to Full Documentation' : 'Recommended to Full Documentation', investmentOptions: {TENOR: 'Tenor', RATE: 'Rate', 'DOWN-PAYMENT': 'Down Payment'}};
