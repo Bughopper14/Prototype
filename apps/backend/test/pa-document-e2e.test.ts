@@ -2,7 +2,7 @@
  * The reader (the text layer of a printed Pre-analysis) and the expected text (pa-doc-fields.ts) must agree on a real print of the document.
  * The fixtures are in test/fixtures/pa (data_<size>.json = the form, _read_<size>.json = what the reader returned, positions removed). R and S are
  * committed and always run. M (7 pages) and L (10 pages) are git-ignored: they run on a PC that has them and are skipped elsewhere
- * (how to make them again: md/preanalysis/test-set/README.txt).
+ * (how to make them again: test/fixtures/pa/README.txt, git-ignored).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
