@@ -2797,7 +2797,7 @@ export class ApplicationsService {
    * remarks and opens the failed stage / group again for a resubmit. The approval that would finish the whole application is
    * refused while data, documents or deeds are still missing.
    */
-  async decide(id: string, stepId: string, actor: Actor, input: {decision: 'APPROVED' | 'REJECTED'; remarks?: string | null; via?: 'WEB' | 'LARK'; reopenStages?: string[]; keepApproved?: {documents: string[]; deeds: string[]}; reopenItems?: {documents: string[]; deeds: string[]}}) {
+  async decide(id: string, stepId: string, actor: Actor, input: {decision: 'APPROVED' | 'REJECTED'; remarks?: string | null; via?: 'WEB' | 'LARK'; reopenStages?: string[]}) {
     const app = await this.apps.get(id);
     ensure(app, 'Application not found', 404);
     await assertCanViewApplication(this.db.pool, actor, app);
@@ -2846,14 +2846,11 @@ export class ApplicationsService {
           if (screenOfForm(cfg.stages.find(s => s.code === stageCode)?.formCode) === 'PRE_ANALYSIS') await this.paFreeze.setLocked(conn, id, false);
         }
         // deeds only submitted (no approval for them in the workflow) open again with the rejected stage of the FAP form, like the signed FAP without one
-        if (stageCodes.some(code => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode) === 'FAP'))
-          await this.legalData.reopenSubmitted(conn, id, step.scope === 'GROUP' ? (input.keepApproved?.deeds ?? []) : [], why, by(actor));
-        const chosen = input.reopenItems;
-        const stageOnly = step.scope === 'STAGE' && !!chosen && (chosen.documents.length > 0 || chosen.deeds.length > 0);
-        if (step.scope === 'GROUP' || stageOnly) {
-          // a group: the stages come back with their documents and deeds, all asked for approval again from the first step (the deeds' state follows their approval)
-          // a stage: only the documents and deeds the approver chose open again with it (the problem may be the stage alone)
-          const under = await this.approvals.reopenUnder(conn, id, stageCodes, actor, step.scope === 'GROUP' ? input.keepApproved : undefined, stageOnly ? chosen : undefined);
+        if (stageCodes.some(code => screenOfForm(cfg.stages.find(s => s.code === code)?.formCode) === 'FAP')) await this.legalData.reopenSubmitted(conn, id, why, by(actor));
+        if (stageCodes.length) {
+          // the stages come back with everything under them (documents, deeds, Document Comparison), all asked for approval again from the first step
+          // (the deeds' state follows their approval); the user decided 2026-12-16 that nothing under a rejected stage stays approved
+          const under = await this.approvals.reopenUnder(conn, id, stageCodes, actor, step.scope === 'GROUP');
           for (const checklistId of under.documents) await this.documents.setApproval(conn, checklistId, 'REJECTED', by(actor), why, true);
           // a FAP document without an approval of its own follows the Document Comparison section: opened again, the document follows
           for (const profile of COMPARISON_PROFILES) {

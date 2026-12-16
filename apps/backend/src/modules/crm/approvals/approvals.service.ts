@@ -250,12 +250,13 @@ export class ApprovalsService {
   }
 
   /**
-   * Reopens what hangs under stages that a group rejection opens again: the newest round of the stage and of each of its documents and rows (deeds)
-   * is no longer valid, so a step still open is cancelled and an approved one becomes REJECTED (nobody rejected it, its group did: the view tells the two apart by the decisions, see `reopened`; the
-   * resubmit then starts a new round from the first step, and the decisions already given stay as history). Returns the documents, the rows
-   * (deeds) and the whole sections that were affected. `keep` lists approved documents and deeds that stay approved.
+   * Reopens what hangs under stages that a rejection opens again (a stage rejected, or the stages a group rejection opens): the newest round of
+   * each document, row (deed) and section of the stage is no longer valid, so a step still open is cancelled and an approved one becomes REJECTED
+   * (nobody rejected it, its stage or group did: the view tells the two apart by the decisions, see `reopened`; the resubmit then starts a new
+   * round from the first step, and the decisions already given stay as history). With `withStage` the round of the stage itself opens too (a
+   * group rejection); a stage rejection has just decided that round. Returns the documents, the rows (deeds) and the whole sections affected.
    */
-  async reopenUnder(conn: Conn, applicationId: string, stageCodes: string[], actor: Actor, keep?: {documents: string[]; deeds: string[]}, only?: {documents: string[]; deeds: string[]}) {
+  async reopenUnder(conn: Conn, applicationId: string, stageCodes: string[], actor: Actor, withStage: boolean) {
     const mine = (await this.repo.stepsOf(applicationId, conn)).filter(s => s.scope !== 'GROUP' && s.stageCode && stageCodes.includes(s.stageCode));
     const documents: string[] = [];
     const rows: {sectionCode: string; subjectId: string}[] = [];
@@ -264,14 +265,7 @@ export class ApprovalsService {
       const open = round.filter(s => OPEN.includes(s.status));
       const approved = round.filter(s => s.status === 'APPROVED');
       if (!open.length && !approved.length) continue;
-      // an approved document or deed the approver chose to keep stays approved (only the rest of the stage is opened again)
-      const first = round[0];
-      // `only` (a stage rejected on its own): just the chosen documents and deeds open again, everything else under the stage is left as it is
-      if (only && first.scope === 'DOCUMENT' && !(first.checklistId && only.documents.includes(first.checklistId))) continue;
-      if (only && first.scope === 'SECTION' && !(first.subjectId && only.deeds.includes(first.subjectId))) continue;
-      if (only && first.scope === 'STAGE') continue;
-      if (first.scope === 'DOCUMENT' && first.checklistId && keep?.documents.includes(first.checklistId) && !open.length) continue;
-      if (first.scope === 'SECTION' && first.subjectId && keep?.deeds.includes(first.subjectId) && !open.length) continue;
+      if (!withStage && round[0].scope === 'STAGE') continue;
       await this.repo.setStatus(conn, open.map(s => s.id), 'CANCELLED', by(actor));
       await this.repo.reopen(conn, approved.map(s => s.id));
       const head = round[0];
