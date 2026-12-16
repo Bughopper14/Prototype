@@ -14,7 +14,8 @@ export function buildSheetValues(props: FapSheetPreviewProps, master: ReturnType
 
   const p = props.pic || app.pic || raw.pic || {};
 
-  const sh = props.stakeholders || app.stakeholders || raw.stakeholders || [];
+  // the sheet's own list (people of the latest deed) goes first: the application's list is the deed last open in Legal
+  const sh = props.stakeholders || raw.stakeholders || app.stakeholders || [];
 
   const proj = props.projects || (raw as any).projects || (app as any).projects || [];
 

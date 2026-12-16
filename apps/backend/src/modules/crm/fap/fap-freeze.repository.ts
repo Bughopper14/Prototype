@@ -620,7 +620,12 @@ export class FapFreezeRepository {
     const amount = (v: any) => (v === null || v === undefined ? '' : String(v).replace(/\.0+$/, ''));
     const [pic = {}] = await q(`SELECT * FROM ${CRM.frozenFapPrimaryContacts} WHERE fap_freeze_id=? ORDER BY id LIMIT 1`, [h.id]);
     const [p = {}] = await q(`SELECT * FROM ${CRM.frozenFapFinancingProposals} WHERE fap_freeze_id=? ORDER BY id LIMIT 1`, [h.id]);
-    const [deed] = await q(`SELECT id FROM ${CRM.frozenFapLegalDeeds} WHERE fap_freeze_id=? ORDER BY is_selected DESC, deed_date DESC LIMIT 1`, [h.id]);
+    // the shareholders come from the deed the sheet names ("Based on Act No"): the latest deed, not the one last open in Legal
+    const [deed] = await q(
+      `SELECT id FROM ${CRM.frozenFapLegalDeeds} WHERE fap_freeze_id=?
+       ORDER BY (deed_number=? AND deed_date<=>?) DESC, is_latest_deed DESC, deed_date DESC LIMIT 1`,
+      [h.id, h.latest_deed_no ?? null, h.latest_deed_date ?? null],
+    );
     const people = deed
       ? await q(
           `SELECT first_name firstName,middle_name middleName,last_name lastName,share_percentage sharePercentage FROM ${CRM.frozenFapLegalStakeholders} WHERE frozen_deed_id=? ORDER BY id`,
