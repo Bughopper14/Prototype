@@ -824,7 +824,7 @@ export class FapFreezeRepository {
           remarkCategories: remarkCategories.filter((c: any) => c.frozen_deed_id === d.id),
           stakeholders: stakeholders.filter((s: any) => s.frozen_deed_id === d.id),
         })),
-        documentChecklists: documentChecklists.map((c: any) => ({...c, files: documentFiles.filter((f: any) => f.frozen_checklist_id === c.id)})),
+        documentChecklists: documentChecklists.map((c: any) => ({...c, files: documentFiles.filter((f: any) => f.frozen_checklist_id === c.id).map(({pdf_password_hash, ...f}: any) => ({...f, password_protected: !!pdf_password_hash}))})),
         groupProgress,
         stageProgress,
         approvalSteps,

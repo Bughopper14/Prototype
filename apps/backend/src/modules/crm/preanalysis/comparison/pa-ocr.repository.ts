@@ -8,6 +8,9 @@ import {cleanRichText} from '../../../../core/sanitize-html';
 import {newestSignedFileId} from '../newest-signed-file';
 import type {PaRow, PaStatusDetail} from './pa-diff';
 
+/** The date under a signatory box (pa-doc-fields.ts signatory-N-date): never compared. */
+export const SIGNATORY_DATE = /^signatory-\d+-date$/;
+
 /** Statuses of crm_preanalysis_document_ocr_comparisons that end the review: differences are no longer recomputed. */
 export const FINAL_PA_COMPARISON = ['APPROVED'];
 
@@ -31,7 +34,9 @@ export class PaOcrRepository {
     );
     const c = rows[0];
     if (!c) return null;
-    const [stored] = await this.db.pool.execute<any[]>(`SELECT * FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`, [c.id]);
+    const [all] = await this.db.pool.execute<any[]>(`SELECT * FROM ${CRM.preanalysisDocumentOcrDiscrepancies} WHERE comparison_id=? ORDER BY created_at,id`, [c.id]);
+    // the signatory dates are not compared (user, 2026-12-16): a row a scan stored for one before is left out (also of hasDifferences)
+    const stored = all.filter(d => !SIGNATORY_DATE.test(String(d.cell_key)));
     const toRow = (d: any): StoredPaRow => ({
       field: d.cell_key,
       label: d.field_label,

@@ -113,7 +113,6 @@ export const TEXT_COLUMNS: Record<string, string> = {
 const DATE_COLUMNS: Record<string, [string, string]> = {
   preAnalysisDate: ['pre_analysis_date', 'Pre-Analysis Date'],
   deliveryDate: ['delivery_date', 'Delivery Date'],
-  signatureDate: ['signature_date', 'Signature date'],
 };
 const AMOUNT_COLUMNS: Record<string, [string, string]> = {
   equity: ['equity_amount', 'Equity'],
@@ -144,7 +143,8 @@ export type WriteProject = {name: string | null; location: string | null; scope:
 export type WriteGroup = {kind: 'CURRENT' | 'HISTORY' | 'INVESTMENT_PLAN'; head: string | null; projects: WriteProject[]};
 export type WriteLender = {lender: string | null; plafond: number | null; rate: number | null};
 export type WriteSlik = {key: string; name: string; hasRecord: number; noRecordRemarks: string | null; terms: string | null; notes: string | null; lenders: WriteLender[]};
-export type WriteSignatory = {roleLabel: string; name: string | null; position: string | null};
+/** signatureDate: the date of that box; null = not chosen, the box shows the date of today (user, 2026-12-16) */
+export type WriteSignatory = {roleLabel: string; name: string | null; position: string | null; signatureDate: string | null};
 
 export type PaWrite = {
   header: Record<string, unknown>;
@@ -234,7 +234,12 @@ export function toWrite(data: Json): PaWrite {
   // the signatories list (the fields of the roles, proposedBy and the like, are only the screen's copy of it and are not stored)
   const signatories: WriteSignatory[] = (Array.isArray(data.signatories) ? data.signatories : [])
     .filter((s: Json) => s && anyFilled({a: s.name, b: s.position}))
-    .map((s: Json) => ({roleLabel: str(s.role).slice(0, 150), name: text(s.name), position: text(s.position)}));
+    .map((s: Json, i: number) => ({
+      roleLabel: str(s.role).slice(0, 150),
+      name: text(s.name),
+      position: text(s.position),
+      signatureDate: toDate(s.signatureDate, `Signatory ${i + 1}: Signature Date`),
+    }));
 
   return {
     header,
@@ -344,6 +349,8 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
     role: empty(s.role_label) || (role(s.role_id) ? `${role(s.role_id)!.name} :` : ''),
     name: empty(s.name),
     position: empty(s.position),
+    // empty: no date chosen for this box, the screen shows today (a freeze writes the day of the freeze)
+    signatureDate: empty(s.signature_date),
   }));
   const namesOf = (code: string) =>
     [...rows.signatories]
@@ -428,7 +435,6 @@ export function fromRows(rows: PaRows, masters: PaMasters, derived: {taxId?: str
     competitionTable: [...rows.competitors].sort(byPosition).map(c => ({finco: empty(c.finco), rate: num(c.rate), purpose: empty(c.purpose)})),
     // one field per master role (PROPOSED-BY answers proposedBy): the fields a workflow can require hold the people who sign in that role
     ...Object.fromEntries([...masters.role.values()].map(r => [roleFieldKey(r.code), namesOf(r.code)])),
-    signatureDate: empty(h.signature_date),
     signatories,
   };
   return out;

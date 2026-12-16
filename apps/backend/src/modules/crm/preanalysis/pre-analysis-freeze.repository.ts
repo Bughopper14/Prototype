@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {businessToday} from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
@@ -7,6 +8,7 @@ import {userNames} from '../../../core/db/user-names';
 import {ApplicationFreezeRepository, type FreezeActor, type FreezeResult} from '../freeze/application-freeze.repository';
 import {frozenBy, insert} from '../fap/freeze-helpers';
 import {newestSignedFileId} from './newest-signed-file';
+import {SIGNATORY_DATE} from './comparison/pa-ocr.repository';
 import {readRows} from './store/form-reader';
 import {readFrozenFormById, readFrozenFormOf} from './store/frozen-reader';
 import {frozenDecision} from '../freeze/frozen-decision';
@@ -135,7 +137,14 @@ export class PreAnalysisFreezeRepository {
     await copy(CRM.frozenPreanalysisLenderExposures, inOrder(r.lenders), l => ({...l, frozen_slik_review_id: l.slik_review_id ? frozenId.get(l.slik_review_id) : null}), ['slik_review_id']);
     await copy(CRM.frozenPreanalysisSuggestions, inOrder(r.suggestions));
     await copy(CRM.frozenPreanalysisCompetitors, inOrder(r.competitors));
-    await copy(CRM.frozenPreanalysisSignatories, inOrder(r.signatories), s => ({...s, role_code: roles.get(s.role_id)?.code, role_name: roles.get(s.role_id)?.name}), ['role_id']);
+    // a signatory box without a chosen date shows today on the form: the freeze keeps the day it was made (user, 2026-12-16)
+    const freezeDay = businessToday();
+    await copy(
+      CRM.frozenPreanalysisSignatories,
+      inOrder(r.signatories),
+      s => ({...s, signature_date: s.signature_date || freezeDay, role_code: roles.get(s.role_id)?.code, role_name: roles.get(s.role_id)?.name}),
+      ['role_id'],
+    );
     return {freezeId, version};
   }
 
@@ -147,7 +156,8 @@ export class PreAnalysisFreezeRepository {
        WHERE c.document_file_id=? ORDER BY d.created_at,d.id`,
       [fileId],
     );
-    for (const x of diffs)
+    // the signatory dates are not compared: a row an earlier scan stored for one is not copied
+    for (const x of diffs.filter(d => !SIGNATORY_DATE.test(String(d.cell_key))))
       await insert(conn, CRM.frozenPreanalysisOcrDiscrepancies, {
         id: crypto.randomUUID(),
         preanalysis_freeze_id: freezeId,
@@ -323,7 +333,7 @@ export class PreAnalysisFreezeRepository {
       form: form ? {data: form.form, names: form.names} : null,
       snapshot: {
         application: head,
-        documentChecklists: documentChecklists.map((c: Row) => ({...c, files: documentFiles.filter((f: Row) => f.frozen_checklist_id === c.id)})),
+        documentChecklists: documentChecklists.map((c: Row) => ({...c, files: documentFiles.filter((f: Row) => f.frozen_checklist_id === c.id).map(({pdf_password_hash, ...f}: Row) => ({...f, password_protected: !!pdf_password_hash}))})),
         groupProgress,
         stageProgress,
         approvalSteps,

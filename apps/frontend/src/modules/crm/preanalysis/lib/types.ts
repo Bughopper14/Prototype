@@ -138,7 +138,6 @@ export interface PreAnalysisData {
   proposedBy: string;
   reviewedBy: string;
   approvedBy: string;
-  signatureDate?: string;
   signatories?: SignatoryItem[];
 }
 
@@ -147,6 +146,8 @@ export interface SignatoryItem {
   role: string;
   name: string;
   position: string;
+  /** The date of this box (YYYY-MM-DD); empty = not chosen: the box shows today, a freeze writes the day of the freeze (user, 2026-12-16). */
+  signatureDate?: string;
 }
 
 export interface PreAnalysisFormProps {

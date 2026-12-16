@@ -191,15 +191,8 @@ export class PreAnalysisService {
     const qaKey = 'qa_document_path' in files.columns ? files.columns.qa_document_path : ((stored?.rows.header.qa_document_path as string | null | undefined) ?? null);
     if (qaKey) write.header.qa_document_name = qaKey.slice(qaKey.lastIndexOf('/') + 1);
 
-    // nothing to write when the stored form already says the same (blank values and key order do not count; the signature date of today does not count before the first user save)
-    const same = (a: PaWrite, b: PaWrite) => {
-      const plain = (w: PaWrite) => {
-        const copy: any = {...w, header: {...w.header}};
-        if (!stored?.hasUserSave) delete copy.header.signature_date;
-        return JSON.stringify(copy);
-      };
-      return plain(a) === plain(b);
-    };
+    // nothing to write when the stored form already says the same (blank values and key order do not count)
+    const same = (a: PaWrite, b: PaWrite) => JSON.stringify(a) === JSON.stringify(b);
     if (stored && !files.changed && same(write, toWrite(stored.data))) return {data: await this.withFiles(stored), version: stored.version};
 
     try {

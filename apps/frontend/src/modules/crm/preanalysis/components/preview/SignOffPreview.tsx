@@ -3,8 +3,7 @@ import {formatSignatureDateDisplay} from '@/modules/crm/preanalysis/lib/defaults
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 
 export function SignOffPreview() {
-  const {currentSignatories, triggerSignatorySync, highlightAllSignatureDates, signatureDateToDisplay} =
-    usePreAnalysisContext();
+  const {currentSignatories, triggerSignatorySync, highlightAllSignatureDates, todayDateStr} = usePreAnalysisContext();
   return (
     <div
       style={{
@@ -168,7 +167,8 @@ export function SignOffPreview() {
                             cursor: 'pointer',
                           }}
                         >
-                          Date: {formatSignatureDateDisplay(signatureDateToDisplay)}
+                          {/* the date of this box; not chosen: today */}
+                          Date: {formatSignatureDateDisplay(sig.signatureDate || todayDateStr)}
                         </div>
                       </td>
                     );

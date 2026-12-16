@@ -13,6 +13,7 @@ import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
 import {refreshMasterData, useRuleCharFilter} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
+import {usePdfPassword, type AskPdfPassword} from '@/shared/ui/PdfPasswordDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
 
@@ -53,6 +54,8 @@ type CrmContextValue = {
   reload: () => Promise<void>;
   notify: (message: string, tone?: 'info' | 'error') => void;
   confirm: (ask: ConfirmAsk) => Promise<boolean>;
+  /** Asks the password of a password-protected PDF and tries it (see PdfPasswordDialog). */
+  askPdfPassword: AskPdfPassword;
   openApplication: (id: string, tab?: number, stage?: string) => void;
   openInbox: (target?: InboxTarget) => void;
   startNewApplication: (customerId?: string) => void;
@@ -128,6 +131,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState<{id: number; message: string} | null>(null);
   const [confirm, confirmDialog] = useConfirm();
+  const [askPdfPassword, pdfPasswordDialog] = usePdfPassword();
   const [newAppModal, setNewAppModal] = useState<{open: boolean; customerId?: string}>({open: false});
   const [recentlyCreatedAppId, setRecentlyCreatedAppId] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState<number>(0);
@@ -499,6 +503,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     reload,
     notify,
     confirm,
+    askPdfPassword,
     openApplication: (id, tab, stage) => {
       navigate(applicationHref(id), {
         state: {
@@ -538,6 +543,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     <CrmContext.Provider value={value}>
       {children}
       {confirmDialog}
+      {pdfPasswordDialog}
     </CrmContext.Provider>
   );
 }

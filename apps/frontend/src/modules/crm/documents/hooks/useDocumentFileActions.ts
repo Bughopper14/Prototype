@@ -3,6 +3,7 @@ import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {checkUploadFile} from '@/shared/master-data';
+import {withPdfPassword} from '@/shared/ui/PdfPasswordDialog';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
@@ -45,7 +46,7 @@ export function useDocumentFileActions({
   onChange: (a: any) => void;
   notify: (s: string) => void;
 }) {
-  const {confirm} = useCrm();
+  const {confirm, askPdfPassword} = useCrm();
 
   async function previewFile(f: any) {
     try {
@@ -71,12 +72,18 @@ export function useDocumentFileActions({
     setBusy(true);
     setError('');
     try {
-      const body = new FormData();
-      body.append('checklistId', item.chk.id || item.code);
-      body.append('documentCode', item.code);
-      body.append('file', file);
-      // the signed FAP has its own upload: the checklist one refuses it
-      const res = await api(`/applications/${a.id}/${item.code === 'FAP' ? 'fap-document' : 'documents'}/upload`, 'POST', body);
+      const send = (pdfPassword?: string) => {
+        const body = new FormData();
+        body.append('checklistId', item.chk.id || item.code);
+        body.append('documentCode', item.code);
+        body.append('file', file);
+        if (pdfPassword) body.append('pdfPassword', pdfPassword);
+        // the signed FAP has its own upload: the checklist one refuses it
+        return api(`/applications/${a.id}/${item.code === 'FAP' ? 'fap-document' : 'documents'}/upload`, 'POST', body);
+      };
+      // a password-protected signed FAP: the server asks for its password, the dialog sends the upload again with it (cancel: nothing is uploaded)
+      const res = await withPdfPassword(askPdfPassword, file.name, send);
+      if (res === null) return;
       const updated = await api(`/applications/${a.id}`);
       onChange(updated);
       notify(`Evidence ${item.title} uploaded successfully.`);
@@ -184,7 +191,14 @@ export function useDocumentFileActions({
     setIsFapOcrScanning(true);
     setError('');
     try {
-      const res = await api(`/applications/${a.id}/fap-comparison/run`, 'POST', activeFile?.id ? {fileId: activeFile.id} : {});
+      // a password-protected file is read with its password, asked for every Re-scan (it is not stored); cancel: nothing is scanned
+      const res = await withPdfPassword(
+        askPdfPassword,
+        activeFile?.originalFileName || activeFile?.fileName || 'The FAP document',
+        pdfPassword => api(`/applications/${a.id}/fap-comparison/run`, 'POST', {...(activeFile?.id ? {fileId: activeFile.id} : {}), ...(pdfPassword ? {pdfPassword} : {})}),
+        !!activeFile?.passwordProtected,
+      );
+      if (res === null) return;
       if (res?.comparison) {
         setFapComparison(res.comparison);
         setRightViewMode('ocr');

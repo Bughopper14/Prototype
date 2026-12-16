@@ -5,6 +5,7 @@ import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority} from '../../users/auth/session';
 import {FapComparisonService} from './fap-comparison.service';
 import {FapFreezeRepository} from './fap-freeze.repository';
+import {pdfPasswordOf} from '../documents/pdf-password';
 
 const ARCHIVE_PATHS = ['applications/:id/fap-archive', 'fap-archive/:archiveId'];
 
@@ -42,7 +43,8 @@ export class FapController {
   async runComparison(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
     await this.applications.detailOr404(req.params.id, req.actor);
-    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true);
+    // a password-protected file is opened with the password sent (pdfPassword), checked against its hash
+    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true, pdfPasswordOf(req.body));
     ensure(comparison, 'No FAP document has been uploaded yet', 400);
     return {success: true, comparison};
   }

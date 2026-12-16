@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+import './pdf-password-pane.css';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
@@ -101,6 +102,11 @@ export function PdfPageCanvas({
   const [totalPages, setTotalPages] = useState(0);
   const [fitWidth, setFitWidth] = useState(560);
   const [fitHeight, setFitHeight] = useState(720);
+  // a password-protected PDF (the signed FAP or Pre-analysis is stored with its password): pdf.js asks for it, the pane shows a password box;
+  // the password is used for this view only and kept nowhere
+  const [passwordAsk, setPasswordAsk] = useState<{wrong: boolean} | null>(null);
+  const [password, setPassword] = useState('');
+  const passwordAnswer = useRef<((password: string) => void) | null>(null);
 
   useEffect(() => {
     const parent = stackRef.current?.parentElement;
@@ -122,14 +128,24 @@ export function PdfPageCanvas({
     let loaded: pdfjsLib.PDFDocumentProxy | null = null;
     setPdfDoc(null);
     setTotalPages(0);
+    setPasswordAsk(null);
+    passwordAnswer.current = null;
 
     const task = pdfjsLib.getDocument({url});
+    task.onPassword = (answer: (password: string) => void, reason: number) => {
+      if (cancelled) return;
+      passwordAnswer.current = answer;
+      setPassword('');
+      setPasswordAsk({wrong: reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD});
+    };
     task.promise
       .then(doc => {
         if (cancelled) {
           (doc as any).destroy?.();
           return;
         }
+        setPasswordAsk(null);
+        passwordAnswer.current = null;
         loaded = doc;
         setPdfDoc(doc);
         setTotalPages(doc.numPages);
@@ -183,6 +199,35 @@ export function PdfPageCanvas({
 
   return (
     <div ref={stackRef} className="doc-pdf-pages-stack">
+      {passwordAsk && (
+        <form
+          className="pdf-password-pane"
+          onSubmit={e => {
+            e.preventDefault();
+            if (!password) return;
+            const answer = passwordAnswer.current;
+            passwordAnswer.current = null;
+            setPasswordAsk(null);
+            answer?.(password);
+          }}
+        >
+          <strong>This PDF is protected with a password.</strong>
+          <span>Enter the password to open it.</span>
+          <input
+            type="password"
+            aria-label="PDF password"
+            className={passwordAsk.wrong ? 'input-validation-error' : ''}
+            value={password}
+            autoFocus
+            autoComplete="off"
+            onChange={e => setPassword(e.target.value)}
+          />
+          {passwordAsk.wrong && <div className="pdf-password-pane-error">The password is wrong. Try again.</div>}
+          <button type="submit" className="wf-btn primary" disabled={!password}>
+            Open
+          </button>
+        </form>
+      )}
       {pdfDoc &&
         Array.from({length: totalPages}, (_, idx) => idx + 1).map(n => (
           <SinglePdfPage

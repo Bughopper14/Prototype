@@ -7,6 +7,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {useUploadRules} from '@/shared/master-data';
+import {withPdfPassword} from '@/shared/ui/PdfPasswordDialog';
+import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {buildPaRows, groupPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 
 /** The checklist item of the Pre-analysis document of an application. */
@@ -30,6 +32,7 @@ const MAX_POLLS = 150;
 export type PaRemarksStatus = 'idle' | 'unsaved' | 'saving' | 'saved';
 
 export function usePaComparison({a, user, onChange, notify}: {a: any; user: any; onChange: (a: any) => void; notify: (s: string, tone?: 'info' | 'error') => void}) {
+  const {askPdfPassword} = useCrm();
   const preDoc = findPreAnalysisDocument(a);
   const documentCode: string = preDoc?.documentCode || 'PREANALYSIS';
   const files: any[] = preDoc?.files || [];
@@ -195,11 +198,20 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     setScanning(true);
     setError('');
     try {
-      const body = new FormData();
-      body.append('checklistId', preDoc.id);
-      body.append('documentCode', documentCode);
-      body.append('file', file);
-      const res = await api(`/applications/${a.id}/pre-analysis-document/upload`, 'POST', body);
+      const send = (pdfPassword?: string) => {
+        const body = new FormData();
+        body.append('checklistId', preDoc.id);
+        body.append('documentCode', documentCode);
+        body.append('file', file);
+        if (pdfPassword) body.append('pdfPassword', pdfPassword);
+        return api(`/applications/${a.id}/pre-analysis-document/upload`, 'POST', body);
+      };
+      // a password-protected signed Pre-analysis: the server asks for its password, the dialog sends the upload again with it (cancel: nothing is uploaded)
+      const res = await withPdfPassword(askPdfPassword, file.name, send);
+      if (res === null) {
+        setScanning(false);
+        return;
+      }
       onChange(await api(`/applications/${a.id}`));
       notify(`Uploaded ${file.name}. The Pre-analysis document is being compared with the system data.`);
       const c = res && typeof res === 'object' ? res.comparison || res.paComparison : null;
@@ -221,7 +233,17 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
     setScanning(true);
     setError('');
     try {
-      const res = await api(`/applications/${a.id}/pre-analysis-comparison/run`, 'POST', activeFile?.id ? {fileId: activeFile.id} : {});
+      // a password-protected file is read with its password, asked for every Re-scan (it is not stored); cancel: nothing is scanned
+      const res = await withPdfPassword(
+        askPdfPassword,
+        activeFile?.originalFileName || activeFile?.fileName || 'The Pre-analysis document',
+        pdfPassword => api(`/applications/${a.id}/pre-analysis-comparison/run`, 'POST', {...(activeFile?.id ? {fileId: activeFile.id} : {}), ...(pdfPassword ? {pdfPassword} : {})}),
+        !!activeFile?.passwordProtected,
+      );
+      if (res === null) {
+        setScanning(false);
+        return;
+      }
       const c = unwrap(res);
       if (c) {
         setComparison(c);

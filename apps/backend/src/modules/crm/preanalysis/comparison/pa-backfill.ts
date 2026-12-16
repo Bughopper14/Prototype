@@ -70,7 +70,7 @@ export class PaBackfillService {
 
   async run(options: {dryRun: boolean; read: boolean; applicationNumber?: string}): Promise<BackfillLine[]> {
     const [files] = await this.db.pool.query<any[]>(
-      `SELECT f.id,f.application_id,f.file_name,f.original_file_name,f.storage_path,f.is_active,f.uploaded_at,a.application_number,a.workflow_freeze_id
+      `SELECT f.id,f.application_id,f.file_name,f.original_file_name,f.storage_path,f.is_active,f.uploaded_at,f.pdf_password_hash,a.application_number,a.workflow_freeze_id
        FROM ${CRM.applicationDocumentFiles} f
        JOIN ${CRM.applicationDocumentChecklists} k ON k.id=f.checklist_id
        JOIN ${CRM.masterDocumentTypes} t ON t.id=k.document_type_id AND t.code='${PA_DOCUMENT}'
@@ -98,6 +98,11 @@ export class PaBackfillService {
     const q = async (sql: string, args: unknown[]) => (await this.db.pool.query<any[]>(sql, args))[0];
     if ((await q(`SELECT 1 FROM ${CRM.preanalysisDocumentOcrComparisons} WHERE document_file_id=? LIMIT 1`, [f.id])).length) {
       line.reason = 'already compared';
+      return;
+    }
+    // a password-protected file is only read with its password, which is not stored (user, 2026-12-16): a Re-scan OCR on the screen reads it
+    if (f.pdf_password_hash) {
+      line.reason = 'the PDF is password-protected';
       return;
     }
     const absolute = this.storage.absolutePath(f.storage_path);

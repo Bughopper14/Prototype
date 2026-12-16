@@ -14,10 +14,7 @@ export function useSignatories(
 ) {
   const highlightAllSignatureDates = () => {
     setOpenSections(prev => ({...prev, sec7: true}));
-    const dateInput = document.querySelector('input[name="signatureDate"]') as HTMLElement;
-    if (dateInput) {
-      highlightElement(dateInput);
-    }
+    document.querySelectorAll<HTMLElement>('input[name^="signatureDate-"]').forEach(el => highlightElement(el));
 
     currentSignatories.forEach((_, idx) => {
       const cellId =
@@ -93,7 +90,7 @@ export function useSignatories(
     // a form without signatories starts with the first three active roles of Master Data
     return masterRoles.slice(0, 3).map((role, i) => {
       const typed = String((data as unknown as Record<string, unknown>)[roleFieldKey(role.value)] || '').split('\n');
-      return {id: `sig-${i + 1}`, role: roleLabel(role), name: typed[0] || '', position: typed.slice(1).join('\n'), date: ''};
+      return {id: `sig-${i + 1}`, role: roleLabel(role), name: typed[0] || '', position: typed.slice(1).join('\n'), signatureDate: ''};
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.signatories, data.proposedBy, data.reviewedBy, data.approvedBy, masterRoles.length]);

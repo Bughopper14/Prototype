@@ -3,8 +3,7 @@ import {useMasterData} from '@/shared/master-data';
 import {useMemo} from 'react';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
 
-export function usePreAnalysisDerived({data, todayDateStr}: PreAnalysisDataState) {
-  const signatureDateToDisplay = data.signatureDate || todayDateStr;
+export function usePreAnalysisDerived({data}: PreAnalysisDataState) {
 
   const masterCatalog = useMasterData();
 
@@ -43,7 +42,6 @@ export function usePreAnalysisDerived({data, todayDateStr}: PreAnalysisDataState
     projectStatusName,
     projectStatusNeedsRemarks,
     projectStatusOptions,
-    signatureDateToDisplay,
     hasSelectedRecommendation,
   };
 }

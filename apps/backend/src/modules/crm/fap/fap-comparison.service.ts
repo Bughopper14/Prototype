@@ -5,6 +5,7 @@ import {StorageService} from '../../../core/storage';
 import type {Actor} from '../../users/auth/session';
 import {ApplicationsService} from '../applications/applications.service';
 import {DocumentsRepository} from '../documents/documents.repository';
+import {checkPdfPassword} from '../documents/pdf-password';
 import {OcrWorkerService, toOcrProblem} from '../ocr/ocr-worker.service';
 import {computeFapFields, systemValues, type RuleLookup} from './fap-diff';
 import {computeSheetFields, termsColumn} from './fap-form-cells';
@@ -113,10 +114,11 @@ export class FapComparisonService {
    * Rejects with HTTP 422 if the document does not match the standard FAP form template;
    * otherwise returns the extracted OCR data so the caller can reuse it without scanning twice.
    */
-  async validateFapUpload(filename: string, buffer: Buffer): Promise<Record<string, any> | null> {
+  async validateFapUpload(filename: string, buffer: Buffer, pdfPassword?: string): Promise<Record<string, any> | null> {
     const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
+    const options = {...(checkboxes.length ? {checkboxes} : {}), ...(pdfPassword ? {password: pdfPassword} : {})};
     // a full scanner pool is a 503 for the caller, not a 500
-    const result = await this.worker.runBuffer(filename, buffer, 'fap', FAP_SCAN_TIMEOUT_MS, checkboxes.length ? {checkboxes} : undefined).catch(err => {
+    const result = await this.worker.runBuffer(filename, buffer, 'fap', FAP_SCAN_TIMEOUT_MS, Object.keys(options).length ? options : undefined).catch(err => {
       throw toOcrProblem(err);
     });
     if (result?.status === 'wrong_document') {
@@ -128,8 +130,11 @@ export class FapComparisonService {
     return result?.data || {};
   }
 
-  /** Runs the OCR of a FAP file (the current one unless `fileId` is given; once per file at a time) and stores the differences. */
-  async run(id: string, actor?: Actor, fileId?: string, preExtracted?: Record<string, any> | null, rescan = false) {
+  /**
+   * Runs the OCR of a FAP file (the current one unless `fileId` is given; once per file at a time) and stores the differences. A password-protected
+   * file that has to be read is opened with `pdfPassword`, checked against its hash first (PDF_PASSWORD_REQUIRED / PDF_PASSWORD_WRONG).
+   */
+  async run(id: string, actor?: Actor, fileId?: string, preExtracted?: Record<string, any> | null, rescan = false, pdfPassword?: string) {
     const {file, current: currentFile} = await this.fapFile(id, fileId);
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
@@ -144,12 +149,14 @@ export class FapComparisonService {
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
+    const password = preExtracted ? undefined : await checkPdfPassword(await this.documents.pdfPasswordHash(file.id), pdfPassword);
     const task = (async () => {
       try {
         let extractedData = preExtracted;
         if (!extractedData) {
           const checkboxes = await this.freezes.masterCheckboxOptions().catch(() => []);
-          const result = await this.worker.run(this.storage.absolutePath(file.storagePath), 'fap', FAP_SCAN_TIMEOUT_MS, checkboxes.length ? {checkboxes} : undefined);
+          const options = {...(checkboxes.length ? {checkboxes} : {}), ...(password ? {password} : {})};
+          const result = await this.worker.run(this.storage.absolutePath(file.storagePath), 'fap', FAP_SCAN_TIMEOUT_MS, Object.keys(options).length ? options : undefined);
           if (result?.status === 'wrong_document') {
             throw new Problem(
               422,
