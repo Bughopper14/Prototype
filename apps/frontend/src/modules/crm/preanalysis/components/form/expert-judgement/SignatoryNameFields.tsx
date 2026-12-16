@@ -98,7 +98,9 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
           aria-label="Signatory signature date"
           data-field={dateCode}
           value={chosen || toIsoSignatureDate(todayDateStr)}
-          onValueChange={v => handleUpdateSignatory(idx, {signatureDate: v})}
+          // emptied while typing: the box would show today at once and eat the date being typed, so it goes back to today on leaving instead
+          onValueChange={v => v && handleUpdateSignatory(idx, {signatureDate: v})}
+          onBlur={e => !e.currentTarget.value && chosen && handleUpdateSignatory(idx, {signatureDate: ''})}
           onFocus={() => highlightAllSignatureDates()}
           onClick={e => e.stopPropagation()}
           style={{padding: '6px 10px', fontSize: '0.8rem', color: '#0f172a', borderRadius: '4px', fontWeight: 700}}

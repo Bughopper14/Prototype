@@ -41,6 +41,17 @@ export class PreAnalysisFreezeRepository {
   }
 
   /**
+   * At submit a signatory box without a chosen date gets the day of the submit, on the live form: the locked form, its print and every later
+   * freeze (the approval too) show the submit day, not the day they are read (user, 2026-12-16).
+   */
+  async fillSignatureDates(conn: Conn, applicationId: string, by: number | null) {
+    await conn.execute(
+      `UPDATE ${CRM.preanalysisSignatories} SET signature_date=?, updated_by=? WHERE application_id=? AND signature_date IS NULL AND deleted_at IS NULL`,
+      [businessToday(), by, applicationId],
+    );
+  }
+
+  /**
    * Freezes the form inside the caller's transaction. A Pre-Analysis that was never opened has no rows: the freeze then records the moment only.
    * `signedFileId` is the signed document the freeze belongs to (the one just uploaded for an UPLOADED freeze); without it the current signed file
    * is recorded. The differences of that file's comparison are copied into the freeze.

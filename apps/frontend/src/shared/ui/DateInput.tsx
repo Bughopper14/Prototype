@@ -104,6 +104,8 @@ export function DateInput({value, onValueChange, wrapperStyle, style, disabled, 
         onBlur={e => {
           // a half-typed or impossible date goes back to the saved one
           if (text && !displayToIso(text)) setText(isoToDisplayDate(iso));
+          // an emptied box whose value was kept (the caller did not take the empty value) shows that value again
+          else if (!text && iso) setText(isoToDisplayDate(iso));
           onBlur?.(e);
         }}
       />

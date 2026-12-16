@@ -2024,6 +2024,7 @@ export class ApplicationsService {
         // like the FAP: handing in the stage accepts the signed Pre-analysis, the differences stay recorded and the review closes (before the freeze copies them)
         await this.paOcr.closeCurrent(conn, id, undefined, by(actor));
         await this.paFreeze.setLocked(conn, id, true);
+        await this.paFreeze.fillSignatureDates(conn, id, by(actor));
       }
       const scope: ScopeRef = {type: 'STAGE', stageCode: stage.code};
       const started = await this.startIfIdle(conn, app, scope, actor);
@@ -2735,8 +2736,16 @@ export class ApplicationsService {
         was = values(before);
         now = values(await this.freezes.liveForm(id, stageCode, who));
       } else {
+        // a piece that is not compared (the signatory dates) does not make the signed file out of date: an empty box date reads as the day of
+        // the read, so it would differ from the day of the upload from the next day on
         const values = (f: any) =>
-          f ? JSON.stringify(paDocumentSections(f.form, f.names).flatMap(s => s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed' && p.kind !== 'image').map(p => [p.key, p.text.trim()]))) : null;
+          f
+            ? JSON.stringify(
+                paDocumentSections(f.form, f.names).flatMap(s =>
+                  s.pieces.filter(p => !p.printedLabel && !p.notCompared && p.kind !== 'fixed' && p.kind !== 'image').map(p => [p.key, p.text.trim()]),
+                ),
+              )
+            : null;
         const before = await this.paFreeze.formOf(file.id);
         if (!before) return [];
         was = values(before);
