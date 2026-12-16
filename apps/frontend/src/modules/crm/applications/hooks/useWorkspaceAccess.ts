@@ -75,9 +75,10 @@ export function useWorkspaceAccess({
   const canUploadNib = hasCustPicAuth && (!fapFormLocked || docNeedsChanges(['NIB']));
   const canUploadNpwp = hasCustPicAuth && (!fapFormLocked || docNeedsChanges(['NPWP', 'NPWPUSAHA']));
   const canEdit = hasAuthority(user, 'CRM_BUSINESS-BANK_EDIT') && !fapFormLocked;
-  const canFinance =
-    hasAuthority(user, 'CRM_FINANCIAL_EDIT') || hasAuthority(user, 'CRM_FINANCING-UNIT_EDIT');
-  const canProposal = canFinance && !fapFormLocked;
+  const hasFinanceAuth = hasAuthority(user, 'CRM_FINANCIAL_EDIT') || hasAuthority(user, 'CRM_FINANCING-UNIT_EDIT');
+  // the financial statements (09) are part of the FAP form: read-only with it, like the proposal
+  const canFinance = hasFinanceAuth && !fapFormLocked;
+  const canProposal = canFinance;
 
   return {
     isFapStage,

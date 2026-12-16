@@ -6,7 +6,7 @@ import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {placeholders} from '../../../core/db/placeholders';
 import {APPLICATION_NUMBER_LOCK, BUSINESS_TIME_ZONE, DEED_DOCUMENT, FAP_DOCUMENT, PA_DOCUMENT, fapNumberLock} from './constants';
-import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, logActivity, recordActivity} from '../activity/activity-log';
+import {ACTIVITY_ITEM, activityFeed, deedHistory, itemOfScope, recordActivity} from '../activity/activity-log';
 import {fieldChanges, formSnapshot, legalSnapshot, regionIds, withRegionNames} from '../activity/form-changes';
 import {notifyUsers} from '../activity/notifications';
 import type {Actor} from '../../../core/http/session-port';
@@ -204,7 +204,7 @@ export class ApplicationsService {
 
   /* ---------- reads ---------- */
 
-  /** The active users, for the PIC Marketing dropdown. */
+  /** Who may be PIC Marketing (bulk Change PIC dialog). */
   mktPicCandidates() {
     return this.mktPics.candidates();
   }
@@ -945,8 +945,9 @@ export class ApplicationsService {
     return saved;
   }
 
+  /** Who may be PIC Marketing (picker of a new application): the same list as the bulk Change PIC. */
   marketingPics() {
-    return this.mktPics.directory();
+    return this.mktPics.candidates();
   }
 
   usersAndDepartments() {
@@ -958,7 +959,7 @@ export class ApplicationsService {
     const ids = [...new Set(applicationIds)];
     const pic = (await this.mktPics.names([mktPicId])).get(mktPicId);
     ensure(pic, 'Selected Marketing PIC was not found');
-    ensure((await this.mktPics.candidates()).some(c => c.id === mktPicId), 'The selected user does not have permission to edit applications.');
+    await this.mktPics.assertCandidate(mktPicId);
 
     const idMarks = placeholders(ids.length);
     // the old PIC is read and the new one written in one transaction; the activity and the notifications follow after the commit
@@ -1509,7 +1510,10 @@ export class ApplicationsService {
       const broken = newValueRuleBreak(await loadAttachedRules(this.db.pool), COMPANY_NAME_FIELD, customer.companyName);
       ensure(!broken, broken, 422);
     }
-    // The PIC Marketing is the account that enters the application unless another user is chosen (see mktPicId below); a PIC that cannot be found is refused when the first approval starts.
+    // The PIC Marketing is the account that enters the application unless another user is chosen; either way it must be a user who may
+    // edit applications (the same rule as the bulk Change PIC and the PIC picker of the screen).
+    const mktPicId = Number.isInteger(Number(body.mktPicId)) && Number(body.mktPicId) > 0 ? Number(body.mktPicId) : Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
+    await this.mktPics.assertCandidate(mktPicId);
     const profile = {...(existing?.profile || {}), ...body};
     const asked = String(body.customerCategory || body.customerStatus || (customerId ? 'EXISTING' : 'NEW')).trim().toUpperCase();
     // a category that is neither NEW nor EXISTING is refused (it used to become NEW without a word)
@@ -1540,8 +1544,7 @@ export class ApplicationsService {
               customerCategory: category,
               branchId: await this.ids.idOf('branch', profile.branchCode, conn),
               workflowFreezeId,
-              // the PIC Marketing is the account that enters the application, unless another user is chosen
-              mktPicId: Number.isInteger(Number(body.mktPicId)) && Number(body.mktPicId) > 0 ? Number(body.mktPicId) : Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null,
+              mktPicId,
             },
             actor,
           );
@@ -1855,8 +1858,9 @@ export class ApplicationsService {
       const app = await this.apps.get(id, conn, true);
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, actor, app);
-      // sections 05-08 belong to the FAP form and are locked with it; the financial statements (09) have their own rule below
-      if (Array.isArray(body.projects) || Array.isArray(body.bankReferences) || body.proposal || financingProposal || (profile.financingPurposeDetail ?? body.financingPurposeDetail) !== undefined) this.assertFapFormOpen(app);
+      // sections 05-09 belong to the FAP form and are locked with it (the approvers decide on the figures that were submitted);
+      // the financial statements (09) also need CRM_FINANCIAL_EDIT, see below
+      if (Array.isArray(body.projects) || Array.isArray(body.bankReferences) || body.proposal || financingProposal || (profile.financingPurposeDetail ?? body.financingPurposeDetail) !== undefined || editStatements) this.assertFapFormOpen(app);
       await this.assertFresh(app, expectedUpdatedAt, actor);
       await this.fap.save(
         conn,
@@ -1896,7 +1900,7 @@ export class ApplicationsService {
     });
   }
 
-  /** Financial statements can be edited while the application is not yet APPROVED by users holding `CRM_FINANCIAL_EDIT`. */
+  /** Financial statements are edited by users holding `CRM_FINANCIAL_EDIT`, while the FAP form is open (checked by the caller) and the application is not APPROVED. */
   private async canEditStatements(app: any, actor: Actor, conn?: any) {
     if (!(actor.authorities || []).includes('CRM_FINANCIAL_EDIT')) return false;
     return (await this.approvals.stateFor(app.id, app.workflow_freeze_id, conn)) !== 'APPROVED';
@@ -2985,11 +2989,24 @@ export class ApplicationsService {
     }
 
     const appApproved = result.scopeApproved && (await this.approvals.stateFor(applicationId, app.workflow_freeze_id)) === 'APPROVED';
+    // An approved group opens the stages of the next group of this application's workflow (the same words as the Submit tab);
+    // "application approved" only when the whole application is approved.
+    let next = '';
+    if (result.scopeApproved && step.scope === 'GROUP' && !appApproved) {
+      const cfg = await this.config.load(app.workflow_freeze_id);
+      const groups = groupsOf(cfg);
+      const order = groups.find(g => g.code === step.groupCode)?.order;
+      const laterOrder = Math.min(...groups.filter(g => order !== undefined && g.order > order).map(g => g.order));
+      const names = cfg.stages.filter(s => groups.some(g => g.order === laterOrder && g.code === s.groupCode)).map(s => s.name);
+      next = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+    }
     const title = !result.scopeApproved
       ? `${decided.displayName}, level ${decided.level} approved`
-      : step.scope === 'GROUP' || appApproved
+      : appApproved
         ? `${decided.displayName} approved — application approved`
-        : `${decided.displayName} approved`;
+        : next
+          ? `${decided.displayName} approved, ${next} can be submitted`
+          : `${decided.displayName} approved`;
     await notifyUsers(recipients, actor, {
       applicationId,
       stageCode,
@@ -3098,32 +3115,6 @@ export class ApplicationsService {
     ensure(app, 'Application not found', 404);
     if (actor) await assertCanViewApplication(this.db.pool, actor, app);
     return activityFeed({applicationId: id, limit: 500});
-  }
-
-  /** A field-level change list recorded by the workspace after a save (always an UPDATE; the actor is the session). */
-  async recordClientActivity(
-    id: string,
-    entry: {section: string; tabIndex?: number | null; title: string; details?: string; changes?: unknown[]},
-    actor: Actor,
-  ) {
-    const app = await this.apps.get(id);
-    ensure(app, 'Application not found', 404);
-    await assertCanViewApplication(this.db.pool, actor, app);
-    const view = this.viewStage(await this.config.load(app.workflow_freeze_id), await this.apps.stageProgress(id));
-    await logActivity(
-      {
-        applicationId: id,
-        stageCode: view?.code,
-        section: entry.section,
-        tabIndex: entry.tabIndex ?? null,
-        actionType: 'UPDATE',
-        title: entry.title,
-        details: entry.details ?? '',
-        changes: entry.changes?.length ? entry.changes : null,
-      },
-      actor,
-    );
-    return {ok: true};
   }
 
   /**

@@ -3,11 +3,12 @@ import {CrmDatabase} from '../../../core/db/crm-database';
 import {USER_TABLES} from '../../../core/db/user-tables';
 import {placeholders} from '../../../core/db/placeholders';
 import {holdersOf} from '../activity/users/recipients';
+import {ensure} from '../../../core/domain';
 
 /** Who may change the PIC Marketing: any one of these is enough. */
 export const CHANGE_PIC_AUTHORITIES = ['CRM_APPLICATION_EDIT', 'CRM_APPLICATION_CREATE'];
 
-/** Who may be chosen as the new PIC Marketing in a bulk change. */
+/** Who may be PIC Marketing: chosen at create or in a bulk change. */
 export const PIC_CANDIDATE_AUTHORITIES = ['CRM_APPLICATION_EDIT'];
 
 /**
@@ -18,15 +19,35 @@ export const PIC_CANDIDATE_AUTHORITIES = ['CRM_APPLICATION_EDIT'];
 export class MktPicLookup {
   constructor(private readonly db: CrmDatabase) {}
 
-  /** Active users who may edit applications: the choices of the bulk Change PIC. */
-  async candidates(): Promise<{id: number; name: string; username: string}[]> {
+  /**
+   * The only list of who may be PIC Marketing: active users who may edit applications. The picker of a new application (/marketing-pics) and the
+   * bulk Change PIC (/applications/mkt-pics) both show it, and assertCandidate() checks against it when an application is created or its PIC changed.
+   */
+  async candidates(): Promise<{id: number; name: string; username: string; fullName: string | null; departmentName: string | null; departmentCode: string | null}[]> {
     const ids = await holdersOf(PIC_CANDIDATE_AUTHORITIES, this.db.pool);
     if (!ids.length) return [];
     const [rows] = await this.db.pool.query<any[]>(
-      `SELECT id, username, full_name FROM ${USER_TABLES.users} WHERE id IN (${placeholders(ids.length)}) ORDER BY COALESCE(NULLIF(full_name, ''), username)`,
+      `SELECT u.id, u.username, u.full_name, d.department_name, d.department_code
+       FROM ${USER_TABLES.users} u
+       LEFT JOIN ${USER_TABLES.departments} d ON d.dept_id = u.dept_id
+       WHERE u.is_active = 1 AND u.id IN (${placeholders(ids.length)})
+       ORDER BY COALESCE(NULLIF(u.full_name, ''), u.username)`,
       ids,
     );
-    return rows.map(r => ({id: Number(r.id), name: String(r.full_name || r.username || ''), username: String(r.username || '')}));
+    return rows.map(r => ({
+      id: Number(r.id),
+      name: String(r.full_name || r.username || ''),
+      username: String(r.username || ''),
+      fullName: r.full_name || null,
+      departmentName: r.department_name || null,
+      departmentCode: r.department_code || null,
+    }));
+  }
+
+  /** Refuses (422) a user who may not be PIC Marketing: the same rule at create and at Change PIC. */
+  async assertCandidate(userId: number | null | undefined): Promise<void> {
+    const id = Number(userId);
+    ensure(Number.isInteger(id) && id > 0 && (await this.candidates()).some(c => c.id === id), 'The selected PIC Marketing does not have permission to edit applications.', 422);
   }
 
   /** The name (full name, else username) of each user id; ids that do not exist are left out. */
@@ -52,24 +73,6 @@ export class MktPicLookup {
         },
       ]),
     );
-  }
-
-  /** Every active user with their department (PIC Marketing pickers). */
-  async directory() {
-    const [rows] = await this.db.pool.query<any[]>(
-      `SELECT u.id, u.username, u.full_name, d.department_name, d.department_code
-       FROM ${USER_TABLES.users} u
-       LEFT JOIN ${USER_TABLES.departments} d ON d.dept_id = u.dept_id
-       WHERE u.is_active = 1
-       ORDER BY u.full_name, u.username`,
-    );
-    return rows.map((u: any) => ({
-      id: Number(u.id),
-      username: u.username,
-      fullName: u.full_name || null,
-      departmentName: u.department_name || null,
-      departmentCode: u.department_code || null,
-    }));
   }
 
   /** Every active user with department and role, and the active departments. */

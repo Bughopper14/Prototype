@@ -104,37 +104,6 @@ export class ApplicationsController {
     return this.applications.activityOf(req.params.id, req.actor);
   }
 
-  /** The workspace records what a save changed, field by field (the feed shows old → new values). */
-  @Post('applications/:id/activity')
-  recordActivity(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
-    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
-    const text = (max: number) =>
-      z.preprocess(v => (v === null || v === undefined ? undefined : String(v)), z.string().max(max).optional());
-    const body = z
-      .object({
-        section: z.string().min(1).max(100),
-        tabIndex: z.number().int().min(0).max(99).nullable().optional(),
-        title: z.string().min(1).max(255),
-        details: z.string().max(20000).optional(),
-        changes: z
-          .array(
-            z.object({
-              section: text(100),
-              subSection: text(200),
-              field: text(100),
-              label: z.preprocess(v => String(v ?? ''), z.string().max(200)),
-              oldValue: text(5000),
-              newValue: text(5000),
-            }),
-          )
-          .max(500)
-          .optional(),
-      })
-      .parse(req.body || {});
-    res.status(201);
-    return this.applications.recordClientActivity(req.params.id, body, req.actor);
-  }
-
   /** Generates the FAP number on demand (the application is created without one). */
   @Post('applications/:id/fap-number')
   async generateFapNumber(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {

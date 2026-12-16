@@ -508,24 +508,18 @@ export function NewApplicationModal({
     }
   }, [preselectedCustomerId]);
 
+  // Only users who may edit applications can be PIC Marketing (the server refuses anyone else); a creator who may not
+  // edit applications is not offered and picks another PIC.
   useEffect(() => {
     api('/marketing-pics')
       .then((data: any) => {
         if (Array.isArray(data)) {
-          const list = [...data];
-          if (sessionUser && currentUserId && !list.some((u: any) => u.id === currentUserId)) {
-            list.unshift({
-              id: currentUserId,
-              username: sessionUser.username,
-              fullName: sessionUser.name,
-              departmentName: sessionUser.role || 'Current User',
-            });
-          }
-          setMarketingPics(list);
+          setMarketingPics(data);
+          setMktPicId(prev => (prev !== '' && !data.some((u: any) => u.id === prev) ? '' : prev));
         }
       })
       .catch(() => undefined);
-  }, [sessionUser, currentUserId]);
+  }, [currentUserId]);
 
   useEffect(() => {
     if (currentUserId) setMktPicId(prev => (prev === '' ? currentUserId : prev));
