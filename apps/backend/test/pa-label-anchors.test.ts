@@ -60,3 +60,22 @@ test('a change inside one word is not lost (a rate 10 printed as 10.5)', () => {
   assert.equal(lender.matched, false);
   assert.match(lender.newValue, /10\.5/);
 });
+
+// "No. :" of the title block is the printed label of the Pre-analysis number (2026-12-16): the reader keeps it as the anchor "no"
+const withNo = [{n: 'no', start: 0, p: 1}, ...read.anchors];
+
+test('the number on the sheet is the Pre-analysis number row also when the system has none', () => {
+  const blank = paDocumentSections({...form, preAnalysisNo: ''}, names);
+  const rows = computePaRows(blank, alignDocument(blank, read.tokens, read.sections, undefined, withNo));
+  const no = rows.find(r => r.field === 'preAnalysisNo')!;
+  assert.equal(no.label, 'Pre-analysis number');
+  assert.equal(no.oldValue, '');
+  assert.equal(no.newValue, read.tokens[0].t);
+  assert.ok(!rows.some(r => r.field.startsWith('extra-') && r.field.endsWith('@preAnalysisNo')));
+});
+
+test('the anchor of the number changes nothing when the system has the number', () => {
+  const rows = computePaRows(sections, alignDocument(sections, read.tokens, read.sections, undefined, withNo));
+  assert.deepEqual(Object.fromEntries(rows.filter(r => !r.matched).map(r => [r.field, status(r)])), EXPECTED);
+  assert.equal(rows.find(r => r.field === 'preAnalysisNo')!.matched, true);
+});

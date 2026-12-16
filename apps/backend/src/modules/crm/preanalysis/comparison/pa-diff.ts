@@ -5,7 +5,7 @@
  * The limits are constants of this file only (plan 2026-12-04, PA-D9: provisional, they can change without a redesign).
  */
 import {PA_SIGN_OFF_LABEL, paSignatoryExtraLabel} from '@liugong/shared';
-import type {DocSection, DocPiece} from './pa-doc-fields';
+import {strayLabelTexts, type DocSection, type DocPiece} from './pa-doc-fields';
 import type {DocumentAlignment} from './align-document';
 import {isSpeck, letters, onlyHeaderWords, type PieceResult} from './letter-diff';
 import {ocrCompare, slipEqual, withoutThinWords} from './ocr-equal';
@@ -263,7 +263,7 @@ export type PaRowOptions = {/** the document was read by OCR (a scan or a photo)
 export function computePaRows(sections: DocSection[], alignment: DocumentAlignment, options: PaRowOptions = {}): PaRow[] {
   const ocr = !!options.ocr;
   // a printed label that the reader did not recognise as one (a photo that splits "RECOMMENDATION:") is not text of the document
-  const labelTexts = new Set(sections.flatMap(s => s.pieces).filter(p => p.printedLabel).map(p => letters(p.text)));
+  const labelTexts = strayLabelTexts(sections);
   // the printed label right in front of a piece (letters only)
   const labelBefore = new Map<string, string>();
   for (const section of sections)

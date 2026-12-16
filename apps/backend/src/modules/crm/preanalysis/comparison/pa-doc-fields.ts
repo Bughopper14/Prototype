@@ -12,6 +12,7 @@
 import {projectStartText} from '@liugong/shared';
 import {htmlToPlain, str} from '../../../../core/domain/normalize';
 import {PA_SECTION_NAMES} from '@liugong/shared';
+import {letters} from './letter-diff';
 
 export type DocKind = 'text' | 'rich' | 'number' | 'date' | 'tick' | 'fixed' | 'image';
 export type DocPiece = {
@@ -169,6 +170,14 @@ function entityReview(form: Form, idx: number, entities: SlikEntity[]) {
   };
 }
 
+/**
+ * The letters of the printed labels: a text that is only a label (one the reader did not recognise, a photo that splits "RECOMMENDATION:") is
+ * never part of a value. "No." of the title block is left out: a lone "No" on the sheet is an answer (a tick), not that label.
+ */
+export function strayLabelTexts(sections: DocSection[]): Set<string> {
+  return new Set(sections.flatMap(s => s.pieces).filter(p => p.printedLabel && p.key !== 'preAnalysisNo:label').map(p => letters(p.text)));
+}
+
 /** Section titles of the printed sheet, from the one list in @liugong/shared. */
 export const SECTION_TITLES: Record<string, string> = Object.fromEntries(PA_SECTION_NAMES.map(s => [s.id, s.title]));
 
@@ -182,8 +191,9 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   };
   const sentence = {sentence: true};
 
-  // 1. general information (the title block and "No. :" come before it)
-  add('1', 'preAnalysisNo', 'Pre-analysis number', 'text', str(form.preAnalysisNo));
+  // 1. general information (the title block comes before it). "No. :" is the printed label of the number, so the number on a signed sheet is the
+  // Pre-analysis number row also when the system has none yet (user, 2026-12-16)
+  row('1', 'preAnalysisNo', 'Pre-analysis number', 'text', str(form.preAnalysisNo), 'No. :');
   row('1', 'customerProjectName', 'Customer / Project', 'text', str(form.customerProjectName), 'Customer / Project');
   row('1', 'taxId', 'Tax ID (NPWP)', 'text', str(form.taxId), 'Tax ID (NPWP)');
   row('1', 'fapNumber', 'FAP No', 'text', str(form.fapNumber), 'FAP No');

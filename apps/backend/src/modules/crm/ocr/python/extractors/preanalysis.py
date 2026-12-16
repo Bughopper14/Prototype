@@ -883,6 +883,11 @@ def clean(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                         c.text = m.group(1)
                         if c.words:
                             c.words = [w for w in c.words if norm(w[0]) not in ("no", "")] if False else c.words[1:] if norm(c.words[0][0]) == "no" else c.words
+                        # "No. :" is the printed label of the Pre-analysis number: kept as an anchor, so the number is that field also when the
+                        # system has none (2026-12-16); alone in its cell it is a label unit of its own
+                        c.label = norm("No.")
+                        if not norm(c.text):
+                            c.drop = "label"
     sections: List[Dict[str, Any]] = []
     # the left column: where the labels start (from the labels that are read with certainty)
     xs = []

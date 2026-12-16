@@ -8,7 +8,7 @@
  * all of it as its reading (nothing there can be "extra text" of another field); a list (projects, SLIK, milestones) is aligned line by line inside
  * its own part. A label the reader did not find joins its part with the part before it.
  */
-import type {DocPiece, DocSection} from './pa-doc-fields';
+import {strayLabelTexts, type DocPiece, type DocSection} from './pa-doc-fields';
 import {alignLetters, isSpeck, letters, newBudget, onlyHeaderWords, type AlignBudget, type Extra, type ObsToken, type PieceResult} from './letter-diff';
 import {ENTITY_LINE, SIGN_OFF_LINE, slikEntityParts} from './pa-diff';
 
@@ -455,7 +455,7 @@ export function alignDocument(expected: DocSection[], tokens: ObsToken[], readSe
   const extras: Extra[] = [];
   const merged: string[] = [];
   // a printed label that the reader did not recognise as one (a photo that splits "RECOMMENDATION:") is never part of a value
-  const labelTexts = new Set(expected.flatMap(s => s.pieces).filter(p => p.printedLabel).map(p => letters(p.text)));
+  const labelTexts = strayLabelTexts(expected);
 
   /**
    * Aligns the pieces of one part with the words from `from` to `to`. `bounded`: the part starts at a label the reader found (or at the printed
