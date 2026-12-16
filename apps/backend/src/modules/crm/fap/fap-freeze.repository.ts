@@ -560,7 +560,6 @@ export class FapFreezeRepository {
           rt: s.rt,
           rw: s.rw,
           address: s.address,
-          source_deed_number: s.source_deed_number,
         });
     }
   }

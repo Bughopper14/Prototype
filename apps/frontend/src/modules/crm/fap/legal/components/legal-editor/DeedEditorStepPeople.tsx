@@ -48,8 +48,7 @@ function splitNameParts(raw: string) {
 }
 
 export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) => void}) {
-  const {editing, setEditing, editorLocked, safeUUID, activeAmendmentDeed, primaryEstablishmentDeed} =
-    useLegalEditorContext();
+  const {editing, setEditing, editorLocked, safeUUID} = useLegalEditorContext();
   // what the shares may and must add up to comes from the rules on Share percentage (Master Data > Business Rules)
   const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
   // how many stakeholders this deed needs (Business Rules, by deed type)
@@ -57,15 +56,6 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
   if (!editing) return null;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
-  const copiedFromNumber =
-    editing.type === 'amendment'
-      ? String(
-          editing.copiedFromDeedNumber ||
-            (editing.isNew
-              ? activeAmendmentDeed?.deedNumber || primaryEstablishmentDeed?.deedNumber || ''
-              : ''),
-        ).trim()
-      : '';
 
   const updatePerson = (idx: number, patch: Record<string, any>) => {
     setEditing((prev: any) => {
@@ -117,12 +107,6 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
 
   return (
     <div className="deed-editor-step">
-      {copiedFromNumber && (
-        <div className="deed-info-callout" role="note">
-          <strong>Copied from the current deed (No. {copiedFromNumber})</strong>
-          <span>Change only what this amendment changes.</span>
-        </div>
-      )}
       <div className="deed-people-title">Who owns and manages the company in this deed?</div>
 
       <div className="deed-people-table-wrap">

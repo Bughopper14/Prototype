@@ -1144,7 +1144,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_fap_legal_stakeholders` (
   `rt` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `rw` varchar(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `address` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  `source_deed_number` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_frz_stk_freeze` (`fap_freeze_id`),
   KEY `idx_frz_stk_deed` (`frozen_deed_id`),

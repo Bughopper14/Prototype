@@ -226,19 +226,12 @@ export function useLegalEditor({
     if (disabled || application.fapStageApproved) return;
     const hasEstablishment = deeds.some(x => x.type === 'establishment');
     const nextType = hasEstablishment ? 'amendment' : 'establishment';
-    const sourceDeed = hasEstablishment ? activeAmendmentDeed || primaryEstablishmentDeed || deeds[0] || null : null;
-    const rawSourceRows = sourceDeed?.stakeholders || stakeholders || [];
-    const copiedStakeholders = hasEstablishment
-      ? rawSourceRows.map((r: any) => ({...stakeholderEditorValues(r), id: safeUUID()}))
-      : [];
     setFormError('');
     setEditing({
       id: safeUUID(),
       type: nextType,
       isNew: true,
       initialStep: 1,
-      copiedFromDeedNumber:
-        hasEstablishment && copiedStakeholders.length > 0 ? String(sourceDeed?.deedNumber || '').trim() : '',
       createdAt: new Date().toISOString(),
       remarkCategoryIds: nextType === 'establishment' && establishmentDeedCat ? [establishmentDeedCat.id] : [],
       remarkCategoryId: nextType === 'establishment' && establishmentDeedCat ? establishmentDeedCat.id : '',
@@ -334,7 +327,6 @@ export function useLegalEditor({
     delete saved.isNew;
     delete saved.initialStep;
     delete saved.fixAndSend;
-    delete saved.copiedFromDeedNumber;
 
     const matchesDraft = (x: any) => x.id === deedDraft.id || x.id === deedId;
     const updatedDeeds = deeds.some(matchesDraft)
@@ -366,7 +358,6 @@ export function useLegalEditor({
                     ...structuredClone(currentDeed),
                     initialStep: deedDraft.initialStep,
                     fixAndSend: deedDraft.fixAndSend,
-                    copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
                     stakeholders: Array.isArray(currentDeed.stakeholders)
                       ? currentDeed.stakeholders.map(stakeholderEditorValues)
                       : preparedPeople,
@@ -375,7 +366,6 @@ export function useLegalEditor({
                     ...saved,
                     initialStep: deedDraft.initialStep,
                     fixAndSend: deedDraft.fixAndSend,
-                    copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
                     stakeholders: preparedPeople,
                   },
             );
@@ -394,7 +384,6 @@ export function useLegalEditor({
           ...saved,
           initialStep: deedDraft.initialStep,
           fixAndSend: deedDraft.fixAndSend,
-          copiedFromDeedNumber: deedDraft.copiedFromDeedNumber,
           stakeholders: preparedPeople,
         });
       }
