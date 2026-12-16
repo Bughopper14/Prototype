@@ -39,16 +39,15 @@ export function PurposeAssetsSection() {
     >
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          display: 'flex',
+          flexDirection: 'column',
           gap: '16px',
-          alignItems: 'start',
         }}
       >
-        {/* Left: Tujuan Pembiayaan / Financing Purpose */}
+        {/* Top: Tujuan Pembiayaan / Financing Purpose */}
         <FinancingPurposeColumn />
 
-        {/* Right: List Fixed Assets Table */}
+        {/* Bottom: List Fixed Assets Table */}
         <FixedAssetsTable />
       </div>
     </AccordionSection>

@@ -5,10 +5,10 @@ import {DeedEditorStepPersonDetail} from '@/modules/crm/fap/legal/components/leg
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {date} from '@/shared/lib/format';
-import {useMinRows, useTotalLimits} from '@/shared/master-data';
+import {useTotalLimits} from '@/shared/master-data';
 import {FORM_SECTION, SHARE_FIELD} from '@liugong/shared';
 import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
-import {Check, ChevronRight, Send, X} from 'lucide-react';
+import {Check, ChevronRight, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
@@ -24,7 +24,6 @@ export function DeedEditorModal() {
     editorLocked,
     validateDeedStep1,
     saveDeed,
-    saveAndSendDeed,
     saveEditingStakeholder,
     isDuplicateDeedNumber,
     safeUUID,
@@ -86,9 +85,7 @@ export function DeedEditorModal() {
     }
   }, [editing, editorLocked, safeUUID, setEditing]);
 
-  const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
-  // how many stakeholders this deed needs (Business Rules, by deed type)
-  const minPeople = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS)(editing?.type);
+  const {max: maxTotal} = useTotalLimits(SHARE_FIELD);
   if (!editing) return null;
 
   const isExisting = deeds.some((x: any) => x.id === editing.id);
@@ -117,7 +114,6 @@ export function DeedEditorModal() {
   // over the "at most" total: the server refuses the save. Fewer people or shares that do not add up yet can be saved; only sending
   // the deed for approval needs them (user decision 2026-12-11)
   const isOverTotal = maxTotal !== null && totalShares > maxTotal + 0.005;
-  const isComplete = people.length >= minPeople && !isOverTotal && (exactTotal === null || Math.abs(totalShares - exactTotal) < 0.01);
 
   const goStep2 = () => {
     if (!validateDeedStep1()) return;
@@ -172,15 +168,6 @@ export function DeedEditorModal() {
     setSaving(true);
     try {
       await saveDeed();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveAndSendClick = async () => {
-    setSaving(true);
-    try {
-      await saveAndSendDeed();
     } finally {
       setSaving(false);
     }
@@ -260,7 +247,7 @@ export function DeedEditorModal() {
               <strong>{rejectInfo.headline}</strong>
               {rejectInfo.remarks && <p className="deed-rejected-reason">&ldquo;{rejectInfo.remarks}&rdquo;</p>}
               <span>
-                {rejectInfo.at ? `${date(rejectInfo.at)}. ` : ''}Update the deed details or stakeholders, then send again.
+                {rejectInfo.at ? `${date(rejectInfo.at)}. ` : ''}Update the deed details or stakeholders, save, then submit again.
               </span>
             </div>
           )}
@@ -317,8 +304,8 @@ export function DeedEditorModal() {
           <footer className="deed-drawer-foot">
             <div className="deed-editor-foot-row">
               <div>
-                {step === 2 && !editorLocked && (isOverTotal || (isFixMode && !isComplete)) && (
-                  <span className="deed-shares-fix-hint">{isOverTotal ? 'Fix the total to save' : 'Complete the people and shares to send'}</span>
+                {step === 2 && !editorLocked && isOverTotal && (
+                  <span className="deed-shares-fix-hint">Fix the total to save</span>
                 )}
               </div>
               <div className="deed-drawer-foot-buttons">
@@ -327,7 +314,7 @@ export function DeedEditorModal() {
                     <button type="button" className="r1-btn-outline" disabled={saving} onClick={() => setEditing(null)}>
                       {editorLocked ? 'Close' : 'Cancel'}
                     </button>
-                    {isFixMode && isComplete && !isDuplicateDeedNumber ? (
+                    {isFixMode && !isDuplicateDeedNumber ? (
                       <>
                         <button type="button" className="r1-btn-outline" disabled={saving} onClick={goStep2}>
                           People on this deed
@@ -337,10 +324,9 @@ export function DeedEditorModal() {
                           type="button"
                           className="r1-btn-navy"
                           disabled={saving}
-                          onClick={handleSaveAndSendClick}
+                          onClick={handleSaveDeedClick}
                         >
-                          <Send size={13} />
-                          {saving ? 'Sending...' : 'Send again'}
+                          {saving ? 'Saving...' : 'Save deed'}
                         </button>
                       </>
                     ) : (
@@ -366,17 +352,10 @@ export function DeedEditorModal() {
                       <button
                         type="button"
                         className="r1-btn-navy"
-                        disabled={isOverTotal || (isFixMode && !isComplete) || isDuplicateDeedNumber || saving}
-                        onClick={isFixMode ? handleSaveAndSendClick : handleSaveDeedClick}
+                        disabled={isOverTotal || isDuplicateDeedNumber || saving}
+                        onClick={handleSaveDeedClick}
                       >
-                        <Send size={13} />
-                        {saving
-                          ? isFixMode
-                            ? 'Sending...'
-                            : 'Saving...'
-                          : isFixMode
-                            ? 'Send again'
-                            : 'Save deed'}
+                        {saving ? 'Saving...' : 'Save deed'}
                       </button>
                     )}
                   </>

@@ -5,6 +5,14 @@ import {useMemo} from 'react';
 import {resolveMasterItem, sortedMasterEntries} from '../catalog/entries';
 import {useMasterData} from '../catalog/store';
 
+const MAX_VISIBLE_OPTIONS: Record<string, number> = {
+  postalCode: 3,
+  city: 5,
+  cityRegency: 5,
+  district: 5,
+  village: 5,
+};
+
 export function MasterSelect({
   fieldKey,
   dataField,
@@ -56,7 +64,7 @@ export function MasterSelect({
       disabled={disabled}
       value={selectedValue}
       options={options}
-      maxVisibleOptions={fieldKey === 'postalCode' ? 3 : undefined}
+      maxVisibleOptions={MAX_VISIBLE_OPTIONS[fieldKey]}
       onFocus={onFocus}
       onChange={onChange}
     />

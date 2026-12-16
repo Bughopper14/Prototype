@@ -27,6 +27,8 @@ type Props = {
   trailing?: ReactNode;
   /** Hide the workflow status pill when the surrounding row already displays a Status column. */
   hideStatusPill?: boolean;
+  /** Optional custom label for the submit/resubmit button. */
+  submitLabel?: string;
   /** The person who may decide gets ONE "Review & decide" button that opens this (the deed review dialog, which holds Approve and Reject). */
   onOpenApproval: () => void;
   /** When given, "Request approval" first asks this (the confirm dialog of the screen), which calls the function it receives to really send. */
@@ -43,7 +45,7 @@ const stateOf = (steps: Step[]) =>
         ? 'APPROVED'
         : 'OPEN';
 
-export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, onOpenApproval, confirmSubmit, onError}: Props) {
+export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill = false, submitLabel, onOpenApproval, confirmSubmit, onError}: Props) {
   const {a: application, user, onChange, notify} = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -135,7 +137,7 @@ export function ApprovalSlot({scope, code, subjectId, trailing, hideStatusPill =
           title={unsaved ? 'The deed is being stored' : undefined}
           onClick={() => (confirmSubmit ? confirmSubmit(submit) : submit())}
         >
-          {state === 'REJECTED' || state === 'REOPENED' ? 'Resubmit for approval' : 'Request approval'}
+          {submitLabel ?? (state === 'REJECTED' || state === 'REOPENED' ? 'Resubmit for approval' : 'Request approval')}
         </button>
       )}
       {actable.length > 0 && (
