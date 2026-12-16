@@ -139,6 +139,22 @@ export function ChecklistRowItem({
               ? `${totalSteps} approval${totalSteps > 1 ? 's' : ''} after submit`
               : 'Sent with the stage submit';
 
+  // why it was rejected: the remarks stored on the document, else those of the rejecting level (its own approval or the one it waits for), as plain text
+  const rejectionRemarks = isRejected
+    ? String(
+        row.check?.approvalRemarks ||
+          [...steps, ...(approval?.waitingSteps || [])]
+            .filter((s: any) => s.status === 'REJECTED' && !s.reopened)
+            .flatMap((s: any) => s.decisions || [])
+            .find((d: any) => d.decision === 'REJECTED' && d.remarks)?.remarks ||
+          '',
+      )
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
+
   // inherited from a parent: only flagged when the parent is approved but a newer file is not covered by it
   const unapprovedCount =
     totalSteps > 0 && (!approval?.inheritedFrom || approval?.again)
@@ -245,6 +261,15 @@ export function ChecklistRowItem({
           {statusTitle}
         </div>
         <div className="doc-chk-status-sub">{statusSub}</div>
+        {rejectionRemarks && (
+          <div
+            className="doc-chk-status-sub"
+            title={rejectionRemarks}
+            style={{color: '#b91c1c', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden'}}
+          >
+            Remarks: {rejectionRemarks}
+          </div>
+        )}
       </td>
 
       {/* 4. ACTIONS */}

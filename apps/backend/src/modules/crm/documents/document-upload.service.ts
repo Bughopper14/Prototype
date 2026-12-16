@@ -11,6 +11,7 @@ import {DEED_DOCUMENT, NPWP_COMPANY_KIND, PA_DOCUMENT} from '../applications/con
 import {submittedFiles} from '../applications/workflow/file-approval';
 import {FapComparisonService} from '../fap/fap-comparison.service';
 import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
+import {PreAnalysisService} from '../preanalysis/pre-analysis.service';
 import {userId} from '../../../core/db/user-id';
 import {validateUploadedDocumentFile} from './document-file-validation';
 import {allowedUploadTypes} from './upload-file-types';
@@ -32,6 +33,7 @@ export class DocumentUploadService {
     private readonly storage: StorageService,
     private readonly paComparisons: PaComparisonService,
     private readonly signed: SignedDocumentFreeze,
+    private readonly preAnalysis: PreAnalysisService,
   ) {}
 
   /** The result of `work` when it comes within 6 seconds, else `fallback`; a failure of `work` also gives `fallback`. The timer is cleared, so none stays alive. */
@@ -162,6 +164,9 @@ export class DocumentUploadService {
       row = await this.documents.checklistRow(this.db.pool, id, String(req.body.checklistId || req.body.documentCode || ''));
       await this.assertAllowed(id, current, row, code, checklistCode);
     }
+    // a signed Pre-analysis is frozen against the form: a form never opened yet is made now from the application, as its first open does,
+    // so the file is not out of date the moment the form is opened
+    if (checklistCode === PA_DOCUMENT) await this.preAnalysis.ensureForm(id, req.actor, current);
 
     // ONE copy, under the folder of the application, named <JENIS>_<application number>_<NNN>; the name the user uploaded is kept in the database only, never shown.
     const storedExt = validated.extension;

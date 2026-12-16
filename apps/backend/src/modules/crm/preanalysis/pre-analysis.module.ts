@@ -14,6 +14,6 @@ import {PreAnalysisService} from './pre-analysis.service';
   imports: [ApplicationsModule, OcrModule],
   controllers: [PreAnalysisController, PaComparisonController],
   providers: [PreAnalysisService, PreAnalysisRepository, FormFileChecklist, PaComparisonService, PaBackfillService],
-  exports: [PaComparisonService, PaBackfillService, FormFileChecklist],
+  exports: [PaComparisonService, PaBackfillService, FormFileChecklist, PreAnalysisService],
 })
 export class PreAnalysisModule {}

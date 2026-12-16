@@ -67,20 +67,31 @@ export class PreAnalysisService {
     const app: any = await this.applications.detailOr404(id, actor);
     let stored = await this.repo.load(id);
     if (!stored) {
-      // The form starts without a Pre-Analysis number; it is made on request (generateNumber).
-      try {
-        await this.repo.save(id, toWrite(createBlankPreAnalysisData(await this.withNames(app))), by(actor), null, true);
-      } catch (e: any) {
-        // another request opened the form for the first time at the same moment and made it: use that one
-        if (e?.errno !== 1062) throw e;
-      }
-      stored = (await this.repo.load(id))!;
+      stored = await this.ensureForm(id, actor, app);
     } else {
       // The company name that was still empty when the form was created follows the application (without counting as the user's own save).
       const company = app.customer?.companyName || app.companyName;
       if (company && !stored.data.customerProjectName && (await this.repo.fillCustomerName(id, company))) stored = (await this.repo.load(id))!;
     }
     return {data: await this.withFiles(stored), version: stored.version, locked: !!stored.locked};
+  }
+
+  /**
+   * The stored form, made from the application the first time it is needed: when the form is first opened, and before a signed Pre-analysis is
+   * stored (that file is frozen against the form, so it must be the form the screen will show, not an empty one). `app` is the application detail.
+   */
+  async ensureForm(id: string, actor: Actor, app?: any): Promise<StoredPreAnalysis> {
+    const existing = await this.repo.load(id);
+    if (existing) return existing;
+    const detail = app ?? (await this.applications.detailOr404(id, actor));
+    // The form starts without a Pre-Analysis number; it is made on request (generateNumber).
+    try {
+      await this.repo.save(id, toWrite(createBlankPreAnalysisData(await this.withNames(detail))), by(actor), null, true);
+    } catch (e: any) {
+      // another request made the form at the same moment: use that one
+      if (e?.errno !== 1062) throw e;
+    }
+    return (await this.repo.load(id))!;
   }
 
   /** The application with the names the form shows (area, PIC position) instead of the ids / codes it stores. */

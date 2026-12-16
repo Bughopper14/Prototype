@@ -62,6 +62,14 @@ export function PaDiffActions() {
     (section ? ['NONE', 'REJECTED', 'REOPENED'].includes(state) : plain ? !plain.submitted : ['NOT_STARTED', 'REJECTED'].includes(approvalStatus));
   const rejectedStep = state === 'REJECTED' ? round?.steps?.find((s: any) => s.status === 'REJECTED' && !s.reopened) : null;
   const rejectionDecision = rejectedStep?.decisions?.find((d: any) => d.decision === 'REJECTED');
+  // mode 3: the approval is the one of the document in the checklist, so its rejection is that document's (who, when and why, like the section's)
+  const checklistMode = !section && !plain;
+  const checklistRejection = checklistMode
+    ? (checklistApproval?.steps || [])
+        .filter((s: any) => s.status === 'REJECTED' && !s.reopened)
+        .flatMap((s: any) => s.decisions || [])
+        .find((d: any) => d.decision === 'REJECTED')
+    : null;
   const reasons: RejectionReason[] = !rejected
     ? []
     : section
@@ -70,7 +78,16 @@ export function PaDiffActions() {
         : rejectionDecision
           ? [{key: rejectionDecision.decidedAt, title: `Rejected by ${rejectionDecision.by}`, remarks: rejectionDecision.remarks, on: rejectionDecision.decidedAt}]
           : [{key: 'rejected', title: 'Rejected', remarks: null, on: null}]
-      : [{key: 'rejected', title: 'Rejected', remarks: preDoc?.approvalRemarks, on: null}];
+      : checklistRejection
+        ? [
+            {
+              key: checklistRejection.decidedAt || 'rejected',
+              title: `Rejected by ${checklistRejection.by}`,
+              remarks: checklistRejection.remarks ?? preDoc?.approvalRemarks,
+              on: checklistRejection.decidedAt,
+            },
+          ]
+        : [{key: 'rejected', title: 'Rejected', remarks: preDoc?.approvalRemarks, on: null}];
 
   // the approver sees the way to the Approvals tab, the same as on the FAP: the comparison section's round, else the round of the document itself
   const documentRound: any = (a.approval?.current || []).find((c: any) => c.scope === 'DOCUMENT' && c.documentCode === preDoc?.documentCode);
@@ -86,6 +103,8 @@ export function PaDiffActions() {
           {title}
         </div>
         <div className="doc-chk-status-sub">{detail}</div>
+        {/* the workflow approves the document itself, not this comparison: the same approval as its row in the Document Checklist */}
+        {checklistMode && steps.length > 0 && <div className="doc-chk-status-sub">Connected to Document Checklist approval</div>}
       </div>
       <div className="fap-submit-bar-actions">
         {!reviewLocked && canEditComparison && (
