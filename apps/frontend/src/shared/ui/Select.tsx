@@ -109,7 +109,16 @@ export function Select({
         <ChevronDown size={16} aria-hidden />
       </button>
       {open && (
-        <div className={`ui-select-list${up ? ' is-up' : ''}`} id={listId} role="listbox" ref={list} style={{maxHeight: room}}>
+        <div
+          className={`ui-select-list${up ? ' is-up' : ''}`}
+          id={listId}
+          role="listbox"
+          ref={list}
+          style={{maxHeight: room}}
+          // a press on an option keeps the focus on the button: inside a dialog the focus would move to the dialog box,
+          // the focusin check above would close the list and the click would never reach the option
+          onMouseDown={e => e.preventDefault()}
+        >
           {options.map((o, i) => (
             <Fragment key={o.value}>
               {o.group && o.group !== options[i - 1]?.group && options.some(x => x.group !== o.group) && (
