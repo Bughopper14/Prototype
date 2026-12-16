@@ -1,6 +1,7 @@
 /** The side panel of one stage, in tabs: its details (name, order, department, form), the required fields, the documents and the approval. */
 export type StageTab = 'details' | 'fields' | 'documents' | 'approval';
-import {Search, Trash2, X} from 'lucide-react';
+import {ALWAYS_REQUIRED_FIELDS, ALWAYS_REQUIRED_TIP} from '@liugong/shared';
+import {Lock, Search, Trash2, X} from 'lucide-react';
 import {departmentLabel} from '@/shared/lib/departments';
 import {useMemo, useState, Fragment} from 'react';
 import type {Catalog, Definition, Stage} from '../api';
@@ -49,10 +50,14 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
     return [...map.entries()];
   }, [catalog, form]);
 
+  // a field the application can never be saved without is always required: its box is ticked and cannot be taken off (the save stores it too)
+  const isAlwaysRequired = (code: string) => ALWAYS_REQUIRED_FIELDS.has(code);
   const isMandatory = (section: string, code: string) =>
+    isAlwaysRequired(code) ||
     !!def.fields.find(f => f.stageKey === stage.key && f.formCode === form && f.section === section && f.code === code)?.mandatory;
 
   function setMandatory(section: string, codes: string[], value: boolean) {
+    codes = codes.filter(c => !isAlwaysRequired(c));
     let fields = def.fields.filter(f => !(f.stageKey === stage.key && f.formCode === form && f.section === section && codes.includes(f.code)));
     if (value) fields = [...fields, ...codes.map(code => ({stageKey: stage.key, formCode: form, section, code, mandatory: true}))];
     setDef({...def, fields});
@@ -255,14 +260,16 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                               {part.title && <div className="wf-sub">{part.title}</div>}
                               {part.afterGroup && <div className="wf-sub-rule" />}
                               {part.fields.map(f => (
-                                <label key={f.code} className={`wf-field ${isMandatory(section, f.code) ? 'on' : ''} ${f.enforceable ? '' : 'off'}`} title={f.enforceable ? undefined : 'The system cannot check this field yet'}>
+                                <label key={f.code} className={`wf-field ${isMandatory(section, f.code) ? 'on' : ''} ${f.enforceable ? '' : 'off'} ${isAlwaysRequired(f.code) ? 'always' : ''}`}
+                                  title={isAlwaysRequired(f.code) ? ALWAYS_REQUIRED_TIP : f.enforceable ? undefined : 'The system cannot check this field yet'}>
                                   <input name={`mandatory-${section}-${f.code}`}
                                     type="checkbox"
-                                    disabled={locked || !f.enforceable}
+                                    disabled={locked || !f.enforceable || isAlwaysRequired(f.code)}
                                     checked={isMandatory(section, f.code)}
                                     onChange={e => setMandatory(section, [f.code], e.target.checked)}
                                   />
                                   <span>{part.title ? f.label.slice(part.title.length + SUB.length) : f.label}</span>
+                                  {isAlwaysRequired(f.code) && <Lock size={11} className="wf-field-always" aria-label="Always required" />}
                                 </label>
                               ))}
                             </Fragment>

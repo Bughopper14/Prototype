@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
-import {OTHER_DOCUMENT_CODE} from '@liugong/shared';
+import {ALWAYS_REQUIRED_FIELDS, OTHER_DOCUMENT_CODE} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {WorkflowFreezeRepository} from './workflow-freeze.repository';
@@ -362,7 +362,15 @@ export class WorkflowsService {
     // a required field is a row that points at the master field (the master is the only list of fields)
     const [masterFields] = await conn.query<any[]>(`SELECT f.form_code,s.name AS section_name,f.code FROM ${CRM.masterFormFields} f JOIN ${CRM.masterFormSections} s ON s.code=f.section_code`);
     const master = new Map(masterFields.map(m => [m.code as string, m]));
-    for (const f of def.fields) {
+    // a field that is always required is stored required for every stage that shows its form, whether the editor sent it or not
+    const fields = def.fields.map(f => (ALWAYS_REQUIRED_FIELDS.has(f.code) ? {...f, mandatory: true} : f));
+    for (const s of def.stages)
+      for (const code of ALWAYS_REQUIRED_FIELDS) {
+        const m = master.get(code);
+        if (m && s.formCode === m.form_code && !fields.some(f => f.stageKey === s.key && f.code === code))
+          fields.push({stageKey: s.key, formCode: m.form_code, section: m.section_name, code, mandatory: true});
+      }
+    for (const f of fields) {
       // the code of a field is unique (section + field); the form and section sent with it have to be the ones of that field
       const known = master.get(f.code);
       ensure(known && known.form_code === f.formCode && known.section_name === f.section, `Field ${f.section} / ${f.code} does not exist in the ${f.formCode} form`, 422);

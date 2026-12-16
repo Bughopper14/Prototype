@@ -769,6 +769,12 @@ export function passesTotal(rules: {operatorCode: string; value: string}[], tota
 export const SHARE_FIELD = 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE';
 /** The company name of the debtor: its rules are also checked where a new application starts (before there is a form). */
 export const COMPANY_NAME_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME';
+/**
+ * Fields an application can never be saved without (the New Application screen, the backend and a NOT NULL column refuse an empty one):
+ * every workflow keeps them required and the workflow editor shows their box ticked and locked.
+ */
+export const ALWAYS_REQUIRED_FIELDS: ReadonlySet<string> = new Set([COMPANY_NAME_FIELD]);
+export const ALWAYS_REQUIRED_TIP = 'Always required: an application cannot be saved without it';
 /** The NIB and NPWP of the debtor: their rules are also checked where a new customer is made, and in the NIB scan dialog. */
 export const NIB_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB';
 export const NPWP_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NPWP';

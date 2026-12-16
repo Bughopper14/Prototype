@@ -841,6 +841,9 @@ svg.up { transform: rotate(180deg); }
 .wf-panel label.wf-field.on { background: transparent; font-weight: 500; color: #0f172a; }
 .wf-field.off { opacity: .5; cursor: not-allowed; }
 .wf-field input, .wf-all input { width: 16px; height: 16px; accent-color: #002060; flex: none; border-radius: 4px; }
+/* a field that is always required: ticked, locked, a small lock after the label */
+.wf-panel label.wf-field.always { cursor: not-allowed; }
+.wf-field-always { flex: none; margin-left: -4px; color: #6b7280; }
 
 .wf-docs-tab { display: grid; gap: 16px; align-content: start; }
 .wf-docs-tab.is-empty { min-height: calc(100vh - 180px); align-content: stretch; }
