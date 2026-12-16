@@ -81,7 +81,8 @@ export function SignatoryNameFields({sig, idx}: {sig: SignatoryItem; idx: number
         />
         <FieldRuleNote code={positionCode} value={sig.position || ''} valueOf={paRowValueOf(sig)} />
       </div>
-      <div>
+      {/* the whole row under name and position, not only its left half (user, 2026-12-16) */}
+      <div style={{gridColumn: '1 / -1'}}>
         <label
           style={{
             fontSize: '0.72rem',
