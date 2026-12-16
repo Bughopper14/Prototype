@@ -1,10 +1,14 @@
 import {label} from '@liugong/shared';
-import {formatKtpDisplay, initialsOf} from './detail-helpers';
+import {useState} from 'react';
+import {appDisplayNo, initialsOf} from './detail-helpers';
 import {formatShortDate} from '@/modules/crm/customers/lib/customer-format';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
+import {personCanSign, personIds, personKindLine, personName, personValue, rupiah, sharePct} from './contact-fields';
+import {ContactDrawer} from './ContactDrawer';
 
-/** The Contacts tab of the customer page: the owners and board from the latest deed, and the company contact (PIC). */
+/** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contact (PIC). */
 export function ContactsTab({
+  master,
   ownersAndBoard,
   primaryContactInfo,
   loadingDocs,
@@ -12,6 +16,7 @@ export function ContactsTab({
   canOpenLegal,
   onOpenApplication,
 }: {
+  master: any;
   ownersAndBoard: any;
   primaryContactInfo: any;
   loadingDocs: boolean;
@@ -19,42 +24,51 @@ export function ContactsTab({
   canOpenLegal: boolean;
   onOpenApplication: (id: string, tab?: number) => void;
 }) {
+  const [openPerson, setOpenPerson] = useState<any>(null);
+  const app = ownersAndBoard.app;
+  const appNo = app ? appDisplayNo(app, ownersAndBoard.detail) : '';
+  const appDate = app ? app.application_date || app.created_at || app.createdAt : null;
+  const sourceLine = appNo ? `from ${appNo}${appDate ? ` (${formatShortDate(appDate)})` : ''}` : '';
+  // the application on its Stakeholders tab, or Legal when only that may be opened
+  const openTab = canOpenStakeholders ? 1 : canOpenLegal ? 5 : undefined;
+  const openApp = app ? () => onOpenApplication(app.application_number || app.id, openTab) : undefined;
+  const people: any[] = ownersAndBoard.stakeholders;
+  const deeds: any[] = [...(ownersAndBoard.detail?.legal?.deeds || [])].sort((x, y) =>
+    String(y.deedDate || '').localeCompare(String(x.deedDate || '')),
+  );
+
   return (
       <div className="cdv-contacts-stack">
         {/* Card 1: Owners & board */}
         <div className="cdv-card cdv-contacts-card">
           <div className="cdv-contacts-head">
             <div>
-              <h3 className="cdv-card-title">Owners &amp; board</h3>
+              <h3 className="cdv-card-title">
+                Owners &amp; board
+                {people.length > 0 && (
+                  <span className="cdv-count-pill">
+                    {people.length} {people.length === 1 ? 'person' : 'people'}
+                  </span>
+                )}
+              </h3>
               <p className="cdv-contacts-sub">
                 {ownersAndBoard.deed
-                  ? `From ${ownersAndBoard.deed.type === 'amendment' ? 'Amendment' : 'Establishment'} deed${
-                      ownersAndBoard.deed.deedNumber ? ` ${deedNoLabel(ownersAndBoard.deed.deedNumber)}` : ''
-                    }${
-                      ownersAndBoard.deed.deedDate ? ` (${formatShortDate(ownersAndBoard.deed.deedDate)})` : ''
-                    }${
-                      ownersAndBoard.isApprovedByLegal ? ', the latest deed approved by Legal' : ''
-                    }. Same data as the Stakeholders tab of each application.`
+                  ? `From application ${appNo}${appDate ? ` (${formatShortDate(appDate)})` : ''}, ${
+                      ownersAndBoard.deed.type === 'amendment' ? 'amendment' : 'establishment'
+                    } deed${ownersAndBoard.deed.deedNumber ? ` ${deedNoLabel(ownersAndBoard.deed.deedNumber)}` : ''}${
+                      ownersAndBoard.deed.deedDate ? ` of ${formatShortDate(ownersAndBoard.deed.deedDate)}` : ''
+                    }${ownersAndBoard.isApprovedByLegal ? ', the latest deed approved by Legal' : ''}. Same data as the Stakeholders tab of that application.`
                   : 'Same data as the Stakeholders tab of each application.'}
               </p>
             </div>
-            {ownersAndBoard.app && (
-              <button
-                type="button"
-                className="cdv-link-btn"
-                onClick={() =>
-                  onOpenApplication(
-                    ownersAndBoard.app.application_number || ownersAndBoard.app.id,
-                    canOpenStakeholders ? 1 : canOpenLegal ? 5 : undefined,
-                  )
-                }
-              >
+            {openApp && (
+              <button type="button" className="cdv-link-btn" onClick={openApp}>
                 Open in application ›
               </button>
             )}
           </div>
 
-          {ownersAndBoard.stakeholders.length > 0 ? (
+          {people.length > 0 ? (
             <div className="cust-table-wrap">
               <table className="cdv-owners-table">
                 <thead>
@@ -62,50 +76,72 @@ export function ContactsTab({
                     <th>Name</th>
                     <th>Position</th>
                     <th>Can sign</th>
-                    <th>ID (KTP)</th>
+                    <th>ID</th>
                     <th>Shares</th>
+                    <th>Capital</th>
+                    <th aria-label="Open" />
                   </tr>
                 </thead>
                 <tbody>
-                  {ownersAndBoard.stakeholders.map((s: any, idx: number) => {
-                    const fullName =
-                      [s.firstName, s.middleName, s.lastName].filter(Boolean).join(' ') || s.name || '—';
-                    const posRaw = s.positions || s.designation || s.stakeholderType || '';
-                    const posLabel = posRaw ? label(posRaw) : '—';
-                    const canSign =
-                      String(s.signatory || '').toUpperCase() === 'YES' ||
-                      s.signatory === true ||
-                      String(s.representativeType || '').toUpperCase().includes('SIGN');
-                    const sharePct =
-                      s.sharePercentage !== null && s.sharePercentage !== undefined
-                        ? Number(s.sharePercentage)
-                        : null;
-                    const safePct = sharePct !== null && !isNaN(sharePct) ? Math.max(0, Math.min(100, sharePct)) : 0;
-
+                  {people.map((s: any, idx: number) => {
+                    const fullName = personName(s);
+                    const designation = personValue(s, 'designation', master);
+                    const position = personValue(s, 'positions', master);
+                    const canSign = personCanSign(s);
+                    const pct = sharePct(s);
+                    const safePct = pct === null ? 0 : Math.max(0, Math.min(100, pct));
+                    const deposited = rupiah(s.depositedCapital);
+                    const primary = rupiah(s.primaryCapital);
                     return (
-                      <tr key={s.id || idx}>
+                      <tr key={s.id || idx} className="cdv-owner-row" onClick={() => setOpenPerson(s)}>
                         <td>
                           <div className="cdv-owner-name-cell">
                             <span className="cdv-owner-avatar">{initialsOf(fullName)}</span>
-                            <span className="cdv-owner-name">{fullName}</span>
+                            <div>
+                              <div className="cdv-owner-name">{fullName}</div>
+                              <div className="cdv-owner-sub">{personKindLine(s, master)}</div>
+                            </div>
                           </div>
                         </td>
-                        <td>{posLabel}</td>
                         <td>
-                          <span className={canSign ? 'cdv-sign-yes' : 'cdv-sign-no'}>
-                            {canSign ? 'Yes' : 'No'}
-                          </span>
+                          <div>{designation || position || (s.positions ? label(s.positions) : '—')}</div>
+                          {designation && position && <div className="cdv-owner-sub">{position}</div>}
                         </td>
-                        <td className="cust-mono">{formatKtpDisplay(s.idNumber)}</td>
+                        <td>
+                          <span className={canSign ? 'cdv-sign-yes' : 'cdv-sign-no'}>{canSign ? 'Yes' : 'No'}</span>
+                        </td>
+                        <td className="cust-mono">
+                          {personIds(s).length
+                            ? personIds(s).map((id, i) => (
+                                <div key={id.label} className={i ? 'cdv-owner-sub' : undefined}>
+                                  {id.label} {id.value}
+                                </div>
+                              ))
+                            : '—'}
+                        </td>
                         <td className="cdv-shares-td">
                           <div className="cdv-shares-cell">
-                            <span className="cdv-shares-pct">
-                              {sharePct !== null && !isNaN(sharePct) ? `${sharePct}%` : '0%'}
-                            </span>
+                            <span className="cdv-shares-pct">{pct === null ? '0%' : `${pct}%`}</span>
                             <div className="cdv-shares-track">
                               <div className="cdv-shares-fill" style={{width: `${safePct}%`}} />
                             </div>
                           </div>
+                        </td>
+                        <td>
+                          <div>{deposited || primary || '—'}</div>
+                          {(deposited || primary) && <div className="cdv-owner-sub">{deposited ? 'Deposited capital' : 'Primary capital'}</div>}
+                        </td>
+                        <td className="cdv-owner-open">
+                          <button
+                            type="button"
+                            className="cdv-btn-outline"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setOpenPerson(s);
+                            }}
+                          >
+                            View
+                          </button>
                         </td>
                       </tr>
                     );
@@ -158,6 +194,18 @@ export function ContactsTab({
             </div>
           )}
         </div>
+
+        {openPerson && (
+          <ContactDrawer
+            person={openPerson}
+            deeds={deeds}
+            master={master}
+            sourceLine={sourceLine}
+            appNo={appNo}
+            onOpenApplication={openApp}
+            onClose={() => setOpenPerson(null)}
+          />
+        )}
       </div>
   );
 }

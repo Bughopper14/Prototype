@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import './CustomerDetailView.css';
-import {ActivityTab} from './customer-detail/ActivityTab';
+import {ActivityPage} from '@/modules/crm/shell/components/lazy';
 import {ContactsTab} from './customer-detail/ContactsTab';
 import {getAppAmount, initialsOf, statusMeta, StageStepIcon, appDisplayNo, buildStageItems, buildStageSummaryLine, buildFinancingSummaryLine, docRowStatusMeta} from './customer-detail/detail-helpers';
 import {formatFullRp, money} from '@/shared/lib/format';
@@ -393,120 +393,14 @@ export function CustomerDetailView({
     return null;
   }, [apps, detailsByAppId]);
 
-  /* ----- Activity Tab: Merged & Grouped by Date ----- */
-  const groupedActivities = useMemo(() => {
+  /* ----- Activity Tab: the activity of every application of this customer, shown with the Activity component of an application ----- */
+  const customerActivities = useMemo(() => {
     const appIdSet = new Set(apps.map(a => a.id));
-    const appById = new Map(apps.map(a => [a.id, a]));
-
-    type TimelineItem = {
-      id: string;
-      ts: number;
-      title: string;
-      subtitle: string;
-      timeStr: string;
-      dateKey: string;
-      kind: 'approved' | 'rejected' | 'upload' | 'plus';
-    };
-
-    const rawItems: TimelineItem[] = [];
-    const seenIds = new Set<string>();
-
-    const toDateKey = (d: Date) =>
-      `${d.getDate()} ${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getMonth()]} ${d.getFullYear()}`;
-    const toTimeStr = (d: Date) =>
-      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-
-    const classifyKind = (actionType: string, title: string): TimelineItem['kind'] => {
-      const upper = `${actionType} ${title}`.toUpperCase();
-      if (upper.includes('REJECT') || upper.includes('RETURN')) return 'rejected';
-      if (upper.includes('APPROV') || upper.includes('VERIF')) return 'approved';
-      if (upper.includes('UPLOAD') || upper.includes('SCAN') || upper.includes('FILE')) return 'upload';
-      return 'plus';
-    };
-
-    const allFetchedActs: SystemActivity[] = [
-      ...Object.values(appActivitiesMap).flat(),
-      ...activities.filter(act => appIdSet.has(act.applicationId)),
-    ];
-
-    for (const act of allFetchedActs) {
-      if (!act?.id || seenIds.has(act.id)) continue;
-      seenIds.add(act.id);
-      const d = new Date(act.timestamp);
-      if (isNaN(d.getTime())) continue;
-      const a = appById.get(act.applicationId);
-      const dispNo = a ? appDisplayNo(a, detailsByAppId[a.id]) : act.applicationNumber || '';
-      const subParts: string[] = [];
-      if (act.actionBy) subParts.push(`by ${act.actionBy}`);
-      if (dispNo && !String(act.title || '').includes(dispNo)) subParts.push(dispNo);
-      if (act.details && subParts.length < 2) {
-        const cleanDetail = String(act.details).replace(/\s+/g, ' ').trim();
-        if (cleanDetail && cleanDetail.length <= 90) subParts.push(cleanDetail);
-      }
-
-      rawItems.push({
-        id: act.id,
-        ts: d.getTime(),
-        title: act.title || act.actionType || 'Activity',
-        subtitle: subParts.join(', ') || act.section || '',
-        timeStr: toTimeStr(d),
-        dateKey: toDateKey(d),
-        kind: classifyKind(act.actionType || '', act.title || ''),
-      });
-    }
-
-    // Fallback to approvalLogs + application creation events when activity feed has no rows
-    if (rawItems.length === 0) {
-      for (const a of apps) {
-        const det = detailsByAppId[a.id];
-        const dispNo = appDisplayNo(a, det);
-        for (const log of det?.approvalLogs || []) {
-          const d = new Date(log.actionTimestamp);
-          if (isNaN(d.getTime())) continue;
-          const actUpper = String(log.action || '').toUpperCase();
-          rawItems.push({
-            id: `ap-${a.id}-${log.id}`,
-            ts: d.getTime(),
-            title: `${dispNo} ${actUpper === 'APPROVED' ? 'approved' : actUpper === 'REJECTED' ? 'rejected' : log.action}`,
-            subtitle: [log.step, log.actionBy ? `by ${log.actionBy}` : ''].filter(Boolean).join(', '),
-            timeStr: toTimeStr(d),
-            dateKey: toDateKey(d),
-            kind: actUpper === 'REJECTED' ? 'rejected' : 'approved',
-          });
-        }
-        const cRaw = a.created_at || a.createdAt || a.application_date;
-        if (cRaw) {
-          const d = new Date(cRaw);
-          if (!isNaN(d.getTime())) {
-            rawItems.push({
-              id: `create-${a.id}`,
-              ts: d.getTime(),
-              title: `Application ${dispNo} created`,
-              subtitle: det?.createdBy
-                ? `by ${det.createdBy}`
-                : `Branch ${a.branch_code ? branchName(master, a.branch_code) : customer.branch}`,
-              timeStr: toTimeStr(d),
-              dateKey: toDateKey(d),
-              kind: 'plus',
-            });
-          }
-        }
-      }
-    }
-
-    rawItems.sort((x, y) => y.ts - x.ts);
-
-    const groups: {dateKey: string; items: TimelineItem[]}[] = [];
-    for (const item of rawItems) {
-      const last = groups[groups.length - 1];
-      if (last && last.dateKey === item.dateKey) {
-        last.items.push(item);
-      } else {
-        groups.push({dateKey: item.dateKey, items: [item]});
-      }
-    }
-    return groups;
-  }, [apps, appActivitiesMap, activities, detailsByAppId, customer.branch, master]);
+    const seen = new Set<string>();
+    return [...Object.values(appActivitiesMap).flat(), ...activities.filter(act => appIdSet.has(act.applicationId))]
+      .filter(act => act?.id && !seen.has(act.id) && seen.add(act.id) && !isNaN(new Date(act.timestamp).getTime()))
+      .sort((x, y) => new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime());
+  }, [apps, appActivitiesMap, activities]);
 
   const segClass = segmentBadgeClass(customer.typeLabel);
   const subtitleParts = [
@@ -1202,13 +1096,16 @@ export function CustomerDetailView({
         </div>
       )}
 
-      {subTab === 'contacts' && <ContactsTab ownersAndBoard={ownersAndBoard} primaryContactInfo={primaryContactInfo} loadingDocs={loadingDocs}
+      {subTab === 'contacts' && <ContactsTab master={master} ownersAndBoard={ownersAndBoard} primaryContactInfo={primaryContactInfo} loadingDocs={loadingDocs}
           canOpenStakeholders={canOpenStakeholders}
           canOpenLegal={canOpenLegal}
           onOpenApplication={onOpenApplication}
         />}
 
-      {subTab === 'activity' && <ActivityTab groupedActivities={groupedActivities} />}
+      {/* the Activity component of an application, with its filters, also by application (user, 2026-12-16) */}
+      {subTab === 'activity' && (
+        <ActivityPage activities={customerActivities} onOpen={onOpenApplication} showApplication title="Activity" emptyMessage="No activity recorded for this customer yet." />
+      )}
 
       {inspectViewer && (
         <DocumentInspectModal
