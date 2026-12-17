@@ -1,5 +1,5 @@
 import {PA_DOCUMENT} from '../constants';
-import {customerFields, DEED_FILE_FIELD, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import {customerFields, DEED_FILE_FIELD, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, termsColumnHas, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -76,13 +76,16 @@ const stakeholdersOf = (d: any): any[] =>
 /** The financing proposal (financingProposal of the detail): one section per card of the screen. */
 const proposalOf = (d: any) => d.financingProposal || {};
 const proposalGroup = (group: string): Section => ({target: 'FAP_FORM', read: (d, key) => [{item: null, value: proposalOf(d)[group]?.[key]}]});
-/** Terms & Conditions: only the terms of the financing method chosen on the form are checked (the other methods are not on screen). */
+/**
+ * Terms & Conditions: only the terms of the financing method chosen on the form are checked (the other methods are not on screen), and only
+ * the fields that method has (Down Payment is Installment Financing only, Security Deposit is not there).
+ */
 const TERMS: Section = {
   target: 'FAP_FORM',
   read: (d, key) => {
     const fp = proposalOf(d);
     const group = resolveFinancingMethodGroup(fp.facilityProposed?.financingMethod || d.proposal?.financingMethod || '');
-    return group ? [{item: null, value: fp[group]?.[key]}] : [];
+    return group && termsColumnHas(group, key) ? [{item: null, value: fp[group]?.[key]}] : [];
   },
 };
 /** Document Requirements: a tick per master document item, saved under the document code (the field's own part of its code). */

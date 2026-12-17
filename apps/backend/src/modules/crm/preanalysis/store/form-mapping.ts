@@ -250,13 +250,10 @@ export function toWrite(data: Json): PaWrite {
       .filter(Boolean)
       .map((option: string) => ({option, remarks: richText(data.investmentPlanRemarks?.[option])})),
     groups,
-    // an entry needs a name; a date of birth without a name is refused (it would belong to nobody)
+    // a UBO without a name is kept as typed: whether the name must be filled is the workflow's rule (UBO-NAME), checked when the stage is submitted
     ubos: (Array.isArray(data.uboInfo) ? data.uboInfo : [])
       .filter((u: Json) => u && anyFilled({a: u.name, b: u.dateOfBirth}))
-      .map((u: Json) => {
-        if (str(u.name).trim() === '') throw new Problem(422, 'UBO: enter the name of every UBO.', [{field: 'uboInfo', detail: 'UBO: enter the name of every UBO.'}]);
-        return {name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth')};
-      }),
+      .map((u: Json) => ({name: str(u.name).trim().slice(0, 200), dateOfBirth: toDate(u.dateOfBirth, 'UBO date of birth')})),
     milestones: (Array.isArray(data.milestones) ? data.milestones : [])
       .filter((m: Json) => m && anyFilled({a: m.year, b: m.milestone}))
       .map((m: Json, i: number) => ({year: toYear(m.year, `Milestone Year (row ${i + 1})`), milestone: text(m.milestone)})),
