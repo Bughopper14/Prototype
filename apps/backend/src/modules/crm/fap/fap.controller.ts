@@ -3,6 +3,9 @@ import {Problem, ensure} from '../../../core/domain';
 import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../core/http/api-request';
 import {ApplicationsService} from '../applications/applications.service';
 import {requireAuthority} from '../../users/auth/session';
+import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
+import {footerDateNote} from '../activity/print-note';
+import {APPLICATION_VIEW_AUTHORITIES} from '../applications/application-visibility';
 import {FapComparisonService} from './fap-comparison.service';
 import {FapFreezeRepository} from './fap-freeze.repository';
 import {pdfPasswordOf} from '../documents/pdf-password';
@@ -47,6 +50,24 @@ export class FapController {
     const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true, pdfPasswordOf(req.body));
     ensure(comparison, 'No FAP document has been uploaded yet', 400);
     return {success: true, comparison};
+  }
+
+  /** The FAP form is printed: an entry of the Activity tab. Everyone who can see the application can print it. */
+  @Post('applications/:id/fap-print')
+  async print(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
+    const app: any = await this.applications.detailOr404(req.params.id, req.actor);
+    await recordActivity(
+      {
+        applicationId: req.params.id,
+        ...ACTIVITY_ITEM.form,
+        actionType: 'PRINT',
+        title: `FAP ${app.fapNumber || ''}`.trim() + ' printed',
+        details: footerDateNote(req.body?.footerDate),
+      },
+      req.actor!,
+    );
+    return {success: true};
   }
 
   /** Every FAP freeze of the application (crm_frozen_fap_*), newest first. */

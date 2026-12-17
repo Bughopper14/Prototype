@@ -1,6 +1,17 @@
 /** Printing the official FAP sheet: the Ctrl+P hotkey and the print button (which saves first). */
 import {useEffect} from 'react';
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {printFapDocument} from '@/modules/crm/fap/lib/print';
+import {api} from '@/shared/lib/api';
+import {getPrintDateIso, isCustomPrintDate} from '@/shared/lib/print-date';
+
+/** Who printed the FAP form and when, for the Activity tab. The print goes on when it cannot be recorded. */
+function logFapPrint(applicationId?: string) {
+  if (!applicationId || applicationId === 'new') return;
+  api(`/applications/${applicationId}/fap-print`, 'POST', isCustomPrintDate() ? {footerDate: getPrintDateIso()} : {})
+    .then(() => window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT)))
+    .catch(e => console.error('The FAP print could not be recorded:', e));
+}
 
 export function usePrintFap({
   a,
@@ -22,12 +33,13 @@ export function usePrintFap({
     const handlePrintHotkey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && (tab === 0 || tab === 6)) {
         e.preventDefault();
+        if (tab === 0) logFapPrint(a?.id);
         printFapDocument(a?.fapNumber || draft?.fapNumber, 'system');
       }
     };
     window.addEventListener('keydown', handlePrintHotkey);
     return () => window.removeEventListener('keydown', handlePrintHotkey);
-  }, [tab, a?.fapNumber, draft?.fapNumber]);
+  }, [tab, a?.id, a?.fapNumber, draft?.fapNumber]);
 
   const handlePrintFap = async () => {
     if (draft.isNew) {
@@ -37,6 +49,8 @@ export function usePrintFap({
     setBusy(true);
     try {
       await save();
+      // before the dialog: print() waits until it is closed
+      logFapPrint(a.id);
       printFapDocument(a.fapNumber || draft.fapNumber);
     } catch (err: any) {
       console.error('Auto-save before print error:', err);
