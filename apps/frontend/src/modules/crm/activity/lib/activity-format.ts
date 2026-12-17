@@ -1,5 +1,5 @@
 /** Labels, colours and times of the audit trail, and the search of the notifications. */
-import {ArrowUpRight, FolderCheck, Pencil, ShieldCheck, Sparkles, type LucideIcon, ScanLine, XCircle} from 'lucide-react';
+import {ArrowUpRight, FolderCheck, Pencil, Printer, ShieldCheck, Sparkles, type LucideIcon, ScanLine, XCircle} from 'lucide-react';
 
 export interface ActionBadge {
   bg: string;
@@ -27,6 +27,8 @@ export const getActionBadge = (type: string): ActionBadge => {
       return {bg: '#f3e8ff', text: '#7e22ce', icon: ScanLine, label: 'OCR scan'};
     case 'VERIFY':
       return {bg: '#ccfbf1', text: '#0f766e', icon: FolderCheck, label: 'Verified'};
+    case 'PRINT':
+      return {bg: '#e2e8f0', text: '#334155', icon: Printer, label: 'Printed'};
     default:
       return {bg: '#fef3c7', text: '#b45309', icon: Pencil, label: 'Updated'};
   }

@@ -26,7 +26,7 @@ export interface SystemActivity {
   stage?: string | null;
   stageName?: string | null;
   stageOrder?: number | null;
-  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT' | 'OCR_SCAN';
+  actionType: 'CREATE' | 'UPDATE' | 'APPROVE' | 'SUBMIT' | 'VERIFY' | 'LOCK' | 'REJECT' | 'OCR_SCAN' | 'PRINT';
   title: string;
   details: string;
   changes?: ActivityChangeItem[];

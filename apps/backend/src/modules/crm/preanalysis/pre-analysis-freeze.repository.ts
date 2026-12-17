@@ -51,6 +51,14 @@ export class PreAnalysisFreezeRepository {
     );
   }
 
+  /** At a print the same boxes get the day of the print, unless the form was submitted meanwhile (it has its dates then). */
+  async fillSignatureDatesOfOpenForm(applicationId: string, by: number | null) {
+    await this.db.transaction(async conn => {
+      const [rows] = await conn.query<any[]>(`SELECT is_preanalysis_form_locked AS locked FROM ${CRM.preanalysisForms} WHERE application_id=? FOR UPDATE`, [applicationId]);
+      if (rows[0] && !rows[0].locked) await this.fillSignatureDates(conn, applicationId, by);
+    });
+  }
+
   /**
    * Freezes the form inside the caller's transaction. A Pre-Analysis that was never opened has no rows: the freeze then records the moment only.
    * `signedFileId` is the signed document the freeze belongs to (the one just uploaded for an UPLOADED freeze); without it the current signed file

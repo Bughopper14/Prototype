@@ -21,13 +21,16 @@ import {detectValidUploadType} from '../documents/document-file-validation';
 import {allowedUploadTypes} from '../documents/upload-file-types';
 import {MAX_UPLOAD_BYTES} from '../../../core/upload-limit';
 import type {Actor} from '../../users/auth/session';
+import {PreAnalysisFreezeRepository} from './pre-analysis-freeze.repository';
 import {PreAnalysisRepository, type StoredPreAnalysis} from './pre-analysis.repository';
 import {createBlankPreAnalysisData} from './store/defaults';
 import {toWrite, type PaWrite} from './store/form-mapping';
 import {generatePreAnalysisNo} from './store/numbering';
 import {userId} from '../../../core/db/user-id';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
-import {paDocumentSections} from './comparison/pa-doc-fields';
+import {footerDateNote} from '../activity/print-note';
+import {paDocumentSections, signatureDate} from './comparison/pa-doc-fields';
+import {SIGNATORY_DATE} from './comparison/pa-ocr.repository';
 
 /** A value the form has not filled in yet. */
 const missing = (v: unknown) => !v || String(v).trim() === '';
@@ -51,6 +54,21 @@ const FILE_FIELDS: FileField[] = [
   {key: 'qaDocumentFile', column: 'qa_document_path', jenis: 'PREANALYSIS_QA'},
 ];
 
+/**
+ * A print can fix a signature date while the form is open on another screen, which still has that box empty. An empty date therefore never erases
+ * a stored one, unless the user emptied the box (Reset to Today, `dateCleared`).
+ */
+function keepStoredDates(sent: unknown, stored: any[] | undefined) {
+  if (!Array.isArray(sent) || !stored?.length) return sent;
+  const name = (s: any) => String(s?.name ?? '').trim().toLowerCase();
+  const left = [...stored];
+  return sent.map(s => {
+    const at = left.findIndex(x => name(x) === name(s) && String(x.role ?? '').trim() === String(s?.role ?? '').trim());
+    const [was] = at < 0 ? [] : left.splice(at, 1);
+    return s && !s.signatureDate && !s.dateCleared && was?.signatureDate ? {...s, signatureDate: was.signatureDate} : s;
+  });
+}
+
 /** Loading and saving the Pre-Analysis of an application. */
 @Injectable()
 export class PreAnalysisService {
@@ -60,6 +78,7 @@ export class PreAnalysisService {
     private readonly repo: PreAnalysisRepository,
     private readonly storage: StorageService,
     private readonly checklist: FormFileChecklist,
+    private readonly freezes: PreAnalysisFreezeRepository,
   ) {}
 
   /** The stored form with its files as data URLs; the first time it is opened it is created from the application. */
@@ -182,6 +201,8 @@ export class PreAnalysisService {
     if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
 
+    data.signatories = keepStoredDates(data.signatories, stored?.data.signatories);
+
     // business rules: only values changed by this save are checked (a stored value stays valid)
     await this.applications.assertBusinessRules({preAnalysis: stored?.data ?? {}}, {preAnalysis: {...(stored?.data ?? {}), ...data}}, 'PRE_ANALYSIS');
     const write = toWrite(data);
@@ -224,28 +245,13 @@ export class PreAnalysisService {
    */
   private async recordChanges(id: string, app: any, before: any, after: any, actor: Actor) {
     try {
-      const fields = (form: any) =>
-        new Map(
-          paDocumentSections(form || {}).flatMap(s =>
-            s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed').map(p => [p.key, {label: p.label, section: s.title, text: p.text.trim()}] as const),
-          ),
-        );
-      const old = fields(before);
-      const now = fields(after);
-      const changes = [...new Set([...old.keys(), ...now.keys()])].flatMap(key => {
-        const o = old.get(key)?.text ?? '';
-        const n = now.get(key)?.text ?? '';
-        if (o === n) return [];
-        const f = (now.get(key) ?? old.get(key))!;
-        return [{section: ACTIVITY_ITEM.preAnalysis.section, subSection: f.section, field: key, label: f.label, oldValue: o || '(empty)', newValue: n || '(empty)'}];
-      });
+      const changes = this.changedFields(before, after);
       if (!changes.length) return;
-      const stageCode = ((app?.workflow?.stages || []) as any[]).find(st => screenOfForm(st.formCode) === 'PRE_ANALYSIS')?.code ?? null;
       const short = (v: string) => (v.length > 80 ? `${v.slice(0, 80)}...` : v);
       await recordActivity(
         {
           applicationId: id,
-          stageCode,
+          stageCode: this.stageCodeOf(app),
           ...ACTIVITY_ITEM.preAnalysis,
           actionType: 'UPDATE',
           title: `${ACTIVITY_ITEM.preAnalysis.section} saved: ${changes.length} ${changes.length === 1 ? 'field' : 'fields'} changed`,
@@ -257,6 +263,60 @@ export class PreAnalysisService {
     } catch (e) {
       console.error('Activity log failed:', (e as Error).message);
     }
+  }
+
+  private changedFields(before: any, after: any) {
+    const fields = (form: any) =>
+      new Map(
+        paDocumentSections(form || {}).flatMap(s =>
+          s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed').map(p => [p.key, {label: p.label, section: s.title, text: p.text.trim()}] as const),
+        ),
+      );
+    const old = fields(before);
+    const now = fields(after);
+    return [...new Set([...old.keys(), ...now.keys()])].flatMap(key => {
+      const o = old.get(key)?.text ?? '';
+      const n = now.get(key)?.text ?? '';
+      if (o === n) return [];
+      const f = (now.get(key) ?? old.get(key))!;
+      return [{section: ACTIVITY_ITEM.preAnalysis.section, subSection: f.section, field: key, label: f.label, oldValue: o || '(empty)', newValue: n || '(empty)'}];
+    });
+  }
+
+  private stageCodeOf(app: any): string | null {
+    return ((app?.workflow?.stages || []) as any[]).find(st => screenOfForm(st.formCode) === 'PRE_ANALYSIS')?.code ?? null;
+  }
+
+  /**
+   * The form is being printed: a signatory box without a chosen date gets today and keeps it, so the system says what the paper says. Every print
+   * is an entry of the Activity tab, with the dates on the paper. `footerDate` is the date in the footer when the user changed it. The browser
+   * does not say whether the print dialog was cancelled, so the entry is of the Print button. Returns the signatories as they are stored now.
+   */
+  async print(id: string, actor: Actor, footerDate?: unknown): Promise<{signatories: any[]}> {
+    const app: any = await this.applications.detailOr404(id, actor);
+    const before = await this.ensureForm(id, actor, app);
+    await this.freezes.fillSignatureDatesOfOpenForm(id, by(actor));
+    const after = (await this.repo.load(id))!;
+    const day = (iso: unknown) => signatureDate(iso).replace(/\s/g, '');
+    const signatories = (after.data.signatories || []) as any[];
+    const dates = signatories.filter(s => s.signatureDate).map(s => `${s.name || s.position} ${day(s.signatureDate)}`);
+    const changes = this.changedFields(before.data, after.data).filter(c => SIGNATORY_DATE.test(c.field));
+    await recordActivity(
+      {
+        applicationId: id,
+        stageCode: this.stageCodeOf(app),
+        ...ACTIVITY_ITEM.preAnalysis,
+        actionType: 'PRINT',
+        title: `Pre-Analysis ${after.data.preAnalysisNo || ''}`.trim() + ' printed',
+        details: [
+          dates.length ? `Signature dates: ${dates.join(', ')}` : '',
+          footerDateNote(footerDate),
+        ].filter(Boolean).join('; '),
+        changes: changes.length ? changes : undefined,
+      },
+      actor,
+    );
+    return {signatories};
   }
 
   /**

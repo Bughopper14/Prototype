@@ -21,7 +21,7 @@ export function usePreAnalysisState(props: PreAnalysisFormProps) {
   const signatories = useSignatories(view, sync, form);
   const slik = useSlikReviews(form, sync);
   const actions = usePreviewActions(signatories, view, sync);
-  const print = usePreAnalysisPrint(form);
+  const print = usePreAnalysisPrint(props, form, persistence);
 
   return {
     props,

@@ -146,8 +146,10 @@ export interface SignatoryItem {
   role: string;
   name: string;
   position: string;
-  /** The date of this box (YYYY-MM-DD); empty = not chosen: the box shows today, a freeze writes the day of the freeze (user, 2026-12-16). */
+  /** The date of this box (YYYY-MM-DD); empty = not chosen: the box shows today until the first print fixes the day (user, 2026-12-17). */
   signatureDate?: string;
+  /** The user emptied the date (Reset to Today): only then a save erases the stored date. Not stored. */
+  dateCleared?: boolean;
 }
 
 export interface PreAnalysisFormProps {

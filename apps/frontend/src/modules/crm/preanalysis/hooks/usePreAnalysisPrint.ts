@@ -1,7 +1,15 @@
-/** Prints the document through a hidden frame. */
-import {getPrintFooterDate} from '@/shared/lib/print-date';
-import {getSessionUserName} from '@/shared/lib/session';
+/** Prints the document through a hidden frame. The print saves the form first; the server then fixes the signature dates that were not chosen and logs the print. */
+import {useState} from 'react';
+import {flushSync} from 'react-dom';
+import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
+import {api} from '@/shared/lib/api';
+import {hasAnyAuthority} from '@/shared/lib/auth';
+import {getPrintDateIso, getPrintFooterDate, isCustomPrintDate} from '@/shared/lib/print-date';
+import {getSessionUserName, useSession} from '@/shared/lib/session';
+import {withStoredDates} from '@/modules/crm/preanalysis/lib/defaults';
+import type {PreAnalysisFormProps} from '@/modules/crm/preanalysis/lib/types';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
+import type {usePreAnalysisPersistence} from '@/modules/crm/preanalysis/hooks/usePreAnalysisPersistence';
 
 /** The width of the document on screen (DigitalTwinDocument) and of an A4 page, in CSS pixels. */
 const DOCUMENT_WIDTH_PX = 840;
@@ -14,8 +22,52 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch] || ch);
 }
 
-export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
-  const handlePrint = () => {
+/** Who may save the form (the PUT of pre-analysis.controller.ts asks for one of these). */
+const EDIT_AUTHORITIES = ['CRM_FINANCING-UNIT_EDIT', 'CRM_FINANCIAL_EDIT', 'CRM_WORKFLOW_START-REVIEW'];
+
+export function usePreAnalysisPrint(
+  props: PreAnalysisFormProps,
+  {data, setData}: PreAnalysisDataState,
+  {saveData, isLoaded, saving, locked}: ReturnType<typeof usePreAnalysisPersistence>,
+) {
+  const user = useSession();
+  const [printing, setPrinting] = useState(false);
+
+  /**
+   * A signatory box without a chosen date gets the day of the first print and keeps it, so the system says what the signed paper says; until then
+   * the box follows today (user, 2026-12-17). The form is saved before it is printed, as the FAP is; someone who cannot edit the form prints it
+   * as it is stored, and the dates are fixed all the same. A submitted form has its dates already.
+   */
+  const handlePrint = async () => {
+    if (props.isNew) {
+      props.notify?.('Please save the new application before printing the Pre-Analysis.');
+      return;
+    }
+    if (saving || printing) return;
+    if (!isLoaded()) {
+      props.notify?.('The Pre-Analysis is not loaded yet. Try again in a moment.');
+      return;
+    }
+    setPrinting(true);
+    try {
+      if (!locked && hasAnyAuthority(user, ...EDIT_AUTHORITIES) && !(await saveData())) {
+        props.notify?.('The Pre-Analysis was not printed because it could not be saved.');
+        return;
+      }
+      const res = await api(`/applications/${props.applicationId}/pre-analysis-print`, 'POST', isCustomPrintDate() ? {footerDate: getPrintDateIso()} : {});
+      // on the document before it is copied into the print frame
+      flushSync(() => setData(prev => (prev.signatories?.length ? {...prev, signatories: withStoredDates(prev.signatories, res?.signatories)} : prev)));
+      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
+    } catch (e: any) {
+      props.notify?.(`The Pre-Analysis was not printed: ${e?.message || 'the print could not be recorded.'}`);
+      return;
+    } finally {
+      setPrinting(false);
+    }
+    printDocument();
+  };
+
+  const printDocument = () => {
     const docElement = document.getElementById('preana-digital-twin-doc');
     if (!docElement) {
       window.print();
@@ -128,6 +180,6 @@ export function usePreAnalysisPrint({data}: PreAnalysisDataState) {
     );
   };
 
-  return {handlePrint};
+  return {handlePrint, printing};
 }
 
