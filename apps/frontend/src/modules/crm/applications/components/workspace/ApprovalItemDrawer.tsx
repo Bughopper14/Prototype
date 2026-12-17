@@ -551,7 +551,7 @@ export function ApprovalItemDrawer({
             <div className="r1-eyebrow" style={{marginBottom: 10}}>
               APPLICATION
             </div>
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 20px'}}>
+            <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '12px 20px'}}>
               <div>
                 <div style={{fontSize: 11.5, color: '#64748b'}}>Company</div>
                 <div style={{fontSize: 13, fontWeight: 700, color: '#0f172a', marginTop: 2}}>

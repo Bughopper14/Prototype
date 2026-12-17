@@ -78,7 +78,7 @@ export function CustomerTab() {
                   title={sideBySide ? 'Close Side-by-side' : 'Open Side-by-side Live FAP'}
                 >
                   <Columns size={14} />
-                  {sideBySide ? 'Side-by-side Live FAP (Active)' : 'Open Side-by-side FAP'}
+                  {sideBySide ? 'Side-by-side Live' : 'Open Side-by-side'}
                 </button>
               </div>
             </div>

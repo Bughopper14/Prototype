@@ -28,6 +28,8 @@
   overflow-x: hidden !important;
   padding-right: 12px !important;
   box-sizing: border-box !important;
+  container-type: inline-size;
+  container-name: form-pane;
 }
 
 .fap-detail-preview-col {
@@ -462,4 +464,64 @@ label.field-active-sync .field-label {
   background: #002060;
   color: #ffffff;
   border-color: #002060;
+}
+
+/* Container-responsive form pane: collapse multi-column form grids when the left split pane is narrow */
+.fap-detail-form-col input,
+.fap-detail-form-col select,
+.fap-detail-form-col textarea {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.fap-detail-form-col label,
+.fap-detail-form-col .field-label,
+.fap-detail-form-col .fap-accordion-title,
+.fap-detail-form-col .fap-field-rule-note {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.fap-detail-form-col .fap-accordion-card,
+.fap-detail-form-col .fap-accordion-body {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@container form-pane (max-width: 520px) {
+  .formgrid,
+  .form-body .formgrid,
+  .deed-editor-fields-2col .formgrid,
+  .deed-drawer-person-form .formgrid,
+  .intake-system-fields {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+}
+
+@container form-pane (max-width: 440px) {
+  .fap-fin-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+  }
+  .fap-fin-row-input-wrap {
+    width: 100% !important;
+    align-items: stretch !important;
+  }
+  .fap-fin-row-input-wrap .input-field {
+    width: 100% !important;
+  }
+}
+
+.pre-analysis-full-width .fap-detail-form-col {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  overflow-y: visible !important;
+  padding-right: 0 !important;
 }

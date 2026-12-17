@@ -335,14 +335,14 @@ test('format of the whole text: valid email, valid website', () => {
   assert.equal(passesRule(email, ''), true); // empty: the mandatory rules decide
   for (const ok of ['asdfsadf.co.id', 'www.company.com', 'https://company.com/about', 'http://company.id']) assert.equal(passesRule(site, ok), true, ok);
   for (const bad of ['asdf', 'company .com', 'ftp://company.com', 'company.c1']) assert.equal(passesRule(site, bad), false, bad);
-  assert.equal(ruleMessage(email), 'Must be a valid email (e.g. name@company.com)');
-  assert.equal(ruleMessage(site), 'Must be a valid website (e.g. https://company.com or www.company.com)');
+  assert.equal(ruleMessage(email), 'Must be a valid Email');
+  assert.equal(ruleMessage(site), 'Must be a valid website');
   assert.equal(describeRule(site), 'Valid website: no spaces, http:// or https:// only, domain characters, a dot in the domain, an ending of 2 or more letters');
   assert.equal(businessRuleError('TEXT', 'VALID_EMAIL', ''), '');
   assert.match(businessRuleError('NUMBER', 'VALID_WEBSITE', ''), /cannot be used on number/);
   // without the rule a field takes any text: the format is not checked in code any more
   assert.equal(fieldRuleError('FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.WEBSITE', [], 'asdf'), '');
-  assert.equal(fieldRuleError('FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.WEBSITE', [site], 'asdf'), 'Must be a valid website: the domain needs a dot (e.g. company.com)');
+  assert.equal(fieldRuleError('FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.WEBSITE', [site], 'asdf'), 'Must be a valid website');
 });
 
 test('a format rule is made of parts that can be taken out, and a list part (OR)', () => {
@@ -357,7 +357,7 @@ test('a format rule is made of parts that can be taken out, and a list part (OR)
   assert.equal(passesRule(endings, 'asdf.net'), false);
   assert.equal(shortRule(endings), 'Valid website (2 parts)');
   assert.equal(passesRule(site(['ENDING_IN'], ['.co']), 'asdf.com'), false);
-  assert.equal(fieldRuleError(WEBSITE, [endings], 'asdf.net'), 'Must be a valid website: the ending must be one of ".com", "co.id"');
+  assert.equal(fieldRuleError(WEBSITE, [endings], 'asdf.net'), 'Must be a valid website');
   const mail = {valueType: 'TEXT' as const, operatorCode: 'VALID_EMAIL', value: JSON.stringify({parts: ['ONE_AT', 'DOMAIN_IN'], list: ['company.co.id']})};
   assert.equal(passesRule(mail, 'budi@company.co.id'), true);
   assert.equal(passesRule(mail, 'budi@other.co.id'), false);

@@ -949,9 +949,17 @@ footer i {
   gap: 20px;
   align-items: start;
 }
+.formgrid > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .formgrid input,
-.formgrid select {
+.formgrid select,
+.formgrid textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   font-size: 12px;
 }
 .segmented {
@@ -1773,7 +1781,7 @@ nav button {
 }
 .intake-system-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 12px;
   margin: 0 0 18px;
 }
@@ -1786,15 +1794,26 @@ nav button {
   border: 1px solid #e2e8f0;
   border-radius: 7px;
   background: #f8fafc;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .intake-system-fields span {
   font-size: 10px;
   color: #64748b;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .intake-system-fields b {
   font-size: 10px;
   color: #0f172a;
   text-align: right;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 @media (max-width: 600px) {
   .intake-system-fields {
@@ -1804,9 +1823,10 @@ nav button {
 .field-label {
   display: inline-block;
   color: #475569;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-height: 1.35;
 }
 .field-label-header {
   min-height: 22px;

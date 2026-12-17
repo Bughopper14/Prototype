@@ -263,12 +263,11 @@ export function formatBreak(code: unknown, ruleValue: unknown, raw: string): For
   return formatPartsOf(code).find(p => parts.includes(p.code) && !passes[p.code]?.()) ?? null;
 }
 const quotedList = (list: string[]) => list.map(x => `"${x}"`).join(', ');
-/** The message of a format rule the value breaks: "Must be a valid website: the domain needs a dot (e.g. company.com)". */
+/** The message of a format rule the value breaks. */
 export function formatRuleMessage(rule: {operatorCode: string; value: string}, value: unknown): string {
-  const what = rule.operatorCode === 'VALID_EMAIL' ? 'email' : 'website';
   const part = formatBreak(rule.operatorCode, rule.value, String(value ?? ''));
   if (!part) return '';
-  return `Must be a valid ${what}: ${part.message}${part.list ? ` ${quotedList(readFormatValue(rule.operatorCode, rule.value).list)}` : ''}`;
+  return rule.operatorCode === 'VALID_EMAIL' ? 'Must be a valid Email' : 'Must be a valid website';
 }
 /** Rules that judge each character on its own, so a character they refuse is kept out while typing: the special characters, NO_DIGIT, DIGITS_ONLY, NO_LETTER and NO_SPACE. */
 export const blocksTyping = (code: unknown) => isSpecialOperator(code) || code === 'NO_DIGIT' || code === 'DIGITS_ONLY' || code === 'NO_LETTER' || code === 'NO_SPACE';
@@ -786,8 +785,8 @@ export function ruleMessage(rule: RuleLike, comparedValue?: unknown): string {
   if (rule.operatorCode === 'NO_LETTER') return 'Letters are not allowed';
   if (rule.operatorCode === 'NO_SPACE') return 'Spaces are not allowed';
   if (rule.operatorCode === 'TITLE_CASE') return 'Must be in Title Case (e.g. "Budi Santoso")';
-  if (rule.operatorCode === 'VALID_EMAIL') return 'Must be a valid email (e.g. name@company.com)';
-  if (rule.operatorCode === 'VALID_WEBSITE') return 'Must be a valid website (e.g. https://company.com or www.company.com)';
+  if (rule.operatorCode === 'VALID_EMAIL') return 'Must be a valid Email';
+  if (rule.operatorCode === 'VALID_WEBSITE') return 'Must be a valid website';
   if (isAnyOfOperator(rule.operatorCode)) {
     const verb = rule.operatorCode === 'CONTAINS_ANY' ? 'contain' : rule.operatorCode === 'STARTS_ANY' ? 'start with' : 'end with';
     return `Must ${verb} one of ${quotedList(readListValue(rule.value))}`;

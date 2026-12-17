@@ -15,7 +15,7 @@ export function GeneralInfoSection() {
       id="sec1"
       step={paSectionStep('1')}
       title={paSectionTitle('1')}
-      contentStyle={{padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}
+      contentStyle={{padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px'}}
     >
       {/* the order of the document: customer / project, tax ID, (FAP No in the box), lead source ... customer PIC, date, equity, paid up capital, source of repayment */}
       <ApplicationIdentityBox />

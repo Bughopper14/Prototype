@@ -47,7 +47,7 @@ export function TermsAndConditionsCard() {
           Select a Financing Method above first to fill in Terms &amp; Conditions.
         </p>
       )}
-      <div style={{display: 'grid', gridTemplateColumns: 'minmax(320px, 680px)', gap: '16px'}}>
+      <div style={{display: 'grid', gridTemplateColumns: 'minmax(0, 680px)', gap: '16px'}}>
         <TermsColumn config={activeConfig} />
       </div>
     </div>

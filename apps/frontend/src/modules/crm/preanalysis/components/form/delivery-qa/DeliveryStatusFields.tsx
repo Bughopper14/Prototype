@@ -3,7 +3,7 @@ import {TextField} from '@/modules/crm/preanalysis/components/form/fields/TextFi
 
 export function DeliveryStatusFields() {
   return (
-    <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
+    <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px'}}>
       <TextField code="PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.DELIVERY-STATUS" label="Delivery Status" />
       <TextField code="PRE-ANALYSIS-FORM.UNIT-DELIVERY-STATUS-QA-CHECK.DELIVERY-DATE" label="Delivery Date" type="date" />
     </div>

@@ -1,7 +1,7 @@
 /** Markup of the FAP sheet, part 12. */
-export const FAP_PAGE_12 = `<table border="0" cellpadding="0" cellspacing="0" class="fap-page-2-start" style="border-collapse: collapse;table-layout:fixed;width:2580pt;border-left:1.0pt solid windowtext;" width="3443">
+export const FAP_PAGE_12 = `<table border="0" cellpadding="0" cellspacing="0" class="fap-page-2-start" style="border-collapse: collapse;table-layout:fixed;width:2626pt;border-left:1.0pt solid windowtext;" width="3505">
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:3726; width:79pt" width="105"/>
-<col class="xl70" style="mso-width-source:userset;mso-width-alt:5831; width:123pt" width="164"/>
+<col class="xl70" style="mso-width-source:userset;mso-width-alt:5831; width:145pt" width="194"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:5006; width:106pt" width="141"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:6087; width:128pt" width="171"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:5603; width:118pt" width="158"/>
@@ -13,7 +13,7 @@ export const FAP_PAGE_12 = `<table border="0" cellpadding="0" cellspacing="0" cl
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:5632; width:119pt" width="158"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:7111; width:150pt" width="200"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:3128; width:66pt" width="88"/>
-<col class="xl70" style="mso-width-source:userset;mso-width-alt:6456; width:136pt" width="182"/>
+<col class="xl70" style="mso-width-source:userset;mso-width-alt:6456; width:160pt" width="214"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:5745; width:121pt" width="162"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:9578; width:202pt" width="269"/>
 <col class="xl70" style="mso-width-source:userset;mso-width-alt:1315; width:28pt" width="37"/>

@@ -53,6 +53,7 @@ export function GoodProjectCustomerToggles() {
           borderRadius: '6px',
           border: `1px solid ${yes ? '#86efac' : '#fca5a5'}`,
           background: yes ? '#f0fdf4' : '#fef2f2',
+          minWidth: 0,
         }}
       >
         <div
@@ -60,6 +61,8 @@ export function GoodProjectCustomerToggles() {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '6px',
             marginBottom: '4px',
           }}
         >
@@ -85,6 +88,8 @@ export function GoodProjectCustomerToggles() {
           onFocus={() => scrollToPreviewElement(`preana-preview-cell-${key}`)}
           style={{
             width: '100%',
+            boxSizing: 'border-box',
+            minWidth: 0,
             padding: '4px 8px',
             fontSize: '0.75rem',
             borderRadius: '4px',
@@ -100,7 +105,7 @@ export function GoodProjectCustomerToggles() {
   };
   return (
     <>
-      <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
+      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px'}}>
         {card('Good Project', 'goodProject', 'goodProjectNote')}
         {card('Good Customer', 'goodCustomer', 'goodCustomerNote')}
       </div>

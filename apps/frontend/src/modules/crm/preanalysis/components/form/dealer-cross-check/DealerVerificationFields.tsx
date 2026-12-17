@@ -37,7 +37,7 @@ export function DealerVerificationFields() {
         />
         <FieldRuleNote code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.DEALER-CHECK" value={data.dealerCheck || ''} />
       </div>
-      <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
+      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px'}}>
         <TextField code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.TOP-DEALER-TO-CUSTOMER" label="TOP from Dealer to Customer" />
         <TextField code="PRE-ANALYSIS-FORM.CROSS-CHECK-WITH-DEALER-LMI.TOP-LMI-TO-DEALER" label="TOP from LMI to Dealer" />
       </div>

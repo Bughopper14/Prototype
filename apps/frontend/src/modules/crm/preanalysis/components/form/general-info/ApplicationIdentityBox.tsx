@@ -16,7 +16,7 @@ export function ApplicationIdentityBox() {
   const applicationDate = application.applicationDate || application.application_date;
   const fapNumber = data.fapNumber || application.fapNumber;
   return (
-    <div className="intake-system-fields" style={{gridColumn: 'span 2', margin: 0}}>
+    <div className="intake-system-fields" style={{gridColumn: '1 / -1', margin: 0}}>
       <div className="intake-fap-number">
         <span style={LABEL}>Application number</span>
         <b style={{...VALUE, fontFamily: 'ui-monospace, Menlo, Consolas, monospace'}}>

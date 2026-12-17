@@ -41,6 +41,7 @@ export function IncomeStatementFields({
         ].map(item => (
           <div
             key={item.key}
+            className="fap-fin-row"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -49,17 +50,19 @@ export function IncomeStatementFields({
             }}
           >
             <label
+              className="fap-fin-row-label"
               style={{
                 fontSize: '0.78rem',
                 fontWeight: item.isTotal ? 700 : 500,
                 color: item.isTotal ? '#0f172a' : '#334155',
                 flex: 1,
+                minWidth: 0,
               }}
             >
               {item.label}
               <RequiredStar code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)} />
             </label>
-            <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
+            <div className="fap-fin-row-input-wrap" style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
               <NumberInput
                 fieldKey={item.key}
                 aria-label={item.label}

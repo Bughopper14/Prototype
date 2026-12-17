@@ -22,6 +22,9 @@ export const LABEL_INLINE_FLEX: CSSProperties = {
 /** The input itself. */
 export const INPUT_BASE: CSSProperties = {
   width: '100%',
+  maxWidth: '100%',
+  minWidth: 0,
+  boxSizing: 'border-box',
   padding: '6px 10px',
   fontSize: '0.8rem',
   borderRadius: '4px',
@@ -29,6 +32,9 @@ export const INPUT_BASE: CSSProperties = {
 };
 export const INPUT_BASE_WHITE: CSSProperties = {
   width: '100%',
+  maxWidth: '100%',
+  minWidth: 0,
+  boxSizing: 'border-box',
   padding: '6px 10px',
   fontSize: '0.8rem',
   borderRadius: '4px',

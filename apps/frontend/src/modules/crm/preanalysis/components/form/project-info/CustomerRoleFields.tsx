@@ -7,7 +7,7 @@ export function CustomerRoleFields() {
   const {data, updateField, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
   return (
     <>
-      <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px'}}>
+      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '12px'}}>
         <TextField code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.CUSTOMER-ROLE" label="Role of Customer" />
         <TextField code="PRE-ANALYSIS-FORM.PROJECT-INFORMATION.OTHER-CONTRACTORS" label="Other Contractor work in the same bowheer" />
       </div>

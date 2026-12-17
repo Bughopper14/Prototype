@@ -14,7 +14,7 @@ export function FinancialStandingFields() {
         label="Equity"
         type="amount"
         labelStyle={LABEL_INLINE_FLEX}
-        wrapperStyle={{gridColumn: 'span 2'}}
+        wrapperStyle={{gridColumn: '1 / -1'}}
       />
       <TextField code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PAID-UP-CAPITAL" label="Paid up Capital" type="amount" labelStyle={LABEL_INLINE_FLEX} />
       <div>
