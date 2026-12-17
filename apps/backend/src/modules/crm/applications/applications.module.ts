@@ -7,7 +7,9 @@ import {CustomersModule} from '../customers/customers.module';
 import {DocumentsRepository} from '../documents/documents.repository';
 import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
+import {PreAnalysisFapSync} from '../preanalysis/pre-analysis-fap-sync';
 import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.repository';
+import {PreAnalysisRepository} from '../preanalysis/pre-analysis.repository';
 import {PaOcrRepository} from '../preanalysis/comparison/pa-ocr.repository';
 import {PaScanTracker} from '../preanalysis/comparison/pa-scan-tracker';
 import {FapOcrRepository} from '../fap/fap-ocr.repository';
@@ -44,7 +46,9 @@ import {WorkflowConfigRepository} from './workflow/workflow-config.repository';
     FapFreezeRepository,
     ApplicationFreezeRepository,
     PreAnalysisFreezeRepository,
+    PreAnalysisRepository,
+    PreAnalysisFapSync,
   ],
-  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, NpwpPerusahaanRepository, LegalRepository, DocumentsRepository, FapOcrRepository, PaOcrRepository, PaScanTracker, FapFreezeRepository, ApplicationFreezeRepository, PreAnalysisFreezeRepository, ActivityModule, ApprovalsModule],
+  exports: [ApplicationsService, WorkflowConfigRepository, ApplicationsRepository, NpwpPerusahaanRepository, LegalRepository, DocumentsRepository, FapOcrRepository, PaOcrRepository, PaScanTracker, FapFreezeRepository, ApplicationFreezeRepository, PreAnalysisFreezeRepository, PreAnalysisRepository, ActivityModule, ApprovalsModule],
 })
 export class ApplicationsModule {}

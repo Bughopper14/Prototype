@@ -25,6 +25,7 @@ import {FapFreezeRepository} from '../fap/fap-freeze.repository';
 import {systemValues} from '../fap/fap-diff';
 import {paDocumentSections} from '../preanalysis/comparison/pa-doc-fields';
 import {ApplicationFreezeRepository} from '../freeze/application-freeze.repository';
+import {PreAnalysisFapSync} from '../preanalysis/pre-analysis-fap-sync';
 import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.repository';
 import {readPreAnalysisForm} from '../preanalysis/store/form-reader';
 import {LegalRepository} from '../fap/legal/legal.repository';
@@ -133,6 +134,7 @@ export class ApplicationsService {
     private readonly freezes: FapFreezeRepository,
     private readonly appFreeze: ApplicationFreezeRepository,
     private readonly paFreeze: PreAnalysisFreezeRepository,
+    private readonly paFapSync: PreAnalysisFapSync,
     private readonly mktPics: MktPicLookup,
     private readonly npwpPerusahaan: NpwpPerusahaanRepository,
   ) {}
@@ -3078,8 +3080,14 @@ export class ApplicationsService {
     return {name: name || step.name, displayName: displayName || name || step.name, level};
   }
 
-  /** Records what a save of the FAP form or of the legal data changed, and returns the application as it is now. */
+  /** The end of every save of the FAP form or of the legal data: records what it changed, lets an open Pre-analysis follow, and returns the application as it is now. */
   async recordFormChanges(id: string, before: any, kind: 'form' | 'legal', actor: Actor, title?: string) {
+    const after = await this.recordFapActivity(id, before, kind, actor, title);
+    await this.paFapSync.run(id, before, after, actor);
+    return after;
+  }
+
+  private async recordFapActivity(id: string, before: any, kind: 'form' | 'legal', actor: Actor, title?: string) {
     let after: any = await this.detailOr404(id, actor);
     try {
       const snapshot = kind === 'form' ? formSnapshot : legalSnapshot;

@@ -9,6 +9,7 @@ import {type UserId} from '../../../core/db/user-id';
 import {BUSINESS_TIME_ZONE} from '../applications/constants';
 import {insert} from '../fap/freeze-helpers';
 import {readDerived, readMasters, readRows} from './store/form-reader';
+import {fapValues, followFap} from './store/follow-fap';
 import {fromRows, roleKey, type PaRows, type PaWrite} from './store/form-mapping';
 
 type Conn = Pick<PoolConnection, 'execute' | 'query'>;
@@ -166,6 +167,35 @@ export class PreAnalysisRepository {
       });
   }
 
+  /**
+   * Takes over what a save of the FAP changed (followFap) in the stored form, unless it is submitted or approved. It is not a save of the form by
+   * its user: updated_by stays (empty = nobody saved it yet) and so does the version, so a screen that has the form open can still save.
+   */
+  async followFap(applicationId: string, before: any, after: any): Promise<boolean> {
+    const [was, now] = await Promise.all([this.withNames(before), this.withNames(after)]);
+    return this.db.transaction(async conn => {
+      const [rows] = await conn.query<any[]>(`SELECT * FROM ${CRM.preanalysisForms} WHERE application_id=? AND is_preanalysis_form_locked=0 FOR UPDATE`, [applicationId]);
+      if (!rows[0]) return false;
+      const changes = followFap(rows[0], rows[0].updated_by !== null, fapValues(was), fapValues(now));
+      const cols = Object.keys(changes);
+      if (!cols.length) return false;
+      await conn.execute(`UPDATE ${CRM.preanalysisForms} SET ${cols.map(c => `${c}=?`).join(',')},updated_at=updated_at WHERE id=?`, [...cols.map(c => changes[c] as any), rows[0].id]);
+      return true;
+    });
+  }
+
+  /** The application with the names the form shows (area, PIC position) instead of the ids / codes it stores. */
+  async withNames(app: any) {
+    const names = await this.names([app.province, app.city, app.pic?.position]);
+    const name = (v: unknown) => (typeof v === 'string' ? (names.get(v) ?? v) : v);
+    return {
+      ...app,
+      province: name(app.province),
+      city: name(app.city),
+      pic: app.pic && {...app.pic, position: name(app.pic.position)},
+    };
+  }
+
   /** Puts the company name in a form that was created without one. It is not the user's own save: updated_by stays as it is. Returns whether it changed. */
   async fillCustomerName(applicationId: string, name: string): Promise<boolean> {
     const [result] = await this.db.pool.execute<any>(
@@ -195,7 +225,7 @@ export class PreAnalysisRepository {
   }
 
   /** Names of provinces and cities (by id) and PIC positions (by code): the application stores ids and codes. */
-  async names(values: unknown[]): Promise<Map<string, string>> {
+  private async names(values: unknown[]): Promise<Map<string, string>> {
     const wanted = [...new Set(values.filter((x): x is string => typeof x === 'string' && x !== ''))];
     if (!wanted.length) return new Map();
     const [rows] = await this.db.pool.query<any[]>(

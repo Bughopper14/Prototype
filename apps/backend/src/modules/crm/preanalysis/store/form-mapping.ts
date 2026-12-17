@@ -118,6 +118,8 @@ const AMOUNT_COLUMNS: Record<string, [string, string]> = {
   equity: ['equity_amount', 'Equity'],
   paidUpCapital: ['paid_up_capital_amount', 'Paid up Capital'],
 };
+/** Form key -> column, for the fields that are one text or amount. */
+export const FORM_COLUMN: Record<string, string> = {...TEXT_COLUMNS, ...Object.fromEntries(Object.entries(AMOUNT_COLUMNS).map(([key, [column]]) => [key, column]))};
 const BOOLEAN_COLUMNS: Record<string, string> = {
   showUboInformation: 'show_ubo_information',
   goodProject: 'good_project',

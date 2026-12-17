@@ -6,7 +6,7 @@ import {
   documentFileTypePrimaryExtension,
   formatDocumentFileTypes,
   formatMegabytes,
-  screenOfForm,
+  PA_FAP_FIELDS,
 } from '@liugong/shared';
 import {Injectable} from '@nestjs/common';
 import {CRM_STORAGE_MODULE} from '../../../core/db/crm-tables';
@@ -29,7 +29,8 @@ import {generatePreAnalysisNo} from './store/numbering';
 import {userId} from '../../../core/db/user-id';
 import {ACTIVITY_ITEM, recordActivity} from '../activity/activity-log';
 import {footerDateNote} from '../activity/print-note';
-import {paDocumentSections, signatureDate} from './comparison/pa-doc-fields';
+import {changedFields, preAnalysisStageOf, recordPreAnalysisChanges} from './pre-analysis-activity';
+import {signatureDate} from './comparison/pa-doc-fields';
 import {SIGNATORY_DATE} from './comparison/pa-ocr.repository';
 
 /** A value the form has not filled in yet. */
@@ -105,24 +106,12 @@ export class PreAnalysisService {
     const detail = app ?? (await this.applications.detailOr404(id, actor));
     // The form starts without a Pre-Analysis number; it is made on request (generateNumber).
     try {
-      await this.repo.save(id, toWrite(createBlankPreAnalysisData(await this.withNames(detail))), by(actor), null, true);
+      await this.repo.save(id, toWrite(createBlankPreAnalysisData(await this.repo.withNames(detail))), by(actor), null, true);
     } catch (e: any) {
       // another request made the form at the same moment: use that one
       if (e?.errno !== 1062) throw e;
     }
     return (await this.repo.load(id))!;
-  }
-
-  /** The application with the names the form shows (area, PIC position) instead of the ids / codes it stores. */
-  private async withNames(app: any) {
-    const names = await this.repo.names([app.province, app.city, app.pic?.position]);
-    const name = (v: unknown) => (typeof v === 'string' ? (names.get(v) ?? v) : v);
-    return {
-      ...app,
-      province: name(app.province),
-      city: name(app.city),
-      pic: app.pic && {...app.pic, position: name(app.pic.position)},
-    };
   }
 
   /** The form as the screens read it: the files of the table are put back as data URLs. */
@@ -197,6 +186,8 @@ export class PreAnalysisService {
     const data: any = {...(body as object)};
     const stored = await this.repo.load(id);
     ensure(!stored?.locked, 'The Pre-Analysis is submitted or approved and cannot be changed.', 409, undefined, 'LOCKED');
+    // a field of the FAP the user did not change is left out by the screen: it stays as it is stored, also when the FAP changed it meanwhile
+    for (const key of PA_FAP_FIELDS) if (data[key] === undefined) data[key] = stored?.data[key];
     // The Pre-Analysis number is never saved from a form (whatever the screen sends is ignored): it is made on request (generateNumber). The company follows the application when empty
     if (missing(data.customerProjectName))
       data.customerProjectName = app.customer?.companyName || app.companyName || data.customerProjectName;
@@ -234,57 +225,8 @@ export class PreAnalysisService {
     for (const key of files.toBin) if (!handled.has(key)) await this.storage.moveToBin(key).catch(() => undefined);
     await this.applications.touchScreenStage(null, id, 'PRE_ANALYSIS', actor);
     const saved = (await this.repo.load(id))!;
-    await this.recordChanges(id, app, stored?.data ?? null, saved.data, actor);
+    await recordPreAnalysisChanges(id, app, stored?.data ?? null, saved.data, actor);
     return {data: await this.withFiles(saved), version: saved.version};
-  }
-
-  /**
-   * What a save changed, field by field, for the Activity tab: the fields are the pieces of the printed Pre-analysis (pa-doc-fields), so
-   * every field of the form counts, with the label and value as the document shows them. A save that changed nothing is not recorded.
-   * The save is committed already: a failure here is only logged.
-   */
-  private async recordChanges(id: string, app: any, before: any, after: any, actor: Actor) {
-    try {
-      const changes = this.changedFields(before, after);
-      if (!changes.length) return;
-      const short = (v: string) => (v.length > 80 ? `${v.slice(0, 80)}...` : v);
-      await recordActivity(
-        {
-          applicationId: id,
-          stageCode: this.stageCodeOf(app),
-          ...ACTIVITY_ITEM.preAnalysis,
-          actionType: 'UPDATE',
-          title: `${ACTIVITY_ITEM.preAnalysis.section} saved: ${changes.length} ${changes.length === 1 ? 'field' : 'fields'} changed`,
-          details: changes.slice(0, 3).map(c => `${c.subSection}, ${c.label}: ${short(c.oldValue)} to ${short(c.newValue)}`).join('; '),
-          changes: changes.slice(0, 500),
-        },
-        actor,
-      );
-    } catch (e) {
-      console.error('Activity log failed:', (e as Error).message);
-    }
-  }
-
-  private changedFields(before: any, after: any) {
-    const fields = (form: any) =>
-      new Map(
-        paDocumentSections(form || {}).flatMap(s =>
-          s.pieces.filter(p => !p.printedLabel && p.kind !== 'fixed').map(p => [p.key, {label: p.label, section: s.title, text: p.text.trim()}] as const),
-        ),
-      );
-    const old = fields(before);
-    const now = fields(after);
-    return [...new Set([...old.keys(), ...now.keys()])].flatMap(key => {
-      const o = old.get(key)?.text ?? '';
-      const n = now.get(key)?.text ?? '';
-      if (o === n) return [];
-      const f = (now.get(key) ?? old.get(key))!;
-      return [{section: ACTIVITY_ITEM.preAnalysis.section, subSection: f.section, field: key, label: f.label, oldValue: o || '(empty)', newValue: n || '(empty)'}];
-    });
-  }
-
-  private stageCodeOf(app: any): string | null {
-    return ((app?.workflow?.stages || []) as any[]).find(st => screenOfForm(st.formCode) === 'PRE_ANALYSIS')?.code ?? null;
   }
 
   /**
@@ -300,11 +242,11 @@ export class PreAnalysisService {
     const day = (iso: unknown) => signatureDate(iso).replace(/\s/g, '');
     const signatories = (after.data.signatories || []) as any[];
     const dates = signatories.filter(s => s.signatureDate).map(s => `${s.name || s.position} ${day(s.signatureDate)}`);
-    const changes = this.changedFields(before.data, after.data).filter(c => SIGNATORY_DATE.test(c.field));
+    const changes = changedFields(before.data, after.data).filter(c => SIGNATORY_DATE.test(c.field));
     await recordActivity(
       {
         applicationId: id,
-        stageCode: this.stageCodeOf(app),
+        stageCode: preAnalysisStageOf(app),
         ...ACTIVITY_ITEM.preAnalysis,
         actionType: 'PRINT',
         title: `Pre-Analysis ${after.data.preAnalysisNo || ''}`.trim() + ' printed',

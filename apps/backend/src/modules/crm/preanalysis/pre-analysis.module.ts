@@ -6,14 +6,13 @@ import {PaBackfillService} from './comparison/pa-backfill';
 import {PaComparisonController} from './comparison/pa-comparison.controller';
 import {PaComparisonService} from './comparison/pa-comparison.service';
 import {PreAnalysisController} from './pre-analysis.controller';
-import {PreAnalysisRepository} from './pre-analysis.repository';
 import {PreAnalysisService} from './pre-analysis.service';
 
-/** The Pre-Analysis form of an application (crm_preanalysis_* tables) and the comparison of its signed document (PaOcrRepository comes from ApplicationsModule). */
+/** The Pre-Analysis form of an application (crm_preanalysis_* tables) and the comparison of its signed document (PreAnalysisRepository and PaOcrRepository come from ApplicationsModule). */
 @Module({
   imports: [ApplicationsModule, OcrModule],
   controllers: [PreAnalysisController, PaComparisonController],
-  providers: [PreAnalysisService, PreAnalysisRepository, FormFileChecklist, PaComparisonService, PaBackfillService],
+  providers: [PreAnalysisService, FormFileChecklist, PaComparisonService, PaBackfillService],
   exports: [PaComparisonService, PaBackfillService, FormFileChecklist, PreAnalysisService],
 })
 export class PreAnalysisModule {}

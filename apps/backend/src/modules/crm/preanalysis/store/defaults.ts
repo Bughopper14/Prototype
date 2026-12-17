@@ -1,4 +1,23 @@
 /** The blank Pre-Analysis form of an application. */
+import {numText} from '../../../../core/domain/normalize';
+
+/**
+ * Paid up Capital: the Deposited Capital of everyone on the latest deed. Every deed lists the whole capital again, so deeds are never added up.
+ * A latest deed without it (a change of address) leaves the capital as the deed before it says. The deeds come oldest first.
+ */
+function paidUpCapitalOf(deeds: any): string {
+  for (const deed of Array.isArray(deeds) ? [...deeds].reverse() : []) {
+    const total = (deed.stakeholders || []).reduce((sum: number, s: any) => sum + (Number(s.depositedCapital) || 0), 0);
+    if (total > 0) return String(total);
+  }
+  return '';
+}
+
+/** Equity: the one of the balance sheet of the latest fiscal year; empty when it is not filled in. */
+function equityOf(statements: any): string {
+  const years = Array.isArray(statements) ? [...statements].sort((a, b) => Number(b.fiscalYear) - Number(a.fiscalYear)) : [];
+  return numText(years[0]?.equity);
+}
 
 export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: string): any {
   const companyName = appRecord?.customer?.companyName || appRecord?.companyName || '';
@@ -18,24 +37,9 @@ export function createBlankPreAnalysisData(appRecord?: any, preAnalysisNo?: stri
   const lmiPic = appRecord?.lmiPic || '';
   const lfiPic = appRecord?.lfiPic || '';
 
-  // Extract capital from deed stakeholders if present
-  let paidUpCapital = '';
-  let equity = '';
-  const deeds = appRecord?.legal?.deeds;
-  if (deeds && Array.isArray(deeds)) {
-    let totalDeposited = 0;
-    deeds.forEach((d: any) => {
-      (d.stakeholders || []).forEach((s: any) => {
-        const val = Number(s.depositedCapital || s.primaryCapital || 0);
-        if (!isNaN(val)) totalDeposited += val;
-      });
-    });
-    // plain digits: the amount is a number in the table, the screens add the currency
-    if (totalDeposited > 0) {
-      paidUpCapital = String(totalDeposited);
-      equity = paidUpCapital;
-    }
-  }
+  // plain digits: the amounts are numbers in the table, the screens add the currency
+  const paidUpCapital = paidUpCapitalOf(appRecord?.legal?.deeds);
+  const equity = equityOf(appRecord?.financialStatements);
 
   const today = new Date();
   const dStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
