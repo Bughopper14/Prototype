@@ -1,5 +1,5 @@
 import {PA_DOCUMENT} from '../constants';
-import {customerFields, DEED_FILE_FIELD, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, termsColumnHas, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
+import {type CompareScope, customerFields, DEED_FILE_FIELD, deedOfScope, DEED_SECTION, paColumnValue, paListColumn, FORM_SECTION, fieldKeyOfCode, fieldPartOfCode, picFields, profileFields, resolveFinancingMethodGroup, screenOfForm, termsColumnHas, COMPARISON_SECTION, PA_COMPARISON_SECTION} from '@liugong/shared';
 
 /**
  * Mandatory-field check for every section of the FAP form, driven by the workflow's rules
@@ -219,12 +219,12 @@ export function readFieldValues(
 }
 
 /**
- * The value of a deed field in the establishment deed (the first deed of type establishment), for a rule that compares with it
- * (compareScope ESTABLISHMENT_DEED). undefined when there is no establishment deed or the field is not a deed field.
+ * The value of a deed field in the deed a rule compares with (compareScope: the establishment deed or the first amendment deed).
+ * undefined when there is no such deed or the field is not a deed field.
  */
-export function readEstablishmentDeedValue(detail: any, field: {formCode: string; sectionCode: string; code: string}): unknown {
+export function readScopedDeedValue(detail: any, field: {formCode: string; sectionCode: string; code: string}, scope: CompareScope): unknown {
   if (field.sectionCode !== DEED_SECTION) return undefined;
-  const deed = (detail.legal?.deeds || []).find((d: any) => String(d.type || '').toLowerCase() === 'establishment');
+  const deed = deedOfScope(detail.legal?.deeds || [], scope);
   return deed ? get(deed, fieldKeyOfCode(field.code)) : undefined;
 }
 

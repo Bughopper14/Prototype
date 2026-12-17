@@ -495,3 +495,33 @@ test('Indonesian comma decimals, dot-grouped numbers, and Date objects in busine
   assert.equal(passesRule(minDate, new Date(2020, 0, 15)), true);
   assert.equal(passesRule(minDate, new Date(1890, 5, 1)), false);
 });
+
+test('the establishment deed date against the first amendment deed', async () => {
+  const {changedRuleBreaks} = await import('../src/modules/crm/applications/workflow/business-rule-check');
+  const dateCode = 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE';
+  const typeCode = 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE';
+  const at = {formCode: 'FAP-FORM', sectionCode: 'LEGAL-DEEDS-AMENDMENTS'};
+  const onDate = {valueType: 'DATE' as const, value: '', name: null, compareFieldCode: dateCode, compareLabel: 'Deed Date', refs: {[dateCode]: {...at, label: 'Deed Date'}, [typeCode]: {...at, label: 'Type'}}, formFieldCode: dateCode, ...at, sectionName: 'Legal', label: 'Deed Date'};
+  const first = {...onDate, code: 'FIRST', operatorCode: 'LTE', compareScope: 'FIRST_AMENDMENT_DEED' as const, conditionFieldCode: typeCode, conditionValue: 'ESTABLISHMENT'};
+  const amendment = {...onDate, code: 'AMENDMENT', operatorCode: 'GTE', compareScope: 'ESTABLISHMENT_DEED' as const};
+  const legal = (est: string, ...amd: (string | null)[]) => ({
+    legal: {deeds: [{id: 'e', type: 'establishment', deedNumber: '1', deedDate: est, stakeholders: []}, ...amd.map((deedDate, i) => ({id: `a${i}`, type: 'amendment', deedNumber: String(i + 2), deedDate, stakeholders: []}))]},
+  });
+  const breaks = (before: any, after: any, rules: any[] = [first, amendment]) => changedRuleBreaks(before, after, rules, 'LEGAL');
+  const before = legal('2020-01-01', '2024-07-19', '2021-06-01');
+
+  assert.deepEqual(breaks(before, legal('2021-06-01', '2024-07-19', '2021-06-01')), [], 'the same day is allowed');
+  // past the earliest amendment, whatever the order of the list, also when it is past both: one message, at the deed that was changed
+  const late = 'Deed Date (Legal, deed 1): Must be on or before 1 Jun 2021 (first amendment deed)';
+  assert.deepEqual(breaks(before, legal('2021-06-02', '2024-07-19', '2021-06-01')), [late]);
+  assert.deepEqual(breaks(before, legal('2025-01-01', '2024-07-19', '2021-06-01')), [late]);
+  // the amendment changed: the message is at the amendment
+  assert.deepEqual(breaks(before, legal('2020-01-01', '2024-07-19', '2019-12-31')), ['Deed Date (Legal, deed 3): Must be on or after Deed Date of the establishment deed']);
+  // with the new rule switched off the old one still refuses it
+  assert.deepEqual(breaks(before, legal('2021-06-02', '2024-07-19', '2021-06-01'), [amendment]), ['Deed Date (Legal, deed 3): Must be on or after Deed Date of the establishment deed']);
+  // no amendment, or one without a date: not checked
+  assert.deepEqual(breaks(legal('2020-01-01'), legal('2026-01-01')), []);
+  assert.deepEqual(breaks(legal('2020-01-01', null), legal('2026-01-01', null)), []);
+  // dates that were already wrong do not block another save
+  assert.deepEqual(breaks(legal('2025-01-01', '2021-06-01'), legal('2025-01-01', '2021-06-01')), []);
+});

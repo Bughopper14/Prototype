@@ -1,5 +1,5 @@
 import {compareKey, conditionValueLabel, fieldRuleError, isRowsOperator, isTotalOperator, passesTotal, readRuleValue, ruleMessage, ruleValueType, type AttachedRule} from '@liugong/shared';
-import {readEstablishmentDeedValue, readFieldValues, type Entry, type Gap} from './mandatory-check';
+import {readFieldValues, readScopedDeedValue, type Entry, type Gap} from './mandatory-check';
 
 type Rule = AttachedRule & {label?: string; sectionName?: string};
 
@@ -8,8 +8,8 @@ const placeOf = (g: Rule, code: string) =>
   g.refs?.[code] ?? (code === g.compareFieldCode && g.compareFormCode && g.compareSectionCode ? {formCode: g.compareFormCode, sectionCode: g.compareSectionCode} : null);
 
 /**
- * The entries of the other fields the rules read, by the key fieldRuleError asks for (compareKey: a field of the establishment deed is
- * one value for every row).
+ * The entries of the other fields the rules read, by the key fieldRuleError asks for (compareKey: a field of the establishment deed or
+ * the first amendment deed is one value for every row).
  */
 function otherEntries(detail: any, rules: Rule[]): Map<string, Entry[]> {
   const m = new Map<string, Entry[]>();
@@ -26,7 +26,7 @@ function otherEntries(detail: any, rules: Rule[]): Map<string, Entry[]> {
     const at = placeOf(g, g.compareFieldCode);
     if (!at) continue;
     const field = {formCode: at.formCode, sectionCode: at.sectionCode, code: g.compareFieldCode};
-    if (g.compareScope === 'ESTABLISHMENT_DEED') m.set(key, [{item: null, value: readEstablishmentDeedValue(detail, field)}]);
+    if (g.compareScope) m.set(key, [{item: null, value: readScopedDeedValue(detail, field, g.compareScope)}]);
     else {
       const other = readFieldValues(detail, field);
       if (other) m.set(key, other.entries);
@@ -85,7 +85,8 @@ function countedEntries(detail: any, r: Rule, read: {entries: Entry[]; groups?: 
  * Business rules on save: only values the user changed are checked. A value that breaks a rule but was already stored for the same field
  * before this save (saved under an older rule, or simply unchanged) stays valid: rules check input, there is no frozen copy. A rule that
  * reads other fields (a compared field, a condition, the fields of a sum) is checked again when one of those values changed too, also for
- * a field of another screen; its break stays valid only while the row is unchanged.
+ * a field of another screen; its break stays valid only while the row is unchanged. Two deed dates that do not go together are reported
+ * once, at the deed that was changed.
  * `before` and `after` are application details (the detail before the save, and the same detail with the request applied).
  */
 export function changedRuleBreaks(before: any, after: any, rules: Rule[], target: Gap['target']): string[] {
@@ -163,21 +164,23 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
         }
       }
     }
+    const rowBreaks: {text: string; /** Broken against another deed, while the value of this row stayed the same. */ byOtherDeed: boolean; scoped: boolean}[] = [];
     for (const [i, e] of now.entries.entries()) {
       const valueOf = otherValue(others, now.entries, e, i);
       // the same row before this save: by its id (a deed), else by its index in the prior list
       const j = e.id !== undefined ? was.findIndex(w => w.id === e.id) : i < was.length ? i : -1;
       const old = j >= 0 ? was[j] : undefined;
       const oldOf = old ? otherValue(othersBefore, was, old, j) : undefined;
+      const sameValue = !!old && valueKey(field.code, old.value) === valueKey(field.code, e.value);
       let message = '';
+      let scoped = false;
       for (const g of group) {
         const broken = fieldRuleError(field.code, [g], e.value, valueOf);
         if (!broken) continue;
         if (readsOthers(g)) {
           // already broken before this save: it stays only while this value and every value the rule reads are as they were
           const same =
-            !!old &&
-            valueKey(field.code, old.value) === valueKey(field.code, e.value) &&
+            sameValue &&
             readKeys(g).every(([key, code]) => valueKey(code, oldOf!(key), true) === valueKey(code, valueOf(key), true));
           if (same) continue;
         } else {
@@ -186,12 +189,15 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
           if (value !== null && oldVal !== null && value === oldVal) continue;
         }
         message = broken;
+        scoped = !!g.compareScope;
         break;
       }
       if (!message) continue;
       const where = [r.sectionName, e.item].filter(Boolean).join(', ');
-      out.push(`${r.label || field.code}${where ? ` (${where})` : ''}: ${message}`);
+      rowBreaks.push({text: `${r.label || field.code}${where ? ` (${where})` : ''}: ${message}`, scoped, byOtherDeed: scoped && sameValue});
     }
+    const atChanged = rowBreaks.some(b => b.scoped && !b.byOtherDeed);
+    out.push(...rowBreaks.filter(b => !(atChanged && b.byOtherDeed)).map(b => b.text));
   }
   return out;
 }

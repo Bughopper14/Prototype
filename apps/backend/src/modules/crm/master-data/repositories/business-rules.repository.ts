@@ -195,7 +195,7 @@ export class BusinessRulesRepository {
     const type = input?.valueType;
     const operator = String(input?.operatorCode ?? '');
     const compare = String(input?.compareFieldCode ?? '').trim() || null;
-    // where the compared field is read: null = the same row or form, ESTABLISHMENT_DEED = the establishment deed
+    // where the compared field is read: null = the same row or form, else another deed (COMPARE_SCOPES)
     const compareScope = (compare && String(input?.compareScope ?? '').trim()) || null;
     const sumFields: string[] = Array.isArray(input?.sumFieldCodes) ? [...new Set<string>(input.sumFieldCodes.map((x: unknown) => String(x).trim()).filter(Boolean))] : [];
     const err = businessRuleError(type, operator, input?.value, compare, sumFields.length, compareScope);
@@ -213,7 +213,6 @@ export class BusinessRulesRepository {
       ensure(options, 'A condition can only be set on a field with a list of values (for example ID Type).', 422, 'conditionFieldCode');
       ensure(options.some(o => o.value === conditionValue), 'Choose the value of the condition.', 422, 'conditionValue');
     }
-    ensure(!(conditionField && compare), 'A rule cannot have a condition and compare two fields at once.', 422, 'conditionFieldCode');
     return {valueType, operator, value, name, compare, compareScope, conditionField, conditionValue, sumFields: isSumOfOperator(operator) ? sumFields : []};
   }
 
@@ -398,7 +397,7 @@ export class BusinessRulesRepository {
         for (const r of rules) {
           ensure(isRuleValueType(r.value_type) && types.includes(r.value_type), `${r.code} is a ${String(r.value_type).toLowerCase()} rule; this field takes ${types.map(t => t.toLowerCase()).join(' or ')} values.`, 422);
           ensure(r.is_active || already.has(r.code), `${r.code} is switched off.`, 422);
-          // the same field of the establishment deed is another value (the amendment deed date against the establishment deed date)
+          // the same field of another deed is another value (the amendment deed date against the establishment deed date)
           ensure(r.compare_field_code !== fieldCode || !!r.compare_scope, `${r.code} compares a field with itself.`, 422);
         }
         const [adds] = await conn.query<any[]>(`SELECT business_rule_code FROM ${CRM.masterBusinessRuleSumFields} WHERE form_field_code=? AND business_rule_code IN (?)`, [fieldCode, ids]);

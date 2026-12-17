@@ -111,7 +111,7 @@ export function FieldCell({
   const businessRules = rulesOf(useAttachedRules(), code);
   // a rule that compares with another field reads it from this row, else from the values the form passes in (`outsideValues`, by field code)
   const otherValue = (otherCode: string) => {
-    // a field read elsewhere (the establishment deed: "<code>@ESTABLISHMENT_DEED") comes from the form
+    // a field read in another deed ("<code>@ESTABLISHMENT_DEED") comes from the form
     if (otherCode.includes('@')) return outsideValues?.[otherCode];
     const k = fieldKeyOfCode(otherCode);
     // a stakeholder without an ID type has the one of its citizenship (as the editor shows it)

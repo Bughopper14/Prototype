@@ -193,15 +193,28 @@ export const FIELD_COMPARE_OPERATORS: ReadonlySet<string> = new Set(['GTE', 'GT'
 export const operatorsFor = (type: RuleValueType) => RULE_OPERATORS.filter(o => o.types.includes(type));
 export const isRuleValueType = (v: unknown): v is RuleValueType => RULE_VALUE_TYPES.some(t => t.code === v);
 
-/** Where a compared field is read: ESTABLISHMENT_DEED = in the establishment deed of the application. */
-export type CompareScope = 'ESTABLISHMENT_DEED';
-export const COMPARE_SCOPES: {code: CompareScope; label: string}[] = [{code: 'ESTABLISHMENT_DEED', label: 'in the establishment deed'}];
+/** Where a compared field is read: in the establishment deed of the application, or in its first amendment deed (the one with the earliest deed date). */
+export type CompareScope = 'ESTABLISHMENT_DEED' | 'FIRST_AMENDMENT_DEED';
+export const COMPARE_SCOPES: {code: CompareScope; label: string}[] = [
+  {code: 'ESTABLISHMENT_DEED', label: 'in the establishment deed'},
+  {code: 'FIRST_AMENDMENT_DEED', label: 'in the first amendment deed'},
+];
 export const isCompareScope = (v: unknown): v is CompareScope => COMPARE_SCOPES.some(s => s.code === v);
 /** The key a rule reads its compared field by: the field code, or "<code>@ESTABLISHMENT_DEED" for a field of the establishment deed. */
 export const compareKey = (rule: {compareFieldCode?: string | null; compareScope?: string | null}) =>
   rule.compareFieldCode ? (rule.compareScope ? `${rule.compareFieldCode}@${rule.compareScope}` : rule.compareFieldCode) : '';
 /** The words added after the compared field's label: " of the establishment deed". */
-const scopeWords = (scope: unknown) => (scope === 'ESTABLISHMENT_DEED' ? ' of the establishment deed' : '');
+const scopeWords = (scope: unknown) => (scope === 'ESTABLISHMENT_DEED' ? ' of the establishment deed' : scope === 'FIRST_AMENDMENT_DEED' ? ' of the first amendment deed' : '');
+/** The deed a scope reads. An amendment deed without a date is not counted; undefined when there is no such deed, the rule then passes. */
+export function deedOfScope(deeds: any[], scope: CompareScope): any {
+  const ofType = (type: string) => deeds.filter(d => String(d?.type || '').toLowerCase() === type);
+  if (scope === 'ESTABLISHMENT_DEED') return ofType('establishment')[0];
+  const dated = ofType('amendment').flatMap(deed => {
+    const date = isoDate(deed.deedDate);
+    return date ? [{deed, date}] : [];
+  });
+  return dated.sort((a, b) => a.date.localeCompare(b.date))[0]?.deed;
+}
 
 /** A row of crm_master_business_rules. */
 export type BusinessRule = {
@@ -217,7 +230,7 @@ export type BusinessRule = {
   compareFieldCode?: string | null;
   /** That field's label, for messages and lists. */
   compareLabel?: string | null;
-  /** ESTABLISHMENT_DEED: the compared field is read from the establishment deed (the amendment deed date against the establishment deed date). null: from the same row or form. */
+  /** The compared field is read from another deed: the establishment deed or the first amendment deed. null: from the same row or form. */
   compareScope?: CompareScope | null;
   /** The rule applies only when this other field (of the same row) has conditionValue: for example ID Type is KTP - NPWP. null: always. */
   conditionFieldCode?: string | null;
@@ -701,7 +714,10 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
       continue;
     }
     if (r.compareFieldCode && !valueOf) continue;
-    if (!passesRule(r, value, r.compareFieldCode ? valueOf!(compareKey(r)) : undefined)) return ruleMessage(r);
+    const other = r.compareFieldCode ? valueOf!(compareKey(r)) : undefined;
+    if (passesRule(r, value, other)) continue;
+    // the first amendment deed is not on the screen of the establishment deed: the message says its value ("Must be on or before 19 Jul 2024 (first amendment deed)")
+    return r.compareScope === 'FIRST_AMENDMENT_DEED' ? `${ruleMessage({...r, compareFieldCode: null, value: String(readAgainst(r, other))})} (first amendment deed)` : ruleMessage(r);
   }
   return '';
 }

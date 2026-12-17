@@ -291,7 +291,7 @@ function BusinessRuleDrawer({
   // a number or date rule can compare with another field instead of a fixed value
   const [against, setAgainst] = useState(!!rule?.compareFieldCode);
   const [compareFieldCode, setCompareFieldCode] = useState(rule?.compareFieldCode || '');
-  // where the compared field is read: '' = the same row or form, ESTABLISHMENT_DEED = the establishment deed
+  // where the compared field is read: '' = the same row or form, else another deed (COMPARE_SCOPES)
   const [compareScope, setCompareScope] = useState(rule?.compareScope || '');
   // "applies only when": the rule is checked only while another field of the row has a value (ID Type is KTP - NPWP)
   const [conditionFieldCode, setConditionFieldCode] = useState(rule?.conditionFieldCode || '');
@@ -306,7 +306,7 @@ function BusinessRuleDrawer({
     void api('/master-data/form-field-rules').then(f => setFormFields(f)).catch(() => undefined);
   }, [needFields, formFields.length]);
   const canCompare = valueType === 'NUMBER' || valueType === 'DATE';
-  // a field of the Legal deeds can be read in the establishment deed (the amendment deed date against the establishment deed date)
+  // a field of the Legal deeds can be read in another deed (the amendment deed date against the establishment deed date)
   const scopeable = against && canCompare && compareFieldCode.split('.')[1] === FORM_SECTION.FAP_DEEDS;
   const scopeUsed = scopeable ? compareScope : '';
   const lengthRule = isLengthOperator(operatorCode);
@@ -315,7 +315,7 @@ function BusinessRuleDrawer({
   const sumRule = isSumOfOperator(operatorCode);
   const rowsCount = operatorCode === 'ROWS_LTE' || operatorCode === 'ROWS_GTE';
   // a condition fits a rule on one value, and "at least this many rows" (only the rows or deeds that meet it count)
-  const conditionAllowed = valueType !== 'FILE' && (!isRowsOperator(operatorCode) || operatorCode === 'ROWS_GTE' || operatorCode === 'ROWS_LTE') && !isSumOfOperator(operatorCode) && !against;
+  const conditionAllowed = valueType !== 'FILE' && (!isRowsOperator(operatorCode) || operatorCode === 'ROWS_GTE' || operatorCode === 'ROWS_LTE') && !isSumOfOperator(operatorCode);
   const conditionUsed = conditionAllowed && conditioned;
   const fileTypes = valueType === 'FILE' ? parseDocumentFileTypes(value) : [];
   const toggleFileType = (key: string) =>
