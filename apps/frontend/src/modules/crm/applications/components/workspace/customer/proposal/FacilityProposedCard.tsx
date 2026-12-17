@@ -186,12 +186,14 @@ export function FacilityProposedCard() {
               })()}
             </div>
             <RequiredStar code="FAP-FORM.FACILITY-PROPOSED.CURRENCY-CHOICE" />
-            <div style={{flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column'}}>
+            <div
+              data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE"
+              style={{flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column'}}
+            >
               <NumberInput
                 fieldKey="financingValue"
                 aria-label="Financing value"
                 id="fap-form-financingValueProp"
-                data-field="FAP-FORM.FACILITY-PROPOSED.FINANCING-VALUE"
                 className="field-input"
                 style={{flex: 1}}
                 value={draft.financingProposal?.facilityProposed?.financingValue || ''}

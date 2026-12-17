@@ -15,6 +15,8 @@ export interface ViewportPopoverOptions {
   matchTriggerMinWidth?: boolean;
   /** Vertical placement strategy: 'down' (default, always opens below trigger) or 'auto' (flips above when tight). */
   placement?: 'down' | 'auto';
+  /** Horizontal alignment relative to trigger: 'left' (default) or 'right' (right-aligned to trigger, clamped to viewport). */
+  align?: 'left' | 'right';
 }
 
 type PopoverPosition = {
@@ -44,6 +46,7 @@ export function useViewportPopoverPosition(
     gap = 6,
     matchTriggerMinWidth = false,
     placement = 'down',
+    align = 'left',
   } = options;
 
   const [pos, setPos] = useState<PopoverPosition | null>(null);
@@ -100,7 +103,8 @@ export function useViewportPopoverPosition(
     }
 
     const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-    const left = Math.round(Math.min(Math.max(rect.left, margin), maxLeft));
+    const rawLeft = align === 'right' ? rect.right - width : rect.left;
+    const left = Math.round(Math.min(Math.max(rawLeft, margin), maxLeft));
 
     const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
     const spaceAbove = rect.top - gap - margin;
@@ -128,7 +132,7 @@ export function useViewportPopoverPosition(
         ? prev
         : {top, left, maxHeight, maxWidth, minWidth},
     );
-  }, [triggerRef, panelRef, fallbackWidth, fallbackHeight, minHeight, margin, gap, matchTriggerMinWidth, placement]);
+  }, [triggerRef, panelRef, fallbackWidth, fallbackHeight, minHeight, margin, gap, matchTriggerMinWidth, placement, align]);
 
   useLayoutEffect(() => {
     if (!open) {

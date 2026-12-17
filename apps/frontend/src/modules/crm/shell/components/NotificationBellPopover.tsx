@@ -13,6 +13,7 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {CRM_BASE} from '@/shared/lib/routes';
 import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import {Bell, CheckCircle2} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router';
@@ -28,6 +29,7 @@ export function NotificationBellPopover() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const unreadList = useMemo(
     () =>
@@ -42,6 +44,14 @@ export function NotificationBellPopover() {
   useClickOutside(containerRef, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
   useExclusivePopover(open, () => setOpen(false));
+  const popoverStyle = useViewportPopoverPosition(open, containerRef, panelRef, {
+    fallbackWidth: 410,
+    fallbackHeight: 460,
+    minHeight: 220,
+    margin: 12,
+    gap: 10,
+    align: 'right',
+  });
 
   const openItem = (item: SystemNotificationItem) => {
     setOpen(false);
@@ -95,7 +105,13 @@ export function NotificationBellPopover() {
       </button>
 
       {open && (
-        <div className="nav-notif-popover" role="dialog" aria-label="Quick notifications">
+        <div
+          ref={panelRef}
+          className="nav-notif-popover"
+          style={popoverStyle}
+          role="dialog"
+          aria-label="Quick notifications"
+        >
           <div className="nav-notif-popover-head">
             <span className="nav-notif-popover-title">Notifications</span>
             {topUnreadList.length > 0 && (

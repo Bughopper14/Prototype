@@ -25,6 +25,7 @@ import {formatNumberId} from '@/shared/lib/format';
 import {matchesDateRange, matchesMultiSelect, matchesSearchFields} from '@/shared/lib/table-filters';
 import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
+import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
 import {Pagination} from '@/shared/ui/Pagination';
 import {UserTeamFilter} from './application-table/UserTeamFilter';
@@ -80,6 +81,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   const [tempStage, setTempStage] = useState<string>('Pre-analysis');
   const [tempStatuses, setTempStatuses] = useState<Set<string>>(new Set());
   const stagePopoverRef = useRef<HTMLDivElement>(null);
+  const stagePanelRef = useRef<HTMLDivElement>(null);
 
   // User & Team Filter
   const [usersData, setUsersData] = useState<{
@@ -339,6 +341,11 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   useClickOutside(stagePopoverRef, () => setStagePopoverOpen(false), stagePopoverOpen);
   useEscapeKey(() => setStagePopoverOpen(false), stagePopoverOpen);
   useExclusivePopover(stagePopoverOpen, () => setStagePopoverOpen(false));
+  const stagePopoverStyle = useViewportPopoverPosition(stagePopoverOpen, stagePopoverRef, stagePanelRef, {
+    fallbackWidth: 300,
+    fallbackHeight: 390,
+    minHeight: 200,
+  });
 
   const hasActiveFilters = Boolean(
     search.trim() ||
@@ -704,7 +711,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
             </button>
 
             {stagePopoverOpen && (
-              <div className="app-stage-dropdown-popover">
+              <div ref={stagePanelRef} className="app-stage-dropdown-popover" style={stagePopoverStyle}>
                 {/* Section 1: STAGE */}
                 <div className="app-stage-popover-section">
                   <span className="app-stage-header-title">STAGE</span>

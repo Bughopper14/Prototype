@@ -62,7 +62,10 @@ export class FinancialStatementsRepository {
     const rows = z
       .array(
         z.object({
-          fiscalYear: z.number().int(),
+          fiscalYear: z.preprocess(
+            v => (typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v),
+            z.number().int(),
+          ),
           isAudited: z.boolean(),
           ...Object.fromEntries(Object.keys(METRICS).map(key => [key, amount])),
         }),
