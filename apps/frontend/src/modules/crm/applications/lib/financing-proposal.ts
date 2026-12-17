@@ -1,12 +1,12 @@
 /**
  * FAP sections 05 (purpose & assets), 07 (references) and 08 (financing proposal) keep their form state in
  * the draft as `financingPurposeDetail`, `referenceComments` and `financingProposal`. The backend stores them in
- * crm_fap_financing_purposes, crm_fap_bank_facilities, crm_fap_financing_proposals, crm_fap_proposal_terms and
+ * crm_fap_financing_purposes, crm_fap_application_profiles.reference_comments (the Comments box of References, one per application), crm_fap_financing_proposals, crm_fap_proposal_terms and
  * crm_fap_doc_requirements, and returns the same shape. Only the first project row and the last three fiscal years are started; empty stays empty.
  */
 import {defaultFiscalYears, newFiscalYearRow} from '@/modules/crm/applications/lib/financial-statements';
 import {normalizePaymentMethod} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
-import {bankFields, blank, extractStreetAddress, FAP_TERMS_COLUMNS, projectFields} from '@liugong/shared';
+import {blank, extractStreetAddress, FAP_TERMS_COLUMNS, projectFields} from '@liugong/shared';
 
 /** Reads a number typed the Indonesian way ("1.500.000.000", "11,5", "11.5% Flat", "36 Bulan"). */
 export function parseMoney(val: any): number {
@@ -43,8 +43,6 @@ export function initDraftBase(a: any) {
   if (!base.financialStatements || base.financialStatements.length === 0)
     base.financialStatements = defaultFiscalYears().map(year => newFiscalYearRow([], year));
   if (!base.bankReferences) base.bankReferences = [];
-  if (base.bankReferences?.[0]?.comments && !base.referenceComments)
-    base.referenceComments = base.bankReferences[0].comments;
   if (!base.financingProposal && base.financingProposalJson) {
     try {
       base.financingProposal =
@@ -56,16 +54,6 @@ export function initDraftBase(a: any) {
     }
   }
   return base;
-}
-
-/** Bank references with the section 07 comments kept on the first row. */
-export function bankReferencesWithComments(draft: any) {
-  const rows = (draft.bankReferences || []).map((ref: any, idx: number) =>
-    idx === 0 && draft.referenceComments !== undefined ? {...ref, comments: draft.referenceComments} : ref,
-  );
-  if (rows.length === 0 && draft.referenceComments)
-    rows.push({...blank(bankFields), comments: draft.referenceComments});
-  return rows;
 }
 
 /** The section 08 proposal folded into the summary terms stored in financing_detail. */

@@ -8,7 +8,7 @@ import {PrintDateButton} from '@/shared/ui/PrintDateButton';
 const SECTION_CHIPS = PA_SECTION_NAMES.map(s => ({n: Number(s.id), label: paSectionChip(s.id)}));
 
 export function PreviewToolbar() {
-  const {data, zoomLevel, setZoomLevel, handlePrint} = usePreAnalysisContext();
+  const {data, zoomLevel, setZoomLevel, handlePrint, saving, printing} = usePreAnalysisContext();
   const chipsRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number>(1);
   // after a click on a chip the scroll of the document is not followed for a moment, or until the reader scrolls by hand (a section near the end cannot reach the top of the document)
@@ -76,7 +76,7 @@ export function PreviewToolbar() {
               <RotateCcw size={13} />
             </button>
           </div>
-          <button type="button" className="excel-print-btn" onClick={handlePrint} title="Print Document">
+          <button type="button" className="excel-print-btn" onClick={handlePrint} disabled={saving || printing} title="Print Document">
             <Printer size={13} />
             <span>Print</span>
           </button>

@@ -2,6 +2,7 @@
 import {useRef, useState, useEffect} from 'react';
 import {api} from '@/shared/lib/api';
 import {ensureProjectGroups} from '@/modules/crm/preanalysis/lib/projects';
+import {withStoredDates} from '@/modules/crm/preanalysis/lib/defaults';
 import type {PreAnalysisFormProps} from '@/modules/crm/preanalysis/lib/types';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
 
@@ -65,7 +66,8 @@ export function usePreAnalysisPersistence(
     }
   }, [props.application?.fapNumber]);
 
-  const handleSave = async () => {
+  /** Saves the form; false when the save was refused (a print then stops). */
+  const saveData = async (): Promise<boolean> => {
     setSaving(true);
     setSaveError('');
     props.onSavingChange?.(true);
@@ -77,14 +79,15 @@ export function usePreAnalysisPersistence(
         // the server names the QA file (PREANALYSIS_QA_<application number>_NNN): the card shows that name, not the one picked
         const storedName = json.data?.qaDocumentName;
         if (typeof storedName === 'string') setData(prev => (prev.qaDocumentName === storedName ? prev : {...prev, qaDocumentName: storedName}));
+        setData(prev => (prev.signatories?.length ? {...prev, signatories: withStoredDates(prev.signatories, json.data?.signatories)} : prev));
         setSaveStatus('saved');
         props.notify?.('Changes saved successfully');
         props.onSaved?.();
         setTimeout(() => setSaveStatus('idle'), 3000);
-      } else {
-        setSaveStatus('error');
-        setSaveError('Failed to save the Pre-Analysis.');
+        return true;
       }
+      setSaveStatus('error');
+      setSaveError('Failed to save the Pre-Analysis.');
     } catch (e: any) {
       setSaveStatus('error');
       setSaveError(e?.message || 'Failed to save the Pre-Analysis.');
@@ -92,7 +95,15 @@ export function usePreAnalysisPersistence(
       setSaving(false);
       props.onSavingChange?.(false);
     }
+    return false;
   };
+
+  const handleSave = async () => {
+    await saveData();
+  };
+
+  /** The stored form is on screen: before that a save would write the blank form over it. */
+  const isLoaded = () => versionRef.current !== null;
 
   useEffect(() => {
     if (props.registerSave) {
@@ -114,6 +125,6 @@ export function usePreAnalysisPersistence(
     }
   };
 
-  return {saveStatus, saveError, handleSave, saving, generateNumber, locked};
+  return {saveStatus, saveError, handleSave, saveData, isLoaded, saving, generateNumber, locked};
 }
 

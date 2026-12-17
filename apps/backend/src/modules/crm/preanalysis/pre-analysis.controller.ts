@@ -40,6 +40,16 @@ export class PreAnalysisController {
     return {success: true, ...(await this.preAnalysis.generateNumber(req.params.id, req.actor))};
   }
 
+  /**
+   * The form is printed: the signature dates that were not chosen are fixed and the print is written to the activity log. Everyone who can see
+   * the application can print it, so also someone who cannot edit the form (user, 2026-12-17).
+   */
+  @Post('applications/:id/pre-analysis-print')
+  async print(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    requireAuthority(req.actor, ...APPLICATION_VIEW_AUTHORITIES);
+    return {success: true, ...(await this.preAnalysis.print(req.params.id, req.actor, req.body?.footerDate))};
+  }
+
   /** Every Pre-analysis freeze of the application (crm_frozen_preanalysis_*), newest first, each with its signed file, differences and frozen form. */
   @Get('applications/:id/pre-analysis-archive')
   async archives(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {

@@ -29,6 +29,7 @@ import {PreAnalysisFreezeRepository} from '../preanalysis/pre-analysis-freeze.re
 import {readPreAnalysisForm} from '../preanalysis/store/form-reader';
 import {LegalRepository} from '../fap/legal/legal.repository';
 import {FapSectionsRepository, proposalCardsAfterSave} from './repositories/fap-sections.repository';
+import {clean} from './repositories/company-record';
 import {FinancialStatementsRepository} from './repositories/financial-statements.repository';
 import {NpwpPerusahaanRepository} from './repositories/npwp-perusahaan.repository';
 import {ApplicationProfileRepository} from './repositories/application-profile.repository';
@@ -1800,6 +1801,8 @@ export class ApplicationsService {
     return {
       ...before,
       ...profile,
+      // the Comments box of References sent without the profile (a user with bank rights only)
+      ...(body.profile ? {} : body.referenceComments !== undefined ? {referenceComments: body.referenceComments} : {}),
       // the page-1 save never writes the deeds or the Pre-analysis: a copy in the profile is not stored
       legal: before.legal,
       preAnalysis: before.preAnalysis,
@@ -1860,7 +1863,8 @@ export class ApplicationsService {
       await assertCanViewApplication(this.db.pool, actor, app);
       // sections 05-09 belong to the FAP form and are locked with it (the approvers decide on the figures that were submitted);
       // the financial statements (09) also need CRM_FINANCIAL_EDIT, see below
-      if (Array.isArray(body.projects) || Array.isArray(body.bankReferences) || body.proposal || financingProposal || (profile.financingPurposeDetail ?? body.financingPurposeDetail) !== undefined || editStatements) this.assertFapFormOpen(app);
+      const ownComments = !body.profile && body.referenceComments !== undefined;
+      if (ownComments || Array.isArray(body.projects) || Array.isArray(body.bankReferences) || body.proposal || financingProposal || (profile.financingPurposeDetail ?? body.financingPurposeDetail) !== undefined || editStatements) this.assertFapFormOpen(app);
       await this.assertFresh(app, expectedUpdatedAt, actor);
       await this.fap.save(
         conn,
@@ -1874,6 +1878,8 @@ export class ApplicationsService {
         },
         by(actor),
       );
+      // the Comments box of References is one per application (crm_fap_application_profiles), never a column of a bank row
+      if (ownComments) await this.apps.updateFap(conn, id, {reference_comments: clean(body.referenceComments)}, by(actor));
       if (editStatements) {
         ensure(
           await this.canEditStatements(app, actor, conn),

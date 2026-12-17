@@ -1,6 +1,6 @@
 /** The blank Pre-Analysis form (it also fills any key a saved form does not have) and the signature date of today. */
 import {normalizeBirthDate} from '@/shared/lib/dates';
-import type {PreAnalysisData} from '@/modules/crm/preanalysis/lib/types';
+import type {PreAnalysisData, SignatoryItem} from '@/modules/crm/preanalysis/lib/types';
 
 /** Today's local date in ISO YYYY-MM-DD (native <input type="date"> format). */
 export const getTodaySignatureDate = (): string => {
@@ -26,6 +26,19 @@ export const formatSignatureDateDisplay = (raw?: string | null): string => {
   const [yyyy, mm, dd] = iso.split('-');
   return `${dd} / ${mm} / ${yyyy}`;
 };
+
+/**
+ * The signatories on screen with the dates the server stored (a print by someone else can have fixed one). A date on screen stays. The server
+ * does not store a box without name and position, so those are stepped over.
+ */
+export function withStoredDates(list: SignatoryItem[] | undefined, stored: SignatoryItem[] | undefined): SignatoryItem[] {
+  let at = 0;
+  return (list ?? []).map(({dateCleared: _done, ...s}) => {
+    if (!s.name?.trim() && !s.position?.trim()) return s;
+    const same = stored?.[at++];
+    return !s.signatureDate && same?.signatureDate && (same.name || '').trim() === (s.name || '').trim() ? {...s, signatureDate: same.signatureDate} : s;
+  });
+}
 
 export const defaultInitialData: PreAnalysisData = {
   preAnalysisNo: '',
