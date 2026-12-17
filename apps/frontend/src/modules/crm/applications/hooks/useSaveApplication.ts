@@ -1,7 +1,6 @@
 /** Save the application draft (customer, legal, business, financing) with mandatory-field checks. */
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {
-  bankReferencesWithComments,
   mergedProposal,
   proposalProfileValues,
 } from '@/modules/crm/applications/lib/financing-proposal';
@@ -135,7 +134,6 @@ export function useSaveApplication({
       const canStatements = hasAuthority(user, 'CRM_FINANCIAL_EDIT');
       const canFinance = canStatements || hasAuthority(user, 'CRM_FINANCING-UNIT_EDIT');
       const proposal = mergedProposal(draft);
-      const bankReferences = bankReferencesWithComments(draft);
       const body =
         tab === 0
           ? {
@@ -154,7 +152,9 @@ export function useSaveApplication({
                   }
                 : {}),
               ...(canCustomer || canBanks ? {projects: cleanProjects} : {}),
-              ...(canBanks ? {bankReferences} : {}),
+              ...(canBanks ? {bankReferences: draft.bankReferences || []} : {}),
+              // the Comments box of References goes with the profile; without the right to the profile it is sent on its own
+              ...(canBanks && !canCustomer ? {referenceComments: draft.referenceComments || ''} : {}),
               ...(canFinance ? {proposal} : {}),
               // without the profile the proposal form travels on its own
               ...(canFinance && !canCustomer ? {financingProposal: draft.financingProposal || {}} : {}),

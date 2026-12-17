@@ -80,7 +80,7 @@ export class ApplicationsController {
     // else (also before the application is looked up). A part of the body that is not listed here is never written.
     const needs: string[][] = [];
     if (b.profile || b.pic) needs.push(['CRM_CUSTOMER-PIC_EDIT']);
-    if (b.bankReferences || (!b.profile && !b.pic && Array.isArray(b.projects))) needs.push(['CRM_BUSINESS-BANK_EDIT']);
+    if (b.bankReferences || (!b.profile && b.referenceComments !== undefined) || (!b.profile && !b.pic && Array.isArray(b.projects))) needs.push(['CRM_BUSINESS-BANK_EDIT']);
     // FAP section 08 (financing proposal) and 09 (financial statements) are saved from the FAP form too
     if (b.proposal || b.financingProposal || b.financialStatements)
       needs.push(['CRM_FINANCING-UNIT_EDIT', 'CRM_FINANCIAL_EDIT']);

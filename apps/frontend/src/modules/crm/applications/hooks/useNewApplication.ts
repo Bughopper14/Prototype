@@ -1,7 +1,6 @@
 /** Creating a new application: its customer, the FAP form data typed so far and the Pre-Analysis draft. */
 import {useState} from 'react';
 import {
-  bankReferencesWithComments,
   mergedProposal,
   proposalProfileValues,
 } from '@/modules/crm/applications/lib/financing-proposal';
@@ -141,7 +140,7 @@ export function useNewApplication({
           customerCategory,
           ...(hasPicData ? {pic: draft.pic} : {}),
           projects: cleanProjects,
-          ...(canEdit ? {bankReferences: bankReferencesWithComments(draft)} : {}),
+          ...(canEdit ? {bankReferences: draft.bankReferences || []} : {}),
           ...(canFinance
             ? {proposal: mergedProposal(draft), financialStatements: draft.financialStatements || []}
             : {}),
