@@ -3,11 +3,18 @@ import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {TextInput} from '@/shared/ui/TextInput';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
-import {MasterSelect, rulesOf, useAttachedRules, useMinRows, useTotalLimits} from '@/shared/master-data';
+import {MasterSelect, isFieldMandatory, rulesOf, useAttachedRules, useMandatoryRules, useMinRows, useTotalLimits} from '@/shared/master-data';
+import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
 import {FORM_SECTION, SHARE_FIELD, fieldRuleError, toTitleCase} from '@liugong/shared';
 import {useRef} from 'react';
+
+/** The star of the Name column: the one input holds the first, middle and last name, so any of them being mandatory marks it. */
+function NameStar() {
+  const rules = useMandatoryRules();
+  return NAME_PARTS.some(([code]) => isFieldMandatory(rules, code)) ? <RequiredAsterisk /> : null;
+}
 
 function displayNameOf(r: any) {
   if (r?.name && String(r.name).trim()) return String(r.name);
@@ -111,9 +118,18 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
 
       <div className="deed-people-table-wrap">
         <div className="deed-people-head">
-          <span>NAME</span>
-          <span>ROLE</span>
-          <span>SHARES</span>
+          <span>
+            NAME
+            <NameStar />
+          </span>
+          <span>
+            ROLE
+            <RequiredStar code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.POSITIONS" />
+          </span>
+          <span>
+            SHARES
+            <RequiredStar code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE" />
+          </span>
           <span aria-label="Actions" />
         </div>
         {people.length === 0 ? (

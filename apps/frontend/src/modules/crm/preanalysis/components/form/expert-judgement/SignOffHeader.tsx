@@ -3,7 +3,7 @@ import {Plus} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 
 export function SignOffHeader() {
-  const {currentSignatories, handleAddSignatory} = usePreAnalysisContext();
+  const {currentSignatories, handleAddSignatory, reqMark} = usePreAnalysisContext();
   return (
     <div
       style={{
@@ -17,7 +17,7 @@ export function SignOffHeader() {
     >
       <div>
         <span style={{fontSize: '0.85rem', fontWeight: 700, color: '#1e3a8a'}}>
-          Signatures & Committee Authorization
+          Signatures & Committee Authorization {reqMark('PRE-ANALYSIS-FORM.EXPERT-JUDGEMENT-CONCLUSION.SIGNATORIES')}
         </span>
         <div style={{fontSize: '0.7rem', color: '#64748b'}}>
           Signature columns for formal executive authorization (Propose, Review, Approve, etc.)

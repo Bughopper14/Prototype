@@ -5,6 +5,8 @@ import {safeHtml} from '@/shared/lib/sanitize-html';
 import {date} from '@/shared/lib/format';
 import {Modal} from '@/shared/ui/Modal';
 import {SafeHtml} from '@/shared/ui/SafeHtml';
+import {useUnmetRowRules} from '@/shared/master-data';
+import {FORM_SECTION, conditionValueLabel, type AttachedRule} from '@liugong/shared';
 import {Trash2, X} from 'lucide-react';
 
 import {DeedActionMenu} from '@/modules/crm/fap/legal/components/legal-editor/DeedActionMenu';
@@ -13,6 +15,12 @@ import {DeedEditorModal} from '@/modules/crm/fap/legal/components/legal-editor/D
 import {LegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {useLegalEditor, type LegalEditorProps} from '@/modules/crm/fap/legal/hooks/useLegalEditor';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
+
+/** What an "at least N rows" rule of the deeds asks for, e.g. "Add at least 1 establishment deed to submit the FAP Stage". */
+function deedRuleText(r: AttachedRule): string {
+  const kind = r.conditionFieldCode ? conditionValueLabel(r.conditionFieldCode, r.conditionValue).toLowerCase() : 'legal';
+  return `Add at least ${r.value} ${kind} ${Number(r.value) === 1 ? 'deed' : 'deeds'} to submit the FAP Stage`;
+}
 
 export function LegalEditor(props: LegalEditorProps) {
   const state = useLegalEditor(props);
@@ -36,6 +44,9 @@ export function LegalEditor(props: LegalEditorProps) {
 
   const approversText = getDeedApproversText(application);
   const isApprovedReadOnly = Boolean(application?.fapStageApproved || application?.status === 'APPROVED');
+  // the deeds the business rules (Master Data) still ask for; nothing can be added once the stage is submitted
+  const unmetDeedRules = useUnmetRowRules(FORM_SECTION.FAP_DEEDS, deeds);
+  const missingDeedRules = isApprovedReadOnly || application?.fapFormLocked ? [] : unmetDeedRules;
 
   const allSections = [
     {
@@ -81,10 +92,12 @@ export function LegalEditor(props: LegalEditorProps) {
     <LegalEditorContext.Provider value={state}>
       <>
         <div className="legal-sections-stack">
-          {deeds.length === 0 && (
+          {missingDeedRules.length > 0 && (
             <div className="legal-empty-callout" role="note">
-              <strong>Add at least one legal deed to submit the FAP Stage</strong>
-              <p>Start with the establishment deed. Ownership and board are filled in from the deed.</p>
+              {missingDeedRules.map(r => (
+                <strong key={`${r.formFieldCode}-${r.code}`}>{deedRuleText(r)}</strong>
+              ))}
+              <p>Ownership and board are filled in from the deed.</p>
             </div>
           )}
           {sections.map(cfg => (

@@ -6,6 +6,7 @@
 import {api} from '@/shared/lib/api';
 import {
   compareKey,
+  fieldKeyOfCode,
   fieldRuleError,
   isListOperator,
   readRuleValue,
@@ -147,6 +148,19 @@ export function useMinRows(sectionCode: string): (parentValue?: unknown) => numb
       .filter(Number.isFinite);
     return counts.length ? Math.max(...counts) : 0;
   };
+}
+
+/**
+ * The "at least N rows" rules (ROWS_GTE) on the fields of a section that its `rows` do not meet yet. A rule with a condition (the deed type)
+ * counts only the rows that meet it, as the server does at the stage submit.
+ */
+export function useUnmetRowRules(sectionCode: string, rows: Record<string, unknown>[]): AttachedRule[] {
+  const norm = (v: unknown) => String(v ?? '').trim().toUpperCase();
+  return useAttachedRules().filter(r => {
+    if (r.sectionCode !== sectionCode || r.operatorCode !== 'ROWS_GTE') return false;
+    const key = r.conditionFieldCode ? fieldKeyOfCode(r.conditionFieldCode) : '';
+    return rows.filter(row => !key || norm(row?.[key]) === norm(r.conditionValue)).length < Number(r.value);
+  });
 }
 
 export function rulesOf(rules: AttachedRule[], code: string): AttachedRule[] {

@@ -3,6 +3,7 @@ import {useRef, useState} from 'react';
 import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
 import {useUploadRules} from '@/shared/master-data';
+import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {UploadError} from '@/shared/ui/UploadError';
 import {UPLOAD_DOCUMENT} from '@liugong/shared';
 
@@ -33,7 +34,10 @@ export function FapEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => v
       <section className="fap-r2-card">
         <div className="fap-r2-empty-head">
           <div>
-            <h3>Signed FAP form (customer-signed)</h3>
+            <h3>
+              Signed FAP form (customer-signed)
+              <RequiredStar code="FAP-FORM.DOCUMENT-COMPARISON.SIGNED-FAP-DOCUMENT" />
+            </h3>
             <p>Upload the FAP form the customer signed. OCR reads it and compares every field with the data in the system.</p>
           </div>
           <span className="fap-r2-pill muted">Not uploaded</span>

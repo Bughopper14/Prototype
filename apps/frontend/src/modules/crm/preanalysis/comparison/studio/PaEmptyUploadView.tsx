@@ -2,6 +2,7 @@
 import {useRef, useState} from 'react';
 import {ArrowRight, CheckSquare, Loader2, Upload} from 'lucide-react';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
+import {RequiredStar} from '@/shared/ui/RequiredStar';
 import {UploadError} from '@/shared/ui/UploadError';
 
 export function PaEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => void}) {
@@ -19,7 +20,10 @@ export function PaEmptyUploadView({onOpenChecklist}: {onOpenChecklist?: () => vo
       <section className="fap-r2-card">
         <div className="fap-r2-empty-head">
           <div>
-            <h3>Signed Pre-analysis document (signed)</h3>
+            <h3>
+              Signed Pre-analysis document (signed)
+              <RequiredStar code="PRE-ANALYSIS-FORM.PA-DOCUMENT-COMPARISON.SIGNED-PRE-ANALYSIS-DOCUMENT" />
+            </h3>
             <p>Upload the Pre-analysis document that was signed. OCR reads it and compares every field with the data in the system.</p>
           </div>
           <span className="fap-r2-pill muted">Not uploaded</span>
