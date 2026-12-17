@@ -78,7 +78,6 @@ function StakeholderOwnersTable({
             const typeLabel = stakeholderTypeLabel(person);
             const canSign = canStakeholderSign(person);
             const pct = Number(person?.sharePercentage || 0);
-            const safePct = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
 
             return (
               <tr
@@ -103,9 +102,6 @@ function StakeholderOwnersTable({
                 <td className="stk-shares-td">
                   <div className="stk-shares-cell">
                     <span className="stk-shares-pct">{formatStakeholderPct(pct)}%</span>
-                    <div className="stk-shares-track" aria-hidden="true">
-                      <div className="stk-shares-fill" style={{width: `${safePct}%`}} />
-                    </div>
                   </div>
                 </td>
                 <td className="stk-action-td">

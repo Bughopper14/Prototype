@@ -4976,20 +4976,6 @@ main:has(.master-split-layout) {
   font-variant-numeric: tabular-nums;
 }
 
-.stk-shares-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: #eef1f5;
-  overflow: hidden;
-}
-
-.stk-shares-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: #0f2942;
-}
-
 .stk-action-td {
   text-align: right;
   width: 72px;

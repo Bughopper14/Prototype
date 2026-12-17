@@ -3461,17 +3461,6 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   color: #64748b;
   margin-top: 2px;
 }
-.deed-existing-file-select {
-  width: 100%;
-  height: 34px;
-  border: 1px solid #e2e8f0;
-  border-radius: 7px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 11px;
-  background: #ffffff;
-  color: #334155;
-}
 .deed-people-title {
   font-size: 12px;
   font-weight: 700;
@@ -3628,26 +3617,6 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
   display: block;
   font-size: 10.5px;
   margin-top: 2px;
-}
-.deed-shares-bar-track {
-  width: 96px;
-  height: 5px;
-  background: rgba(15, 23, 42, 0.12);
-  border-radius: 999px;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.deed-shares-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: #d97706;
-  transition: width 0.2s ease;
-}
-.deed-shares-banner.is-ok .deed-shares-bar-fill {
-  background: #16a34a;
-}
-.deed-shares-banner.is-over .deed-shares-bar-fill {
-  background: #dc2626;
 }
 .deed-people-hint {
   margin: 0;

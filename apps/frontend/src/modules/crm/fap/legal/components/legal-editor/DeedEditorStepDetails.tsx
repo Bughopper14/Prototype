@@ -3,6 +3,7 @@ import {DeedRemarksTinyMCE} from '@/modules/crm/fap/legal/components/DeedRemarks
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {DUPLICATE_DEED_NUMBER} from '@/modules/crm/fap/legal/hooks/useLegalEditor';
+import {otherDeedValues} from '@/modules/crm/fap/legal/lib/other-deed-values';
 import {normalizeRemarksToHtml} from '@/modules/crm/fap/legal/lib/remarks-html';
 import {api} from '@/shared/lib/api';
 import {isFieldMandatory, useMandatoryRules, useRowsLimit, useUploadRules} from '@/shared/master-data';
@@ -10,20 +11,10 @@ import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
-import {COMPARE_SCOPES, compareKey, DEED_FILE_FIELD, deedOfScope, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
+import {DEED_FILE_FIELD, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
-
-/** The fields of the deeds a rule can compare with, by the key it reads them with ("<field code>@ESTABLISHMENT_DEED"). */
-function otherDeedValues(deeds: any[]): Record<string, unknown> {
-  return Object.fromEntries(
-    COMPARE_SCOPES.flatMap(({code}) => {
-      const deed = deedOfScope(deeds, code);
-      return deed ? legalDeedFields.map(f => [compareKey({compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key), compareScope: code}), deed[f.key]]) : [];
-    }),
-  );
-}
 
 export function DeedEditorStepDetails() {
   const {
@@ -373,32 +364,6 @@ export function DeedEditorStepDetails() {
           </div>
         )}
         <UploadError message={uploadError} />
-        {!attachedFile && deedFiles.length > 0 && !editorLocked && (
-          <select name="attachExistingDeedFile"
-            aria-label="Attach existing deed file"
-            className="deed-existing-file-select"
-            value={attachedId}
-            onChange={e => {
-              const id = e.target.value;
-              setEditing((prev: any) =>
-                prev
-                  ? {
-                      ...prev,
-                      documentId: id,
-                      approval: {...(prev.approval || {}), documentId: id},
-                    }
-                  : prev,
-              );
-            }}
-          >
-            <option value="">Or choose already-uploaded deed file...</option>
-            {deedFiles.map((f: any) => (
-              <option key={f.id} value={f.id}>
-                {f.fileName}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
 
       {step1FieldErrors[DEED_FILE_FIELD.key] && (

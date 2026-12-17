@@ -89,7 +89,6 @@ export function ContactsTab({
                     const position = personValue(s, 'positions', master);
                     const canSign = personCanSign(s);
                     const pct = sharePct(s);
-                    const safePct = pct === null ? 0 : Math.max(0, Math.min(100, pct));
                     const deposited = rupiah(s.depositedCapital);
                     const primary = rupiah(s.primaryCapital);
                     return (
@@ -122,9 +121,6 @@ export function ContactsTab({
                         <td className="cdv-shares-td">
                           <div className="cdv-shares-cell">
                             <span className="cdv-shares-pct">{pct === null ? '0%' : `${pct}%`}</span>
-                            <div className="cdv-shares-track">
-                              <div className="cdv-shares-fill" style={{width: `${safePct}%`}} />
-                            </div>
                           </div>
                         </td>
                         <td>

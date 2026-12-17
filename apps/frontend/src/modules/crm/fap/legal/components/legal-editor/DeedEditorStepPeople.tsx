@@ -1,4 +1,4 @@
-/** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person, and 100% shares bar. */
+/** Step 2 (list view) of DeedEditorModal: inline Name / Role / Shares table, + Add person,. */
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {TextInput} from '@/shared/ui/TextInput';
@@ -294,12 +294,6 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                   ? `Exceeds by ${formatPercent(extraShares)}%.${mustTotal}`
                   : `${formatPercent(missingShares)}% is missing.${mustTotal}`}
           </span>
-        </div>
-        <div className="deed-shares-bar-track">
-          <div
-            className="deed-shares-bar-fill"
-            style={{width: `${Math.min(100, Math.max(0, exactTotal ? (totalShares / exactTotal) * 100 : totalShares))}%`}}
-          />
         </div>
       </div>
 
