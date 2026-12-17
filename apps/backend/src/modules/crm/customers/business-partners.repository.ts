@@ -6,6 +6,7 @@ import {Problem} from '../../../core/domain';
 import {uniqueCode} from '../../../core/domain/code';
 import {CRM} from '../../../core/db/crm-tables';
 import {actorHasApplicationAdminView, visibleApplicationSql} from '../applications/application-visibility';
+import {APPLICATION_NUMBER_LOCK} from '../applications/constants';
 import {clean, CompanyRecordMapper, upsertRow} from '../applications/repositories/company-record';
 import {MasterIdLookup} from '../applications/repositories/master-ids';
 import {type UserId} from '../../../core/db/user-id';
@@ -100,7 +101,10 @@ export class BusinessPartnersRepository {
         `SELECT id FROM ${CRM.masterBusinessPartners} WHERE npwp=? AND deleted_at IS NULL LIMIT 1`,
         [npwp],
       );
-      if (existing.length) return this.get(existing[0].id);
+      if (existing.length) {
+        await this.giveNumber(existing[0].id);
+        return this.get(existing[0].id);
+      }
     }
     const id = crypto.randomUUID();
     await this.db.pool.execute(
@@ -116,10 +120,16 @@ export class BusinessPartnersRepository {
         by,
       ],
     );
+    await this.giveNumber(id);
     return this.get(id);
   }
 
-  /** The customer number (the 3 digits of an application number): 1 for the first customer, +1 for every next one; kept once given. The caller holds the number lock. */
+  /** A customer gets its number when it is made, also before it has an application (user, 17/12). Under the lock of the application number, so two never share one. */
+  private giveNumber(id: string) {
+    return this.db.withNamedLock(APPLICATION_NUMBER_LOCK, conn => this.customerNo(conn, id), 'Another customer is being numbered. Try again.');
+  }
+
+  /** The customer number (the 3 digits of an application number): 1 for the first customer, +1 for every next one; given when the customer is made, kept once given. The caller holds the number lock. */
   async customerNo(conn: Conn, id: string): Promise<number> {
     const [[row]] = await conn.query<any[]>(`SELECT customer_no FROM ${CRM.masterBusinessPartners} WHERE id=?`, [id]);
     if (row?.customer_no) return Number(row.customer_no);
