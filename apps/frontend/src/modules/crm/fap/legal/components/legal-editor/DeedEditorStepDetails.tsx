@@ -10,16 +10,18 @@ import {UploadError} from '@/shared/ui/UploadError';
 import {Fields} from '@/shared/ui/Fields';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
-import {compareKey, DEED_FILE_FIELD, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
+import {COMPARE_SCOPES, compareKey, DEED_FILE_FIELD, deedOfScope, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
 
-/** The fields of the establishment deed by the key a rule reads them with ("<field code>@ESTABLISHMENT_DEED"). */
-function establishmentDeedValues(deed: any): Record<string, unknown> {
-  if (!deed) return {};
+/** The fields of the deeds a rule can compare with, by the key it reads them with ("<field code>@ESTABLISHMENT_DEED"). */
+function otherDeedValues(deeds: any[]): Record<string, unknown> {
   return Object.fromEntries(
-    legalDeedFields.map(f => [compareKey({compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key), compareScope: 'ESTABLISHMENT_DEED'}), deed[f.key]]),
+    COMPARE_SCOPES.flatMap(({code}) => {
+      const deed = deedOfScope(deeds, code);
+      return deed ? legalDeedFields.map(f => [compareKey({compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key), compareScope: code}), deed[f.key]]) : [];
+    }),
   );
 }
 
@@ -194,8 +196,8 @@ export function DeedEditorStepDetails() {
           customErrors={
 isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
           }
-          // a rule may compare a deed field with the same field of the establishment deed (Master Data > Business Rules)
-          outsideValues={establishmentDeedValues(editing.type === 'establishment' ? editing : deeds.find((x: any) => x.type === 'establishment'))}
+          // a rule may compare a deed field with a field of the establishment deed or the first amendment deed (Master Data > Business Rules)
+          outsideValues={otherDeedValues([editing, ...deeds.filter((x: any) => x.id !== editing.id)])}
           onChange={next => setEditing({...editing, ...next})}
         />
       </div>
