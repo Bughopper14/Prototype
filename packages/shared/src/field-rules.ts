@@ -784,6 +784,11 @@ export const CONDITION_OPTIONS: Record<string, {value: string; label: string}[]>
     {value: 'KTP_NPWP', label: 'KTP - NPWP'},
     {value: 'PASSPORT_KITAS', label: 'PASSPORT - KITAS'},
   ],
+  // the citizenship of a stakeholder: a foreign stakeholder's address fields are "Others"
+  citizenship: [
+    {value: 'INDONESIAN', label: 'Indonesian'},
+    {value: 'FOREIGN', label: 'Foreign'},
+  ],
   // the type of a deed (Legal): the deed's own rows, and the stakeholders of that deed
   type: [
     {value: 'ESTABLISHMENT', label: 'Establishment'},
