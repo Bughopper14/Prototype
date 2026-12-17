@@ -10,7 +10,8 @@ import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} f
 import {findStakeholderRuleErrors, inlineStakeholderKey, type InlineStakeholderFieldKey} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
 import {parseBusinessRuleErrors} from '@/shared/lib/scroll-to-error';
 import {isFieldMandatory, rulesOf, setSaveRuleErrors, useAttachedRules, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
-import {SHARE_FIELD, compareKey, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_FILE_FIELD, DEED_SECTION, FORM_SECTION, fieldCodeOf, fieldInputError, fieldKeyOfCode, fieldRuleError, safeUUID} from '@liugong/shared';
+import {SHARE_FIELD, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_FILE_FIELD, DEED_SECTION, FORM_SECTION, fieldCodeOf, fieldInputError, fieldKeyOfCode, fieldRuleError, safeUUID} from '@liugong/shared';
+import {otherDeedValues} from '@/modules/crm/fap/legal/lib/other-deed-values';
 import {useEffect, useRef, useState} from 'react';
 
 export type LegalEditorProps = {
@@ -394,21 +395,10 @@ export function useLegalEditor({
     if (!deed || editorLocked || disabled) return false;
     const deedRequired = (key: string) =>
       checkMandatory && isFieldMandatory(mandatoryRules, fieldCodeOf(FORM_SECTION.FAP_DEEDS, key));
-    const estDeed =
-      deed.type === 'establishment' ? deed : deeds.find((x: any) => x.type === 'establishment');
-    const estValues: Record<string, unknown> = estDeed
-      ? Object.fromEntries(
-          legalDeedFields.map(f => [
-            compareKey({
-              compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key),
-              compareScope: 'ESTABLISHMENT_DEED',
-            }),
-            estDeed[f.key],
-          ]),
-        )
-      : {};
+    // the deeds a rule can compare with (Master Data > Business Rules), this deed with the values as typed
+    const otherValues = otherDeedValues([deed, ...deeds.filter((x: any) => x.id !== deed.id)]);
     const valueOfDeedCompare = (codeOrKey: string) =>
-      codeOrKey.includes('@') ? estValues[codeOrKey] : deed?.[fieldKeyOfCode(codeOrKey)];
+      codeOrKey.includes('@') ? otherValues[codeOrKey] : deed?.[fieldKeyOfCode(codeOrKey)];
 
     const foundErrors: Array<{key: string; code: string; message: string; isRule?: boolean}> = [];
 
