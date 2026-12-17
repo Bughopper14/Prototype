@@ -5544,6 +5544,19 @@ select.master-rules-filter {
   background: #f8fafc;
   color: #94a3b8;
 }
+.master-rule-chip.is-narrowed {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+.master-rule-chip.is-contradicting {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.master-rule-chip svg {
+  flex-shrink: 0;
+}
 .master-rule-chip em {
   font-style: normal;
   font-weight: 500;
@@ -5658,10 +5671,50 @@ select.master-rules-filter {
   background: #dbeafe;
   color: #1e3a8a;
 }
+/* ticked rules that do not go together, in the colours of the chips in the table */
+.master-rule-option.is-picked.is-narrowed {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+.master-rule-option.is-picked.is-narrowed .master-rule-option-text .master-rule-option-cond {
+  background: #fef3c7;
+  color: #92400e;
+}
+.master-rule-option.is-picked.is-contradicting {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+.master-rule-option.is-picked.is-contradicting .master-rule-option-text .master-rule-option-cond {
+  background: #fee2e2;
+  color: #b91c1c;
+}
 .master-rule-option-off {
   font-style: normal;
   font-size: 11px;
   color: #94a3b8;
+}
+/* rules drawer: the ticked rules that do not go together, between the list and the buttons */
+.master-rule-conflicts {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  max-height: 35%;
+  overflow-y: auto;
+  padding: 12px 20px;
+  border-top: 1px solid #e2e8f0;
+}
+.master-rule-conflicts .error {
+  margin: 0;
+}
+.master-rule-warning {
+  padding: 10px 12px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 .master-rules-filter.master-rules-scope {
   max-width: 340px;

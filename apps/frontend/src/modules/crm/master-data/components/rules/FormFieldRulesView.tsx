@@ -10,8 +10,11 @@ import {api} from '@/shared/lib/api';
 import {refreshAttachedRules} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {PickFilter} from './PickFilter';
+import {RuleChips} from './RuleChips';
+import {RuleConflictNotes} from './RuleConflictNotes';
+import {ruleMark} from './rule-marks';
 import {ScopeFilter, sectionPasses, type ScopeMarks} from './ScopeFilter';
-import {describeRule, FIELD_KINDS, type FieldKind, type RuleValueType} from '@liugong/shared';
+import {describeRule, FIELD_KINDS, ruleConflicts, type FieldKind, type RuleValueType} from '@liugong/shared';
 import {Pencil, Search, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -188,18 +191,7 @@ export function FormFieldRulesView({onChanged}: {onChanged?: () => void}) {
                       {noRule ? (
                         <span className="master-rules-none">{noRule}</span>
                       ) : attached.length ? (
-                        <div className="master-rules-chips">
-                          {attached.map(r => (
-                            <span
-                              key={r.code}
-                              className={`master-rule-chip${r.isActive ? '' : ' is-off'}`}
-                              title={r.name ? `${r.name} (${r.code})` : r.code}
-                            >
-                              {describeRule(r)}
-                              {!r.isActive && <em>off</em>}
-                            </span>
-                          ))}
-                        </div>
+                        <RuleChips rules={attached} />
                       ) : (
                         <span className="master-cell-muted">No rules</span>
                       )}
@@ -276,6 +268,9 @@ function FieldRulesDrawer({
   );
   const type = field.valueTypes.map(valueWord).join(' or ');
 
+  const conflicts = ruleConflicts(options.filter(r => picked.has(r.code)));
+  const contradicts = conflicts.some(c => c.kind === 'CONTRADICTION');
+
   function toggle(code: string) {
     setPicked(prev => {
       const next = new Set(prev);
@@ -343,7 +338,7 @@ function FieldRulesDrawer({
             {options.length ? (
               <div className="master-rule-options" role="group" aria-label={`${type} rules`}>
                 {options.map(r => (
-                  <label key={r.code} className={`master-rule-option${picked.has(r.code) ? ' is-picked' : ''}`}>
+                  <label key={r.code} className={`master-rule-option${picked.has(r.code) ? ' is-picked' : ''}${ruleMark(conflicts, r.code)}`}>
                     <input name={`rule-${r.code}`} type="checkbox" checked={picked.has(r.code)} onChange={() => toggle(r.code)} />
                     <span className="master-rule-option-text">
                       <strong>{r.name || describeRule(r)}</strong>
@@ -364,6 +359,7 @@ function FieldRulesDrawer({
               </div>
             )}
           </div>
+          <RuleConflictNotes conflicts={conflicts} />
           <div className="master-drawer-footer">
             <div className="master-drawer-footer-status">
               <span>
@@ -374,7 +370,7 @@ function FieldRulesDrawer({
               <button type="button" className="master-drawer-btn-secondary" disabled={busy} onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="master-add-primary-btn" disabled={busy || !options.length}>
+              <button type="submit" className="master-add-primary-btn" disabled={busy || contradicts || !options.length}>
                 {busy ? 'Saving…' : 'Save rules'}
               </button>
             </div>

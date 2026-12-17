@@ -8,10 +8,13 @@ import {useCanManageMasterData} from '@/modules/crm/master-data/hooks/useCanMana
 import {api} from '@/shared/lib/api';
 import {refreshAttachedDocumentRules, refreshMasterData} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
-import {describeRule} from '@liugong/shared';
+import {describeRule, ruleConflicts} from '@liugong/shared';
 import {Pencil, Search, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {RuleChips} from './RuleChips';
+import {RuleConflictNotes} from './RuleConflictNotes';
+import {ruleMark} from './rule-marks';
 import type {BusinessRuleRow} from './BusinessRulesView';
 
 export type RuleDocument = {
@@ -148,18 +151,7 @@ export function DocumentRulesView({onChanged}: {onChanged?: () => void}) {
                     <td className="master-cell-muted">{d.defaultSection || '—'}</td>
                     <td>
                       {attached.length ? (
-                        <div className="master-rules-chips">
-                          {attached.map(r => (
-                            <span
-                              key={r.code}
-                              className={`master-rule-chip${r.isActive ? '' : ' is-off'}`}
-                              title={r.name ? `${r.name} (${r.code})` : r.code}
-                            >
-                              {describeRule(r)}
-                              {!r.isActive && <em>off</em>}
-                            </span>
-                          ))}
-                        </div>
+                        <RuleChips rules={attached} />
                       ) : (
                         <span className="master-cell-muted">No rules</span>
                       )}
@@ -235,6 +227,9 @@ function DocumentRulesDrawer({
     r => r.valueType === 'FILE' && (r.isActive || doc.ruleCodes.includes(r.code)),
   );
 
+  const conflicts = ruleConflicts(options.filter(r => picked.has(r.code)));
+  const contradicts = conflicts.some(c => c.kind === 'CONTRADICTION');
+
   function toggle(code: string) {
     setPicked(prev => {
       const next = new Set(prev);
@@ -303,7 +298,7 @@ function DocumentRulesDrawer({
           {options.length ? (
             <div className="master-rule-options" role="group" aria-label="File-type rules">
               {options.map(r => (
-                <label key={r.code} className={`master-rule-option${picked.has(r.code) ? ' is-picked' : ''}`}>
+                <label key={r.code} className={`master-rule-option${picked.has(r.code) ? ' is-picked' : ''}${ruleMark(conflicts, r.code)}`}>
                   <input
                     name={`doc-rule-${r.code}`}
                     type="checkbox"
@@ -329,6 +324,7 @@ function DocumentRulesDrawer({
             </div>
           )}
         </div>
+        <RuleConflictNotes conflicts={conflicts} />
         <div className="master-drawer-footer">
           <div className="master-drawer-footer-status">
             <span>
@@ -339,7 +335,7 @@ function DocumentRulesDrawer({
             <button type="button" className="master-drawer-btn-secondary" disabled={busy} onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="master-add-primary-btn" disabled={busy}>
+            <button type="submit" className="master-add-primary-btn" disabled={busy || contradicts}>
               {busy ? 'Saving…' : 'Save rules'}
             </button>
           </div>

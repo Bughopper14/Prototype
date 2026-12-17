@@ -13,6 +13,8 @@ import {
   isRuleValueType,
   noRuleReason,
   normalizeRuleValue,
+  ruleConflicts,
+  ruleContradiction,
   ruleValueType,
   type AttachedDocumentRule,
   type AttachedRule,
@@ -225,6 +227,45 @@ export class BusinessRulesRepository {
     ensure(fits, `A ${c.valueType.toLowerCase()} rule cannot be compared with a ${other.toLowerCase()} field.`, 422, 'compareFieldCode');
   }
 
+  /** The rules with these codes, with the labels their messages use. */
+  private async byCodes(conn: PoolConnection, codes: string[]): Promise<BusinessRuleRow[]> {
+    if (!codes.length) return [];
+    const [rows] = await conn.query<any[]>(
+      `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label
+       FROM ${CRM.masterBusinessRules} br LEFT JOIN ${CRM.masterFormFields} cf ON cf.code=br.compare_field_code
+       LEFT JOIN ${CRM.masterFormFields} cd ON cd.code=br.condition_field_code WHERE br.code IN (?) ORDER BY br.code`,
+      [codes],
+    );
+    return rows.map(toRule);
+  }
+
+  /** A changed rule must still go together with the other rules of every field and document type that uses it. */
+  private async ensureFitsWhereUsed(conn: PoolConnection, ruleCode: string) {
+    const [links] = await conn.query<any[]>(
+      `SELECT ff.code AS target, CONCAT(ff.label, ' (', s.name, ')') AS label, o.business_rule_code
+       FROM ${CRM.masterFormFieldBusinessRules} l
+       JOIN ${CRM.masterFormFieldBusinessRules} o ON o.form_field_code=l.form_field_code
+       JOIN ${CRM.masterFormFields} ff ON ff.code=l.form_field_code
+       JOIN ${CRM.masterFormSections} s ON s.code=ff.section_code
+       WHERE l.business_rule_code=?
+       UNION ALL
+       SELECT d.code, d.name, o.business_rule_code
+       FROM ${CRM.masterDocumentTypeBusinessRules} l
+       JOIN ${CRM.masterDocumentTypeBusinessRules} o ON o.document_code=l.document_code
+       JOIN ${CRM.masterDocumentTypes} d ON d.code=l.document_code
+       WHERE l.business_rule_code=?`,
+      [ruleCode, ruleCode],
+    );
+    // the changed rule is named by what it checks now: its name stays as it was first given ("At least 7 characters" that became 20)
+    const rules = new Map((await this.byCodes(conn, [...new Set(links.map(l => String(l.business_rule_code)))])).map(r => [r.code, r.code === ruleCode ? {...r, name: null} : r]));
+    const targets = new Map<string, {label: string; codes: string[]}>();
+    for (const l of links) targets.set(l.target, {label: l.label, codes: [...(targets.get(l.target)?.codes || []), l.business_rule_code]});
+    for (const {label, codes} of targets.values()) {
+      const broken = ruleConflicts(codes.map(c => rules.get(c)!)).find(c => c.kind === 'CONTRADICTION' && c.ruleCodes.includes(ruleCode));
+      ensure(!broken, `${label}: ${broken?.message}`, 422);
+    }
+  }
+
   private async byId(id: string, conn?: PoolConnection): Promise<BusinessRuleRow> {
     const [rows] = await (conn ?? this.db.pool).query<any[]>(
       `SELECT br.*, cf.label AS compare_label, cd.label AS condition_label,
@@ -311,6 +352,7 @@ export class BusinessRulesRepository {
       } catch (e) {
         this.duplicate(e);
       }
+      await this.ensureFitsWhereUsed(conn, current.code);
       return this.byId(id, conn);
     });
     dropUploadFileTypes();
@@ -338,7 +380,7 @@ export class BusinessRulesRepository {
     dropUploadFileTypes();
   }
 
-  /** Replaces the rules of one form field. Every rule must exist, be active (or already on the field) and have the field's value type. */
+  /** Replaces the rules of one form field. Every rule must exist, be active (or already on the field), have the field's value type and go together with the others. */
   async setFieldRules(fieldCode: string, ruleCodes: unknown, by: number | null): Promise<RuleField> {
     ensure(Array.isArray(ruleCodes) && ruleCodes.every(x => typeof x === 'string'), 'ruleCodes must be a list of rule codes');
     const ids = [...new Set(ruleCodes as string[])];
@@ -361,6 +403,8 @@ export class BusinessRulesRepository {
         }
         const [adds] = await conn.query<any[]>(`SELECT business_rule_code FROM ${CRM.masterBusinessRuleSumFields} WHERE form_field_code=? AND business_rule_code IN (?)`, [fieldCode, ids]);
         ensure(!adds.length, `${adds[0]?.business_rule_code} adds up this field, so it cannot also be on this field.`, 422);
+        const contradiction = ruleContradiction(await this.byCodes(conn, ids));
+        ensure(!contradiction, contradiction, 422);
       }
       await conn.query(`DELETE FROM ${CRM.masterFormFieldBusinessRules} WHERE form_field_code=?${ids.length ? ' AND business_rule_code NOT IN (?)' : ''}`, ids.length ? [fieldCode, ids] : [fieldCode]);
       for (const id of ids.filter(x => !already.has(x))) {
@@ -411,6 +455,8 @@ export class BusinessRulesRepository {
           ensure(r.value_type === 'FILE', `${r.code} is a ${String(r.value_type).toLowerCase()} rule; document types take file type rules only.`, 422);
           ensure(r.is_active || already.has(r.code), `${r.code} is switched off.`, 422);
         }
+        const contradiction = ruleContradiction(await this.byCodes(c, ids));
+        ensure(!contradiction, contradiction, 422);
       }
       await c.query(
         `DELETE FROM ${CRM.masterDocumentTypeBusinessRules} WHERE document_code=?${ids.length ? ' AND business_rule_code NOT IN (?)' : ''}`,
