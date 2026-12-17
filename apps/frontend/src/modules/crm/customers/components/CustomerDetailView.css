@@ -1213,8 +1213,7 @@
   gap: 12px;
 }
 
-.cdv-owner-avatar,
-.cdv-pic-avatar {
+.cdv-owner-avatar {
   width: 32px;
   height: 32px;
   border-radius: 999px;
@@ -1226,10 +1225,6 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.cdv-pic-avatar {
-  background: #eef4fb;
 }
 
 .cdv-owner-name {
@@ -1265,34 +1260,6 @@
   font-weight: 700;
   color: #0f172a;
   font-variant-numeric: tabular-nums;
-}
-
-.cdv-pic-contact-body {
-  display: grid;
-  grid-template-columns: 300px 190px minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
-  padding: 20px 24px;
-}
-
-@media (max-width: 780px) {
-  .cdv-pic-contact-body {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-}
-
-.cdv-pic-role {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.cdv-pic-phone,
-.cdv-pic-email {
-  font-size: 13px;
-  font-weight: 500;
-  color: #334155;
 }
 
 /* ===== Contacts: clickable owner rows, the person drawer and the file preview (REDESIGN.svg Contacts C2-C4) ===== */

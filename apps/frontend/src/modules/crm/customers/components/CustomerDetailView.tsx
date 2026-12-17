@@ -378,20 +378,18 @@ export function CustomerDetailView({
     return {app: latestApp, detail: detailApp, deed: null, isApprovedByLegal: false, stakeholders: [] as any[]};
   }, [apps, detailsByAppId, latestApp, detailApp]);
 
-  const primaryContactInfo = useMemo(() => {
-    for (let i = 0; i < apps.length; i++) {
-      const a = apps[i];
-      const pic = detailsByAppId[a.id]?.pic;
-      if (pic && String(pic.picName || '').trim()) {
-        return {
-          pic,
-          appNo: appDisplayNo(a, detailsByAppId[a.id]),
-          isLatest: i === 0,
-        };
-      }
-    }
-    return null;
-  }, [apps, detailsByAppId]);
+  // the PIC of the FAP form of every application of this customer, newest first; a PIC with a field filled but no name is kept
+  const companyContacts = useMemo(
+    () =>
+      apps.flatMap(a => {
+        const detail = detailsByAppId[a.id];
+        const pic = detail?.pic;
+        const filled = ['picName', 'position', 'phone', 'email', 'currentAddress'].some(k => String(pic?.[k] ?? '').trim());
+        if (!pic || !filled) return [];
+        return [{pic, app: a, appNo: appDisplayNo(a, detail), appDate: a.application_date || a.created_at || a.createdAt || null}];
+      }),
+    [apps, detailsByAppId],
+  );
 
   /* ----- Activity Tab: the activity of every application of this customer, shown with the Activity component of an application ----- */
   const customerActivities = useMemo(() => {
@@ -413,6 +411,7 @@ export function CustomerDetailView({
   const primaryPic = picEntries[0] || null;
   const canOpenStakeholders = hasAuthority(user, 'CRM_STAKEHOLDER_VIEW');
   const canOpenLegal = hasAuthority(user, 'CRM_LEGAL_VIEW');
+  const canOpenFapForm = hasAuthority(user, 'CRM_FAP_FORM_VIEW');
 
   return (
     <div className="cdv-wrap">
@@ -1096,9 +1095,10 @@ export function CustomerDetailView({
         </div>
       )}
 
-      {subTab === 'contacts' && <ContactsTab master={master} ownersAndBoard={ownersAndBoard} primaryContactInfo={primaryContactInfo} loadingDocs={loadingDocs}
+      {subTab === 'contacts' && <ContactsTab master={master} ownersAndBoard={ownersAndBoard} companyContacts={companyContacts} loadingDocs={loadingDocs}
           canOpenStakeholders={canOpenStakeholders}
           canOpenLegal={canOpenLegal}
+          canOpenFapForm={canOpenFapForm}
           onOpenApplication={onOpenApplication}
         />}
 

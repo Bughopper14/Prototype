@@ -5,26 +5,30 @@ import {formatShortDate} from '@/modules/crm/customers/lib/customer-format';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 import {personCanSign, personIds, personKindLine, personName, personValue, rupiah, sharePct} from './contact-fields';
 import {ContactDrawer} from './ContactDrawer';
+import {PicDrawer, picNameOf, picPlaceOf, picPositionOf} from './PicDrawer';
 
-/** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contact (PIC). */
+/** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contacts (PIC) of the FAP form of every application (a row opens the contact's drawer). */
 export function ContactsTab({
   master,
   ownersAndBoard,
-  primaryContactInfo,
+  companyContacts,
   loadingDocs,
   canOpenStakeholders,
   canOpenLegal,
+  canOpenFapForm,
   onOpenApplication,
 }: {
   master: any;
   ownersAndBoard: any;
-  primaryContactInfo: any;
+  companyContacts: {pic: any; app: any; appNo: string; appDate: any}[];
   loadingDocs: boolean;
   canOpenStakeholders: boolean;
   canOpenLegal: boolean;
+  canOpenFapForm: boolean;
   onOpenApplication: (id: string, tab?: number) => void;
 }) {
   const [openPerson, setOpenPerson] = useState<any>(null);
+  const [openContact, setOpenContact] = useState<any>(null);
   const app = ownersAndBoard.app;
   const appNo = app ? appDisplayNo(app, ownersAndBoard.detail) : '';
   const appDate = app ? app.application_date || app.created_at || app.createdAt : null;
@@ -53,12 +57,12 @@ export function ContactsTab({
               </h3>
               <p className="cdv-contacts-sub">
                 {ownersAndBoard.deed
-                  ? `From application ${appNo}${appDate ? ` (${formatShortDate(appDate)})` : ''}, ${
+                  ? `From the Stakeholders tab of application ${appNo}${appDate ? ` (${formatShortDate(appDate)})` : ''}: the people on the ${
                       ownersAndBoard.deed.type === 'amendment' ? 'amendment' : 'establishment'
                     } deed${ownersAndBoard.deed.deedNumber ? ` ${deedNoLabel(ownersAndBoard.deed.deedNumber)}` : ''}${
                       ownersAndBoard.deed.deedDate ? ` of ${formatShortDate(ownersAndBoard.deed.deedDate)}` : ''
-                    }${ownersAndBoard.isApprovedByLegal ? ', the latest deed approved by Legal' : ''}. Same data as the Stakeholders tab of that application.`
-                  : 'Same data as the Stakeholders tab of each application.'}
+                    }${ownersAndBoard.isApprovedByLegal ? ', the latest deed approved by Legal' : ''}.`
+                  : 'From the Stakeholders tab of each application.'}
               </p>
             </div>
             {openApp && (
@@ -156,33 +160,73 @@ export function ContactsTab({
         <div className="cdv-card cdv-contacts-card">
           <div className="cdv-contacts-head cdv-contacts-head-bordered">
             <div>
-              <h3 className="cdv-card-title">Company contact (PIC)</h3>
+              <h3 className="cdv-card-title">
+                Company contact (PIC)
+                {companyContacts.length > 0 && (
+                  <span className="cdv-count-pill">
+                    {companyContacts.length} {companyContacts.length === 1 ? 'contact' : 'contacts'}
+                  </span>
+                )}
+              </h3>
               <p className="cdv-contacts-sub">
-                Who LiuGong talks to day to day.
-                {primaryContactInfo
-                  ? ` From the FAP form of ${primaryContactInfo.appNo}${
-                      primaryContactInfo.isLatest ? ' (latest application)' : ''
-                    }.`
-                  : ''}
+                From the Primary Contact / Person in Charge (PIC) section of the FAP form of each application, newest first. Who LiuGong talks to day to day.
               </p>
             </div>
           </div>
 
-          {primaryContactInfo ? (
-            <div className="cdv-pic-contact-body">
-              <div className="cdv-owner-name-cell">
-                <span className="cdv-pic-avatar">{initialsOf(primaryContactInfo.pic.picName)}</span>
-                <div>
-                  <div className="cdv-owner-name">{primaryContactInfo.pic.picName}</div>
-                  <div className="cdv-pic-role">
-                    {primaryContactInfo.pic.position
-                      ? label(primaryContactInfo.pic.position)
-                      : 'Primary Contact (PIC)'}
-                  </div>
-                </div>
-              </div>
-              <div className="cdv-pic-phone cust-mono">{primaryContactInfo.pic.phone || '—'}</div>
-              <div className="cdv-pic-email">{primaryContactInfo.pic.email || '—'}</div>
+          {companyContacts.length > 0 ? (
+            <div className="cust-table-wrap">
+              <table className="cdv-owners-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>City</th>
+                    <th>Application</th>
+                    <th aria-label="Open" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {companyContacts.map(c => {
+                    const name = picNameOf(c.pic);
+                    const hasName = !!String(c.pic?.picName ?? '').trim();
+                    const position = picPositionOf(c.pic, master);
+                    return (
+                      <tr key={c.app.id} className="cdv-owner-row" onClick={() => setOpenContact(c)}>
+                        <td>
+                          <div className="cdv-owner-name-cell">
+                            <span className="cdv-owner-avatar">{hasName ? initialsOf(name) : '?'}</span>
+                            <div>
+                              <div className={hasName ? 'cdv-owner-name' : 'cdv-owner-name cdv-owner-sub'}>{name}</div>
+                              <div className="cdv-owner-sub">{position || 'Primary Contact (PIC)'}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="cust-mono">{c.pic.phone || '—'}</td>
+                        <td>{c.pic.email || '—'}</td>
+                        <td>{picPlaceOf(c.pic, master) || '—'}</td>
+                        <td>
+                          <div>{c.appNo}</div>
+                          {c.appDate && <div className="cdv-owner-sub">{formatShortDate(c.appDate)}</div>}
+                        </td>
+                        <td className="cdv-owner-open">
+                          <button
+                            type="button"
+                            className="cdv-btn-outline"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setOpenContact(c);
+                            }}
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <div className="cdv-empty-inline" style={{padding: '18px 24px'}}>
@@ -190,6 +234,19 @@ export function ContactsTab({
             </div>
           )}
         </div>
+
+        {openContact && (
+          <PicDrawer
+            contact={openContact}
+            master={master}
+            onOpenApplication={
+              canOpenFapForm
+                ? () => onOpenApplication(openContact.app.application_number || openContact.app.id, 0)
+                : undefined
+            }
+            onClose={() => setOpenContact(null)}
+          />
+        )}
 
         {openPerson && (
           <ContactDrawer
