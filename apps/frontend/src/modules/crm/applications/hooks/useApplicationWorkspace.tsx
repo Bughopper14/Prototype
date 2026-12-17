@@ -108,6 +108,11 @@ export function useApplicationWorkspace({
 
   useStageSync({a, setTab, setActiveStage, setActiveStageCode, initialTab, initialStageCode});
 
+  // Clear tab-scoped save/validation errors when switching tabs (e.g. FAP -> Pre-Analysis)
+  useEffect(() => {
+    setError('');
+  }, [tab]);
+
   const selectWorkflowStage = (stageCode: string) => {
     setActiveStageCode(stageCode);
     const wf = (a?.workflow?.stages || []).find((s: any) => s.code === stageCode);

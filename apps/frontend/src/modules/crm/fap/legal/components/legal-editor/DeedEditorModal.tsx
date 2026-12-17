@@ -7,7 +7,7 @@ import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver
 import {date} from '@/shared/lib/format';
 import {useTotalLimits} from '@/shared/master-data';
 import {FORM_SECTION, SHARE_FIELD} from '@liugong/shared';
-import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
+import {saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {Check, ChevronRight, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -18,6 +18,7 @@ export function DeedEditorModal() {
     application,
     formError,
     setFormError,
+    step1FieldError,
     editing,
     setEditing,
     deeds,
@@ -36,10 +37,23 @@ export function DeedEditorModal() {
   const [personFooterNode, setPersonFooterNode] = useState<HTMLElement | null>(null);
   const openedIdRef = useRef<string | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
+  const [errorAtFields, setErrorAtFields] = useState(false);
 
   useEffect(() => {
-    if (formError) scrollToSaveError(formError, errorRef.current);
-  }, [formError]);
+    if (step1FieldError && step !== 1) {
+      setStep(1);
+    }
+  }, [step1FieldError, step]);
+
+  useEffect(() => {
+    setErrorAtFields(saveErrorShownAtFields(formError));
+  }, [formError, step]);
+
+  useEffect(() => {
+    if (!formError) return;
+    const fieldShown = saveErrorShownAtFields(formError) || /^Business rule:/i.test(formError.trim());
+    scrollToSaveError(formError, fieldShown ? null : errorRef.current);
+  }, [formError, errorAtFields]);
 
   useEffect(() => {
     if (!editing) {
@@ -252,7 +266,7 @@ export function DeedEditorModal() {
             </div>
           )}
 
-          {formError && (
+          {formError && !errorAtFields && !/^Business rule:/i.test(formError.trim()) && (
             <div ref={errorRef} className="error" role="alert">
               {formError}
             </div>

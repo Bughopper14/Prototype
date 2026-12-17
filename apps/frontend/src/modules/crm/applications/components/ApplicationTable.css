@@ -2331,6 +2331,11 @@
   font-family: inherit;
 }
 
+.app-quick-view-drawer.is-closing {
+  animation: appQuickViewSlideOut 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
 @keyframes appQuickViewSlideIn {
   from {
     transform: translateX(100%);
@@ -2339,6 +2344,17 @@
   to {
     transform: translateX(0);
     opacity: 1;
+  }
+}
+
+@keyframes appQuickViewSlideOut {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }
 

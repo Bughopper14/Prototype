@@ -7,8 +7,9 @@ import {classifyDeeds} from '@/modules/crm/fap/legal/lib/classify-deeds';
 import {isDeedReopened} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {saveStakeholderScans} from '@/modules/crm/fap/legal/lib/stakeholder-scans';
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/modules/crm/fap/legal/lib/stakeholder-values';
-import {isFieldMandatory, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
-import {SHARE_FIELD, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, fieldCodeOf, safeUUID} from '@liugong/shared';
+import {parseBusinessRuleErrors} from '@/shared/lib/scroll-to-error';
+import {isFieldMandatory, rulesOf, setSaveRuleErrors, useAttachedRules, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
+import {SHARE_FIELD, compareKey, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_FILE_FIELD, DEED_SECTION, FORM_SECTION, fieldCodeOf, fieldInputError, fieldKeyOfCode, fieldRuleError, safeUUID} from '@liugong/shared';
 import {useEffect, useRef, useState} from 'react';
 
 export type LegalEditorProps = {
@@ -40,6 +41,22 @@ const isEmptyPerson = (r: any) =>
 /** The message of a "different in every row" rule (UNIQUE), the same text the server sends. */
 export const DUPLICATE_DEED_NUMBER = ruleMessage({operatorCode: 'UNIQUE'} as any);
 
+export type Step1FieldError = {
+  key: string;
+  code: string;
+  message: string;
+  value: unknown;
+  seq: number;
+};
+
+function step1FieldValue(deed: any, key: string, getDeedCategoryIds: (d: any) => string[]): unknown {
+  if (key === 'type') return deed?.type || '';
+  if (key === 'remarkCategoryIds') return getDeedCategoryIds(deed).join(',');
+  if (key === 'remarks') return deed?.remarks || '';
+  if (key === DEED_FILE_FIELD.key) return deed?.documentId || deed?.approval?.documentId || '';
+  return deed?.[key] ?? '';
+}
+
 export function useLegalEditor({
   value,
   application,
@@ -57,16 +74,24 @@ export function useLegalEditor({
   onApplicationUpdated,
 }: LegalEditorProps) {
   const [formError, setFormError] = useState('');
+  const [step1FieldError, setStep1FieldError] = useState<Step1FieldError | null>(null);
+  const [step1FieldErrors, setStep1FieldErrors] = useState<Record<string, Step1FieldError>>({});
   // why a deed from the FAP form could not be stored (shown on its row, so the row never offers an action that cannot work)
   const [autoSaveError, setAutoSaveError] = useState('');
   const [actionMenu, setActionMenu] = useState<any>(null);
   const [editing, setEditing] = useState<any>(null),
     [deleting, setDeleting] = useState<any>(null),
     [viewRemarkDeed, setViewRemarkDeed] = useState<any>(null);
-  useEffect(() => setFormError(''), [editing?.id]);
+  useEffect(() => {
+    setFormError('');
+    setStep1FieldError(null);
+    setStep1FieldErrors({});
+    setSaveRuleErrors({});
+  }, [editing?.id, Boolean(editing)]);
   // Remark categories come from Master Data (crm_master_legal_remark_categories), active items only. deedScope says
   // which deed type a category belongs to: ESTABLISHMENT, AMENDMENT or ALL.
   const master = useMasterData();
+  const attachedRules = useAttachedRules();
   const mandatoryRules = useMandatoryRules();
   const {unique: uniqueDeedNumbers} = useRowsRules(fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'deedNumber'));
   const sameDeedNumber = (deed: any): boolean => {
@@ -90,6 +115,83 @@ export function useLegalEditor({
     if (Array.isArray(d?.remarkCategoryIds) && d.remarkCategoryIds.length > 0) return d.remarkCategoryIds;
     if (d?.remarkCategoryId) return [d.remarkCategoryId];
     return d?.type === 'establishment' && establishmentDeedCat ? [establishmentDeedCat.id] : [];
+  };
+  const step1ErrorSignature = Object.entries(step1FieldErrors)
+    .map(([key, err]) => `${key}:${String(step1FieldValue(editing, key, getDeedCategoryIds) ?? '') === String(err.value ?? '')}`)
+    .join('|');
+  useEffect(() => {
+    const keys = Object.keys(step1FieldErrors);
+    if (keys.length === 0) return;
+    const changed = keys.filter(
+      k => !Object.is(step1FieldValue(editing, k, getDeedCategoryIds), step1FieldErrors[k].value),
+    );
+    if (changed.length === 0) return;
+    setStep1FieldErrors(prev => {
+      const next = {...prev};
+      for (const k of changed) delete next[k];
+      return next;
+    });
+    if (step1FieldError && changed.includes(step1FieldError.key)) {
+      setStep1FieldError(null);
+    }
+  }, [step1ErrorSignature, step1FieldError]);
+
+  const applyStep1FieldErrors = (
+    deed: any,
+    entries: Array<{key: string; code: string; message: string; isRule?: boolean}>,
+  ) => {
+    setFormError('');
+    if (entries.length === 0) {
+      setStep1FieldError(null);
+      setStep1FieldErrors({});
+      return;
+    }
+    const nextMap: Record<string, Step1FieldError> = {};
+    const nextSaveRules: Record<string, string> = {};
+    entries.forEach((entry, idx) => {
+      if (!(entry.key in nextMap)) {
+        nextMap[entry.key] = {
+          key: entry.key,
+          code: entry.code,
+          message: entry.message,
+          value: step1FieldValue(deed, entry.key, getDeedCategoryIds),
+          seq: idx + 1,
+        };
+      }
+      if (entry.isRule) {
+        nextSaveRules[entry.code] = entry.message;
+      }
+    });
+    if (Object.keys(nextSaveRules).length > 0) {
+      setSaveRuleErrors(nextSaveRules);
+    }
+    setStep1FieldErrors(nextMap);
+    const first = nextMap[entries[0].key];
+    setStep1FieldError(prev => ({
+      ...first,
+      seq: (prev?.seq || 0) + 1,
+    }));
+  };
+
+  const handlePersistError = (msg: string, deedDraft: any) => {
+    const parsedRules = parseBusinessRuleErrors(msg, attachedRules);
+    if (parsedRules.length > 0) {
+      setSaveRuleErrors(Object.fromEntries(parsedRules.map(m => [m.code, m.message])));
+      const deedRules = parsedRules.filter(m => m.sectionCode === FORM_SECTION.FAP_DEEDS);
+      if (deedRules.length > 0) {
+        applyStep1FieldErrors(
+          deedDraft,
+          deedRules.map(r => ({
+            key: fieldKeyOfCode(r.code),
+            code: r.code,
+            message: r.message,
+            isRule: true,
+          })),
+        );
+        return;
+      }
+    }
+    setFormError(msg);
   };
   const deeds = legalDeedList(value, application),
     selectedId =
@@ -240,37 +342,104 @@ export function useLegalEditor({
   };
   const validateDeedStep1 = (deed: any = editing): boolean => {
     if (!deed || editorLocked || disabled) return false;
-    // a deed number may repeat unless a "different in every row" rule (UNIQUE) is on Deed Number (Master Data > Business Rules)
-    if (sameDeedNumber(deed)) {
-      setFormError(DUPLICATE_DEED_NUMBER);
-      return false;
-    }
     const deedRequired = (key: string) => isFieldMandatory(mandatoryRules, fieldCodeOf(FORM_SECTION.FAP_DEEDS, key));
+    const estDeed =
+      deed.type === 'establishment' ? deed : deeds.find((x: any) => x.type === 'establishment');
+    const estValues: Record<string, unknown> = estDeed
+      ? Object.fromEntries(
+          legalDeedFields.map(f => [
+            compareKey({
+              compareFieldCode: fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key),
+              compareScope: 'ESTABLISHMENT_DEED',
+            }),
+            estDeed[f.key],
+          ]),
+        )
+      : {};
+    const valueOfDeedCompare = (codeOrKey: string) =>
+      codeOrKey.includes('@') ? estValues[codeOrKey] : deed?.[fieldKeyOfCode(codeOrKey)];
+
+    const foundErrors: Array<{key: string; code: string; message: string; isRule?: boolean}> = [];
+
+    const typeCode = fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'type');
     if (deedRequired('type') && !deed.type) {
-      setFormError('Deed type is mandatory and must be selected.');
-      return false;
-    }
-    for (const f of legalDeedFields) {
-      const v = deed[f.key];
-      if (deedRequired(f.key) &&(v === undefined || v === null || String(v).trim() === '')) {
-        setFormError(`${f.label} is mandatory and must be filled.`);
-        return false;
+      foundErrors.push({key: 'type', code: typeCode, message: 'Deed type is mandatory and must be selected.'});
+    } else {
+      const typeRuleErr = fieldRuleError(typeCode, rulesOf(attachedRules, typeCode), deed.type || '', valueOfDeedCompare);
+      if (typeRuleErr) {
+        foundErrors.push({key: 'type', code: typeCode, message: typeRuleErr});
       }
     }
-    // the deed date against the establishment deed date is a business rule of Deed Date (shown under the field, refused on save)
-    if (deedRequired('remarkCategoryIds') && getDeedCategoryIds(deed).length === 0) {
-      setFormError('What does this deed cover? Choose at least one category.');
-      return false;
+
+    for (const f of legalDeedFields) {
+      const code = fieldCodeOf(FORM_SECTION.FAP_DEEDS, f.key);
+      const v = deed[f.key];
+      // a deed number may repeat unless a "different in every row" rule (UNIQUE) is on Deed Number (Master Data > Business Rules)
+      if (f.key === 'deedNumber' && sameDeedNumber(deed)) {
+        foundErrors.push({key: 'deedNumber', code, message: DUPLICATE_DEED_NUMBER, isRule: true});
+        continue;
+      }
+      if (deedRequired(f.key) && (v === undefined || v === null || String(v).trim() === '')) {
+        foundErrors.push({key: f.key, code, message: `${f.label} is mandatory and must be filled.`});
+        continue;
+      }
+      const inputErr = fieldInputError(f.key, v);
+      if (inputErr) {
+        foundErrors.push({key: f.key, code, message: inputErr});
+        continue;
+      }
+      const ruleErr = fieldRuleError(code, rulesOf(attachedRules, code), v ?? '', valueOfDeedCompare);
+      if (ruleErr) {
+        foundErrors.push({key: f.key, code, message: ruleErr, isRule: true});
+      }
     }
+
+    const catCode = fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'remarkCategoryIds');
+    const catIds = getDeedCategoryIds(deed);
+    if (deedRequired('remarkCategoryIds') && catIds.length === 0) {
+      foundErrors.push({
+        key: 'remarkCategoryIds',
+        code: catCode,
+        message: 'What does this deed cover? Choose at least one category.',
+      });
+    } else {
+      const catRuleErr = fieldRuleError(catCode, rulesOf(attachedRules, catCode), catIds, valueOfDeedCompare);
+      if (catRuleErr) {
+        foundErrors.push({key: 'remarkCategoryIds', code: catCode, message: catRuleErr});
+      }
+    }
+
+    const remarksCode = fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'remarks');
     if (
       deedRequired('remarks') &&
       !String(deed.remarks || '')
         .replace(/<[^>]*>/g, '')
         .trim()
     ) {
-      setFormError('Notes / Deed Remarks is mandatory and must be filled.');
+      foundErrors.push({
+        key: 'remarks',
+        code: remarksCode,
+        message: 'Notes / Deed Remarks is mandatory and must be filled.',
+      });
+    } else {
+      const remarksRuleErr = fieldRuleError(
+        remarksCode,
+        rulesOf(attachedRules, remarksCode),
+        deed.remarks || '',
+        valueOfDeedCompare,
+      );
+      if (remarksRuleErr) {
+        foundErrors.push({key: 'remarks', code: remarksCode, message: remarksRuleErr});
+      }
+    }
+
+    if (foundErrors.length > 0) {
+      applyStep1FieldErrors(deed, foundErrors);
       return false;
     }
+
+    setStep1FieldError(null);
+    setStep1FieldErrors({});
     setFormError('');
     return true;
   };
@@ -307,6 +476,9 @@ export function useLegalEditor({
     }
 
     setFormError('');
+    setStep1FieldError(null);
+    setStep1FieldErrors({});
+    setSaveRuleErrors({});
     const deedId =
       !deedDraft.id || String(deedDraft.id).startsWith('system-') ? safeUUID() : deedDraft.id;
     const catsToSave = getDeedCategoryIds(deedDraft);
@@ -374,7 +546,7 @@ export function useLegalEditor({
       } catch (e: any) {
         console.error('Save legal deed error:', e);
         const msg = e.message || 'Failed to save deed to database.';
-        setFormError(msg);
+        handlePersistError(msg, deedDraft);
         return {ok: false};
       }
     } else {
@@ -436,7 +608,7 @@ export function useLegalEditor({
       setEditing(null);
       return true;
     } catch (e: any) {
-      setFormError(e?.message || 'Deed saved, but could not be sent for review.');
+      handlePersistError(e?.message || 'Deed saved, but could not be sent for review.', editing);
       return false;
     }
   };
@@ -527,6 +699,9 @@ export function useLegalEditor({
     onOpenApproval,
     formError,
     setFormError,
+    step1FieldError,
+    setStep1FieldError,
+    step1FieldErrors,
     actionMenu,
     setActionMenu,
     editing,

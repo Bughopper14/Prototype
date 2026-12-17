@@ -11,8 +11,10 @@ import {
 import type {SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {CRM_BASE} from '@/shared/lib/routes';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {Bell, CheckCircle2} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router';
 
 export function NotificationBellPopover() {
@@ -37,23 +39,9 @@ export function NotificationBellPopover() {
   const topUnreadList = useMemo(() => unreadList.slice(0, 5), [unreadList]);
   const dayGroups = useMemo(() => groupNotificationsByDay(topUnreadList), [topUnreadList]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  useClickOutside(containerRef, () => setOpen(false), open);
+  useEscapeKey(() => setOpen(false), open);
+  useExclusivePopover(open, () => setOpen(false));
 
   const openItem = (item: SystemNotificationItem) => {
     setOpen(false);

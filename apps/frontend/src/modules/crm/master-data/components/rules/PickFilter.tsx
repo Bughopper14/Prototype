@@ -4,7 +4,7 @@
  */
 import {Check} from 'lucide-react';
 import {useRef, useState} from 'react';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import '@/shared/ui/filters.css';
@@ -22,6 +22,7 @@ export function PickFilter({values, options, allLabel, label, onChange}: {values
   });
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
+  useExclusivePopover(open, () => setOpen(false));
   // nothing ticked means everything; ticking the last one off goes back to everything
   const toggle = (v: string) => onChange(values.includes(v) ? values.filter(x => x !== v) : [...values, v]);
   const shown = !values.length ? allLabel : values.length === 1 ? options.find(o => o.value === values[0])?.label ?? allLabel : `${values.length} kinds`;

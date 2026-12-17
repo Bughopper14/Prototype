@@ -1,6 +1,8 @@
 /** Segmented All / Unread tabs, optional searchable admin recipient filter, and search input matching the redesigned notifications bar. */
 import {Check, ChevronDown, Search, UserCheck, X} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 
 export type NotificationFilter = 'all' | 'unread';
@@ -32,28 +34,27 @@ function RecipientDropdown({
     matchTriggerMinWidth: true,
   });
 
+  useClickOutside(
+    wrapRef,
+    () => {
+      setOpen(false);
+      setQuery('');
+    },
+    open,
+  );
+  useEscapeKey(() => {
+    setOpen(false);
+    setQuery('');
+  }, open);
+  useExclusivePopover(open, () => {
+    setOpen(false);
+    setQuery('');
+  });
+
   useEffect(() => {
     if (!open) return;
     const id = setTimeout(() => inputRef.current?.focus(), 0);
-    const onMouseDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery('');
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        setQuery('');
-      }
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      clearTimeout(id);
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => clearTimeout(id);
   }, [open]);
 
   const selectedOption = useMemo(

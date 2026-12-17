@@ -321,7 +321,6 @@ export class FapFreezeRepository {
         interest_rate: b.interest_rate,
         payment_record: b.payment_record,
         facility_status: b.facility_status,
-        comments: b.comments,
       });
   }
 

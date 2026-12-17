@@ -345,7 +345,6 @@ CREATE TABLE IF NOT EXISTS `crm_fap_bank_facilities` (
   `interest_rate` decimal(6,2) DEFAULT NULL,
   `payment_record` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `facility_status` enum('ACTIVE','SETTLED') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `comments` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updated_at` timestamp(3) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
   `deleted_at` timestamp(3) NULL DEFAULT NULL,
@@ -953,7 +952,6 @@ CREATE TABLE IF NOT EXISTS `crm_frozen_fap_bank_facilities` (
   `interest_rate` decimal(6,2) DEFAULT NULL,
   `payment_record` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `facility_status` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `comments` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   KEY `idx_frz_bank_freeze` (`fap_freeze_id`),
   CONSTRAINT `fk_frz_bank_facilities_freeze` FOREIGN KEY (`fap_freeze_id`) REFERENCES `crm_frozen_fap_applications` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT

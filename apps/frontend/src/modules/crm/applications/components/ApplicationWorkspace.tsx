@@ -130,7 +130,14 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   }, [error, serverRulesReady, state.openSections, parsedRuleKey, tab]);
   const hasClosingPendingAccordion =
     tab === 0 && parsedRuleErrors.some(m => SECTION_ACCORDION_KEY[m.sectionCode] && !state.openSections[SECTION_ACCORDION_KEY[m.sectionCode]]);
-  const hideBannerForPendingFields = Boolean(error && parsedRuleErrors.length > 0 && tab === 0 && (!serverRulesReady || hasClosingPendingAccordion));
+  const isBusinessRuleError =
+    parsedRuleErrors.length > 0 ||
+    /^Business rule:|^\d+\s+values break a business rule:/i.test(error.trim());
+  const hideBannerForPendingFields = Boolean(
+    error &&
+      tab === 0 &&
+      (isBusinessRuleError || (parsedRuleErrors.length > 0 && (!serverRulesReady || hasClosingPendingAccordion))),
+  );
   useEffect(() => {
     if (!error || !serverRulesReady || hasClosingPendingAccordion) return;
     scrollToSaveError(

@@ -23,7 +23,7 @@ import {DateRangeFilter} from './DateRangeFilter';
 import './ApplicationTable.css';
 import {formatNumberId} from '@/shared/lib/format';
 import {matchesDateRange, matchesMultiSelect, matchesSearchFields} from '@/shared/lib/table-filters';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {MultiSelectFilter} from '@/shared/ui/MultiSelectFilter';
 import {Pagination} from '@/shared/ui/Pagination';
@@ -135,6 +135,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [quickViewApp, setQuickViewApp] = useState<any | null>(null);
+  const [quickViewClosing, setQuickViewClosing] = useState(false);
+  const quickViewCloseTimerRef = useRef<number | null>(null);
   const [changePicOpen, setChangePicOpen] = useState(false);
   const [mktPicOptions, setMktPicOptions] = useState<{id: number; name: string; username: string}[]>([]);
   const [mktPicLoading, setMktPicLoading] = useState(false);
@@ -147,7 +149,34 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
 
   const currentQuickViewApp = quickViewApp ? rows.find(r => r.id === quickViewApp.id) || quickViewApp : null;
 
-  useEscapeKey(() => setQuickViewApp(null), !!quickViewApp);
+  const openQuickView = useCallback((row: any) => {
+    if (quickViewCloseTimerRef.current !== null) {
+      window.clearTimeout(quickViewCloseTimerRef.current);
+      quickViewCloseTimerRef.current = null;
+    }
+    setQuickViewClosing(false);
+    setQuickViewApp(row);
+  }, []);
+
+  const closeQuickView = useCallback(() => {
+    if (!quickViewApp || quickViewClosing) return;
+    setQuickViewClosing(true);
+    quickViewCloseTimerRef.current = window.setTimeout(() => {
+      quickViewCloseTimerRef.current = null;
+      setQuickViewApp(null);
+      setQuickViewClosing(false);
+    }, 220);
+  }, [quickViewApp, quickViewClosing]);
+
+  useEffect(() => {
+    return () => {
+      if (quickViewCloseTimerRef.current !== null) {
+        window.clearTimeout(quickViewCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEscapeKey(closeQuickView, !!quickViewApp && !quickViewClosing);
 
   // Load users & departments from backend
   useEffect(() => {
@@ -308,6 +337,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   }, [selectedStage, selectedStatuses]);
 
   useClickOutside(stagePopoverRef, () => setStagePopoverOpen(false), stagePopoverOpen);
+  useEscapeKey(() => setStagePopoverOpen(false), stagePopoverOpen);
+  useExclusivePopover(stagePopoverOpen, () => setStagePopoverOpen(false));
 
   const hasActiveFilters = Boolean(
     search.trim() ||
@@ -870,12 +901,12 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                 <tr
                   key={r.id}
                   className={`app-table-row ${isQuickViewActive ? 'is-active-row' : ''} ${highlightId && r.id === highlightId ? 'na-row-created' : ''}`}
-                  onClick={() => setQuickViewApp(r)}
+                  onClick={() => openQuickView(r)}
                   tabIndex={0}
                   onKeyDown={e => {
                     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
-                      setQuickViewApp(r);
+                      openQuickView(r);
                     }
                   }}
                   style={isSelected ? {backgroundColor: '#f1f5f9'} : undefined}
@@ -1019,7 +1050,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       {currentQuickViewApp && (
         <QuickViewPanel
           app={currentQuickViewApp}
-          onClose={() => setQuickViewApp(null)}
+          closing={quickViewClosing}
+          onClose={closeQuickView}
           onOpen={open}
         />
       )}

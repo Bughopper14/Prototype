@@ -249,7 +249,6 @@ export const bankFields = [
   {...f('interestRate', 'Interest Rate (%)', 'number'), defaultValue: ''},
   f('paymentRecord', 'Payment Record'),
   {...f('facilityStatus', 'Facility Status', 'select', ['ACTIVE', 'SETTLED']), defaultValue: ''},
-  f('comments', 'Comments'),
 ];
 
 export const proposalFields = [

@@ -3426,6 +3426,14 @@ body.deed-edit-over-approval .modal-scrim:not(.deed-approval-scrim) {
 .deed-editor-fields-2col .formgrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 14px;
+  align-items: start;
+}
+.deed-editor-step .input-validation-error,
+.deed-drawer-person-form .input-validation-error {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.3;
 }
 .deed-file-upload-bar {
   display: flex;

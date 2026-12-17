@@ -5,7 +5,7 @@
  */
 import {Check, Minus, X} from 'lucide-react';
 import {useRef, useState} from 'react';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import '@/shared/ui/filters.css';
@@ -35,6 +35,7 @@ export function ScopeFilter({forms, marks, onChange}: {forms: ScopeForm[]; marks
   });
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
+  useExclusivePopover(open, () => setOpen(false));
 
   const ins = Object.values(marks).filter(m => m === 'in').length;
   const outs = Object.values(marks).filter(m => m === 'out').length;

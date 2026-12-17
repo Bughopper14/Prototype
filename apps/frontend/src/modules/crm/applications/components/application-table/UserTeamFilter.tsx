@@ -1,6 +1,7 @@
 import {ChevronDown, ChevronRight, Search} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import {getInitials} from './table-helpers';
 
@@ -33,6 +34,8 @@ export function UserTeamFilter({
     minHeight: 200,
   });
   useClickOutside(userPopoverRef, () => setUserPopoverOpen(false), userPopoverOpen);
+  useEscapeKey(() => setUserPopoverOpen(false), userPopoverOpen);
+  useExclusivePopover(userPopoverOpen, () => setUserPopoverOpen(false));
 
   // Types for User & Team Filter
   type UserFilterItem = {
