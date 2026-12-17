@@ -106,10 +106,12 @@ export function toOcrProblem<E>(err: E): E | Problem {
   if (err instanceof OcrBusyError) return new Problem(503, 'The scanner is busy. Try again in a moment.');
   if (err instanceof Error && !(err instanceof Problem)) {
     if (/most allowed is|too large to read/i.test(err.message)) return new Problem(422, scrubFilePaths(err.message));
-    // a password-protected PDF (PyMuPDF: "document closed or encrypted")
-    if (/closed or encrypted|password/i.test(err.message)) return new Problem(422, 'The PDF is password-protected. Upload a copy without a password.');
-    // a file that claims to be a PDF or an image but cannot be opened (a header with something else behind it, a cut-off file)
-    if (/failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|must be a PDF or an image|contains no pages/i.test(err.message))
+    // a password-protected PDF (PyMuPDF: "document closed or encrypted"); the signed FAP and Pre-analysis ask for the password on this code
+    if (/closed or encrypted|password/i.test(err.message))
+      return new Problem(422, 'The PDF is password-protected. Upload a copy without a password.', [], undefined, 'PDF_PASSWORD_REQUIRED');
+    // a file that claims to be a PDF or an image but cannot be opened (a header with something else behind it, a cut-off file);
+    // a PDF whose pages cannot be found (PyMuPDF: "page 0 not in document")
+    if (/failed to open|cannot open broken|broken document|no objects found|filedataerror|cannot identify image|must be a PDF or an image|contains no pages|not in document/i.test(err.message))
       return new Problem(422, 'The file could not be read. Upload a valid PDF or image.');
     if (/^OCR (request )?timed out/i.test(err.message)) return new Problem(504, 'The document took too long to read. Try a smaller or clearer file.');
   }
@@ -344,6 +346,14 @@ export class OcrWorkerService implements OnModuleDestroy {
   /** Runs a document that is only in memory (an upload being scanned): nothing is written to disk. */
   runBuffer(name: string, body: Buffer, type: string, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, options?: Record<string, any>): Promise<any> {
     return this.dispatch({name, data: body.toString('base64')}, type, timeoutMs, options);
+  }
+
+  /** Whether an uploaded PDF has a password, and whether `password` opens it (nothing is read but the file itself). */
+  pdfPassword(body: Buffer, password?: string): Promise<{protected: boolean; opens: boolean}> {
+    return this.dispatch({name: 'upload.pdf', data: body.toString('base64')}, 'pdf_password', 30_000, password ? {password} : undefined).then(r => ({
+      protected: !!r?.protected,
+      opens: !!r?.opens,
+    }));
   }
 
   private dispatch(source: Source, type: string, timeoutMs: number, options?: Record<string, any>): Promise<any> {

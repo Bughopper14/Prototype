@@ -328,7 +328,7 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
   for (const section of sections) {
     for (const piece of section.pieces) {
       sectionOf.set(piece.key, section.id);
-      if (piece.printedLabel || piece.kind === 'image' || piece.kind === 'fixed') continue;
+      if (piece.printedLabel || piece.kind === 'image' || piece.kind === 'fixed' || piece.notCompared) continue;
       const r = result.get(piece.key);
       if (!r) continue;
       const row = {field: piece.key, label: piece.label, section: section.id, subSection: subSectionOf(piece), oldValue: piece.text, kind: piece.kind};

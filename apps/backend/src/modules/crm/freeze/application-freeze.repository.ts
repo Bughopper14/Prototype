@@ -142,6 +142,7 @@ export class ApplicationFreezeRepository {
         storage_path: f.storage_path,
         file_size: f.file_size,
         mime_type: f.mime_type,
+        pdf_password_hash: f.pdf_password_hash ?? null,
         stakeholder_name: f.stakeholder_name || null,
         uploaded_by: f.uploaded_by,
         uploaded_at: f.uploaded_at,

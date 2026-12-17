@@ -11,6 +11,7 @@ import {notifyUsers} from '../../activity/notifications';
 import {ApplicationsService} from '../../applications/applications.service';
 import {PA_DOCUMENT} from '../../applications/constants';
 import {DocumentsRepository} from '../../documents/documents.repository';
+import {checkPdfPassword} from '../../documents/pdf-password';
 import {OcrWorkerService, toOcrProblem} from '../../ocr/ocr-worker.service';
 import {PreAnalysisFreezeRepository} from '../pre-analysis-freeze.repository';
 import {alignDocument} from './align-document';
@@ -66,8 +67,8 @@ export class PaComparisonService {
    * page 1 only, so the upload does not wait for every page; the whole file is then read in the background. A digital PDF is read whole at once and
    * what was read is returned, so it is not read twice.
    */
-  async validateUpload(filename: string, buffer: Buffer): Promise<Record<string, any> | null> {
-    const result = await this.worker.runBuffer(filename, buffer, 'preanalysis', paScanTimeout(filename), {quick: true}).catch(err => {
+  async validateUpload(filename: string, buffer: Buffer, pdfPassword?: string): Promise<Record<string, any> | null> {
+    const result = await this.worker.runBuffer(filename, buffer, 'preanalysis', paScanTimeout(filename), {quick: true, ...(pdfPassword ? {password: pdfPassword} : {})}).catch(err => {
       throw toOcrProblem(err);
     });
     if (result?.status === 'wrong_document') throw new Problem(422, result.error || 'The uploaded document is not a Pre-analysis document. Upload the signed Pre-analysis document.');
@@ -91,7 +92,7 @@ export class PaComparisonService {
    * After an upload: freezes the form and compares the file in the background. The returned promise ends with the comparison; the caller waits a
    * moment for it and then answers `processing` (the screen polls GET). A failure is logged and leaves no comparison.
    */
-  begin(id: string, actor: Actor, fileId: string, preExtracted: Record<string, any> | null) {
+  begin(id: string, actor: Actor, fileId: string, preExtracted: Record<string, any> | null, pdfPassword?: string) {
     const key = `${id}:${fileId}`;
     this.starting.add(key);
     const task = this.scans.track(
@@ -99,7 +100,7 @@ export class PaComparisonService {
       (async () => {
         // the upload froze the form with the file (SignedDocumentFreeze); a file saved without that snapshot is frozen now
         if (!(await this.freezes.formOf(fileId)) && !(await this.freezeForUpload(id, actor, fileId))) return null;
-        return this.run(id, actor, fileId, preExtracted);
+        return this.run(id, actor, fileId, preExtracted, false, pdfPassword);
       })(),
     );
     task.then(
@@ -148,14 +149,18 @@ export class PaComparisonService {
       return after !== undefined ? after + 0.5 + Number(hit![1]) / 1e6 : Number.MAX_SAFE_INTEGER;
     };
     const byPrint = (a: any, b: any) => place(a.field) - place(b.field);
-    const diffs = stored.diffs.map(enrich).sort(byPrint);
-    const notedDiffs = stored.notedDiffs.map(enrich).sort(byPrint);
-    const near = new Map<string, any>(stored.nearMatches.map((r: any) => [r.field, enrich(r)]));
+    // pieces that are not compared (the signatory dates, see also SIGNATORY_DATE of pa-ocr.repository.ts): no row of theirs is shown
+    const notCompared = new Set<string>();
+    for (const s of made?.sections || []) for (const p of s.pieces) if (p.notCompared) notCompared.add(p.key);
+    const compared = (r: any) => !notCompared.has(r.field);
+    const diffs = stored.diffs.filter(compared).map(enrich).sort(byPrint);
+    const notedDiffs = stored.notedDiffs.filter(compared).map(enrich).sort(byPrint);
+    const near = new Map<string, any>(stored.nearMatches.filter(compared).map((r: any) => [r.field, enrich(r)]));
     const listed = new Set<string>([...diffs, ...notedDiffs].map((d: any) => d.field));
     const matched: any[] = [];
     for (const section of made?.sections || [])
       for (const p of section.pieces) {
-        if (p.printedLabel || p.kind === 'fixed' || p.kind === 'image' || !p.text || listed.has(p.key)) continue;
+        if (p.printedLabel || p.kind === 'fixed' || p.kind === 'image' || p.notCompared || !p.text || listed.has(p.key)) continue;
         matched.push(near.get(p.key) ?? {field: p.key, label: p.label, section: section.id, subSection: subSectionOf(p), oldValue: p.text, newValue: p.text, matched: true, similarity: 1, statusDetail: null, kind: p.kind});
       }
     const all = [...matched, ...diffs, ...notedDiffs].sort(byPrint);
@@ -175,9 +180,10 @@ export class PaComparisonService {
 
   /**
    * Runs the reader on a file (the current one unless `fileId` is given; one run per file at a time) and stores the result. `preExtracted` is what
-   * the upload check already read.
+   * the upload check already read. A password-protected file that has to be read is opened with `pdfPassword`, checked against its hash first
+   * (PDF_PASSWORD_REQUIRED / PDF_PASSWORD_WRONG).
    */
-  async run(id: string, actor: Actor, fileId?: string, preExtracted?: Record<string, any> | null, rescan = false) {
+  async run(id: string, actor: Actor, fileId?: string, preExtracted?: Record<string, any> | null, rescan = false, pdfPassword?: string) {
     const {file, current: currentFile} = await this.paFile(id, fileId);
     if (!file) return null;
     const isCurrent = file.id === currentFile?.id;
@@ -190,13 +196,15 @@ export class PaComparisonService {
     const key = `${id}:${file.id}`;
     const busy = this.running.get(key);
     if (busy) return busy;
+    const needsRead = !preExtracted || !Array.isArray(preExtracted.tokens);
+    const password = needsRead ? await checkPdfPassword(await this.documents.pdfPasswordHash(file.id), pdfPassword) : undefined;
     const task = (async () => {
       const t0 = Date.now();
       const lap = (what: string) => this.logger.log(`Pre-analysis comparison ${key}: ${what} after ${Date.now() - t0} ms`);
       try {
         let read = preExtracted;
         if (!read || !Array.isArray(read.tokens)) {
-          const result = await this.worker.run(this.storage.absolutePath(file.storagePath), 'preanalysis', paScanTimeout(file.fileName));
+          const result = await this.worker.run(this.storage.absolutePath(file.storagePath), 'preanalysis', paScanTimeout(file.fileName), password ? {password} : undefined);
           if (result?.status === 'wrong_document') throw new Problem(422, result.error || 'The uploaded document is not a Pre-analysis document.');
           read = result?.data || {};
         }

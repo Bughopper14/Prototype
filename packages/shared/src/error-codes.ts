@@ -32,6 +32,8 @@ export const ERROR_CODES = {
   DUPLICATE: 'DUPLICATE', // 409: it already exists
   WRONG_DOCUMENT_TYPE: 'WRONG_DOCUMENT_TYPE', // 422: the scan shows another kind of document than the one asked for
   OCR_BUSY: 'OCR_BUSY', // 503: the scanner is busy
+  PDF_PASSWORD_REQUIRED: 'PDF_PASSWORD_REQUIRED', // 422: the PDF has a password; send it (pdfPassword) to open the file
+  PDF_PASSWORD_WRONG: 'PDF_PASSWORD_WRONG', // 422: the password sent does not open the PDF
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

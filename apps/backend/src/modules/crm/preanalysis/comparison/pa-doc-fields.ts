@@ -29,6 +29,8 @@ export type DocPiece = {
   sentence?: boolean;
   /** printed only under a title of its own (the piece `<key>:label`): a signed document without that title does not hold it */
   ownTitle?: boolean;
+  /** placed on the document (the reader needs it to find the text around it) but never compared nor listed: the signatory dates (user, 2026-12-16) */
+  notCompared?: boolean;
 };
 export type DocSection = {id: string; title: string; pieces: DocPiece[]};
 export type DocNames = {projectStatus?: string; recommendation?: string; investmentOptions?: Record<string, string>};
@@ -333,7 +335,6 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
   // a form without signatories still prints the grid: one empty box for each of the first three signatory roles (the roles come from Master
   // Data and are not part of the frozen form, so their heads are not compared)
   const sigs: any[] = form.signatories?.length ? form.signatories : [{}, {}, {}];
-  const date = signatureDate(form.signatureDate);
   for (let start = 0; start < sigs.length; start += 3) {
     const chunk = sigs.slice(start, start + 3);
     chunk.forEach((s, i) => add('7', `signatory-${start + i}-role`, `Signatory ${start + i + 1}, role`, 'text', str(s.role), {group: 'signoff'}));
@@ -341,7 +342,9 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
     chunk.forEach((s, i) => {
       add('7', `signatory-${start + i}-name`, `Signatory ${start + i + 1}, name`, 'text', str(s.name), {group: 'signoff'});
       add('7', `signatory-${start + i}-position`, `Signatory ${start + i + 1}, position`, 'text', str(s.position), {group: 'signoff'});
-      add('7', `signatory-${start + i}-date`, `Signatory ${start + i + 1}, date`, 'date', date ? `Date: ${date}` : '', {group: 'signoff'});
+      // the date of the box: on the document so the reader can place the cells, but not compared (user, 2026-12-16)
+      const date = signatureDate(s.signatureDate);
+      add('7', `signatory-${start + i}-date`, `Signatory ${start + i + 1}, date`, 'date', date ? `Date: ${date}` : '', {group: 'signoff', notCompared: true});
     });
   }
   return sections;

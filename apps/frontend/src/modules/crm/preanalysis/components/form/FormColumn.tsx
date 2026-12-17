@@ -7,6 +7,7 @@ import {DeliveryQaSection} from '@/modules/crm/preanalysis/components/form/deliv
 import {DealerCrossCheckSection} from '@/modules/crm/preanalysis/components/form/dealer-cross-check/DealerCrossCheckSection';
 import {ExpertJudgementSection} from '@/modules/crm/preanalysis/components/form/expert-judgement/ExpertJudgementSection';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
+import './locked-form.css';
 
 export function FormColumn() {
   const {isInitialMountRef, highlightElement, locked} = usePreAnalysisContext();
@@ -41,15 +42,12 @@ export function FormColumn() {
       }}
     >
       {/* ACCORDION SECTIONS 1 TO 7 */}
-      {/* inert: nothing in it can be focused, typed in or clicked while the form is locked (the document on the right stays readable) */}
-      <div
-        className="fap-accordion-group"
-        ref={el => {
-          if (!el) return;
-          if (locked) el.setAttribute('inert', '');
-          else el.removeAttribute('inert');
-        }}
-        style={{display: 'flex', flexDirection: 'column', gap: '12px', opacity: locked ? 0.85 : 1}}
+      {/* locked (submitted, approved): every field and button of the form is disabled, the buttons that only edit (add, delete, reset,
+          upload, calendar) are hidden; the section headers are no buttons, so the sections still open to be read */}
+      <fieldset
+        disabled={locked}
+        className={`fap-accordion-group${locked ? ' preana-form-locked' : ''}`}
+        style={{display: 'flex', flexDirection: 'column', gap: '12px', border: 0, padding: 0, margin: 0, minWidth: 0}}
       >
         {/* SECTION 1: 1. GENERAL INFORMATION */}
         <GeneralInfoSection />
@@ -71,7 +69,7 @@ export function FormColumn() {
 
         {/* SECTION 7: 7. EXPERT JUDGEMENT CONCLUSION */}
         <ExpertJudgementSection />
-      </div>
+      </fieldset>
     </div>
   );
 }

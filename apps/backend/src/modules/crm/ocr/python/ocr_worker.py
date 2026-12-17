@@ -6,6 +6,8 @@ Protocol (one JSON object per line):
   API -> worker   {"id": 1, "file": "<path>", "type": "auto"}
                   or {"id": 1, "name": "scan.jpg", "data": "<base64 of the file>", "type": "auto"}   (nothing is written to disk)
   worker -> API   {"id": 1, "result": {...}} | {"id": 1, "error": "<message>"}
+  A password-protected PDF: options.password opens it in memory before it is read (the file on disk stays as it is);
+  type "pdf_password" only checks the file: {"result": {"protected": bool, "opens": bool}} (opens: the password given opens it).
 Anything the libraries print goes to stderr, so stdout carries the protocol only.
 """
 import base64
@@ -25,6 +27,28 @@ sys.stdout = sys.stderr
 def send(message: dict) -> None:
     PROTOCOL.write(json.dumps(message, ensure_ascii=False) + "\n")
     PROTOCOL.flush()
+
+
+def _open_protected(file_path, data, password):
+    """The PDF of a request with a password: (protected, opened bytes without the password or None when the password does not open it).
+    Not a PDF, or a PDF without a password: (False, None)."""
+    import pymupdf
+
+    raw = data if data is not None else (open(file_path, "rb").read() if file_path else b"")
+    if raw[:5] != b"%PDF-":
+        return False, None
+    try:
+        pdf = pymupdf.open(stream=raw, filetype="pdf")
+    except Exception:
+        return False, None  # a broken file: the reader says it cannot be read
+    try:
+        if not pdf.needs_pass:
+            return False, None
+        if not password or not pdf.authenticate(password):
+            return True, None
+        return True, pdf.tobytes(encryption=pymupdf.PDF_ENCRYPT_NONE)
+    finally:
+        pdf.close()
 
 
 def main() -> None:
@@ -55,7 +79,21 @@ def main() -> None:
                 raise ValueError("The request must be a JSON object.")
             request_id = request.get("id")
             data = base64.b64decode(request["data"]) if request.get("data") is not None else None
-            send({"id": request_id, "result": process_document(request.get("file"), request.get("type", "auto"), data=data, name=request.get("name"), options=request.get("options"))})
+            options = dict(request.get("options") or {})
+            password = options.pop("password", None)
+            file_path = request.get("file")
+            if request.get("type") == "pdf_password":
+                protected, opened = _open_protected(file_path, data, password)
+                send({"id": request_id, "result": {"protected": protected, "opens": opened is not None}})
+                continue
+            if password:
+                # the password opens the PDF in memory only; a wrong one leaves it closed and the reader says so ("closed or encrypted")
+                protected, opened = _open_protected(file_path, data, password)
+                if opened is not None:
+                    data, name = opened, request.get("name") or os.path.basename(file_path or "") or "document.pdf"
+                    file_path = None
+                    request["name"] = name
+            send({"id": request_id, "result": process_document(file_path, request.get("type", "auto"), data=data, name=request.get("name"), options=options or None)})
         except Exception as error:
             # a bad line answers with an error for that line only; the worker keeps running (an unknown id cannot be matched, so it is only logged)
             message = limits.scrub_paths(str(error)) or error.__class__.__name__

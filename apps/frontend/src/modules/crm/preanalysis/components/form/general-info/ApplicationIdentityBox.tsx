@@ -44,7 +44,7 @@ export function ApplicationIdentityBox() {
         <span style={LABEL}>Pre-Analysis Number{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.PRE-ANALYSIS-NO')}</span>
         <b style={VALUE}>{data.preAnalysisNo || 'Not generated yet'}</b>
         {!data.preAnalysisNo && !props.isNew && (
-          <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
+          <span className="intake-fap-number-action" data-edit-only onClick={e => e.stopPropagation()}>
             <button
               type="button"
               className="button small"
@@ -67,7 +67,7 @@ export function ApplicationIdentityBox() {
         <span style={LABEL}>FAP Registration Number{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.FAP-NUMBER')}</span>
         <b style={VALUE}>{fapNumber || 'Not generated yet'}</b>
         {!fapNumber && !props.isNew && props.onApplicationChange && (
-          <span className="intake-fap-number-action" onClick={e => e.stopPropagation()}>
+          <span className="intake-fap-number-action" data-edit-only onClick={e => e.stopPropagation()}>
             <GenerateFapNumberButton
               applicationId={props.applicationId}
               onGenerated={props.onApplicationChange}

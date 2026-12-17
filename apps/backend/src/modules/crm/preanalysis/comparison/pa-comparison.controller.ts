@@ -4,6 +4,7 @@ import {API_PREFIX, ApiReq, type ApiRequest, type ApiResponse} from '../../../..
 import {requireAuthority} from '../../../users/auth/session';
 import {ApplicationsService} from '../../applications/applications.service';
 import {PaComparisonService} from './pa-comparison.service';
+import {pdfPasswordOf} from '../../documents/pdf-password';
 
 /** The comparison of the signed Pre-analysis document with the Pre-analysis form (same routes and authorities as the FAP comparison). */
 @Controller(API_PREFIX)
@@ -35,7 +36,8 @@ export class PaComparisonController {
   async run(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
     requireAuthority(req.actor, 'CRM_LEGAL_EDIT');
     await this.applications.detailOr404(req.params.id, req.actor);
-    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true);
+    // a password-protected file is opened with the password sent (pdfPassword), checked against its hash
+    const comparison = await this.comparisons.run(req.params.id, req.actor, req.body?.fileId ? String(req.body.fileId) : undefined, undefined, true, pdfPasswordOf(req.body));
     ensure(comparison, 'No Pre-analysis document has been uploaded yet', 400);
     return {success: true, comparison};
   }

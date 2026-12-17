@@ -13,7 +13,6 @@ export function usePreAnalysisData(
 
   const [data, setData] = useState<PreAnalysisData>(() => {
     const initial = syncCustomerAndPicIntoPreAnalysis(defaultInitialData, props);
-    initial.signatureDate = todayDateStr;
     return initial;
   });
 

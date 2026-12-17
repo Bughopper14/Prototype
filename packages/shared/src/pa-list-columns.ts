@@ -3,6 +3,7 @@
  * (mandatory = at least one row) and every column is a field of the same section (mandatory = every row has it; a business rule is
  * checked on every row). One table for the server (reads the values of a column, one entry per row) and the screen (the code of each cell).
  */
+import {businessToday} from './input-validation';
 export type PaColumnKind = 'TEXT' | 'NUMBER' | 'DATE' | 'CHOICE' | 'NOTES';
 export type PaListRow = {item: string; row: any; group?: string};
 export type PaListColumn = {
@@ -156,6 +157,8 @@ add(
     ['SIGNATORY-ROLE', 'role', 'Signatory Role', 'TEXT'],
     ['SIGNATORY-NAME', 'name', 'Signatory Name', 'TEXT'],
     ['SIGNATORY-POSITION', 'position', 'Signatory Position', 'TEXT'],
+    // the date of each box (user, 2026-12-16): the code of the former one Default Signature Date; a box without a chosen date is today
+    ['SIGNATURE-DATE', 'signatureDate', 'Signature Date', 'DATE', row => row?.signatureDate || businessToday()],
   ],
   simple('signatories', 'Signatory'),
 );

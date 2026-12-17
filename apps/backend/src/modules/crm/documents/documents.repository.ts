@@ -33,6 +33,8 @@ const fileModel = (f: any, who: (id: unknown) => string | null, isCurrent = true
   approvedAt: f.approved_at || null,
   approvedBy: who(f.approved_by),
   isActive: f.is_active === undefined || f.is_active === null ? true : Number(f.is_active) === 1,
+  // a password-protected PDF: the screen asks for the password to open it (the hash itself never leaves the server)
+  passwordProtected: !!f.pdf_password_hash,
 });
 
 /**
@@ -459,6 +461,12 @@ export class DocumentsRepository {
     });
   }
 
+  /** The hash of the password of a password-protected PDF file (see documents/pdf-password.ts), null for a file without one. */
+  async pdfPasswordHash(fileId: string): Promise<string | null> {
+    const [rows] = await this.db.pool.execute<any[]>(`SELECT pdf_password_hash FROM ${CRM.applicationDocumentFiles} WHERE id=?`, [fileId]);
+    return rows[0]?.pdf_password_hash || null;
+  }
+
   async readFile(fileId: string) {
     const [rows] = await this.db.pool.execute<any[]>(
       `SELECT * FROM ${CRM.applicationDocumentFiles} WHERE id=? AND deleted_at IS NULL`,
@@ -519,7 +527,7 @@ export class DocumentsRepository {
     conn: Conn,
     applicationId: string,
     checklistIdOrCode: string,
-    file: {fileName: string; originalFileName: string | null; storagePath: string; size: number; mimeType: string; stakeholderId?: string | null},
+    file: {fileName: string; originalFileName: string | null; storagePath: string; size: number; mimeType: string; stakeholderId?: string | null; pdfPasswordHash?: string | null},
     by: UserId,
     /**
      * A replaced file that was never submitted (not in `submitted`) is a plain replace when `plainReplace` is set: its row is deleted here and the caller moves
@@ -580,10 +588,10 @@ export class DocumentsRepository {
     const id = crypto.randomUUID();
     await conn.execute(
       `INSERT INTO ${CRM.applicationDocumentFiles}
-         (id,checklist_id,application_id,stakeholder_id,file_name,original_file_name,storage_path,file_size,mime_type,
+         (id,checklist_id,application_id,stakeholder_id,file_name,original_file_name,storage_path,file_size,mime_type,pdf_password_hash,
           uploaded_by,is_active,created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
-      [id, row.id, applicationId, file.stakeholderId ?? null, file.fileName, file.originalFileName, file.storagePath, file.size, file.mimeType, by, by],
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)`,
+      [id, row.id, applicationId, file.stakeholderId ?? null, file.fileName, file.originalFileName, file.storagePath, file.size, file.mimeType, file.pdfPasswordHash ?? null, by, by],
     );
     // A new file makes the document UPLOADED again, also when it was verified: the checklist document is one bundle, so it needs its approval again
     // (the approval of a document that changed after it was approved can be asked for once more: see ApprovalsService.startScope).

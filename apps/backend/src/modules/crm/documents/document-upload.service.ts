@@ -13,7 +13,9 @@ import {FapComparisonService} from '../fap/fap-comparison.service';
 import {PaComparisonService} from '../preanalysis/comparison/pa-comparison.service';
 import {PreAnalysisService} from '../preanalysis/pre-analysis.service';
 import {userId} from '../../../core/db/user-id';
+import {OcrWorkerService, toOcrProblem} from '../ocr/ocr-worker.service';
 import {validateUploadedDocumentFile} from './document-file-validation';
+import {hashPdfPassword, pdfPasswordOf, pdfPasswordWrong} from './pdf-password';
 import {allowedUploadTypes} from './upload-file-types';
 import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
 import {SignedDocumentFreeze} from './signed-document-freeze';
@@ -34,6 +36,7 @@ export class DocumentUploadService {
     private readonly paComparisons: PaComparisonService,
     private readonly signed: SignedDocumentFreeze,
     private readonly preAnalysis: PreAnalysisService,
+    private readonly ocr: OcrWorkerService,
   ) {}
 
   /** The result of `work` when it comes within 6 seconds, else `fallback`; a failure of `work` also gives `fallback`. The timer is cleared, so none stays alive. */
@@ -145,17 +148,32 @@ export class DocumentUploadService {
       appNumber = appRows[0]?.application_number || id;
     }
 
+    // a password-protected signed FAP or Pre-analysis: without a password its scan below is refused with PDF_PASSWORD_REQUIRED and the screen asks for
+    // it; with one the file is stored as uploaded and the password only as a hash (see pdf-password.ts). Other documents are not asked (user, 2026-12-16).
+    let pdfPassword: string | undefined;
+    let pdfPasswordHash: string | null = null;
+    if ((checklistCode === FAP_DOCUMENT_CODE || checklistCode === PA_DOCUMENT) && validated.detectedType === 'PDF' && pdfPasswordOf(req.body)) {
+      const check = await this.ocr.pdfPassword(file.buffer, pdfPasswordOf(req.body)).catch(err => {
+        throw toOcrProblem(err);
+      });
+      if (check.protected) {
+        if (!check.opens) throw pdfPasswordWrong();
+        pdfPassword = pdfPasswordOf(req.body);
+        pdfPasswordHash = await hashPdfPassword(pdfPassword!);
+      }
+    }
+
     // For FAP uploads, verify it is an actual FAP form before saving to storage/DB (also reuses the OCR result so it is scanned only once).
     let preExtractedFap: Record<string, any> | null = null;
     // what kind of document this is comes from the checklist row on the server, never from the sub type the client sends (it only names the stored file)
     if (checklistCode === FAP_DOCUMENT_CODE) {
-      preExtractedFap = await this.comparisons.validateFapUpload(file.originalname, file.buffer);
+      preExtractedFap = await this.comparisons.validateFapUpload(file.originalname, file.buffer, pdfPassword);
     }
 
     // the same for the signed Pre-analysis: a document that is not one is refused before it is stored (what was read is used for the comparison)
     let preExtractedPa: Record<string, any> | null = null;
     if (checklistCode === PA_DOCUMENT) {
-      preExtractedPa = await this.paComparisons.validateUpload(file.originalname, file.buffer);
+      preExtractedPa = await this.paComparisons.validateUpload(file.originalname, file.buffer, pdfPassword);
     }
 
     // the scan above can take minutes: a submit or an approval that started meanwhile is looked at again before anything is stored
@@ -198,7 +216,7 @@ export class DocumentUploadService {
           conn,
           id,
           targetKey,
-          {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime},
+          {fileName, originalFileName: String(file.originalname || '').slice(0, 255) || null, storagePath, size: file.size, mimeType: storedMime, pdfPasswordHash},
           by,
           isSingleDoc
             ? {mode: 'SINGLE_DOC', plainReplace: true, submitted}
@@ -227,7 +245,8 @@ export class DocumentUploadService {
       }
     }
     // the Pre-analysis is compared from the moment the file is saved, in the background (its form was frozen with the file)
-    const paStarted = saved.documentCode === PA_DOCUMENT ? this.paComparisons.begin(id, req.actor, saved.id, preExtractedPa) : null;
+    // (a scanned file is read whole in the background: it gets the password of this upload, kept in memory only)
+    const paStarted = saved.documentCode === PA_DOCUMENT ? this.paComparisons.begin(id, req.actor, saved.id, preExtractedPa, pdfPassword) : null;
 
     // the audit entries and the restart of the stage approval are logged when they fail: the file is saved, the answer must say so
     try {
@@ -277,7 +296,7 @@ export class DocumentUploadService {
     let fapComparison: unknown = null;
     if (saved.documentCode === FAP_DOCUMENT_CODE) {
       // Give the OCR comparison a few seconds (reuses preExtractedFap when already validated above).
-      fapComparison = await this.withinMoment(this.comparisons.run(id, req.actor, undefined, preExtractedFap), {isFap: true, status: 'processing', diffs: []});
+      fapComparison = await this.withinMoment(this.comparisons.run(id, req.actor, undefined, preExtractedFap, false, pdfPassword), {isFap: true, status: 'processing', diffs: []});
     }
     let paComparison: unknown = null;
     if (paStarted) {

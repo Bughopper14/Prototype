@@ -260,7 +260,6 @@ export const DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
   'nibDate',
   'preAnalysisDate',
   'deliveryDate',
-  'signatureDate',
 ]);
 
 /** The value type of a form field (by its code): numbers (NUMBER_FIELDS; codes kept as digits such as phone or NPWP are text), dates, or text. */

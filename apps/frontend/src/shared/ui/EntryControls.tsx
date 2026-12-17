@@ -42,7 +42,7 @@ export function AddEntryButton({
 }) {
   const icon = ADD_ICON[variant];
   return (
-    <button type="button" id={id} onClick={onClick} title={title} style={{...ADD_BASE, ...ADD_STYLES[variant], ...style}}>
+    <button type="button" id={id} data-edit-only onClick={onClick} title={title} style={{...ADD_BASE, ...ADD_STYLES[variant], ...style}}>
       {icon ? <Plus size={icon} /> : null}
       {icon ? <span>{label}</span> : label}
     </button>
@@ -72,7 +72,7 @@ export function DeleteEntryButton({
 }) {
   if (variant === 'icon') {
     return (
-      <button type="button" id={id} onClick={onClick} title={title} style={{border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', ...style}}>
+      <button type="button" id={id} data-edit-only onClick={onClick} title={title} style={{border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', ...style}}>
         <Trash2 size={13} />
       </button>
     );
@@ -82,6 +82,7 @@ export function DeleteEntryButton({
       <button
         type="button"
         id={id}
+        data-edit-only
         onClick={onClick}
         title={title}
         style={{border: '1px solid #fecaca', background: '#fef2f2', color: '#ef4444', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700, ...style}}
@@ -96,6 +97,7 @@ export function DeleteEntryButton({
     <button
       type="button"
       id={id}
+      data-edit-only
       onClick={onClick}
       title={title}
       style={{background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: md ? '2px 6px' : '2px 4px', display: 'flex', alignItems: 'center', gap: md ? '4px' : '3px', fontSize: md ? '0.7rem' : '0.68rem', ...(md ? {fontWeight: 700} : {}), ...style}}

@@ -81,6 +81,7 @@ export function QaDocumentCard() {
 
       <div style={{display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0}}>
         <label
+          data-edit-only
           style={{
             fontSize: '0.72rem',
             fontWeight: 700,

@@ -1,7 +1,6 @@
 /** Loads the saved Pre-Analysis, keeps its numbers in step with the application, reports changes upward and saves. */
 import {useRef, useState, useEffect} from 'react';
 import {api} from '@/shared/lib/api';
-import {getTodaySignatureDate} from '@/modules/crm/preanalysis/lib/defaults';
 import {ensureProjectGroups} from '@/modules/crm/preanalysis/lib/projects';
 import type {PreAnalysisFormProps} from '@/modules/crm/preanalysis/lib/types';
 import type {PreAnalysisDataState} from '@/modules/crm/preanalysis/hooks/usePreAnalysisData';
@@ -30,8 +29,6 @@ export function usePreAnalysisPersistence(
           const raw = res.data;
           versionRef.current = res.version ?? null;
           setLocked(Boolean(res.locked));
-          // The saved signature date stays, so the printed form matches what the document comparison reads; today only when none was saved yet
-          if (!res.locked && !raw.signatureDate) raw.signatureDate = getTodaySignatureDate();
           raw.currentProjects = ensureProjectGroups(raw.currentProjects);
           raw.historyProjects = ensureProjectGroups(raw.historyProjects);
           raw.investmentProjectPlans = ensureProjectGroups(raw.investmentProjectPlans);

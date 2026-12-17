@@ -626,15 +626,14 @@ export class LegalRepository {
 
   /**
    * Opens again the deeds that were only submitted (a workflow without an approval for the deeds: APPROVED with nobody as
-   * decider) when the stage of the FAP form is rejected. Deeds approved by an approval, and those in `keep`, stay as they are.
+   * decider) when the stage of the FAP form is rejected. Deeds approved by an approval open again through their approval (reopenUnder).
    */
-  async reopenSubmitted(conn: Conn, applicationId: string, keep: string[], remarks: string | null, by: UserId) {
+  async reopenSubmitted(conn: Conn, applicationId: string, remarks: string | null, by: UserId) {
     await conn.execute(
       `UPDATE ${CRM.fapLegalDeeds}
        SET approval_status='REJECTED',approval_remarks=?,decided_by=?,decided_at=CURRENT_TIMESTAMP(3),updated_by=?
-       WHERE application_id=? AND deleted_at IS NULL AND approval_status='APPROVED' AND decided_by IS NULL
-       ${keep.length ? `AND id NOT IN (${keep.map(() => '?').join(',')})` : ''}`,
-      [remarks, by, by, applicationId, ...keep],
+       WHERE application_id=? AND deleted_at IS NULL AND approval_status='APPROVED' AND decided_by IS NULL`,
+      [remarks, by, by, applicationId],
     );
   }
 

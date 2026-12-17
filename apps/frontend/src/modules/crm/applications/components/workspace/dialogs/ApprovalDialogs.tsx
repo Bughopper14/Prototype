@@ -1,6 +1,6 @@
 /**
  * Redesign 1 approval dialogs:
- * 1) ApprovalDecisionDialog — Reject modal (with Reason chips, affected items checkboxes, Note for Marketing) & Approve confirmation.
+ * 1) ApprovalDecisionDialog — Reject modal (with Reason chips, what opens again, Note for the person responsible) & Approve confirmation.
  * 2) SubmitStageDialog — Clean confirmation modal with "What happens next" bullet card and optional note to approvers.
  */
 import {asShown} from '@/modules/crm/applications/components/workspace/approval-shared';
@@ -128,62 +128,44 @@ export function ApprovalDecisionDialog() {
 
   const groupStages: any[] = groupRound ? (a.stageProgress || []).filter((s: any) => s.groupCode === groupRound.groupCode) : [];
   const [reopen, setReopen] = useState<string[]>([]);
-  const [keep, setKeep] = useState<string[]>([]);
-  const [also, setAlso] = useState<string[]>([]);
-
-  const itemsOf = (stageCode: string) =>
-    (a.approval?.current || [])
-      .map((c: any) => asShown(c, a.documentChecks || []))
-      .filter((c: any) => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && c.stageCode === stageCode && c.steps.length > 0 && c.steps.every((st: any) => st.status === 'APPROVED'))
-      .map((c: any) => ({
-        kind: c.scope === 'DOCUMENT' ? 'document' : 'deed',
-        id: (c.scope === 'DOCUMENT' ? c.checklistId : c.subjectId) as string,
-        name: c.scope === 'DOCUMENT' ? String(c.scopeName).replace(/^Document\s+/, '') : String(c.scopeName).replace(/^.* - /, ''),
-      }))
-      .filter((i: any) => i.id);
 
   /**
-   * What opens again with a stage without an approval of its own, so the approver cannot keep it: the submitted documents with no approval or
-   * one that follows the stage's form, and (with the stage of the FAP form) the deeds that were only submitted.
+   * Everything under a stage that a rejection opens again (the user decided 2026-12-16: nothing under a rejected stage stays approved, and the
+   * approver no longer picks): the documents and deeds with an approval of their own that are approved or in approval, the documents without one
+   * (or one that follows the stage's form) and the deeds that were only submitted, and its Document Comparison.
    */
   const stageOfForm = (formCode: string) => (a.workflow?.stages || []).find((s: any) => s.formCode === formCode)?.code;
-  const followersOf = (stageCode: string) => [
-    ...(a.documentChecks || [])
-      .filter((d: any) => (d.files || []).some((f: any) => f.locked))
-      .filter((d: any) => (!d.approval ? d.stageCode === stageCode : d.approval.inheritedFrom?.type === 'FORM' && (stageOfForm(d.approval.inheritedFrom.code) ?? d.stageCode) === stageCode))
-      .map((d: any) => ({key: `doc-${d.id}`, kind: 'document', name: String(d.documentName || d.documentCode)})),
-    ...(screenOfForm((a.workflow?.stages || []).find((s: any) => s.code === stageCode)?.formCode) === 'FAP'
-      ? (a.legal?.deeds || []).filter((d: any) => d.approval?.submittedOnly).map((d: any) => ({key: `deed-${d.id}`, kind: 'deed', name: `Deed ${d.deedNumber || '-'}`}))
-      : []),
-  ];
-  const stageItems = stageRound ? itemsOf(stageRound.stageCode) : [];
-  /**
-   * The approved Document Comparison of a stage. A stage rejection leaves it approved; a group rejection opens it again with its stage. Either
-   * way Marketing can upload a newly signed document while the stage is open, which starts its comparison again, and the stage submit is
-   * refused while it is not up to date with the form.
-   */
-  const comparisonsOf = (stageCode: string) =>
-    (a.approval?.current || [])
-      .filter((c: any) => c.scope === 'SECTION' && !c.subjectId && c.stageCode === stageCode && c.steps.length > 0 && c.steps.every((st: any) => st.status === 'APPROVED'))
-      .map((c: any) => ({section: c.sectionCode as string, name: String(c.scopeName).replace(/^Section\s+/, ''), document: comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'}));
-  /**
-   * What goes with a stage and cannot be chosen (the documents and deeds that follow it, its Document Comparison) in one box under the stage:
-   * a group rejection opens all of it (`reopens`), a stage rejection leaves the comparison approved. `indent` when not already in an indented list.
-   */
-  const infoBox = (stageCode: string, reopens: boolean, indent: boolean) => {
-    const lines = [
-      ...followersOf(stageCode).map(f => ({
-        key: f.key,
-        name: f.kind === 'document' ? f.name : `Legal deed: ${f.name}`,
-        note: f.kind === 'document' ? 'Opens with the stage. Marketing can upload a new file.' : 'Opens with the stage. Marketing can correct it in Legal.',
-      })),
-      ...comparisonsOf(stageCode).map((c: any) => ({
-        key: c.section,
-        name: c.name,
-        note: reopens ? `Marketing uploads a newly signed ${c.document} to compare it again.` : `Marketing can upload a newly signed ${c.document} to compare it again.`,
-      })),
+  const opensWith = (stageCode: string) => {
+    const rounds = (a.approval?.current || [])
+      .map((c: any) => asShown(c, a.documentChecks || []))
+      .filter((c: any) => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && c.stageCode === stageCode && c.steps.some((st: any) => ['APPROVED', 'PENDING', 'WAITING'].includes(st.status)));
+    const again = 'Approval starts again from the first level.';
+    return [
+      ...(a.documentChecks || [])
+        .filter((d: any) => (d.files || []).some((f: any) => f.locked))
+        .filter((d: any) => (!d.approval ? d.stageCode === stageCode : d.approval.inheritedFrom?.type === 'FORM' && (stageOfForm(d.approval.inheritedFrom.code) ?? d.stageCode) === stageCode))
+        .map((d: any) => ({key: `doc-${d.id}`, name: String(d.documentName || d.documentCode), note: 'A new file can be uploaded.'})),
+      ...rounds
+        .filter((c: any) => c.scope === 'DOCUMENT' && c.checklistId)
+        .map((c: any) => ({key: `docap-${c.checklistId}`, name: String(c.scopeName).replace(/^Document\s+/, ''), note: `${again} The document needs to be submitted again.`})),
+      ...(screenOfForm((a.workflow?.stages || []).find((s: any) => s.code === stageCode)?.formCode) === 'FAP'
+        ? (a.legal?.deeds || []).filter((d: any) => d.approval?.submittedOnly).map((d: any) => ({key: `deed-${d.id}`, name: `Legal deed: Deed ${d.deedNumber || '-'}`, note: 'It can be corrected in Legal and needs to be submitted again.'}))
+        : []),
+      ...rounds
+        .filter((c: any) => c.scope === 'SECTION' && c.subjectId)
+        .map((c: any) => ({key: `deedap-${c.subjectId}`, name: `Legal deed: ${String(c.scopeName).replace(/^.* - /, '')}`, note: `${again} It needs to be submitted again in Legal.`})),
+      ...rounds
+        .filter((c: any) => c.scope === 'SECTION' && !c.subjectId)
+        .map((c: any) => ({
+          key: `sec-${c.sectionCode}`,
+          name: String(c.scopeName).replace(/^Section\s+/, ''),
+          note: `${again} It needs to be submitted again, after uploading a newly signed ${comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'} if the form changed.`,
+        })),
     ];
-    if (!lines.length) return null;
+  };
+  /** The list of what opens again with a stage, its form data first. `indent` when not already in an indented list. */
+  const opensBox = (stageCode: string, formName: string, indent: boolean) => {
+    const lines = [{key: 'form', name: `${formName} Form data`, note: 'It can be changed, and the stage needs to be submitted again.'}, ...opensWith(stageCode)];
     return (
       <div className="r1-follow-box" style={{marginLeft: indent ? 22 : 0, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc'}}>
         {lines.map((l, i) => (
@@ -197,6 +179,11 @@ export function ApprovalDecisionDialog() {
       </div>
     );
   };
+  const opensNotice = (
+    <div role="note" style={{padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, fontWeight: 600}}>
+      Everything below opens again, also what was already approved. The person responsible for this application stage needs to submit each item again.
+    </div>
+  );
 
   useEffect(() => {
     if (decision) {
@@ -204,8 +191,6 @@ export function ApprovalDecisionDialog() {
       setComments('');
       setSelectedReasons([]);
     }
-    setKeep([]);
-    setAlso([]);
     setReopen(groupStages.map((s: any) => s.stage));
   }, [decision?.stepId, decision?.kind]);
 
@@ -260,29 +245,12 @@ export function ApprovalDecisionDialog() {
       const reasonPrefix = reject && selectedReasons.length > 0 ? `[${selectedReasons.join(', ')}]` : '';
       const combined = [reasonPrefix, noteText].filter(Boolean).join(' ');
       const remarks = combined || undefined;
-      const kept = pickStages ? groupStages.filter(s => reopen.includes(s.stage)).flatMap(s => itemsOf(s.stage)).filter((i: any) => keep.includes(i.id)) : [];
 
       onChange(
         await api(`/applications/${a.id}/approvals/${decision.stepId}/decision`, 'POST', {
           decision: kind,
           remarks,
-          ...(pickStages
-            ? {
-                reopenStages: reopen,
-                keepApproved: {
-                  documents: kept.filter((i: any) => i.kind === 'document').map((i: any) => i.id),
-                  deeds: kept.filter((i: any) => i.kind === 'deed').map((i: any) => i.id),
-                },
-              }
-            : {}),
-          ...(reject && stageItems.length > 0 && also.length > 0
-            ? {
-                reopenItems: {
-                  documents: stageItems.filter((i: any) => i.kind === 'document' && also.includes(i.id)).map((i: any) => i.id),
-                  deeds: stageItems.filter((i: any) => i.kind === 'deed' && also.includes(i.id)).map((i: any) => i.id),
-                },
-              }
-            : {}),
+          ...(pickStages ? {reopenStages: reopen} : {}),
         }),
       );
       setDecision(null);
@@ -304,7 +272,6 @@ export function ApprovalDecisionDialog() {
       : String(activeRound?.scopeName || decision.step || 'item').replace(/^(Document|Section)\s+/i, '');
 
   const roundNo = activeRound?.roundNo || 1;
-  const picLabel = a.mktPicName || 'Marketing';
   const stageLabelClean = /\bstage\b/i.test(scopeLabel) ? scopeLabel : `${scopeLabel} stage`;
   const modalTitle = reject
     ? activeRound?.scope === 'STAGE'
@@ -315,7 +282,7 @@ export function ApprovalDecisionDialog() {
       : `Approve ${scopeLabel}?`;
 
   const modalSubtitle = reject
-    ? `${a.customer?.companyName || 'Application'} (Round ${roundNo}), goes back to Marketing (${picLabel})`
+    ? `${a.customer?.companyName || 'Application'} (Round ${roundNo}), goes back to the person responsible for this application stage${a.mktPicName ? ` (${a.mktPicName})` : ''}`
     : `${a.customer?.companyName || 'Application'} (${a.applicationNumber || a.id}), Round ${roundNo}`;
 
   const canConfirm = !busy && (!reject || (comments || '').trim().length > 0) && (!pickStages || reopen.length > 0);
@@ -389,9 +356,9 @@ export function ApprovalDecisionDialog() {
                     </button>
                   </div>
                   <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
+                    {reopen.length > 0 && opensNotice}
                     {groupStages.map((s: any) => {
                       const on = reopen.includes(s.stage);
-                      const items = itemsOf(s.stage);
                       return (
                         <div key={s.stage} style={{display: 'flex', flexDirection: 'column', gap: 5}}>
                           <label className={`r1-check-card${on ? ' checked' : ''}`}>
@@ -406,27 +373,7 @@ export function ApprovalDecisionDialog() {
                               {on ? 'Opens again' : 'Stays approved'}
                             </span>
                           </label>
-                          {on && items.length + comparisonsOf(s.stage).length + followersOf(s.stage).length > 0 && (
-                            <div style={{paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 5}}>
-                              {infoBox(s.stage, true, false)}
-                              {items.map((i: any) => {
-                                const reopensWithStage = !keep.includes(i.id);
-                                return (
-                                  <label key={i.id} className={`r1-check-card${reopensWithStage ? ' checked' : ''}`} style={{padding: '8px 10px', fontSize: 12.5}}>
-                                    <input name={`keepItem-${i.id}`}
-                                      type="checkbox"
-                                      checked={reopensWithStage}
-                                      style={{accentColor: '#00285a', width: 14, height: 14}}
-                                      onChange={e => setKeep(k => (e.target.checked ? k.filter(x => x !== i.id) : [...k, i.id]))}
-                                    />
-                                    <span style={{flex: 1}}>
-                                      {i.kind === 'document' ? 'Document' : 'Legal deed'}: {i.name}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          )}
+                          {on && <div style={{paddingLeft: 22}}>{opensBox(s.stage, s.name, false)}</div>}
                         </div>
                       );
                     })}
@@ -437,41 +384,21 @@ export function ApprovalDecisionDialog() {
                 </div>
               )}
 
-              {/* Affected items (Stage rejection) */}
+              {/* What opens again (Stage rejection) */}
               {stageRound && (
                 <div>
-                  <div style={{fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>Which items are affected?</div>
+                  <div style={{fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>What opens again?</div>
                   <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
-                    <label className="r1-check-card checked" style={{cursor: 'default'}}>
-                      <input name="reopenFormData" type="checkbox" checked readOnly style={{accentColor: '#00285a', width: 15, height: 15}} />
-                      <span style={{flex: 1}}>{scopeLabel} Form data</span>
-                      <span style={{fontSize: 11.5, color: '#64748b', fontWeight: 500}}>Always reopens</span>
-                    </label>
-                    {infoBox(stageRound.stageCode, false, true)}
-                    {stageItems.map((i: any) => {
-                      const on = also.includes(i.id);
-                      return (
-                        <label key={i.id} className={`r1-check-card${on ? ' checked' : ''}`}>
-                          <input name={`reopenItem-${i.id}`}
-                            type="checkbox"
-                            checked={on}
-                            style={{accentColor: '#00285a', width: 15, height: 15}}
-                            onChange={e => setAlso(x => (e.target.checked ? [...x, i.id] : x.filter(y => y !== i.id)))}
-                          />
-                          <span style={{flex: 1}}>
-                            {i.kind === 'deed' ? `${i.name} - Legal Deeds & Amendments` : i.name}
-                          </span>
-                        </label>
-                      );
-                    })}
+                    {opensNotice}
+                    {opensBox(stageRound.stageCode, scopeLabel, false)}
                   </div>
                 </div>
               )}
 
-              {/* Note for Marketing */}
+              {/* Note for the person responsible */}
               <div>
                 <label htmlFor="r1-reject-note" style={{display: 'block', fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6}}>
-                  Note for Marketing <span style={{color: '#dc2626'}}>*</span>
+                  Note for the person responsible <span style={{color: '#dc2626'}}>*</span>
                 </label>
                 <textarea name="rejectNote"
                   id="r1-reject-note"
@@ -481,7 +408,7 @@ export function ApprovalDecisionDialog() {
                   placeholder="Describe what needs to be fixed before re-submitting..."
                 />
                 <div style={{fontSize: 11.5, color: '#64748b', marginTop: 6}}>
-                  Marketing fixes the marked items and submits again as round {roundNo + 1}.
+                  The person responsible for this application stage fixes what is needed and submits again as round {roundNo + 1}.
                 </div>
               </div>
 
@@ -500,7 +427,7 @@ export function ApprovalDecisionDialog() {
                 >
                   <div style={{fontSize: 12, color: '#475569'}}>
                     <strong style={{color: '#0f172a'}}>Is a document missing?</strong>
-                    <div>Add it to the application checklist for Marketing to upload.</div>
+                    <div>Add it to the application checklist so it can be uploaded.</div>
                     {requested.length > 0 && (
                       <div style={{marginTop: 4, fontSize: 11.5, color: '#1d4ed8', fontWeight: 600}}>
                         {requested.length} additional document{requested.length === 1 ? '' : 's'} requested

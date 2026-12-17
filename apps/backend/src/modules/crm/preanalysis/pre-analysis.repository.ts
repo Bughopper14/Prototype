@@ -162,7 +162,7 @@ export class PreAnalysisRepository {
     for (const [index, s] of write.signatories.entries())
       await insert(conn, CRM.preanalysisSignatories, {
         id: crypto.randomUUID(), ...base, role_id: roleId.get(roleKey(s.roleLabel)) ?? null, role_label: s.roleLabel, row_position: index,
-        name: s.name, position: s.position,
+        name: s.name, position: s.position, signature_date: s.signatureDate,
       });
   }
 
