@@ -1,4 +1,6 @@
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
+import {PageHeading} from '@/modules/crm/shell/components/PageHeading';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 import {cleanStageName} from '@/modules/crm/customers/components/CustomerDirectory';
 import {DocumentDeskReviewDrawer} from '@/modules/crm/documents/components/DocumentDeskReviewDrawer';
 import {api} from '@/shared/lib/api';
@@ -193,7 +195,8 @@ export function DocumentDesk({
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [loaded, setLoaded] = useState(false);
   const [reviewItem, setReviewItem] = useState<any | null>(null);
 
   useEffect(() => {
@@ -214,8 +217,12 @@ export function DocumentDesk({
 
   const loadDesk = useCallback(() => {
     return api('/document-desk')
-      .then(data => setItems(Array.isArray(data) ? data : []))
-      .catch(e => setError(e.message));
+      .then(data => {
+        setItems(Array.isArray(data) ? data : []);
+        setLoaded(true);
+        setLoadError(null);
+      })
+      .catch(setLoadError);
   }, []);
 
   useEffect(() => {
@@ -340,299 +347,305 @@ export function DocumentDesk({
     XLSX.writeFile(wb, 'document-desk-export.xlsx');
   };
 
-  return (
-    <div className="dd-wrap">
-      <div className="dd-stats-grid" role="tablist" aria-label="Document status filters">
-        {CARD_META.map(card => (
-          <button
-            key={card.key}
-            type="button"
-            role="tab"
-            aria-selected={statusCard === card.key}
-            className={`dd-stat-card ${statusCard === card.key ? 'is-active' : ''}`}
-            onClick={() => setStatusCard(card.key)}
-          >
-            <span className="dd-stat-label">{card.label}</span>
-            <div className="dd-stat-value-row">
-              <strong className={`dd-stat-count ${card.toneClass || ''}`}>{counts[card.key]}</strong>
-              <span className="dd-stat-sub">
-                {card.key === 'NEEDS_ACTION' && isDeskAdmin ? 'Pending approval' : card.sub}
-              </span>
-            </div>
-          </button>
-        ))}
-      </div>
+  // nothing to show yet: the error screen instead of an empty list
+  if (loadError && !loaded) return <ErrorPage error={loadError} />;
 
-      <div className="dd-toolbar">
-        <div className="dd-toolbar-left">
-          <div className="dd-search">
-            <Search size={15} className="dd-search-icon" />
-            <input
-              type="text"
-              id="document-desk-search"
-              name="documentDeskSearch"
-              aria-label="Search documents"
-              placeholder="Search company, FAP number or document..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
+  return (
+    <>
+      <PageHeading page="Document desk" />
+      <div className="dd-wrap">
+        <div className="dd-stats-grid" role="tablist" aria-label="Document status filters">
+          {CARD_META.map(card => (
+            <button
+              key={card.key}
+              type="button"
+              role="tab"
+              aria-selected={statusCard === card.key}
+              className={`dd-stat-card ${statusCard === card.key ? 'is-active' : ''}`}
+              onClick={() => setStatusCard(card.key)}
+            >
+              <span className="dd-stat-label">{card.label}</span>
+              <div className="dd-stat-value-row">
+                <strong className={`dd-stat-count ${card.toneClass || ''}`}>{counts[card.key]}</strong>
+                <span className="dd-stat-sub">
+                  {card.key === 'NEEDS_ACTION' && isDeskAdmin ? 'Pending approval' : card.sub}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <div className="dd-toolbar">
+          <div className="dd-toolbar-left">
+            <div className="dd-search">
+              <Search size={15} className="dd-search-icon" />
+              <input
+                type="text"
+                id="document-desk-search"
+                name="documentDeskSearch"
+                aria-label="Search documents"
+                placeholder="Search company, FAP number or document..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="dd-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="dd-select-wrap">
+              <select
+                className="dd-select"
+                id="document-desk-stage-filter"
+                name="documentDeskStageFilter"
+                aria-label="Filter stage"
+                value={stageFilter}
+                onChange={e => setStageFilter(e.target.value)}
+              >
+                <option value="ALL">All stages</option>
+                {stageOptions.map(st => (
+                  <option value={st} key={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="dd-select-chevron" aria-hidden="true" />
+            </div>
+
+            <div className="dd-sort-wrap" ref={sortRef}>
               <button
                 type="button"
-                className="dd-search-clear"
-                aria-label="Clear search"
-                onClick={() => setSearch('')}
+                className={`dd-sort-btn ${sortOpen ? 'is-open' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={sortOpen}
+                aria-label="Sort documents"
+                onClick={() => setSortOpen(o => !o)}
               >
-                <X size={13} />
+                <span>Sort: {SORT_OPTIONS.find(o => o.key === sortOrder)?.label || 'Oldest first'}</span>
+                <ChevronDown size={14} />
               </button>
-            )}
+
+              {sortOpen && (
+                <div className="dd-sort-menu" role="menu" aria-label="Sort by">
+                  <div className="dd-sort-header">SORT BY</div>
+                  {SORT_OPTIONS.map(opt => {
+                    const selected = sortOrder === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        className={`dd-sort-item ${selected ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          setSortOrder(opt.key);
+                          setSortOpen(false);
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && <Check size={15} strokeWidth={2.5} className="dd-sort-check" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="dd-select-wrap">
-            <select
-              className="dd-select"
-              id="document-desk-stage-filter"
-              name="documentDeskStageFilter"
-              aria-label="Filter stage"
-              value={stageFilter}
-              onChange={e => setStageFilter(e.target.value)}
-            >
-              <option value="ALL">All stages</option>
-              {stageOptions.map(st => (
-                <option value={st} key={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} className="dd-select-chevron" aria-hidden="true" />
-          </div>
+          <button
+            type="button"
+            className="dd-export-btn"
+            disabled={!filtered.length}
+            onClick={handleExport}
+          >
+            <Download size={14} />
+            Export
+          </button>
+        </div>
 
-          <div className="dd-sort-wrap" ref={sortRef}>
-            <button
-              type="button"
-              className={`dd-sort-btn ${sortOpen ? 'is-open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={sortOpen}
-              aria-label="Sort documents"
-              onClick={() => setSortOpen(o => !o)}
-            >
-              <span>Sort: {SORT_OPTIONS.find(o => o.key === sortOrder)?.label || 'Oldest first'}</span>
-              <ChevronDown size={14} />
-            </button>
+        {loadError ? <div className="error">{(loadError as Error).message}</div> : null}
 
-            {sortOpen && (
-              <div className="dd-sort-menu" role="menu" aria-label="Sort by">
-                <div className="dd-sort-header">SORT BY</div>
-                {SORT_OPTIONS.map(opt => {
-                  const selected = sortOrder === opt.key;
+        <section className="dd-panel">
+          <div className="dd-table-scroll">
+            <table className="dd-table">
+              <thead>
+                <tr>
+                  <th>DOCUMENT - {activeCard.headerLabel}</th>
+                  <th>APPLICATION</th>
+                  <th>STAGE</th>
+                  <th>OWNER</th>
+                  <th>FILES</th>
+                  <th>STATUS</th>
+                  <th>ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(d => {
+                  const fileCount = Number(d.file_count || 0);
+                  const bucketClass = d.bucket.toLowerCase();
                   return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      className={`dd-sort-item ${selected ? 'is-selected' : ''}`}
-                      onClick={() => {
-                        setSortOrder(opt.key);
-                        setSortOpen(false);
+                    <tr
+                      key={d.checklist_id}
+                      onClick={() => setReviewItem(d)}
+                      tabIndex={0}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setReviewItem(d);
+                        }
                       }}
                     >
-                      <span>{opt.label}</span>
-                      {selected && <Check size={15} strokeWidth={2.5} className="dd-sort-check" />}
-                    </button>
+                      <td>
+                        <div className="dd-doc-cell">
+                          <span className={`dd-status-icon is-${bucketClass}`} aria-hidden="true">
+                            {d.bucket === 'NEEDS_CHANGES' && (
+                              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                                <path d="M7 3.2v4.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+                                <circle cx="7" cy="10.4" r="1.15" fill="currentColor" />
+                              </svg>
+                            )}
+                            {d.bucket === 'VERIFIED' && <Check size={14} strokeWidth={2.75} />}
+                            {(d.bucket === 'NEEDS_ACTION' || d.bucket === 'WAITING_VERIFICATION') && <Clock size={14} strokeWidth={2.2} />}
+                          </span>
+                          <div>
+                            <div className="dd-doc-title">{d.document_name}</div>
+                            <div className="dd-doc-meta">
+                              <span className="dd-code-pill">
+                                {/^CUSTOM_/i.test(String(d.document_code || '')) ? 'CUSTOM' : d.document_code}
+                              </span>
+                              <span className="dd-req-text">{d.is_mandatory ? 'Required' : 'Optional'}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="dd-app-cell">
+                          <div className="dd-company-name">{d.company_name || '—'}</div>
+                          <div className="dd-app-num">{d.application_number || d.application_id}</div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="dd-stage-text">{d.stageLabel}</span>
+                      </td>
+                      <td>
+                        <span className="dd-owner-pill">{shortOwnerBadge(d.assigned_role)}</span>
+                      </td>
+                      <td>
+                        {fileCount > 0 ? (
+                          <span className="dd-file-pill">
+                            <Paperclip size={12} />
+                            {fileCount} {fileCount === 1 ? 'file' : 'files'}
+                          </span>
+                        ) : (
+                          <span className="dd-empty-dash">—</span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="dd-status-cell">
+                          <div className={`dd-status-title is-${bucketClass}`}>{d.statusTitle}</div>
+                          <div className="dd-status-sub">{d.statusSubtitle}</div>
+                        </div>
+                      </td>
+                      <td className="dd-action-cell">
+                        <button
+                          type="button"
+                          className="dd-review-btn"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setReviewItem(d);
+                          }}
+                        >
+                          Review
+                        </button>
+                      </td>
+                    </tr>
                   );
                 })}
+              </tbody>
+            </table>
+
+            {!visible.length && (
+              <div className="dd-empty-state">
+                <FolderCheck size={28} />
+                <h3>{items.length ? 'No checklist items found' : 'No documents assigned to you'}</h3>
+                <p>
+                  {items.length
+                    ? 'Try another filter or search query.'
+                    : 'Documents routed to your approval authorities across applications will appear here.'}
+                </p>
               </div>
             )}
           </div>
-        </div>
 
-        <button
-          type="button"
-          className="dd-export-btn"
-          disabled={!filtered.length}
-          onClick={handleExport}
-        >
-          <Download size={14} />
-          Export
-        </button>
+          <div className="dd-footer">
+            <span className="dd-footer-info">
+              {filtered.length ? `Showing ${showingFrom}–${showingTo} of ${filtered.length}` : 'Showing 0 of 0'}
+            </span>
+
+            {totalPages > 1 && (
+              <div className="dd-page-nav" role="navigation" aria-label="Document desk pagination">
+                <button
+                  type="button"
+                  className="dd-page-btn"
+                  disabled={currentPage <= 1}
+                  aria-label="Previous page"
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {pageButtons.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`e-${idx}`} className="dd-page-ellipsis">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`dd-page-btn ${item === currentPage ? 'is-active' : ''}`}
+                      aria-current={item === currentPage ? 'page' : undefined}
+                      onClick={() => setPage(item)}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
+
+                <button
+                  type="button"
+                  className="dd-page-btn"
+                  disabled={currentPage >= totalPages}
+                  aria-label="Next page"
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {reviewItem && (
+          <DocumentDeskReviewDrawer
+            item={reviewItem}
+            ownerBadge={shortOwnerBadge(reviewItem.assigned_role)}
+            stageLabel={reviewItem.stageLabel}
+            onClose={() => setReviewItem(null)}
+            onOpenApplication={(appId, tab, stageCode) => open(appId, tab, stageCode)}
+            onDecisionDone={async () => {
+              await Promise.all([loadDesk(), reload(), refreshInboxCount()]);
+            }}
+          />
+        )}
       </div>
-
-      {error && <div className="error">{error}</div>}
-
-      <section className="dd-panel">
-        <div className="dd-table-scroll">
-          <table className="dd-table">
-            <thead>
-              <tr>
-                <th>DOCUMENT - {activeCard.headerLabel}</th>
-                <th>APPLICATION</th>
-                <th>STAGE</th>
-                <th>OWNER</th>
-                <th>FILES</th>
-                <th>STATUS</th>
-                <th>ACTION</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map(d => {
-                const fileCount = Number(d.file_count || 0);
-                const bucketClass = d.bucket.toLowerCase();
-                return (
-                  <tr
-                    key={d.checklist_id}
-                    onClick={() => setReviewItem(d)}
-                    tabIndex={0}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setReviewItem(d);
-                      }
-                    }}
-                  >
-                    <td>
-                      <div className="dd-doc-cell">
-                        <span className={`dd-status-icon is-${bucketClass}`} aria-hidden="true">
-                          {d.bucket === 'NEEDS_CHANGES' && (
-                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                              <path d="M7 3.2v4.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
-                              <circle cx="7" cy="10.4" r="1.15" fill="currentColor" />
-                            </svg>
-                          )}
-                          {d.bucket === 'VERIFIED' && <Check size={14} strokeWidth={2.75} />}
-                          {(d.bucket === 'NEEDS_ACTION' || d.bucket === 'WAITING_VERIFICATION') && <Clock size={14} strokeWidth={2.2} />}
-                        </span>
-                        <div>
-                          <div className="dd-doc-title">{d.document_name}</div>
-                          <div className="dd-doc-meta">
-                            <span className="dd-code-pill">
-                              {/^CUSTOM_/i.test(String(d.document_code || '')) ? 'CUSTOM' : d.document_code}
-                            </span>
-                            <span className="dd-req-text">{d.is_mandatory ? 'Required' : 'Optional'}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="dd-app-cell">
-                        <div className="dd-company-name">{d.company_name || '—'}</div>
-                        <div className="dd-app-num">{d.application_number || d.application_id}</div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="dd-stage-text">{d.stageLabel}</span>
-                    </td>
-                    <td>
-                      <span className="dd-owner-pill">{shortOwnerBadge(d.assigned_role)}</span>
-                    </td>
-                    <td>
-                      {fileCount > 0 ? (
-                        <span className="dd-file-pill">
-                          <Paperclip size={12} />
-                          {fileCount} {fileCount === 1 ? 'file' : 'files'}
-                        </span>
-                      ) : (
-                        <span className="dd-empty-dash">—</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className="dd-status-cell">
-                        <div className={`dd-status-title is-${bucketClass}`}>{d.statusTitle}</div>
-                        <div className="dd-status-sub">{d.statusSubtitle}</div>
-                      </div>
-                    </td>
-                    <td className="dd-action-cell">
-                      <button
-                        type="button"
-                        className="dd-review-btn"
-                        onClick={e => {
-                          e.stopPropagation();
-                          setReviewItem(d);
-                        }}
-                      >
-                        Review
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {!visible.length && (
-            <div className="dd-empty-state">
-              <FolderCheck size={28} />
-              <h3>{items.length ? 'No checklist items found' : 'No documents assigned to you'}</h3>
-              <p>
-                {items.length
-                  ? 'Try another filter or search query.'
-                  : 'Documents routed to your approval authorities across applications will appear here.'}
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="dd-footer">
-          <span className="dd-footer-info">
-            {filtered.length ? `Showing ${showingFrom}–${showingTo} of ${filtered.length}` : 'Showing 0 of 0'}
-          </span>
-
-          {totalPages > 1 && (
-            <div className="dd-page-nav" role="navigation" aria-label="Document desk pagination">
-              <button
-                type="button"
-                className="dd-page-btn"
-                disabled={currentPage <= 1}
-                aria-label="Previous page"
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              {pageButtons.map((item, idx) =>
-                item === 'ellipsis' ? (
-                  <span key={`e-${idx}`} className="dd-page-ellipsis">
-                    …
-                  </span>
-                ) : (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`dd-page-btn ${item === currentPage ? 'is-active' : ''}`}
-                    aria-current={item === currentPage ? 'page' : undefined}
-                    onClick={() => setPage(item)}
-                  >
-                    {item}
-                  </button>
-                ),
-              )}
-
-              <button
-                type="button"
-                className="dd-page-btn"
-                disabled={currentPage >= totalPages}
-                aria-label="Next page"
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {reviewItem && (
-        <DocumentDeskReviewDrawer
-          item={reviewItem}
-          ownerBadge={shortOwnerBadge(reviewItem.assigned_role)}
-          stageLabel={reviewItem.stageLabel}
-          onClose={() => setReviewItem(null)}
-          onOpenApplication={(appId, tab, stageCode) => open(appId, tab, stageCode)}
-          onDecisionDone={async () => {
-            await Promise.all([loadDesk(), reload(), refreshInboxCount()]);
-          }}
-        />
-      )}
-    </div>
+    </>
   );
 }

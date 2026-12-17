@@ -21,6 +21,6 @@ export class ErrorBoundary extends Component<{children: ReactNode; resetKey?: st
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <ErrorPage kind="screen-crashed" onRetry={() => window.location.reload()} />;
+    return <ErrorPage kind="screen-crashed" />;
   }
 }

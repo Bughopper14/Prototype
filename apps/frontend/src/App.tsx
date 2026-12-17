@@ -69,7 +69,7 @@ export function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="inbox" element={<InboxPage />} />
-          <Route path="*" element={<ErrorPage kind="page-not-found" homeHref="/crm-dashboard" homeLabel="Back to dashboard" embedded />} />
+          <Route path="*" element={<ErrorPage kind="page-not-found" homeHref="/crm-dashboard" homeLabel="Back to dashboard" />} />
         </Route>
         <Route path="*" element={<ErrorPage kind="page-not-found" />} />
       </Routes>

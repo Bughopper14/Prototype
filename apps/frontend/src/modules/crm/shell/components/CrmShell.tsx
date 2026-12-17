@@ -210,7 +210,7 @@ export function CrmShell({children}: {children: ReactNode}) {
 
       <main>
         <div className="content">
-          {error && (
+          {error && !loading && (
             <div className="error">
               {error}
               <button type="button" onClick={reload}>Retry</button>

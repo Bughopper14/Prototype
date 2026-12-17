@@ -11,12 +11,7 @@ export function CrmClientRoot({user, children}: {user: any; children: ReactNode}
     return (
       <>
         <CrmStyles />
-        <ErrorPage
-          kind="access-restricted"
-          embedded
-          homeHref="/gallery"
-          homeLabel="Back to gallery"
-        />
+        <ErrorPage kind="no-crm-role" />
       </>
     );
   }

@@ -1,6 +1,7 @@
 import {api} from '@/shared/lib/api';
 import {isSafeAppLink} from '@/shared/lib/safe-path';
 import {usePageTitle, useSession} from '@/shared/lib/session';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 import {useEffect, useState} from 'react';
 import {PortalShell} from './components/PortalShell';
 
@@ -17,12 +18,16 @@ export default function GalleryPage() {
   usePageTitle('Apps Hub - LiuGong Apps Portal');
   const user = useSession();
   const [apps, setApps] = useState<PortalApp[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     api('/portal/apps')
       .then(setApps)
-      .catch(() => setApps([]));
+      .catch(setError);
   }, []);
+
+  // not the same as having no application: the list could not be loaded
+  if (error) return <ErrorPage error={error} />;
 
   return (
     <PortalShell name={user.name}>

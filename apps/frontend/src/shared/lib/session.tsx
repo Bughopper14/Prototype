@@ -1,5 +1,6 @@
 import {createContext, useContext, useEffect, useState, type ReactNode} from 'react';
 import {useLocation} from 'react-router';
+import {ErrorPage} from '../ui/ErrorPage';
 import {api, takeSessionReason} from './api';
 
 /** The signed-in user as returned by GET /api/v1/auth/me (the session id is never sent to the browser). */
@@ -33,6 +34,9 @@ export function getSessionUserName(): string {
 export function RequireSession({children}: {children: ReactNode}) {
   const location = useLocation();
   const [user, setUser] = useState<SessionUser | null>(null);
+  /** The server did not answer: that says nothing about the session, so the user is not sent to the login page. */
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -58,8 +62,7 @@ export function RequireSession({children}: {children: ReactNode}) {
             retryCount++;
             retryTimer = setTimeout(checkSession, 1500);
           } else {
-            const next = location.pathname + location.search;
-            window.location.replace(`/login?reason=${'offline'}&next=${encodeURIComponent(next)}`);
+            setError(err);
           }
         });
     };
@@ -69,9 +72,21 @@ export function RequireSession({children}: {children: ReactNode}) {
       live = false;
       clearTimeout(retryTimer);
     };
-    // The session is checked once per page load; the API redirects on expiry afterwards.
+    // The session is checked once per page load (and by Try again); the API redirects on expiry afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
+
+  const retry = () => {
+    setError(null);
+    setAttempt(n => n + 1);
+  };
+  // going to another page from the error screen checks again (this gate stays mounted between its routes)
+  useEffect(() => {
+    if (error) retry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  if (error) return <ErrorPage error={error} onRetry={retry} />;
 
   if (!user) {
     return (
@@ -113,9 +128,4 @@ export function useSession(): SessionUser {
   return user;
 }
 
-/** Sets the browser tab title while a page is mounted. */
-export function usePageTitle(title: string) {
-  useEffect(() => {
-    document.title = title;
-  }, [title]);
-}
+export {usePageTitle} from './page-title';

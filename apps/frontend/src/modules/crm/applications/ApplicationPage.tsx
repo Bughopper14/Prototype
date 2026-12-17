@@ -1,5 +1,4 @@
 import {ErrorPage} from '@/shared/ui/ErrorPage';
-import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
 import {AccessGate} from '@/modules/crm/shell/components/AccessGate';
 import {CrmPageLoading} from '@/modules/crm/shell/components/CrmPageLoading';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
@@ -44,6 +43,7 @@ function ApplicationDetail() {
   useEffect(() => {
     let live = true;
     setApplication(null);
+    setError(null);
     void refreshMasterData().catch(() => {});
     api(`/applications/${id}`)
       .then(record => {
@@ -67,13 +67,10 @@ function ApplicationDetail() {
   if (error)
     return (
       <ErrorPage
-        kind={errorKindOf(error) ?? 'server-error'}
+        error={error}
         subject="Application"
-        reference={errorReferenceOf(error)}
-        onRetry={() => window.location.reload()}
         homeHref="/crm-dashboard/applications"
         homeLabel="Back to applications"
-        embedded
       />
     );
   if (!application) return <CrmPageLoading label="Loading application..." />;

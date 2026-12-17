@@ -23,7 +23,7 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {refreshMandatoryRules} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {ErrorPage} from '@/shared/ui/ErrorPage';
-import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
+import {errorKindOf} from '@/shared/lib/error-pages';
 import {workflowHref} from '@/shared/lib/routes';
 import {WorkflowHistory} from '../WorkflowHistory';
 import {workflowApi, type Catalog, type Definition, type Group, type Issue, type Stage, type WorkflowHeader} from '../api';
@@ -199,13 +199,10 @@ export function WorkflowEditor({
   if (loadError)
     return (
       <ErrorPage
-        kind={errorKindOf(loadError) ?? 'server-error'}
+        error={loadError}
         subject="Workflow"
-        reference={errorReferenceOf(loadError)}
-        onRetry={() => window.location.reload()}
         homeHref={workflowHref()}
         homeLabel="Back to workflows"
-        embedded
       />
     );
   if (!workflow || !def) return <div className="loading-strip" />;

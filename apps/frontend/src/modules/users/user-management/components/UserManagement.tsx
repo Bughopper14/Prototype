@@ -8,10 +8,19 @@ import {DepartmentsTab} from '@/modules/users/user-management/components/tabs/De
 import {UsersTab} from '@/modules/users/user-management/components/tabs/UsersTab';
 import {Overview, TABS, Tab} from '@/modules/users/user-management/lib/types';
 import {call} from '@/modules/users/user-management/lib/um-api';
-import {useCallback, useEffect, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import '../user-management.css';
 
-export function UserManagement({currentUserId, fullName}: {currentUserId: number; fullName?: string}) {
+export function UserManagement({
+  currentUserId,
+  fullName,
+  onLoadError,
+}: {
+  currentUserId: number;
+  fullName?: string;
+  /** The first load failed, so there is nothing to show. */
+  onLoadError: (error: unknown) => void;
+}) {
   const [data, setData] = useState<Overview | null>(null);
   const [tab, setTab] = useState<Tab>('users');
   const [error, setError] = useState<string | null>(null);
@@ -24,14 +33,17 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
     return () => window.clearTimeout(timer);
   }, [info]);
 
+  const loadedRef = useRef(false);
   const load = useCallback(async () => {
     try {
       setData(await call('/overview'));
+      loadedRef.current = true;
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      if (loadedRef.current) setError(e instanceof Error ? e.message : 'Failed to load');
+      else onLoadError(e);
     }
-  }, []);
+  }, [onLoadError]);
   useEffect(() => {
     load();
   }, [load]);
@@ -50,7 +62,7 @@ export function UserManagement({currentUserId, fullName}: {currentUserId: number
     }
   }
 
-  if (!data) return <div className="um-empty">{error || 'Loading data…'}</div>;
+  if (!data) return <div className="um-empty">Loading data…</div>;
   const authoritiesByRole = new Map<number, number[]>();
   data.roleAuthorities.forEach(ra =>
     authoritiesByRole.set(ra.role_id, [...(authoritiesByRole.get(ra.role_id) || []), ra.authority_id]),

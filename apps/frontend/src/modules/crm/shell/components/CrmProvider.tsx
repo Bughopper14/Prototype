@@ -46,9 +46,13 @@ type CrmContextValue = {
   customers: any[];
   addCustomer: (customer: any) => void;
   loading: boolean;
-  /** True once the first load of applications and customers has finished (a screen can tell "not loaded yet" from "not found"). */
+  /** True once the first load of applications and customers has finished, also when it failed (see loadError). */
   dataLoaded: boolean;
   error: string;
+  /** What the last load failed with, or null: a screen can then tell "could not be loaded" from "not found". */
+  loadError: unknown;
+  /** The same, but only while nothing was ever loaded: the screens have no data to show (see CrmDataGate). */
+  firstLoadError: unknown;
   actionError: {id: number; message: string} | null;
   clearActionError: () => void;
   reload: () => Promise<void>;
@@ -78,6 +82,8 @@ type CrmContextValue = {
   activities: SystemActivity[];
   /** False until the first read of the activity feed has finished (so the Activity screen does not show "No activity yet" while it loads). */
   activitiesLoaded: boolean;
+  /** What the read of the activity feed failed with, or null. */
+  activitiesError: unknown;
 };
 
 const CrmContext = createContext<CrmContextValue | null>(null);
@@ -129,6 +135,9 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const [loading, setLoading] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [hasData, setHasData] = useState(false);
+  const [activitiesError, setActivitiesError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<{id: number; message: string} | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [askPdfPassword, pdfPasswordDialog] = usePdfPassword();
@@ -234,10 +243,14 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
       applyFetchedNotifications(notifications);
       setRows(applications);
       setCustomers(customerList);
+      setHasData(true);
       if (can('CRM_ACTIVITY_VIEW')) {
         fetchActivities()
-          .then(setActivities)
-          .catch(() => {})
+          .then(list => {
+            setActivities(list);
+            setActivitiesError(null);
+          })
+          .catch(setActivitiesError)
           .finally(() => setActivitiesLoaded(true));
       } else setActivitiesLoaded(true);
       if (canViewApps) {
@@ -246,9 +259,11 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
           .catch(() => {});
       }
       setError('');
+      setLoadError(null);
     } catch (e: any) {
       if (!SESSION_REASON_OF_CODE[e?.code as ErrorCode]) {
         setError(e?.message || 'Could not load the data');
+        setLoadError(e);
       }
     } finally {
       setLoading(false);
@@ -498,6 +513,8 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     loading,
     dataLoaded,
     error,
+    loadError,
+    firstLoadError: hasData ? null : loadError,
     actionError,
     clearActionError,
     reload,
@@ -537,6 +554,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     markAllNotificationsRead,
     activities,
     activitiesLoaded,
+    activitiesError,
   };
 
   return (

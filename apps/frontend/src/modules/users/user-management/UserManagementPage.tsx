@@ -9,19 +9,21 @@ export default function UserManagementPage() {
   usePageTitle('User Management - LiuGong Apps Portal');
   const user = useSession();
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     api('/portal/access')
       .then(access => setAllowed(Boolean(access?.manageSystem)))
-      .catch(() => setAllowed(false));
+      .catch(setError);
   }, []);
 
+  if (error) return <ErrorPage error={error} />;
   if (allowed === null) return <div className="loading-strip" />;
   if (!allowed) return <ErrorPage kind="access-restricted" />;
 
   return (
     <PortalShell name={user.name} wide>
-      <UserManagement currentUserId={user.portalUserId} fullName={user.name} />
+      <UserManagement currentUserId={user.portalUserId} fullName={user.name} onLoadError={setError} />
     </PortalShell>
   );
 }

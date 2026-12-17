@@ -5,7 +5,7 @@ import {refreshMandatoryRules} from '@/shared/master-data';
 import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
 import {ArrowDown, ArrowUp, ArrowUpDown, Check, Plus, X} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
@@ -15,7 +15,6 @@ import {WorkflowEditor} from './editor/WorkflowEditor';
 import {useConfirm} from '@/shared/ui/ConfirmDialog';
 import {useAsyncEffect} from '@/shared/lib/useAsyncEffect';
 import {ErrorPage} from '@/shared/ui/ErrorPage';
-import {errorKindOf, errorReferenceOf} from '@/shared/lib/error-pages';
 
 const STATUS_LABEL = {ACTIVE: 'Active', INACTIVE: 'Not active'} as const;
 
@@ -644,23 +643,29 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
 
   const openId = workflowId ? decodeURIComponent(workflowId) : null;
 
+  /** The list was read once: from then on a failed reload is only a message, the list stays. */
+  const listedRef = useRef(false);
   const reload = useCallback(
     () =>
       workflowApi
         .list()
-        .then(setRows)
-        .catch(e => notify(e.message, 'error'))
+        .then(list => {
+          listedRef.current = true;
+          setRows(list);
+        })
+        .catch(e => (listedRef.current ? notify(e.message, 'error') : onLoadError(e)))
         .finally(() => setLoading(false)),
-    [notify],
+    [notify, onLoadError],
   );
   useAsyncEffect(async signal => {
     try {
       const c = await workflowApi.catalog();
       if (!signal.aborted) setCatalog(c);
     } catch (e: any) {
-      if (!signal.aborted) notify(e.message, 'error');
+      // no workflow opens without the catalog: the error screen instead of loading forever
+      if (!signal.aborted) onLoadError(e);
     }
-  }, [notify]);
+  }, [onLoadError]);
 
   useEffect(() => {
     if (!openId) void reload();
@@ -717,20 +722,17 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
 
 export default function WorkflowRoute() {
   const {workflowId} = useParams<{workflowId?: string}>();
-  /** A workflow that could not be opened (unknown id): the error screen replaces the whole page, heading included, like an unknown application or customer (BUG-013). */
-  const [loadError, setLoadError] = useState<{id: string; error: unknown} | null>(null);
-  const onLoadError = useCallback((error: unknown) => setLoadError(error && workflowId ? {id: workflowId, error} : null), [workflowId]);
+  /** The list that could not be loaded (no id) or a workflow that could not be opened (unknown id): the error screen replaces the whole page, heading included, like an unknown application or customer (BUG-013). */
+  const [loadError, setLoadError] = useState<{id?: string; error: unknown} | null>(null);
+  const onLoadError = useCallback((error: unknown) => setLoadError(error ? {id: workflowId, error} : null), [workflowId]);
   const failed = loadError && loadError.id === workflowId ? loadError.error : null;
   if (failed)
     return (
       <ErrorPage
-        kind={errorKindOf(failed) ?? 'server-error'}
+        error={failed}
         subject="Workflow"
-        reference={errorReferenceOf(failed)}
-        onRetry={() => window.location.reload()}
-        homeHref={workflowHref()}
-        homeLabel="Back to workflows"
-        embedded
+        homeHref={workflowId ? workflowHref() : undefined}
+        homeLabel={workflowId ? 'Back to workflows' : undefined}
       />
     );
   return (

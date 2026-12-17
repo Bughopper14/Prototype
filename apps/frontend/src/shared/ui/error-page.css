@@ -10,11 +10,15 @@
   background: #fff;
   font-family: Outfit, system-ui, sans-serif;
 }
-/* A whole page outside the shell covers the window (the browser margin of the body would show otherwise) */
-.err-page:not(.embedded) { position: fixed; inset: 0; z-index: 1; overflow: auto; }
-.err-page.embedded { min-height: 480px; }
+/* Outside the CRM shell it covers the window (the browser margin of the body would show otherwise) */
+.err-page { position: fixed; inset: 0; z-index: 1; overflow: auto; }
+.content .err-page { position: static; overflow: visible; min-height: 480px; }
 /* A whole screen inside the CRM shell: edge to edge under the header, as in the design */
-.content > .err-page.embedded { margin: -32px -35px 0; min-height: calc(100vh - 58px); }
+.content:has(> .err-page) { max-width: none; padding: 0; }
+.content:has(> .err-page) > footer { padding: 14px 28px; }
+.content > .err-page { min-height: calc(100vh - 58px); }
+/* The error screen already says what is wrong: the load error banner of the shell would lie under it */
+.content:has(> .err-page) > .error { display: none; }
 .err-page[data-tone='info'] { --err-tone: #2563eb; }
 .err-page[data-tone='warning'] { --err-tone: #d97706; }
 .err-page[data-tone='danger'] { --err-tone: #dc2626; }

@@ -125,6 +125,8 @@ type ApiError = {status?: number; code?: string; message?: string; requestId?: s
 export function errorKindOf(error: unknown): ErrorKind | null {
   const e = (error ?? {}) as ApiError;
   const status = Number(e.status) || 0;
+  // an answer that did not come from our API (api.ts), whatever its status: the proxy answers 500, 502 or 504 while the backend is down or restarting
+  if (status !== 429 && /server is temporarily unavailable/i.test(e.message ?? '')) return 'service-unavailable';
   if (status === 404) return 'data-not-found';
   if (status === 403) {
     if (e.code === 'NO_CRM_ROLE') return 'no-crm-role';
@@ -135,7 +137,6 @@ export function errorKindOf(error: unknown): ErrorKind | null {
   if (status === 503) return 'service-unavailable';
   if (status >= 500) return 'server-error';
   if (!status && /^Cannot connect/i.test(e.message ?? '')) return 'cannot-connect';
-  if (!status && /server is temporarily unavailable/i.test(e.message ?? '')) return 'service-unavailable';
   return null;
 }
 

@@ -41,6 +41,9 @@ export function CustomerDirectory({
   startNewApplication,
   notify,
   dataLoaded = true,
+  loading = false,
+  loadError = null,
+  onRetry,
 }: {
   customers: any[];
   rows: any[];
@@ -51,6 +54,10 @@ export function CustomerDirectory({
   notify: (msg: string) => void;
   /** False until the customers are loaded: an unknown key then waits instead of showing 'Customer not found'. */
   dataLoaded?: boolean;
+  loading?: boolean;
+  /** What the last load failed with: an unknown key then shows that problem instead of 'Customer not found'. */
+  loadError?: unknown;
+  onRetry?: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [selectedSegments, setSelectedSegments] = useState<string[]>([]);
@@ -286,8 +293,13 @@ export function CustomerDirectory({
 
   // a key that matches no customer: say so, as for an unknown application, instead of showing the list under its URL (BUG-012)
   if (decodedKey) {
-    if (!dataLoaded) return <CrmPageLoading label="Loading customer..." />;
-    return <ErrorPage kind="data-not-found" subject="Customer" homeHref="/crm-dashboard/customers" homeLabel="Back to customers" embedded />;
+    if (!dataLoaded || (loadError && loading)) return <CrmPageLoading label="Loading customer..." />;
+    // the customers could not be loaded, so nobody knows whether this one exists
+    if (loadError)
+      return (
+        <ErrorPage error={loadError} subject="Customer" onRetry={onRetry} homeHref="/crm-dashboard/customers" homeLabel="Back to customers" />
+      );
+    return <ErrorPage kind="data-not-found" subject="Customer" homeHref="/crm-dashboard/customers" homeLabel="Back to customers" />;
   }
 
   return (

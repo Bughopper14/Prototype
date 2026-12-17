@@ -3,45 +3,44 @@
  * bottom) and the title, message and buttons on the right (Try again, home).
  * The kinds and their texts are in shared/lib/error-pages.ts.
  *
- *   <ErrorPage kind="page-not-found" />                                  a whole page (outside the app shell)
- *   <ErrorPage kind="data-not-found" subject="Application" embedded />    inside a screen
- *   <ErrorPage kind={errorKindOf(err) ?? 'server-error'} reference={errorReferenceOf(err)} onRetry={load} embedded />
+ * A screen only gives the content; which kind fits, the reference code, "Try again" and the layout are decided here:
+ *   <ErrorPage error={err} subject="Application" homeHref="..." homeLabel="..." />    a load that failed (pass the error as it was thrown)
+ *   <ErrorPage kind="page-not-found" />                                              a problem the screen itself knows
+ * Use kind="data-not-found" only when the data was loaded and the record is not in it: a failed load is `error`.
+ * Inside the CRM shell it fills the area under the header, anywhere else the whole window (error-page.css).
  */
 import {Clock, FileX, Lock, Search, TriangleAlert, WifiOff, Wrench} from 'lucide-react';
-import {Link} from 'react-router';
-import {ERROR_PAGES, type ErrorIcon, type ErrorKind} from '../lib/error-pages';
-import {usePageTitle} from '../lib/session';
+import {Link, useLocation} from 'react-router';
+import {ERROR_PAGES, errorKindOf, errorReferenceOf, type ErrorIcon, type ErrorKind} from '../lib/error-pages';
+import {usePageTitle} from '../lib/page-title';
 import './error-page.css';
 
 const ICONS: Record<ErrorIcon, typeof Search> = {search: Search, file: FileX, lock: Lock, clock: Clock, alert: TriangleAlert, offline: WifiOff, wrench: Wrench};
 
 export function ErrorPage({
-  kind,
+  kind: givenKind,
+  error,
   subject = 'Record',
-  reference,
-  onRetry,
+  onRetry = () => window.location.reload(),
   homeHref = '/gallery',
   homeLabel = 'Back to gallery',
-  embedded = false,
-}: {
-  kind: ErrorKind;
+}: ({kind: ErrorKind; error?: undefined} | {kind?: undefined; error: unknown}) & {
   /** For `data-not-found`: what was not found ("Application", "Customer", ...). */
   subject?: string;
-  /** A support reference to show (the request id of a failed call). */
-  reference?: string;
-  /** Shows a "Try again" button for kinds where trying again can help. */
+  /** What "Try again" does (shown for the kinds where it can help); reloads the page when not given. */
   onRetry?: () => void;
   homeHref?: string;
   homeLabel?: string;
-  /** Inside a screen (no full-page background) instead of a whole page. */
-  embedded?: boolean;
 }) {
+  const {pathname} = useLocation();
+  const kind = givenKind ?? errorKindOf(error) ?? 'server-error';
+  const reference = errorReferenceOf(error);
   const spec = ERROR_PAGES[kind];
   const Icon = ICONS[spec.icon];
   usePageTitle(spec.title.replace('{subject}', subject));
 
   return (
-    <div className={`err-page${embedded ? ' embedded' : ''}`} data-tone={spec.tone} role="alert">
+    <div className="err-page" data-tone={spec.tone} role="alert">
       <aside className="err-side" aria-hidden="true">
         <span className="err-badge">
           <Icon size={30} strokeWidth={1.75} />
@@ -55,14 +54,17 @@ export function ErrorPage({
           <p className="err-message">{spec.message}</p>
           {reference && spec.showReference && <span className="err-detail">Reference code: {reference}</span>}
           <div className="err-actions">
-            {spec.retry && onRetry && (
+            {spec.retry && (
               <button type="button" className="err-btn primary" onClick={onRetry}>
                 Try again
               </button>
             )}
-            <Link className={`err-btn${spec.retry && onRetry ? '' : ' primary'}`} to={homeHref}>
-              {homeLabel}
-            </Link>
+            {/* no link to the screen that just failed */}
+            {homeHref !== pathname && (
+              <Link className={`err-btn${spec.retry ? '' : ' primary'}`} to={homeHref}>
+                {homeLabel}
+              </Link>
+            )}
           </div>
         </div>
       </div>

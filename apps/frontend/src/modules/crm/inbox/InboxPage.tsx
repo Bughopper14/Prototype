@@ -11,6 +11,7 @@ import {
   useMaxUploadBytes,
 } from '@/shared/master-data';
 import {uploadFieldOf} from '@/modules/crm/documents/hooks/useDocumentFileActions';
+import {ErrorPage} from '@/shared/ui/ErrorPage';
 import {UploadError} from '@/shared/ui/UploadError';
 import {
   comparisonProfileOfDocument,
@@ -70,6 +71,9 @@ export default function InboxPage() {
     counts: {documentChecklist: 0, submit: 0, approvals: 0, total: 0},
   });
   const [loading, setLoading] = useState(true);
+  /** The first load failed, so there is nothing to show yet; a later failure is a banner over the lists. */
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const loadedRef = useRef(false);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
@@ -132,9 +136,15 @@ export default function InboxPage() {
   const loadInbox = useCallback(async () => {
     try {
       const res = await api('/inbox');
-      if (res && aliveRef.current) setData(res);
+      if (res && aliveRef.current) {
+        loadedRef.current = true;
+        setData(res);
+      }
     } catch (e: any) {
-      if (aliveRef.current) setBanner({type: 'error', message: e?.message || 'Failed to load inbox'});
+      if (aliveRef.current) {
+        if (loadedRef.current) setBanner({type: 'error', message: e?.message || 'Failed to load inbox'});
+        else setLoadError(e);
+      }
     } finally {
       if (aliveRef.current) setLoading(false);
     }
@@ -550,6 +560,13 @@ export default function InboxPage() {
       setBusyKey(null);
     }
   }
+
+  if (loadError)
+    return (
+      <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL']}>
+        <ErrorPage error={loadError} />
+      </AccessGate>
+    );
 
   return (
     <AccessGate authority={['CRM_APPLICATION_VIEW', 'CRM_APPLICATION_VIEW_ALL']}>
