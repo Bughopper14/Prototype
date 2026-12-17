@@ -2373,7 +2373,11 @@ nav button {
 .formgrid label.field-mandatory-highlight input,
 .formgrid label.field-mandatory-highlight textarea,
 .formgrid label.field-mandatory-highlight select,
-.formgrid label.field-mandatory-highlight .crm-clearable-select {
+.formgrid label.field-mandatory-highlight .crm-clearable-select,
+.deed-people-row .field-mandatory-highlight input,
+.deed-people-row .field-mandatory-highlight select,
+.deed-people-row .field-mandatory-highlight .crm-clearable-select,
+.deed-people-row .field-mandatory-highlight .deed-share-input-wrap {
   border-color: #dc2626 !important;
   background-color: #fef2f2 !important;
   animation: mandatoryFieldPulse 1.5s ease-in-out infinite;

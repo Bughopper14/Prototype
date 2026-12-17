@@ -19,6 +19,10 @@ export function DeedEditorModal() {
     formError,
     setFormError,
     step1FieldError,
+    setStep1FieldError,
+    setStep1FieldErrors,
+    step2FieldError,
+    setStep2FieldError,
     editing,
     setEditing,
     deeds,
@@ -41,9 +45,29 @@ export function DeedEditorModal() {
 
   useEffect(() => {
     if (step1FieldError && step !== 1) {
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
       setStep(1);
     }
   }, [step1FieldError, step]);
+
+  useEffect(() => {
+    if (!step2FieldError) return;
+    if (step !== 2) {
+      setStep(2);
+    }
+    const list = Array.isArray(editing?.stakeholders) ? editing.stakeholders : [];
+    if (step2FieldError.inlineKey === null && list[step2FieldError.personIndex]) {
+      if (editingPersonIndex !== step2FieldError.personIndex) {
+        setPersonSnapshot(structuredClone(list[step2FieldError.personIndex]));
+        setEditingPersonIndex(step2FieldError.personIndex);
+      }
+    } else if (step2FieldError.inlineKey !== null && editingPersonIndex !== null) {
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step2FieldError?.seq]);
 
   useEffect(() => {
     setErrorAtFields(saveErrorShownAtFields(formError));
@@ -130,7 +154,12 @@ export function DeedEditorModal() {
   const isOverTotal = maxTotal !== null && totalShares > maxTotal + 0.005;
 
   const goStep2 = () => {
-    if (!validateDeedStep1()) return;
+    // Allow moving to People even while mandatory fields are still empty, but block & redirect if any filled value violates a business rule.
+    if (!editorLocked && !validateDeedStep1(editing, false)) return;
+    setFormError('');
+    setStep1FieldError(null);
+    setStep1FieldErrors({});
+    setStep2FieldError(null);
     if (!people.length && !editorLocked) {
       setEditing((prev: any) =>
         prev
