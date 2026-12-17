@@ -602,6 +602,8 @@
   top: calc(100% + 6px);
   left: 0;
   width: 300px;
+  max-width: calc(100vw - 32px);
+  overflow-y: auto;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
@@ -2331,6 +2333,11 @@
   font-family: inherit;
 }
 
+.app-quick-view-drawer.is-closing {
+  animation: appQuickViewSlideOut 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
 @keyframes appQuickViewSlideIn {
   from {
     transform: translateX(100%);
@@ -2339,6 +2346,17 @@
   to {
     transform: translateX(0);
     opacity: 1;
+  }
+}
+
+@keyframes appQuickViewSlideOut {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }
 

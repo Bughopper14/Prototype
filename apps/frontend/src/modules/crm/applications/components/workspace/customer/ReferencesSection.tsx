@@ -35,7 +35,7 @@ export function ReferencesSection() {
       <Repeater
         title="References"
         description="Existing company credit facilities, bank references, and loan obligations."
-        fields={bankFields.filter(f => f.key !== 'comments')}
+        fields={bankFields}
         rows={draft.bankReferences || []}
         disabled={!canEdit}
         carousel

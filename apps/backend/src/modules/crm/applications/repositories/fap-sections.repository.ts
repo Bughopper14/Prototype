@@ -89,7 +89,6 @@ const BANKS: RowSection = {
     {key: 'interestRate', column: 'interest_rate', type: 'number'},
     {key: 'paymentRecord', column: 'payment_record'},
     {key: 'facilityStatus', column: 'facility_status', type: 'enum'},
-    {key: 'comments', column: 'comments'},
   ],
 };
 const UNITS: RowSection = {

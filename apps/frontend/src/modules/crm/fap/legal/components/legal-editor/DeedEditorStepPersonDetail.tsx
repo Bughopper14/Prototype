@@ -3,7 +3,7 @@ import {findDataField} from '@/shared/lib/data-field';
 import {DocumentPreviewPanel} from '@/modules/crm/fap/legal/components/legal-editor/DocumentPreviewPanel';
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {clearDocScanData, mergeExtractedDoc} from '@/modules/crm/fap/legal/lib/stakeholder-doc-ocr';
-import {isStakeholderValueEmpty, stakeholderMissingFields} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
+import {findStakeholderRuleErrors} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
 import {
   applyForeignAddress,
   FOREIGN_REGION_KEYS,
@@ -24,7 +24,8 @@ import {
   detectedRegionHint,
   resolveWilayahUpwards,
   snapWilayahToMaster,
-  useMandatoryRules,
+  setSaveRuleErrors,
+  useAttachedRules,
   useUploadRules,
   useMasterData,
   useTotalLimits,
@@ -208,9 +209,9 @@ export function DeedEditorStepPersonDetail({
   onCancel: () => void;
   footerHost?: HTMLElement | null;
 }) {
-  const {application, editorLocked, setFormError} = useLegalEditorContext();
+  const {application, editing, editorLocked, setFormError, step2FieldError, setStep2FieldError} = useLegalEditorContext();
   const master = useMasterData();
-  const mandatoryRules = useMandatoryRules();
+  const attachedRules = useAttachedRules();
   // identity documents check their own document type's FILE business rules (KTP-PASSPORT for KTP/Passport, NPWP-EKITAS for NPWP/KITAS)
   const ktpPassportUpload = useUploadRules(UPLOAD_DOCUMENT.KTP_PASSPORT);
   const npwpEkitasUpload = useUploadRules(UPLOAD_DOCUMENT.NPWP_EKITAS);
@@ -233,7 +234,7 @@ export function DeedEditorStepPersonDetail({
   const [saving, setSaving] = useState(false);
   /** Region names as the scan printed them (screen state only, never saved): shown as a hint under the region dropdowns. */
   const [detectedRegions, setDetectedRegions] = useState<Record<string, string>>({});
-  const [missingPrompt, setMissingPrompt] = useState<{key: string; label: string; seq: number} | null>(null);
+  const [rulePrompt, setRulePrompt] = useState<{key: string; message: string; seq: number} | null>(null);
 
   const rawIdType = String(curVal.idType || '')
     .toUpperCase()
@@ -326,7 +327,7 @@ export function DeedEditorStepPersonDetail({
           sharePercentage: `Total shares exceed ${formatPercent(maxTotal ?? 0)}% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`,
         }
       : {}),
-    ...(missingPrompt ? {[missingPrompt.key]: `${missingPrompt.label} must be filled`} : {}),
+    ...(rulePrompt ? {[rulePrompt.key]: rulePrompt.message} : {}),
   };
 
   const foreign = activeIdGroup === 'PASSPORT_KITAS' && curVal.citizenship === 'FOREIGN';
@@ -518,18 +519,36 @@ export function DeedEditorStepPersonDetail({
   const orderedFields = [...roleFields, ...identityFields];
 
   useEffect(() => {
-    setMissingPrompt(null);
+    setRulePrompt(null);
   }, [personIndex, person?.id]);
 
   useEffect(() => {
-    if (missingPrompt && !isStakeholderValueEmpty(missingPrompt.key, curVal?.[missingPrompt.key])) {
-      setMissingPrompt(null);
+    if (step2FieldError && step2FieldError.personIndex === personIndex && step2FieldError.inlineKey === null) {
+      setRulePrompt(prev => ({
+        key: step2FieldError.key,
+        message: step2FieldError.message,
+        seq: (prev?.seq || 0) + 1,
+      }));
     }
-  }, [missingPrompt, curVal]);
+  }, [step2FieldError, personIndex]);
 
   useEffect(() => {
-    if (!missingPrompt?.key) return;
-    const labelEl = findDataField(stepRootRef.current, missingPrompt.key);
+    if (!rulePrompt) return;
+    const stillBroken = findStakeholderRuleErrors({
+      person: curVal,
+      deedType: editing?.type,
+      attachedRules,
+      fields: orderedFields.filter(f => f.key === rulePrompt.key),
+    });
+    if (stillBroken.length === 0) {
+      setRulePrompt(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rulePrompt?.key, curVal?.[rulePrompt?.key || '']]);
+
+  useEffect(() => {
+    if (!rulePrompt?.key) return;
+    const labelEl = findDataField(stepRootRef.current, rulePrompt.key);
     if (!labelEl) return;
     labelEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
     const control = labelEl.querySelector<HTMLElement>(
@@ -539,42 +558,49 @@ export function DeedEditorStepPersonDetail({
       control?.focus({preventScroll: true});
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [missingPrompt?.key, missingPrompt?.seq]);
+  }, [rulePrompt?.key, rulePrompt?.seq]);
+
+  const pickFirstInDomOrder = <T extends {key: string}>(items: T[]): T => {
+    const orderIdx = new Map(orderedFields.map((f, idx) => [f.key, idx]));
+    const sorted = [...items].sort((a, b) => {
+      const elA = findDataField(stepRootRef.current, a.key);
+      const elB = findDataField(stepRootRef.current, b.key);
+      if (elA && elB) {
+        const rA = elA.getBoundingClientRect();
+        const rB = elB.getBoundingClientRect();
+        const topDiff = Math.round(rA.top - rB.top);
+        if (Math.abs(topDiff) > 4) return topDiff;
+        const leftDiff = Math.round(rA.left - rB.left);
+        if (Math.abs(leftDiff) > 4) return leftDiff;
+      }
+      return (orderIdx.get(a.key) ?? 0) - (orderIdx.get(b.key) ?? 0);
+    });
+    return sorted[0];
+  };
 
   const handleDoneClick = async () => {
     if (saving || hasAnyScanning) return;
     setFormError('');
+    setStep2FieldError(null);
     const prepared = prepareStakeholderRecord(curVal);
     if (shareExceeded) {
-      findDataField(stepRootRef.current, 'sharePercentage')
-        ?.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+      const msg = `Total shares exceed ${formatPercent(maxTotal ?? 0)}% (${roundedTotal.toFixed(2)}%). Max available: ${maxAvailable.toFixed(2)}%.`;
+      setRulePrompt(prev => ({key: 'sharePercentage', message: msg, seq: (prev?.seq || 0) + 1}));
       return;
     }
-    const missing = stakeholderMissingFields({
-      valToSave: prepared,
+    const ruleViolations = findStakeholderRuleErrors({
+      person: prepared,
+      deedType: editing?.type,
+      attachedRules,
       fields: orderedFields,
-      mandatoryRules,
     });
-    if (missing.length > 0) {
-      const orderIdx = new Map(orderedFields.map((f, idx) => [f.key, idx]));
-      const sorted = [...missing].sort((a, b) => {
-        const elA = findDataField(stepRootRef.current, a.key);
-        const elB = findDataField(stepRootRef.current, b.key);
-        if (elA && elB) {
-          const rA = elA.getBoundingClientRect();
-          const rB = elB.getBoundingClientRect();
-          const topDiff = Math.round(rA.top - rB.top);
-          if (Math.abs(topDiff) > 4) return topDiff;
-          const leftDiff = Math.round(rA.left - rB.left);
-          if (Math.abs(leftDiff) > 4) return leftDiff;
-        }
-        return (orderIdx.get(a.key) ?? 0) - (orderIdx.get(b.key) ?? 0);
-      });
-      const first = sorted[0];
-      setMissingPrompt(prev => ({key: first.key, label: first.label, seq: (prev?.seq || 0) + 1}));
+    if (ruleViolations.length > 0) {
+      const first = pickFirstInDomOrder(ruleViolations);
+      if (first.isRule) setSaveRuleErrors({[first.code]: first.message});
+      setRulePrompt(prev => ({key: first.key, message: first.message, seq: (prev?.seq || 0) + 1}));
       return;
     }
-    setMissingPrompt(null);
+    setRulePrompt(null);
     onChangePerson(prepared);
     setSaving(true);
     try {
@@ -639,7 +665,7 @@ export function DeedEditorStepPersonDetail({
             disabled={editorLocked}
             onChange={handleFieldChange}
             customErrors={fieldCustomErrors}
-            mandatoryHighlightKey={missingPrompt?.key || null}
+            mandatoryHighlightKey={rulePrompt?.key || null}
           />
         </div>
       </div>
@@ -845,7 +871,7 @@ export function DeedEditorStepPersonDetail({
             onChange={handleFieldChange}
             customErrors={fieldCustomErrors}
             customFieldFooters={regionHints}
-            mandatoryHighlightKey={missingPrompt?.key || null}
+            mandatoryHighlightKey={rulePrompt?.key || null}
           />
         </div>
       </div>

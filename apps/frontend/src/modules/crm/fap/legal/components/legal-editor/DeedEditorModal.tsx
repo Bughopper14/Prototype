@@ -7,7 +7,7 @@ import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver
 import {date} from '@/shared/lib/format';
 import {useTotalLimits} from '@/shared/master-data';
 import {FORM_SECTION, SHARE_FIELD} from '@liugong/shared';
-import {scrollToSaveError} from '@/shared/lib/scroll-to-error';
+import {saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {Check, ChevronRight, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -18,6 +18,11 @@ export function DeedEditorModal() {
     application,
     formError,
     setFormError,
+    step1FieldError,
+    setStep1FieldError,
+    setStep1FieldErrors,
+    step2FieldError,
+    setStep2FieldError,
     editing,
     setEditing,
     deeds,
@@ -36,10 +41,43 @@ export function DeedEditorModal() {
   const [personFooterNode, setPersonFooterNode] = useState<HTMLElement | null>(null);
   const openedIdRef = useRef<string | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
+  const [errorAtFields, setErrorAtFields] = useState(false);
 
   useEffect(() => {
-    if (formError) scrollToSaveError(formError, errorRef.current);
-  }, [formError]);
+    if (step1FieldError && step !== 1) {
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
+      setStep(1);
+    }
+  }, [step1FieldError, step]);
+
+  useEffect(() => {
+    if (!step2FieldError) return;
+    if (step !== 2) {
+      setStep(2);
+    }
+    const list = Array.isArray(editing?.stakeholders) ? editing.stakeholders : [];
+    if (step2FieldError.inlineKey === null && list[step2FieldError.personIndex]) {
+      if (editingPersonIndex !== step2FieldError.personIndex) {
+        setPersonSnapshot(structuredClone(list[step2FieldError.personIndex]));
+        setEditingPersonIndex(step2FieldError.personIndex);
+      }
+    } else if (step2FieldError.inlineKey !== null && editingPersonIndex !== null) {
+      setEditingPersonIndex(null);
+      setPersonSnapshot(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step2FieldError?.seq]);
+
+  useEffect(() => {
+    setErrorAtFields(saveErrorShownAtFields(formError));
+  }, [formError, step]);
+
+  useEffect(() => {
+    if (!formError) return;
+    const fieldShown = saveErrorShownAtFields(formError) || /^Business rule:/i.test(formError.trim());
+    scrollToSaveError(formError, fieldShown ? null : errorRef.current);
+  }, [formError, errorAtFields]);
 
   useEffect(() => {
     if (!editing) {
@@ -116,7 +154,12 @@ export function DeedEditorModal() {
   const isOverTotal = maxTotal !== null && totalShares > maxTotal + 0.005;
 
   const goStep2 = () => {
-    if (!validateDeedStep1()) return;
+    // Allow moving to People even while mandatory fields are still empty, but block & redirect if any filled value violates a business rule.
+    if (!editorLocked && !validateDeedStep1(editing, false)) return;
+    setFormError('');
+    setStep1FieldError(null);
+    setStep1FieldErrors({});
+    setStep2FieldError(null);
     if (!people.length && !editorLocked) {
       setEditing((prev: any) =>
         prev
@@ -252,7 +295,7 @@ export function DeedEditorModal() {
             </div>
           )}
 
-          {formError && (
+          {formError && !errorAtFields && !/^Business rule:/i.test(formError.trim()) && (
             <div ref={errorRef} className="error" role="alert">
               {formError}
             </div>

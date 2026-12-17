@@ -302,7 +302,7 @@ test('date rule against today', () => {
   assert.equal(passesRule(rule, '9000-08-08'), false);
   assert.equal(passesRule(rule, '2020-01-15'), true);
   assert.equal(passesRule(rule, todayIso()), true);
-  assert.equal(ruleMessage(rule), 'Must be on or before today');
+  assert.equal(ruleMessage(rule), "Must be today's date or the past");
   assert.equal(describeRule(rule), '<= today');
   assert.equal(todayIso(new Date(2026, 0, 5)), '2026-01-05');
 });
@@ -328,7 +328,10 @@ test('format operators: digits only, no letters, Title Case', () => {
 test('a rule can compare with the same field of the establishment deed', () => {
   const r = {valueType: 'DATE' as const, operatorCode: 'GTE', value: '', compareFieldCode: 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', compareScope: 'ESTABLISHMENT_DEED', compareLabel: 'Deed Date'};
   const valueOf = (key: string) => (key === 'FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE@ESTABLISHMENT_DEED' ? '2020-05-01' : undefined);
-  assert.equal(fieldRuleError('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', [r], '2020-04-30', valueOf), 'Must be on or after Deed Date of the establishment deed');
+  assert.equal(
+    fieldRuleError('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', [r], '2020-04-30', valueOf),
+    'Must be after the Deed Date of the Establishment Deed (1 May 2020)',
+  );
   assert.equal(fieldRuleError('FAP-FORM.LEGAL-DEEDS-AMENDMENTS.DEED-DATE', [r], '2020-05-01', valueOf), '');
   assert.equal(businessRuleError('DATE', 'GTE', '', '', 1, 'ESTABLISHMENT_DEED'), 'Choose the field to compare with');
 });
@@ -516,9 +519,9 @@ test('the establishment deed date against the first amendment deed', async () =>
   assert.deepEqual(breaks(before, legal('2021-06-02', '2024-07-19', '2021-06-01')), [late]);
   assert.deepEqual(breaks(before, legal('2025-01-01', '2024-07-19', '2021-06-01')), [late]);
   // the amendment changed: the message is at the amendment
-  assert.deepEqual(breaks(before, legal('2020-01-01', '2024-07-19', '2019-12-31')), ['Deed Date (Legal, deed 3): Must be on or after Deed Date of the establishment deed']);
+  assert.deepEqual(breaks(before, legal('2020-01-01', '2024-07-19', '2019-12-31')), ['Deed Date (Legal, deed 3): Must be after the Deed Date of the Establishment Deed (1 Jan 2020)']);
   // with the new rule switched off the old one still refuses it
-  assert.deepEqual(breaks(before, legal('2021-06-02', '2024-07-19', '2021-06-01'), [amendment]), ['Deed Date (Legal, deed 3): Must be on or after Deed Date of the establishment deed']);
+  assert.deepEqual(breaks(before, legal('2021-06-02', '2024-07-19', '2021-06-01'), [amendment]), ['Deed Date (Legal, deed 3): Must be after the Deed Date of the Establishment Deed (2 Jun 2021)']);
   // no amendment, or one without a date: not checked
   assert.deepEqual(breaks(legal('2020-01-01'), legal('2026-01-01')), []);
   assert.deepEqual(breaks(legal('2020-01-01', null), legal('2026-01-01', null)), []);

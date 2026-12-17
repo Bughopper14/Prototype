@@ -203,8 +203,8 @@ export const isCompareScope = (v: unknown): v is CompareScope => COMPARE_SCOPES.
 /** The key a rule reads its compared field by: the field code, or "<code>@ESTABLISHMENT_DEED" for a field of the establishment deed. */
 export const compareKey = (rule: {compareFieldCode?: string | null; compareScope?: string | null}) =>
   rule.compareFieldCode ? (rule.compareScope ? `${rule.compareFieldCode}@${rule.compareScope}` : rule.compareFieldCode) : '';
-/** The words added after the compared field's label: " of the establishment deed". */
-const scopeWords = (scope: unknown) => (scope === 'ESTABLISHMENT_DEED' ? ' of the establishment deed' : scope === 'FIRST_AMENDMENT_DEED' ? ' of the first amendment deed' : '');
+/** The words added after the compared field's label: " of the Establishment Deed". */
+const scopeWords = (scope: unknown) => (scope === 'ESTABLISHMENT_DEED' ? ' of the Establishment Deed' : scope === 'FIRST_AMENDMENT_DEED' ? ' of the First Amendment Deed' : '');
 /** The deed a scope reads. An amendment deed without a date is not counted; undefined when there is no such deed, the rule then passes. */
 export function deedOfScope(deeds: any[], scope: CompareScope): any {
   const ofType = (type: string) => deeds.filter(d => String(d?.type || '').toLowerCase() === type);
@@ -614,7 +614,7 @@ function describeCore(rule: RuleLike, op: ReturnType<typeof ruleOperator>): stri
 }
 
 /** The message under a field that breaks the rule, e.g. "Must be at least 100,000,000", "Must be exactly 13 characters". */
-export function ruleMessage(rule: RuleLike): string {
+export function ruleMessage(rule: RuleLike, comparedValue?: unknown): string {
   if (rule.operatorCode === 'UNIQUE') return 'The same value cannot be used twice';
   if (rule.operatorCode === 'ROWS_LTE') {
     const n = Number(rule.value);
@@ -642,13 +642,23 @@ export function ruleMessage(rule: RuleLike): string {
     return rule.operatorCode === 'LEN_EQ' ? `Must be exactly ${chars}` : rule.operatorCode === 'LEN_GTE' ? `Must be at least ${chars}` : `Must be at most ${chars}`;
   }
   if (rule.compareFieldCode) {
-    const label = `${rule.compareLabel || rule.compareFieldCode}${scopeWords(rule.compareScope)}`;
+    const rawLabel = rule.compareLabel || rule.compareFieldCode;
+    const isEstDeed = rule.compareScope === 'ESTABLISHMENT_DEED';
+    const label = `${isEstDeed ? `the ${rawLabel}` : rawLabel}${scopeWords(rule.compareScope)}`;
     const date = rule.valueType === 'DATE';
     const year = rule.valueType === 'NUMBER' && ruleValueType(rule.compareFieldCode) === 'DATE';
-    const what = year ? `the year of ${label}` : label;
+    const comparedIso = isEstDeed && date ? isoDate(comparedValue) : null;
+    const dateSuffix = comparedIso ? ` (${shownRuleValue('DATE', comparedIso)})` : '';
+    const what = `${year ? `the year of ${label}` : label}${dateSuffix}`;
     switch (rule.operatorCode) {
       case 'GTE':
-        return date ? `Must be on or after ${what}` : year ? `Must be ${what} or later` : `Must be at least ${what}`;
+        return date
+          ? isEstDeed
+            ? `Must be after ${what}`
+            : `Must be on or after ${what}`
+          : year
+            ? `Must be ${what} or later`
+            : `Must be at least ${what}`;
       case 'GT':
         return date ? `Must be after ${what}` : year ? `Must be later than ${what}` : `Must be more than ${what}`;
       case 'LTE':
@@ -671,7 +681,11 @@ export function ruleMessage(rule: RuleLike): string {
     case 'GT':
       return date ? `Must be after ${v}` : `Must be more than ${v}`;
     case 'LTE':
-      return date ? `Must be on or before ${v}` : `Must be at most ${v}`;
+      return date
+        ? isTodayValue(rule.value)
+          ? "Must be today's date or the past"
+          : `Must be on or before ${v}`
+        : `Must be at most ${v}`;
     case 'LT':
       return date ? `Must be before ${v}` : `Must be less than ${v}`;
     case 'EQ':
@@ -717,7 +731,7 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
     const other = r.compareFieldCode ? valueOf!(compareKey(r)) : undefined;
     if (passesRule(r, value, other)) continue;
     // the first amendment deed is not on the screen of the establishment deed: the message says its value ("Must be on or before 19 Jul 2024 (first amendment deed)")
-    return r.compareScope === 'FIRST_AMENDMENT_DEED' ? `${ruleMessage({...r, compareFieldCode: null, value: String(readAgainst(r, other))})} (first amendment deed)` : ruleMessage(r);
+    return r.compareScope === 'FIRST_AMENDMENT_DEED' ? `${ruleMessage({...r, compareFieldCode: null, value: String(readAgainst(r, other))})} (first amendment deed)` : ruleMessage(r, other);
   }
   return '';
 }

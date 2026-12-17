@@ -200,7 +200,10 @@ const PRE_ANALYSIS: Section = {
 };
 
 /** The reader of a section: by the section code, and for a form that has no reader of its own the reader of its screen (so a new Pre-Analysis section needs no code). */
-const sectionFor = (r: Pick<FieldRule, 'sectionCode' | 'formCode'>): Section | undefined => SECTIONS[r.sectionCode] ?? (screenOfForm(r.formCode) === 'PRE_ANALYSIS' ? PRE_ANALYSIS : undefined);
+const sectionFor = (r: Pick<FieldRule, 'sectionCode' | 'formCode'> & {code?: string}): Section | undefined =>
+  SECTIONS[r.sectionCode] ??
+  (r.code ? SECTIONS[r.code.split('.')[1]] : undefined) ??
+  (screenOfForm(r.formCode) === 'PRE_ANALYSIS' ? PRE_ANALYSIS : undefined);
 
 /**
  * The values of one form field in the detail, one entry per row for a section of repeating rows, with the screen the section is on.

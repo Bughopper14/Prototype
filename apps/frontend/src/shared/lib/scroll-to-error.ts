@@ -58,29 +58,29 @@ export function parseBusinessRuleErrors(saveError: string, rules: AttachedRule[]
 export function scrollToSaveError(saveError: string, fallback?: HTMLElement | null, fieldCodes?: string[]) {
   if (!saveError) return;
   window.requestAnimationFrame(() => {
+    const byFieldCode = fieldCodes?.length
+      ? fieldCodes
+          .map(c => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(c)}"]`))
+          .find((el): el is HTMLElement => !!el && el.offsetParent !== null)
+      : null;
     const messages = [...document.querySelectorAll<HTMLElement>('.input-validation-error')];
     const target = messages.find(m => {
       const text = m.textContent?.trim();
       return !!text && m.offsetParent !== null && saveError.includes(text);
     });
-    const byFieldCode =
-      !target && fieldCodes?.length
-        ? fieldCodes
-            .map(c => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(c)}"]`))
-            .find((el): el is HTMLElement => !!el && el.offsetParent !== null)
-        : null;
-    const node = target || byFieldCode;
+    const node = byFieldCode || target;
     if (!node) {
       fallback?.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
     const field = node.closest<HTMLElement>('label, [data-field], .field-group') || node;
     field.scrollIntoView({behavior: 'smooth', block: 'center'});
-    field
-      .querySelector<HTMLElement>(
-        'input:not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled])',
-      )
-      ?.focus({preventScroll: true});
+    const control = field.matches('input, textarea, select')
+      ? field
+      : field.querySelector<HTMLElement>(
+          'input:not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled]), button.crm-clearable-select:not([disabled])',
+        );
+    control?.focus({preventScroll: true});
   });
 }
 

@@ -9,14 +9,18 @@ function buildPrintFooterCss(footerText: string): string {
   return `
     @page {
       size: A4 portrait;
-      margin: 4mm 3mm 7mm 3mm;
+      margin: 4mm 3mm 9mm 3mm;
+      @top-left { content: ""; }
+      @top-center { content: ""; }
+      @top-right { content: ""; }
+      @bottom-center { content: ""; }
       @bottom-left {
         content: "Liugong Finance Indonesia";
         font-family: Calibri, Arial, sans-serif;
         font-size: 7.5pt;
         color: #475569;
-        vertical-align: top;
-        padding-top: 1mm;
+        vertical-align: bottom;
+        padding-bottom: 3.5mm;
         padding-left: 8mm;
       }
       @bottom-right {
@@ -24,8 +28,8 @@ function buildPrintFooterCss(footerText: string): string {
         font-family: Calibri, Arial, sans-serif;
         font-size: 7.5pt;
         color: #475569;
-        vertical-align: top;
-        padding-top: 1mm;
+        vertical-align: bottom;
+        padding-bottom: 3.5mm;
         padding-right: 8mm;
       }
     }

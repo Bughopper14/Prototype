@@ -34,7 +34,7 @@ export function DocumentIdentityFields() {
           name="taxId"
           data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID"
           className="preana-input-greyed-out"
-          value={data.taxId || ''}
+          value={data.taxId || 'Company NPWP is uploaded in FAP Form and Auto Inputted Here'}
           readOnly
           tabIndex={-1}
           onFocus={() => scrollToPreviewElement('preana-preview-cell-taxId')}
@@ -46,7 +46,8 @@ export function DocumentIdentityFields() {
             border: '1px solid #94a3b8',
             backgroundColor: '#cbd5e1',
             background: '#cbd5e1',
-            color: '#1e293b',
+            color: data.taxId ? '#1e293b' : '#475569',
+            fontStyle: data.taxId ? 'normal' : 'italic',
             cursor: 'not-allowed',
             fontWeight: 500,
           }}

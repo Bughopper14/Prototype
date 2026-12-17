@@ -16,7 +16,7 @@
  */
 import {Search} from 'lucide-react';
 import {useRef, useState} from 'react';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 import './filters.css';
@@ -58,6 +58,7 @@ export function MultiSelectFilter({
   });
   useClickOutside(ref, () => setOpen(false), open);
   useEscapeKey(() => setOpen(false), open);
+  useExclusivePopover(open, () => setOpen(false));
 
   const opts: {value: string; label: string; count?: number}[] = options.map(o =>
     typeof o === 'string' ? {value: o, label: o} : {value: o.value, label: o.label ?? o.value, count: o.count},

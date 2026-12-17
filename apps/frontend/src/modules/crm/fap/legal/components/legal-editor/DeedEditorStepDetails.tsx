@@ -12,7 +12,7 @@ import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
 import {COMPARE_SCOPES, compareKey, DEED_FILE_FIELD, deedOfScope, describeRule, documentFileBadgeInfo, fieldCodeOf, FORM_SECTION, legalDeedFields, UPLOAD_DOCUMENT} from '@liugong/shared';
 import {Check, Upload} from 'lucide-react';
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {formatBytes} from '@/shared/lib/format';
 
 /** The fields of the deeds a rule can compare with, by the key it reads them with ("<field code>@ESTABLISHMENT_DEED"). */
@@ -37,6 +37,8 @@ export function DeedEditorStepDetails() {
     deeds,
     editorLocked,
     isDuplicateDeedNumber,
+    step1FieldError,
+    step1FieldErrors,
     isTypeMandatory,
     isRemarksMandatory,
     onDocumentsChanged,
@@ -48,7 +50,24 @@ export function DeedEditorStepDetails() {
   const mandatoryRules = useMandatoryRules();
   /** Why the chosen deed file was not uploaded, in red under the upload. */
   const [uploadError, setUploadError] = useState('');
+  const stepRootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!step1FieldError?.code || !stepRootRef.current) return;
+    const fieldEl = stepRootRef.current.querySelector<HTMLElement>(
+      `[data-field="${CSS.escape(step1FieldError.code)}"]`,
+    );
+    if (!fieldEl) return;
+    fieldEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+    const control = fieldEl.querySelector<HTMLElement>(
+      'input:not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])',
+    );
+    const raf = window.requestAnimationFrame(() => {
+      if (control) control.focus({preventScroll: true});
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [step1FieldError?.code, step1FieldError?.seq]);
   // how many deeds of a type an application may have is an "at most N rows" rule of Deed Number (Master Data > Business Rules)
   const rowsLimit = useRowsLimit(fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'deedNumber'));
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -151,8 +170,18 @@ export function DeedEditorStepDetails() {
     }
   };
 
+  const step1CustomErrors: Record<string, string> = {
+    ...(isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : {}),
+  };
+  for (const f of legalDeedFields) {
+    const err = step1FieldErrors[f.key];
+    if (err?.message && !step1CustomErrors[f.key]) {
+      step1CustomErrors[f.key] = err.message;
+    }
+  }
+
   return (
-    <div className="deed-editor-step">
+    <div className="deed-editor-step" ref={stepRootRef}>
       {/* Deed Type Segmented Selector */}
       <div className="deed-editor-block" data-field="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE">
         <span className="field-label">
@@ -183,6 +212,11 @@ export function DeedEditorStepDetails() {
           </button>
         </div>
         <FieldRuleNote code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.TYPE" value={editing.type || ''} />
+        {step1FieldErrors.type && (
+          <small className="input-validation-error" role="alert" title={step1FieldErrors.type.message}>
+            {step1FieldErrors.type.message}
+          </small>
+        )}
       </div>
 
       {/* Core Deed Fields (No Notary) */}
@@ -193,9 +227,8 @@ export function DeedEditorStepDetails() {
           ruleSection={FORM_SECTION.FAP_DEEDS}
           value={editing}
           disabled={editorLocked}
-          customErrors={
-isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
-          }
+          customErrors={Object.keys(step1CustomErrors).length > 0 ? step1CustomErrors : undefined}
+          mandatoryHighlightKey={step1FieldError?.key || null}
           // a rule may compare a deed field with a field of the establishment deed or the first amendment deed (Master Data > Business Rules)
           outsideValues={otherDeedValues([editing, ...deeds.filter((x: any) => x.id !== editing.id)])}
           onChange={next => setEditing({...editing, ...next})}
@@ -203,7 +236,7 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
       </div>
 
       {/* What does this deed cover / change? (Master Legal Remark Categories) */}
-      <div className="deed-editor-block">
+      <div className="deed-editor-block" data-field={fieldCodeOf(FORM_SECTION.FAP_DEEDS, 'remarkCategoryIds')}>
         <span className="field-label">
           {editing.type === 'amendment' ? 'What does this deed change?' : 'What does this deed cover?'}
           <RequiredStar code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARK-CATEGORY-IDS" />
@@ -246,6 +279,11 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
               <span>This amendment replaces the whole articles of association. Every part will be checked.</span>
             </div>
           )}
+        {step1FieldErrors.remarkCategoryIds && (
+          <small className="input-validation-error" role="alert" title={step1FieldErrors.remarkCategoryIds.message}>
+            {step1FieldErrors.remarkCategoryIds.message}
+          </small>
+        )}
       </div>
 
       {/* Deed file upload */}
@@ -363,6 +401,11 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
         )}
       </div>
 
+      {step1FieldErrors[DEED_FILE_FIELD.key] && (
+        <small className="input-validation-error" role="alert" style={{marginTop: -10}} title={step1FieldErrors[DEED_FILE_FIELD.key].message}>
+          {step1FieldErrors[DEED_FILE_FIELD.key].message}
+        </small>
+      )}
       {/* Notes */}
       <div className="deed-editor-block legal-unified-remarks-box" data-field="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARKS">
         <span className="field-label">
@@ -378,6 +421,11 @@ isDuplicateDeedNumber ? {deedNumber: DUPLICATE_DEED_NUMBER} : undefined
           }}
         />
         <FieldRuleNote code="FAP-FORM.LEGAL-DEEDS-AMENDMENTS.REMARKS" value={editing.remarks || ''} />
+        {step1FieldErrors.remarks && (
+          <small className="input-validation-error" role="alert" title={step1FieldErrors.remarks.message}>
+            {step1FieldErrors.remarks.message}
+          </small>
+        )}
       </div>
     </div>
   );

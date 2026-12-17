@@ -2,7 +2,8 @@
 import '@/modules/crm/applications/components/ApplicationTable.css';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
-import {useClickOutside} from '@/shared/lib/useClickOutside';
+import {useClickOutside, useExclusivePopover} from '@/shared/lib/useClickOutside';
+import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 import {useViewportPopoverPosition} from '@/shared/lib/useViewportPopoverPosition';
 
 const QUICK_RANGES = [
@@ -110,6 +111,8 @@ export function DateRangeFilter({from: dateFrom, to: dateTo, onChange, footerLab
   });
 
   useClickOutside(datePopoverRef, () => setDatePopoverOpen(false), datePopoverOpen);
+  useEscapeKey(() => setDatePopoverOpen(false), datePopoverOpen);
+  useExclusivePopover(datePopoverOpen, () => setDatePopoverOpen(false));
 
   const openDatePopover = () => {
     setTempDateFrom(dateFrom);

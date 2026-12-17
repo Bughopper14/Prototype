@@ -8,7 +8,7 @@ import {RequiredAsterisk, RequiredStar} from '@/shared/ui/RequiredStar';
 import {Plus, Trash2} from 'lucide-react';
 import {formatPercent} from '@/shared/lib/format';
 import {FORM_SECTION, SHARE_FIELD, fieldRuleError, toTitleCase} from '@liugong/shared';
-import {useRef} from 'react';
+import {useEffect, useRef} from 'react';
 
 /** The star of the Name column: the one input holds the first, middle and last name, so any of them being mandatory marks it. */
 function NameStar() {
@@ -27,22 +27,24 @@ const NAME_PARTS = [
   ['FAP-FORM.SHAREHOLDERS-MANAGEMENT.LAST-NAME', 'lastName'],
 ] as const;
 
-/** The business rule message of the full name: the first of its parts (first, middle, last name) that breaks a rule, once the name was changed. */
-function NameRuleNote({row}: {row: any}) {
+/** The business rule message of the full name: the first of its parts (first, middle, last name) that breaks a rule, once the name was changed (or forced on save). */
+function NameRuleNote({row, forcedError}: {row: any; forcedError?: string}) {
   const rules = useAttachedRules();
   const name = displayNameOf(row);
   const opened = useRef(name);
-  if (name === opened.current) return null;
-  for (const [code, key] of NAME_PARTS) {
-    const error = fieldRuleError(code, rulesOf(rules, code), row?.[key] || '');
-    if (error)
-      return (
-        <small className="input-validation-error" role="alert" title={error}>
-          {error}
-        </small>
-      );
+  let error = '';
+  if (name !== opened.current) {
+    for (const [code, key] of NAME_PARTS) {
+      error = fieldRuleError(code, rulesOf(rules, code), row?.[key] || '');
+      if (error) break;
+    }
   }
-  return null;
+  const shown = error || forcedError || '';
+  return shown ? (
+    <small className="input-validation-error" role="alert" title={shown}>
+      {shown}
+    </small>
+  ) : null;
 }
 
 function splitNameParts(raw: string) {
@@ -55,11 +57,28 @@ function splitNameParts(raw: string) {
 }
 
 export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) => void}) {
-  const {editing, setEditing, editorLocked, safeUUID} = useLegalEditorContext();
+  const {editing, setEditing, editorLocked, safeUUID, step2FieldError} = useLegalEditorContext();
   // what the shares may and must add up to comes from the rules on Share percentage (Master Data > Business Rules)
   const {max: maxTotal, exact: exactTotal} = useTotalLimits(SHARE_FIELD);
   // how many stakeholders this deed needs (Business Rules, by deed type)
   const minPeople = useMinRows(FORM_SECTION.FAP_STAKEHOLDERS)(editing?.type);
+  const stepRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!step2FieldError?.inlineKey || !stepRootRef.current) return;
+    const selector = `[data-stakeholder-field="${CSS.escape(`${step2FieldError.personId}:${step2FieldError.inlineKey}`)}"]`;
+    const cell = stepRootRef.current.querySelector<HTMLElement>(selector);
+    if (!cell) return;
+    cell.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+    const control = cell.querySelector<HTMLElement>(
+      'input:not([disabled]):not([readonly]), select:not([disabled]), button:not([disabled])',
+    );
+    const raf = window.requestAnimationFrame(() => {
+      control?.focus({preventScroll: true});
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [step2FieldError?.personId, step2FieldError?.inlineKey, step2FieldError?.seq]);
+
   if (!editing) return null;
 
   const people: any[] = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
@@ -113,7 +132,7 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
   const mustTotal = exactTotal === null ? '' : ` Shares must add up to ${formatPercent(exactTotal)}% before you can submit.`;
 
   return (
-    <div className="deed-editor-step">
+    <div className="deed-editor-step" ref={stepRootRef}>
       <div className="deed-people-title">Who owns and manages the company in this deed?</div>
 
       <div className="deed-people-table-wrap">
@@ -140,13 +159,27 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
           <div className="deed-people-rows">
             {people.map((row, i) => {
               const nameVal = displayNameOf(row);
+              const rowKey = String(row.id || i);
+              const rowInlineErr =
+                step2FieldError &&
+                step2FieldError.inlineKey &&
+                (step2FieldError.personIndex === i || step2FieldError.personId === rowKey)
+                  ? step2FieldError
+                  : null;
+              const nameForcedErr = rowInlineErr?.inlineKey === 'name' ? rowInlineErr.message : '';
+              const positionsForcedErr = rowInlineErr?.inlineKey === 'positions' ? rowInlineErr.message : '';
+              const shareForcedErr = rowInlineErr?.inlineKey === 'sharePercentage' ? rowInlineErr.message : '';
               return (
                 <div className="deed-people-row" key={row.id || i}>
-                  <div>
+                  <div
+                    data-stakeholder-field={`${rowKey}:name`}
+                    className={nameForcedErr ? 'field-mandatory-highlight' : undefined}
+                  >
                     <TextInput
                       data-rule-fields={NAME_PARTS.map(([code]) => code).join(' ')}
                       name={`personName-${row.id || i}`}
                       aria-label="Full name"
+                      aria-invalid={!!nameForcedErr}
                       placeholder="Full name"
                       disabled={editorLocked}
                       value={nameVal}
@@ -160,27 +193,40 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                           updatePerson(i, {name: formatted, ...splitNameParts(formatted)});
                       }}
                     />
-                    <NameRuleNote row={row} />
+                    <NameRuleNote row={row} forcedError={nameForcedErr} />
                   </div>
-                  <div className="deed-people-role-cell">
+                  <div
+                    data-stakeholder-field={`${rowKey}:positions`}
+                    className={`deed-people-role-cell${positionsForcedErr ? ' field-mandatory-highlight' : ''}`}
+                  >
                     <MasterSelect
                       fieldKey="positions"
                       dataField="FAP-FORM.SHAREHOLDERS-MANAGEMENT.POSITIONS"
                       value={String(row.positions || '')}
                       record={row}
+                      ariaInvalid={!!positionsForcedErr}
                       disabled={editorLocked}
                       onChange={val => updatePerson(i, {positions: val})}
                     />
+                    {positionsForcedErr && (
+                      <small className="input-validation-error" role="alert" title={positionsForcedErr}>
+                        {positionsForcedErr}
+                      </small>
+                    )}
                   </div>
                   <div
-                    className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded ? ' is-over' : ''}`}
+                    data-stakeholder-field={`${rowKey}:sharePercentage`}
+                    className={shareForcedErr ? 'field-mandatory-highlight' : undefined}
                   >
-                    <>
+                    <div
+                      className={`deed-share-input-wrap${!isComplete && !isExceeded && people.length > 1 ? ' is-warn' : isExceeded || shareForcedErr ? ' is-over' : ''}`}
+                    >
                       <NumberInput
                         fieldKey="sharePercentage"
                         data-field={SHARE_FIELD}
                         name={`sharePercentage-${row.id || i}`}
                         aria-label="Percentage share"
+                        aria-invalid={!!shareForcedErr}
                         disabled={editorLocked}
                         value={
                           row.sharePercentage === '' || row.sharePercentage === undefined
@@ -191,13 +237,21 @@ export function DeedEditorStepPeople({onOpenMore}: {onOpenMore: (index: number) 
                         // an emptied input stays empty (not 0), so typing again does not give "015"; it is saved as 0
                         onValueChange={v => updatePerson(i, {sharePercentage: v})}
                       />
-                      <FieldRuleNote code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE" value={
-                          row.sharePercentage === '' || row.sharePercentage === undefined
-                            ? ''
-                            : row.sharePercentage
-                        } />
-                    </>
-                    <span>%</span>
+                      <span>%</span>
+                    </div>
+                    <FieldRuleNote
+                      code="FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE"
+                      value={
+                        row.sharePercentage === '' || row.sharePercentage === undefined
+                          ? ''
+                          : row.sharePercentage
+                      }
+                    />
+                    {shareForcedErr && (
+                      <small className="input-validation-error" role="alert" title={shareForcedErr}>
+                        {shareForcedErr}
+                      </small>
+                    )}
                   </div>
                   <div className="deed-people-row-actions">
                     <button type="button" className="deed-more-link" onClick={() => onOpenMore(i)}>

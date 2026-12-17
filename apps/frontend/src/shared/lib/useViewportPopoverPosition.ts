@@ -13,6 +13,10 @@ export interface ViewportPopoverOptions {
   gap?: number;
   /** Keep popover at least as wide as the trigger button (clamped to viewport). */
   matchTriggerMinWidth?: boolean;
+  /** Vertical placement strategy: 'down' (default, always opens below trigger) or 'auto' (flips above when tight). */
+  placement?: 'down' | 'auto';
+  /** Horizontal alignment relative to trigger: 'left' (default) or 'right' (right-aligned to trigger, clamped to viewport). */
+  align?: 'left' | 'right';
 }
 
 type PopoverPosition = {
@@ -41,6 +45,8 @@ export function useViewportPopoverPosition(
     margin = 16,
     gap = 6,
     matchTriggerMinWidth = false,
+    placement = 'down',
+    align = 'left',
   } = options;
 
   const [pos, setPos] = useState<PopoverPosition | null>(null);
@@ -64,6 +70,18 @@ export function useViewportPopoverPosition(
       const prevMaxW = panelEl.style.maxWidth;
       const prevMinW = panelEl.style.minWidth;
 
+      // Preserve inner scroll positions (e.g. when expanding a team inside a scrolled list)
+      // because temporarily unclamping maxHeight can reset child scrollTop to 0 during layout.
+      const savedScrolls: Array<{el: HTMLElement; top: number; left: number}> = [];
+      if (panelEl.scrollTop || panelEl.scrollLeft) {
+        savedScrolls.push({el: panelEl, top: panelEl.scrollTop, left: panelEl.scrollLeft});
+      }
+      for (const child of panelEl.querySelectorAll<HTMLElement>('*')) {
+        if (child.scrollTop || child.scrollLeft) {
+          savedScrolls.push({el: child, top: child.scrollTop, left: child.scrollLeft});
+        }
+      }
+
       // Measure unclamped height and viewport-bounded width synchronously before painting.
       panelEl.style.maxHeight = 'none';
       panelEl.style.maxWidth = `${maxWidth}px`;
@@ -77,24 +95,32 @@ export function useViewportPopoverPosition(
       panelEl.style.maxHeight = prevMaxH;
       panelEl.style.maxWidth = prevMaxW;
       panelEl.style.minWidth = prevMinW;
+
+      for (const s of savedScrolls) {
+        s.el.scrollTop = s.top;
+        s.el.scrollLeft = s.left;
+      }
     }
 
     const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-    const left = Math.round(Math.min(Math.max(rect.left, margin), maxLeft));
+    const rawLeft = align === 'right' ? rect.right - width : rect.left;
+    const left = Math.round(Math.min(Math.max(rawLeft, margin), maxLeft));
 
     const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
     const spaceAbove = rect.top - gap - margin;
-    const openAbove = spaceBelow < naturalHeight && spaceAbove > spaceBelow;
+    const openAbove = placement === 'auto' && spaceBelow < naturalHeight && spaceAbove > spaceBelow;
     const availableHeight = openAbove ? spaceAbove : spaceBelow;
     const maxViewportHeight = Math.max(120, window.innerHeight - margin * 2);
+    const effectiveMinHeight =
+      placement === 'down'
+        ? Math.min(minHeight, Math.max(80, spaceBelow), maxViewportHeight)
+        : Math.min(minHeight, Math.max(140, availableHeight), maxViewportHeight);
     const maxHeight = Math.round(
-      Math.max(Math.min(minHeight, maxViewportHeight), Math.min(maxViewportHeight, availableHeight)),
+      Math.max(effectiveMinHeight, Math.min(maxViewportHeight, availableHeight)),
     );
     const renderedHeight = Math.min(naturalHeight, maxHeight);
-    const rawTop = openAbove
-      ? rect.top - gap - renderedHeight
-      : Math.min(rect.bottom + gap, window.innerHeight - margin - renderedHeight);
-    const top = Math.round(Math.max(margin, rawTop));
+    const rawTop = openAbove ? rect.top - gap - renderedHeight : rect.bottom + gap;
+    const top = Math.round(openAbove ? Math.max(margin, rawTop) : rawTop);
 
     setPos(prev =>
       prev &&
@@ -106,7 +132,7 @@ export function useViewportPopoverPosition(
         ? prev
         : {top, left, maxHeight, maxWidth, minWidth},
     );
-  }, [triggerRef, panelRef, fallbackWidth, fallbackHeight, minHeight, margin, gap, matchTriggerMinWidth]);
+  }, [triggerRef, panelRef, fallbackWidth, fallbackHeight, minHeight, margin, gap, matchTriggerMinWidth, placement, align]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -114,9 +140,19 @@ export function useViewportPopoverPosition(
       return;
     }
 
+    const handleScroll = (e: Event) => {
+      const panelEl = panelRef.current;
+      // Ignore scroll events originating inside the popover itself so inner scrolling
+      // never triggers a height re-measure or resets scrollTop.
+      if (panelEl && e.target instanceof Node && panelEl.contains(e.target)) {
+        return;
+      }
+      update();
+    };
+
     update();
     window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
+    window.addEventListener('scroll', handleScroll, true);
 
     const panelEl = panelRef.current;
     let ro: ResizeObserver | undefined;
@@ -134,7 +170,7 @@ export function useViewportPopoverPosition(
 
     return () => {
       window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('scroll', handleScroll, true);
       ro?.disconnect();
       mo?.disconnect();
     };

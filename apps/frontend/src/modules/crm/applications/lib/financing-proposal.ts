@@ -65,7 +65,7 @@ export function mergedProposal(draft: any) {
     '') as keyof typeof FAP_TERMS_COLUMNS | '';
   const terms = (column && fp[column]) || {};
   const optMoney = (v: any): number | null =>
-    v === undefined || v === null || String(v).trim() === '' ? null : parseMoney(v);
+    v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '-' ? null : parseMoney(v);
   const pick = (formValue: any, fallback: any) =>
     formValue !== undefined ? optMoney(formValue) : fallback ? optMoney(fallback) : null;
   return {

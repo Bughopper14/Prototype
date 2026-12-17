@@ -48,6 +48,7 @@ const SECTION_ACCORDION_KEY: Record<string, string> = {
   [FORM_SECTION.FAP_REALIZATION]: 'fap-preview-sec-proposal',
   [FORM_SECTION.FAP_NOTES]: 'fap-preview-sec-proposal',
   [FORM_SECTION.FAP_DOCUMENTS]: 'fap-preview-sec-proposal',
+  'FINANCING-PROPOSAL': 'fap-preview-sec-proposal',
   [FORM_SECTION.FAP_FINANCIAL]: 'fap-preview-sec-financial',
 };
 
@@ -121,21 +122,18 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
     setServerRulesReady(true);
   }, [error, parsedRuleKey, tab]);
 
-  // a refused save: go to the field whose message the error names, else to this banner (Save sits at the bottom of a long form)
-  const errorRef = useRef<HTMLDivElement>(null);
-  // a business rule refusal whose messages are already under the fields needs no banner as well
+  // a refused save: go to the field whose message the error names (Save sits at the bottom of a long form)
   const [errorAtFields, setErrorAtFields] = useState(false);
   useLayoutEffect(() => {
     setErrorAtFields(saveErrorShownAtFields(error));
   }, [error, serverRulesReady, state.openSections, parsedRuleKey, tab]);
   const hasClosingPendingAccordion =
     tab === 0 && parsedRuleErrors.some(m => SECTION_ACCORDION_KEY[m.sectionCode] && !state.openSections[SECTION_ACCORDION_KEY[m.sectionCode]]);
-  const hideBannerForPendingFields = Boolean(error && parsedRuleErrors.length > 0 && tab === 0 && (!serverRulesReady || hasClosingPendingAccordion));
   useEffect(() => {
     if (!error || !serverRulesReady || hasClosingPendingAccordion) return;
     scrollToSaveError(
       error,
-      errorAtFields || hideBannerForPendingFields ? null : errorRef.current,
+      null,
       parsedRuleErrors.map(m => m.code),
     );
   }, [error, errorAtFields, serverRulesReady, hasClosingPendingAccordion, parsedRuleKey, tab]);
@@ -149,11 +147,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
         <DetailHeading />
         <ChevronStepper />
         <DetailTabs />
-        {error && !errorAtFields && !hideBannerForPendingFields && (
-          <div className="error" role="alert" ref={errorRef}>
-            {error}
-          </div>
-        )}
         {/* a locked stage still shows what can only be read: the document checklist, activity, approvals and the submit page (no actions there) */}
         {stageIsBlocked && ![7, 9, 10, 11].includes(tab) ? (
           <StageLockedPanel

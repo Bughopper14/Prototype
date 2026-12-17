@@ -8,10 +8,12 @@ import {formatDisplayDate} from './table-helpers';
 
 export function QuickViewPanel({
   app,
+  closing = false,
   onClose,
   onOpen,
 }: {
   app: any;
+  closing?: boolean;
   onClose: () => void;
   onOpen: (id: string, tab?: number) => void;
 }) {
@@ -51,7 +53,11 @@ export function QuickViewPanel({
     stages[0];
 
   return (
-    <aside ref={drawerRef} className="app-quick-view-drawer" aria-label={`Quick view for ${companyName}`}>
+    <aside
+      ref={drawerRef}
+      className={`app-quick-view-drawer${closing ? ' is-closing' : ''}`}
+      aria-label={`Quick view for ${companyName}`}
+    >
       {/* Top Header */}
       <div className="app-quick-header">
         <div className="app-quick-top-line">

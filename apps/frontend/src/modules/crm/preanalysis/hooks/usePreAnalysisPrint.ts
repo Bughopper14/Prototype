@@ -14,12 +14,13 @@ import type {usePreAnalysisPersistence} from '@/modules/crm/preanalysis/hooks/us
 /** The width of the document on screen (DigitalTwinDocument) and of an A4 page, in CSS pixels. */
 const DOCUMENT_WIDTH_PX = 840;
 const A4_WIDTH_PX = 794;
-/** The white edge above and below every printed page: a table header and footer repeat on each page. */
-const PAGE_EDGE = '9mm';
-const BARE = 'padding:0;border:0;';
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch] || ch);
+}
+
+function escapeCssContent(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
 }
 
 /** Who may save the form (the PUT of pre-analysis.controller.ts asks for one of these). */
@@ -103,6 +104,7 @@ export function usePreAnalysisPrint(
     // the app's print stylesheet sets its own page font size: the document keeps the text size it inherits on screen
     const screen = window.getComputedStyle(docElement);
     const footerText = `Printed by system, by ${getSessionUserName()}, on ${getPrintFooterDate()}`;
+    const cssFooterText = escapeCssContent(footerText);
 
     frameDoc.open();
     frameDoc.write(`
@@ -114,7 +116,29 @@ export function usePreAnalysisPrint(
           <style>
             @page {
               size: A4 portrait;
-              margin: 0; /* no page margin: the browser writes its own date, title and address into it */
+              margin: 9mm 0 11mm 0;
+              @top-left { content: ""; }
+              @top-center { content: ""; }
+              @top-right { content: ""; }
+              @bottom-center { content: ""; }
+              @bottom-left {
+                content: "Liugong Finance Indonesia";
+                font-family: Calibri, Arial, sans-serif;
+                font-size: 9px;
+                color: #475569;
+                vertical-align: bottom;
+                padding-bottom: 4.5mm;
+                padding-left: 38px;
+              }
+              @bottom-right {
+                content: "${cssFooterText}";
+                font-family: Calibri, Arial, sans-serif;
+                font-size: 9px;
+                color: #475569;
+                vertical-align: bottom;
+                padding-bottom: 4.5mm;
+                padding-right: 38px;
+              }
             }
             * {
               -webkit-print-color-adjust: exact !important;
@@ -153,11 +177,7 @@ export function usePreAnalysisPrint(
             }
           </style>
         </head>
-        <body><table style="${BARE}width:100%;border-collapse:collapse">
-          <thead><tr><td style="${BARE}"><div style="height:${PAGE_EDGE}"></div></td></tr></thead>
-          <tbody><tr style="page-break-inside:auto !important"><td style="${BARE}">${docElement.outerHTML}</td></tr></tbody>
-          <tfoot><tr><td style="${BARE}"><div style="height:${PAGE_EDGE};display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-family:Calibri,Arial,sans-serif;font-size:9px;color:#475569"><span>Liugong Finance Indonesia</span><span>${escapeHtml(footerText)}</span></div></td></tr></tfoot>
-        </table></body>
+        <body>${docElement.outerHTML}</body>
       </html>
     `);
     frameDoc.close();
