@@ -18,6 +18,14 @@ import {
   isRawOperator,
   isSpecialOperator,
   isLetterOperator,
+  shortRule,
+  blocksTyping,
+  ruleMessage,
+  isFormatOperator,
+  isAnyOfOperator,
+  formatPartsOf,
+  readFormatValue,
+  readListValue,
   isTotalOperator,
   isRowsOperator,
   COMPARE_SCOPES,
@@ -40,7 +48,8 @@ import {
   TODAY,
 } from '@liugong/shared';
 import {Pencil, Search, X} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {RuleListValues} from './RuleListValues';
 import {createPortal} from 'react-dom';
 
 export type BusinessRuleRow = BusinessRule & {usedBy: number};
@@ -152,7 +161,7 @@ export function BusinessRulesView({
                   </td>
                   <td className="master-cell-muted">{typeLabel(r.valueType)}</td>
                   <td>
-                    {describeRule(r)}
+                    <span title={shortRule(r) === describeRule(r) ? undefined : describeRule(r)}>{shortRule(r)}</span>
                   </td>
                   <td className={r.usedBy > 0 ? 'master-cell-used' : 'master-cell-muted'}>
                     {r.usedBy > 0 ? (
@@ -312,6 +321,13 @@ function BusinessRuleDrawer({
   const lengthRule = isLengthOperator(operatorCode);
   const specialRule = hasCharList(operatorCode);
   const noValue = hasNoValue(operatorCode);
+  // a format rule (Valid website) is made of parts that can be ticked off or on; a list rule (Contains one of) holds several values
+  const formatRule = isFormatOperator(operatorCode);
+  const anyOfRule = isAnyOfOperator(operatorCode);
+  const formatValue = readFormatValue(operatorCode, value, true);
+  const setFormatValue = (parts: string[], list: string[]) => setValue(JSON.stringify({parts, list}));
+  const togglePart = (code: string) =>
+    setFormatValue(formatValue.parts.includes(code) ? formatValue.parts.filter(p => p !== code) : [...formatValue.parts, code], formatValue.list);
   const sumRule = isSumOfOperator(operatorCode);
   const rowsCount = operatorCode === 'ROWS_LTE' || operatorCode === 'ROWS_GTE';
   // a condition fits a rule on one value, and "at least this many rows" (only the rows or deeds that meet it count)
@@ -474,19 +490,23 @@ function BusinessRuleDrawer({
                 name="ruleOperator"
                 id="rule-operator"
                 value={operatorCode}
-                onChange={setOperatorCode}
+                onChange={code => {
+                  // the value of one operator does not fit another (a list of parts, a list of texts, a number)
+                  if (code !== operatorCode) setValue('');
+                  setOperatorCode(code);
+                }}
                 invalid={touched && !operatorCode}
                 placeholder="Choose an operator"
                 options={operators.map(o => ({
                   value: o.code,
                   label: o.code === 'LIKE' ? 'Contains' : o.code === 'IN' || isRawOperator(o.code) || isTotalOperator(o.code) || isRowsOperator(o.code) || isSumOfOperator(o.code) ? o.label : `${o.symbol}  ${o.label}`,
-                  group: isSumOfOperator(o.code) ? 'Add up' : isRowsOperator(o.code) ? 'Rows' : isTotalOperator(o.code) ? 'Total of all rows' : isLengthOperator(o.code) ? 'Length' : isSpecialOperator(o.code) ? 'Special characters' : isLetterOperator(o.code) ? 'Letters and digits' : o.code === 'IN' ? 'File types' : 'Value',
+                  group: isSumOfOperator(o.code) ? 'Add up' : isRowsOperator(o.code) ? 'Rows' : isTotalOperator(o.code) ? 'Total of all rows' : isLengthOperator(o.code) ? 'Length' : isSpecialOperator(o.code) ? 'Special characters' : isLetterOperator(o.code) ? 'Letters and digits' : isFormatOperator(o.code) ? 'Format' : o.code === 'IN' ? 'File types' : 'Value',
                 }))}
               />
             </div>
             {!noValue && (
             <div className="master-drawer-field">
-              <label htmlFor="rule-value">{against && canCompare ? 'Field' : valueType === 'FILE' ? 'File types' : rowsCount ? 'Rows' : lengthRule ? 'Characters' : specialRule ? 'Special characters' : 'Value'}</label>
+              <label htmlFor="rule-value">{against && canCompare ? 'Field' : valueType === 'FILE' ? 'File types' : rowsCount ? 'Rows' : lengthRule ? 'Characters' : specialRule ? 'Special characters' : formatRule ? 'Parts' : anyOfRule ? 'Values' : 'Value'}</label>
               {against && canCompare ? (
                 <Select
                   name="ruleCompareField"
@@ -508,6 +528,28 @@ function BusinessRuleDrawer({
                   onValueChange={setValue}
                   placeholder="e.g. 13"
                 />
+) : formatRule ? (
+                <div id="rule-value" className="master-format-parts" role="group" aria-label="Parts">
+                  {formatPartsOf(operatorCode).map(p => (
+                    <Fragment key={p.code}>
+                      <label className={`master-rule-option ${formatValue.parts.includes(p.code) ? 'is-picked' : ''}`}>
+                        <input name={`rulePart-${p.code}`} type="checkbox" checked={formatValue.parts.includes(p.code)} onChange={() => togglePart(p.code)} />
+                        <span>{p.label}</span>
+                      </label>
+                      {p.list && formatValue.parts.includes(p.code) && (
+                        <RuleListValues
+                          name="rulePartValue"
+                          values={formatValue.list}
+                          invalid={touched && !!validation}
+                          onChange={list => setFormatValue(formatValue.parts, list)}
+                          placeholder={operatorCode === 'VALID_EMAIL' ? 'e.g. company.co.id' : 'e.g. .co.id'}
+                        />
+                      )}
+                    </Fragment>
+                  ))}
+                </div>
+              ) : anyOfRule ? (
+                <RuleListValues name="ruleListValue" invalid={touched && !!validation} values={readListValue(value, true)} onChange={list => setValue(JSON.stringify(list))} placeholder="e.g. .com" />
               ) : specialRule ? (
                 <input name="ruleValue" id="rule-value" maxLength={100} value={value} onChange={e => setValue(e.target.value)} placeholder="e.g. -.,/&()" />
               ) : valueType === 'FILE' ? (
@@ -552,6 +594,10 @@ function BusinessRuleDrawer({
               <span className="master-field-hint">
                 {against && canCompare
                   ? 'The value typed in the field is compared with the value of this field, in the same row when both are in one list.'
+                  : formatRule
+                    ? 'Tick what the text is checked for; untick a part to take it out. A value must pass every ticked part; the list passes when one of its values matches (case ignored).'
+                  : anyOfRule
+                    ? 'One of the values must match, case ignored. Type one value per box; a value may hold a comma.'
                   : specialRule
                     ? 'Type the special characters one after the other. A special character is anything that is not a letter, a digit or a space; letters, digits and spaces are always allowed.'
                     : lengthRule
@@ -598,6 +644,8 @@ function BusinessRuleDrawer({
                 <span className="master-field-hint">
                   {operatorCode === 'UNIQUE'
                     ? 'No value can be used in two rows of the list.'
+                    : isLetterOperator(operatorCode)
+                    ? `${blocksTyping(operatorCode) ? 'A character it refuses is not typed in. ' : ''}Message under the field: "${ruleMessage({valueType, operatorCode, value: 'none'})}".`
                     : 'Letters, digits and spaces are allowed; any other character is refused.'}{' '}
                   Rule: <strong>{describeRule({valueType, operatorCode, value: 'none', conditionFieldCode: conditionUsed ? conditionFieldCode : null, conditionValue: conditionUsed ? conditionValue : null, conditionLabel})}</strong>
                 </span>

@@ -33,6 +33,19 @@ test('rules that no value can pass are a contradiction, in any order', () => {
     [date('GTE', 'TODAY'), date('LTE', '2020-01-01')],
     [date('GT', '', other), date('LTE', '', other)],
     [rule('FILE', 'IN', 'PDF'), rule('FILE', 'IN', 'PNG,JPEG')],
+    [text('VALID_EMAIL'), text('DIGITS_ONLY')],
+    [text('VALID_EMAIL'), text('CHAR_NONE')],
+    [text('VALID_EMAIL'), text('CHAR_ALLOW', '.-')],
+    [text('VALID_EMAIL'), text('LEN_LTE', '5')],
+    [text('VALID_WEBSITE'), text('NO_LETTER')],
+    [text('VALID_WEBSITE'), text('CHAR_DENY', '.')],
+    [text('VALID_WEBSITE'), text('LIKE', 'my company')],
+    [text('EQ', 'abc'), text('VALID_WEBSITE')],
+    [text('EQ', 'asdf.id'), text('ENDS_ANY', '[".com",".co.id"]')],
+    [text('CONTAINS_ANY', '["A&B","C/D"]'), text('CHAR_NONE')],
+    [text('STARTS_ANY', '["PT","CV"]'), text('DIGITS_ONLY')],
+    [text('LIKE', 'PT Maju'), text('NO_SPACE')],
+    [text('EQ', 'PT Maju'), text('NO_SPACE')],
   ];
   for (const [a, b] of pairs) {
     assert.deepEqual(kinds(a, b), ['CONTRADICTION'], `${a.name} + ${b.name}`);
@@ -52,6 +65,13 @@ test('rules that work together are not reported', () => {
     [num('ROWS_GTE', '5'), num('ROWS_LTE', '3', when('TYPE', 'AMENDMENT'))],
     [date('LTE', 'TODAY'), date('GTE', '2020-01-01')],
     [date('GTE', '', other), date('LTE', '', other)],
+    [text('VALID_EMAIL'), text('CHAR_ALLOW', '@.-_'), text('LEN_LTE', '100')],
+    [text('VALID_WEBSITE'), text('LIKE', '.com')],
+    [text('VALID_WEBSITE'), text('CHAR_DENY', '@')],
+    [text('VALID_WEBSITE', '{"parts":["NO_SPACE"],"list":[]}'), text('DIGITS_ONLY')],
+    [text('CONTAINS_ANY', '["A&B","CV"]'), text('CHAR_NONE')],
+    [text('VALID_EMAIL'), text('NO_SPACE')],
+    [text('VALID_WEBSITE'), text('ENDS_ANY', '[".com",".co.id"]')],
   ];
   for (const s of sets) assert.deepEqual(ruleConflicts(s), [], s.map(r => r.name).join(' + '));
 });

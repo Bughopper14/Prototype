@@ -1,5 +1,5 @@
 import {Controller, Get, Post, Res} from '@nestjs/common';
-import {COMPANY_NAME_FIELD, NIB_FIELD, NPWP_FIELD, formatCompanyName, validateDateInputs, validateWebsiteInputs} from '@liugong/shared';
+import {COMPANY_EMAIL_FIELD, COMPANY_NAME_FIELD, NIB_FIELD, NPWP_FIELD, WEBSITE_FIELD, formatCompanyName, validateDateInputs} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {ensure} from '../../../core/domain';
 import {newValueRuleBreak} from '../applications/workflow/business-rule-check';
@@ -29,7 +29,6 @@ export class CustomersController {
     requireAuthority(req.actor, 'CRM_CUSTOMER_MANAGE');
     try {
       validateDateInputs(req.body || {});
-      validateWebsiteInputs(req.body || {});
     } catch (err: any) {
       throw new Problem(422, err?.message || 'Invalid date input.');
     }
@@ -46,6 +45,18 @@ export class CustomersController {
     ] as const) {
       const broken = raw ? newValueRuleBreak(rules, code, raw) : '';
       ensure(!broken, broken, 422);
+    }
+    // the website and the company email pass the rules of their fields (Valid website, Valid email), wherever the body holds them
+    for (const part of [req.body, req.body?.profile, req.body?.customer]) {
+      if (!part || typeof part !== 'object') continue;
+      for (const [code, raw] of [
+        [WEBSITE_FIELD, part.website],
+        [COMPANY_EMAIL_FIELD, part.companyEmail ?? part.email],
+      ] as const) {
+        const text = typeof raw === 'string' ? raw.trim() : '';
+        const broken = text ? newValueRuleBreak(rules, code, text) : '';
+        ensure(!broken, broken, 422);
+      }
     }
     const created = await this.partners.create(req.body || {}, userId(req.actor));
     return {...created!.customer, id: created!.id};

@@ -5,6 +5,11 @@ import {
   fieldKind,
   fieldKeyOfCode,
   hasNoValue,
+  formatValueText,
+  isAnyOfOperator,
+  isFormatOperator,
+  readFormatValue,
+  readListValue,
   isLengthOperator,
   isSumOfOperator,
   isSpecialOperator,
@@ -202,7 +207,7 @@ export class BusinessRulesRepository {
     ensure(!err, err, 422, compare ? 'compareFieldCode' : err.includes('value') || err.includes('number') || err.includes('date') || err.includes('characters') ? 'value' : 'operatorCode');
     const valueType = type as RuleValueType;
     // a rule against another field has no fixed value; a length is a whole number
-    const value = compare ? '' : isLengthOperator(operator) ? String(Number(String(input.value).trim())) : operator === 'ROWS_LTE' || operator === 'ROWS_GTE' ? String(Number(String(input.value).trim())) : hasNoValue(operator) ? 'none' : isSpecialOperator(operator) ? normalizeSpecialChars(input.value) : normalizeRuleValue(valueType, input.value);
+    const value = compare ? '' : isLengthOperator(operator) ? String(Number(String(input.value).trim())) : operator === 'ROWS_LTE' || operator === 'ROWS_GTE' ? String(Number(String(input.value).trim())) : hasNoValue(operator) ? 'none' : isFormatOperator(operator) ? formatValueText(operator, readFormatValue(operator, input.value)) : isAnyOfOperator(operator) ? JSON.stringify(readListValue(input.value)) : isSpecialOperator(operator) ? normalizeSpecialChars(input.value) : normalizeRuleValue(valueType, input.value);
     const name = String(input?.name ?? '').trim().slice(0, 150);
     ensure(name, 'Name is required.', 422, 'name');
     // "applies only when": one field with a known list of values, and one of those values

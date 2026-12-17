@@ -5719,6 +5719,66 @@ select.master-rules-filter {
   cursor: pointer;
 }
 
+/* Business Rules drawer: the parts of a format rule (Valid website, Valid email), one tick box per line */
+.master-format-parts {
+  display: grid;
+  gap: 6px;
+}
+.master-format-parts .master-rule-option {
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.master-format-parts .master-rule-list {
+  margin: 0 0 4px 28px;
+}
+/* a list of values (Contains one of, the list part of a format rule): one box per value, a remove button, Add a value */
+.master-rule-list {
+  display: grid;
+  gap: 6px;
+}
+.master-rule-list-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.master-rule-list-row input {
+  flex: 1;
+  min-width: 0;
+}
+.master-rule-list-remove,
+.master-rule-list-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #d0d7e2;
+  background: #fff;
+  color: #334155;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.master-rule-list-remove {
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.master-rule-list-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.master-rule-list-add {
+  justify-self: start;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.master-rule-list-remove:hover:not(:disabled),
+.master-rule-list-add:hover {
+  background: #f1f5f9;
+}
+
 /* Form Field Rules filters: a tick is green, a cross is red, a form with only some sections ticked is green too */
 .app-branch-item.checked.scope-in,
 .app-branch-item.checked.scope-some {

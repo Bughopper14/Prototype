@@ -1,5 +1,5 @@
 /** The rules of one field or document type in the table. Rules that do not go together are yellow (narrow each other) or red (contradict); the tooltip says why. */
-import {describeRule, ruleConflicts} from '@liugong/shared';
+import {describeRule, ruleConflicts, shortRule} from '@liugong/shared';
 import {TriangleAlert} from 'lucide-react';
 import type {BusinessRuleRow} from './BusinessRulesView';
 import {ruleMark} from './rule-marks';
@@ -15,10 +15,10 @@ export function RuleChips({rules}: {rules: BusinessRuleRow[]}) {
           <span
             key={r.code}
             className={`master-rule-chip${r.isActive ? '' : ' is-off'}${mark}`}
-            title={[r.name ? `${r.name} (${r.code})` : r.code, why].filter(Boolean).join('\n')}
+            title={[r.name ? `${r.name} (${r.code})` : r.code, shortRule(r) === describeRule(r) ? '' : describeRule(r), why].filter(Boolean).join('\n')}
           >
             {mark && <TriangleAlert size={12} role="img" aria-label={why} />}
-            {describeRule(r)}
+            {shortRule(r)}
             {!r.isActive && <em>off</em>}
           </span>
         );

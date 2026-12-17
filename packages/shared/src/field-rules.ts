@@ -71,6 +71,10 @@ export const RULE_OPERATORS: RuleOperator[] = [
     types: ['TEXT'],
     check: (a, b) => String(a).includes(String(b)),
   },
+  // one of several texts (OR inside one rule), case ignored: the rule value is the list (readListValue)
+  {code: 'CONTAINS_ANY', symbol: 'CONTAINS ONE OF', label: 'Contains one of', types: ['TEXT'], check: (a, b) => readListValue(b).some(x => low(a).includes(low(x)))},
+  {code: 'STARTS_ANY', symbol: 'STARTS WITH ONE OF', label: 'Starts with one of', types: ['TEXT'], check: (a, b) => readListValue(b).some(x => low(a).startsWith(low(x)))},
+  {code: 'ENDS_ANY', symbol: 'ENDS WITH ONE OF', label: 'Ends with one of', types: ['TEXT'], check: (a, b) => readListValue(b).some(x => low(a).endsWith(low(x)))},
   // length of a text or of a number typed as digits (RT, RW, NIB): : the rule value is a whole number of characters
   {code: 'LEN_EQ', symbol: 'LENGTH =', label: 'Length equal', types: ['TEXT', 'NUMBER'], check: (a, b) => String(a).length === Number(b)},
   {code: 'LEN_GTE', symbol: 'LENGTH >=', label: 'Length at least', types: ['TEXT', 'NUMBER'], check: (a, b) => String(a).length >= Number(b)},
@@ -102,7 +106,11 @@ export const RULE_OPERATORS: RuleOperator[] = [
   {code: 'NO_DIGIT', symbol: 'NO DIGITS', label: 'No digits', types: ['TEXT'], check: a => !/\p{N}/u.test(String(a))},
   {code: 'DIGITS_ONLY', symbol: 'DIGITS ONLY', label: 'Digits only', types: ['TEXT'], check: a => /^\d+$/.test(String(a))},
   {code: 'NO_LETTER', symbol: 'NO LETTERS', label: 'No letters', types: ['TEXT'], check: a => !/\p{L}/u.test(String(a))},
+  {code: 'NO_SPACE', symbol: 'NO SPACES', label: 'No spaces', types: ['TEXT'], check: a => !/\s/.test(String(a))},
   {code: 'TITLE_CASE', symbol: 'TITLE CASE', label: 'Title Case', types: ['TEXT'], check: a => isTitleCase(String(a))},
+  // the format of a whole text: an email address, a website (a URL or a domain). The rule value says which parts are checked (FORMAT_PARTS).
+  {code: 'VALID_EMAIL', symbol: 'EMAIL', label: 'Valid email', types: ['TEXT'], check: (a, b) => !formatBreak('VALID_EMAIL', b, String(a))},
+  {code: 'VALID_WEBSITE', symbol: 'WEBSITE', label: 'Valid website', types: ['TEXT'], check: (a, b) => !formatBreak('VALID_WEBSITE', b, String(a))},
   // the total of a field over all its rows (the share percentages of one deed): checked on the total, never on one value
   {code: 'SUM_LTE', symbol: 'TOTAL <=', label: 'Total of all rows at most', types: ['NUMBER'], check: (a, b) => Number(a) <= Number(b) + 0.005},
   {code: 'SUM_EQ', symbol: 'TOTAL =', label: 'Total of all rows equals', types: ['NUMBER'], check: (a, b) => Math.abs(Number(a) - Number(b)) < 0.005},
@@ -139,13 +147,131 @@ export const isSumOfOperator = (code: unknown) => code === 'IS_SUM';
 /** Operators that have no value of their own (the rule value is stored as 'none'). */
 export const hasNoValue = (code: unknown) => code === 'CHAR_NONE' || code === 'UNIQUE' || code === 'IS_SUM' || isLetterOperator(code);
 /**
- * Rules on letters and digits, without a value: HAS_LETTER (a letter somewhere), NO_DIGIT (no digit anywhere), DIGITS_ONLY (nothing but
- * digits), NO_LETTER (no letter anywhere) and TITLE_CASE (starts with a capital and is not all capitals).
+ * Rules on letters, digits and spaces, without a value: HAS_LETTER (a letter somewhere), NO_DIGIT (no digit anywhere), DIGITS_ONLY (nothing but
+ * digits), NO_LETTER (no letter anywhere), NO_SPACE (no space anywhere) and TITLE_CASE (starts with a capital and is not all capitals).
  */
-export const LETTER_OPERATORS: ReadonlySet<string> = new Set(['HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'TITLE_CASE']);
+export const LETTER_OPERATORS: ReadonlySet<string> = new Set(['HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'NO_SPACE', 'TITLE_CASE']);
 export const isLetterOperator = (code: unknown) => LETTER_OPERATORS.has(String(code ?? ''));
-/** Rules that judge each character on its own, so a character they refuse is kept out while typing: the special characters, NO_DIGIT, DIGITS_ONLY and NO_LETTER. */
-export const blocksTyping = (code: unknown) => isSpecialOperator(code) || code === 'NO_DIGIT' || code === 'DIGITS_ONLY' || code === 'NO_LETTER';
+/**
+ * Rules on the format of the whole text: VALID_EMAIL (name@company.com) and VALID_WEBSITE (https://company.com, www.company.com, company.co.id).
+ * The rule is made of parts (FORMAT_PARTS) that can be ticked off or on; its value is {"parts":[...],"list":[...]}. A value must pass every
+ * ticked part; the list part passes when one of its values matches. 'none' or an unreadable value means the default parts (all but the list).
+ */
+export const FORMAT_OPERATORS: ReadonlySet<string> = new Set(['VALID_EMAIL', 'VALID_WEBSITE']);
+export const isFormatOperator = (code: unknown) => FORMAT_OPERATORS.has(String(code ?? ''));
+/** Rules with a list of texts, one of which must match (OR inside one rule): Contains one of, Starts with one of, Ends with one of. */
+export const ANY_OF_OPERATORS: ReadonlySet<string> = new Set(['CONTAINS_ANY', 'STARTS_ANY', 'ENDS_ANY']);
+export const isAnyOfOperator = (code: unknown) => ANY_OF_OPERATORS.has(String(code ?? ''));
+const low = (v: unknown) => String(v ?? '').toLowerCase();
+
+/** One part of a format rule: `label` in the rule drawer, `short` in the rule's one-line description, `message` after "Must be a valid ...: ". */
+export type FormatPart = {code: string; label: string; short: string; message: string; list?: boolean};
+const NO_SPACE: FormatPart = {code: 'NO_SPACE', label: 'No spaces', short: 'no spaces', message: 'spaces are not allowed'};
+const DOMAIN_CHARS: FormatPart = {code: 'DOMAIN_CHARS', label: 'Domain uses only letters, digits, dots and hyphens', short: 'domain characters', message: 'the domain can only have letters, digits, dots and hyphens'};
+const HAS_DOT: FormatPart = {code: 'HAS_DOT', label: 'Domain has at least one dot', short: 'a dot in the domain', message: 'the domain needs a dot (e.g. company.com)'};
+const ENDING_LETTERS: FormatPart = {code: 'ENDING_LETTERS', label: 'Ending has at least 2 letters (.id, .com)', short: 'an ending of 2 or more letters', message: 'the ending needs at least 2 letters (e.g. .id or .com)'};
+export const FORMAT_PARTS: Record<string, FormatPart[]> = {
+  VALID_WEBSITE: [
+    NO_SPACE,
+    {code: 'SCHEME', label: 'Starts with http:// or https://, or with nothing', short: 'http:// or https:// only', message: 'only http:// or https:// can be at the start'},
+    DOMAIN_CHARS,
+    HAS_DOT,
+    ENDING_LETTERS,
+    {code: 'ENDING_IN', label: 'Ending is one of', short: 'ends with', message: 'the ending must be one of', list: true},
+  ],
+  VALID_EMAIL: [
+    NO_SPACE,
+    {code: 'ONE_AT', label: 'One @ with text before and after it', short: 'one @', message: 'it needs one @ with text before and after it'},
+    {code: 'NAME_CHARS', label: 'Name uses only letters, digits and . _ % + -', short: 'name characters', message: 'the name before the @ can only have letters, digits and . _ % + -'},
+    DOMAIN_CHARS,
+    HAS_DOT,
+    ENDING_LETTERS,
+    {code: 'DOMAIN_IN', label: 'Domain ends with one of', short: 'domain ends with', message: 'the domain must end with one of', list: true},
+  ],
+};
+export const formatPartsOf = (code: unknown): FormatPart[] => FORMAT_PARTS[String(code ?? '')] ?? [];
+const listPartOf = (code: unknown) => formatPartsOf(code).find(p => p.list);
+
+/** The values of a list (a JSON array, or one plain text): trimmed, empty ones dropped, each once (case ignored). `keepEmpty` keeps them as typed, for the editor. */
+export function readListValue(raw: unknown, keepEmpty = false): string[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) list = raw;
+  else {
+    const text = String(raw ?? '').trim();
+    try {
+      const parsed = JSON.parse(text);
+      list = Array.isArray(parsed) ? parsed : text ? [text] : [];
+    } catch {
+      list = text && text !== 'none' ? [text] : [];
+    }
+  }
+  const values = list.map(v => String(v ?? ''));
+  if (keepEmpty) return values;
+  const seen = new Set<string>();
+  return values.map(v => v.trim()).filter(v => v && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()));
+}
+
+export type FormatValue = {parts: string[]; list: string[]};
+/** The ticked parts and the list of a format rule value; 'none' or unreadable: the default parts (all but the list part). */
+export function readFormatValue(code: unknown, raw: unknown, keepEmpty = false): FormatValue {
+  const all = formatPartsOf(code);
+  try {
+    const v = typeof raw === 'object' && raw ? raw : JSON.parse(String(raw ?? ''));
+    if (v && Array.isArray((v as any).parts)) {
+      const parts = (v as any).parts.map(String);
+      return {parts: all.filter(p => parts.includes(p.code)).map(p => p.code), list: readListValue((v as any).list ?? [], keepEmpty)};
+    }
+  } catch {
+    // not JSON: the default parts
+  }
+  return {parts: all.filter(p => !p.list).map(p => p.code), list: []};
+}
+/** The value a format rule is stored with. */
+export const formatValueText = (code: unknown, v: FormatValue) =>
+  JSON.stringify({parts: formatPartsOf(code).filter(p => v.parts.includes(p.code)).map(p => p.code), list: readListValue(v.list)});
+
+/** The host of a website text: without http:// (or another scheme), path, user and port. */
+function websiteHost(text: string): string {
+  const host = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0];
+  return host.slice(host.lastIndexOf('@') + 1).replace(/:\d*$/, '');
+}
+/** A domain is, or ends with, one of the list ("company.co.id", ".co.id" or "@company.co.id"). */
+const domainEndsWith = (domain: string, list: string[]) =>
+  list.some(item => {
+    const end = low(item).replace(/^[.@]+/, '');
+    return !!end && (low(domain) === end || low(domain).endsWith('.' + end));
+  });
+
+/** The first ticked part of a format rule the text breaks, or null when it passes. */
+export function formatBreak(code: unknown, ruleValue: unknown, raw: string): FormatPart | null {
+  const text = raw.trim();
+  const {parts, list} = readFormatValue(code, ruleValue);
+  const email = code === 'VALID_EMAIL';
+  const at = text.lastIndexOf('@');
+  const domain = email ? (at >= 0 ? text.slice(at + 1) : '') : websiteHost(text);
+  const passes: Record<string, () => boolean> = {
+    NO_SPACE: () => !/\s/.test(text),
+    SCHEME: () => !/^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^https?:\/\//i.test(text),
+    ONE_AT: () => /^[^@]+@[^@]+$/.test(text),
+    NAME_CHARS: () => /^[a-z0-9._%+-]+$/i.test(at >= 0 ? text.slice(0, at) : ''),
+    DOMAIN_CHARS: () => (email ? /^[a-z0-9.-]+$/i : /^[a-z0-9-]+(\.[a-z0-9-]+)*$/i).test(domain),
+    HAS_DOT: () => domain.includes('.'),
+    ENDING_LETTERS: () => /.\.[a-z]{2,}$/i.test(domain),
+    ENDING_IN: () => domainEndsWith(domain, list),
+    DOMAIN_IN: () => domainEndsWith(domain, list),
+  };
+  return formatPartsOf(code).find(p => parts.includes(p.code) && !passes[p.code]?.()) ?? null;
+}
+const quotedList = (list: string[]) => list.map(x => `"${x}"`).join(', ');
+/** The message of a format rule the value breaks: "Must be a valid website: the domain needs a dot (e.g. company.com)". */
+export function formatRuleMessage(rule: {operatorCode: string; value: string}, value: unknown): string {
+  const what = rule.operatorCode === 'VALID_EMAIL' ? 'email' : 'website';
+  const part = formatBreak(rule.operatorCode, rule.value, String(value ?? ''));
+  if (!part) return '';
+  return `Must be a valid ${what}: ${part.message}${part.list ? ` ${quotedList(readFormatValue(rule.operatorCode, rule.value).list)}` : ''}`;
+}
+/** Rules that judge each character on its own, so a character they refuse is kept out while typing: the special characters, NO_DIGIT, DIGITS_ONLY, NO_LETTER and NO_SPACE. */
+export const blocksTyping = (code: unknown) => isSpecialOperator(code) || code === 'NO_DIGIT' || code === 'DIGITS_ONLY' || code === 'NO_LETTER' || code === 'NO_SPACE';
 /** Words that may stay in capitals in a Title Case text (company forms). */
 const CAPITAL_WORDS = ['PT', 'CV', 'UD'];
 /** Title Case: the text does not start with a small letter, and it is not written all in capitals (PT, CV and UD alone may be). */
@@ -179,7 +305,7 @@ export function typingLimitBreak(code: string, rules: readonly Pick<AttachedRule
 /** Special character operators that carry a list of characters (all but CHAR_NONE, which refuses every special character). */
 export const hasCharList = (code: unknown) => isSpecialOperator(code) && code !== 'CHAR_NONE';
 /** Operators that read the typed text as it is (no case change, no number conversion): the length and the special characters. */
-export const isRawOperator = (code: unknown) => isLengthOperator(code) || isSpecialOperator(code) || isLetterOperator(code);
+export const isRawOperator = (code: unknown) => isLengthOperator(code) || isSpecialOperator(code) || isLetterOperator(code) || isFormatOperator(code) || isAnyOfOperator(code);
 /** A special character is anything that is not a letter, a digit or a space. */
 export function isSpecialChar(c: string): boolean {
   return !/[\p{L}\p{N}\s]/u.test(c);
@@ -483,6 +609,17 @@ export function businessRuleError(type: unknown, operatorCode: unknown, raw: unk
   }
   if (op.code === 'IS_SUM') return sumFieldCount >= 1 ? '' : 'Choose the fields to add up';
   if (op.code === 'CHAR_NONE' || op.code === 'UNIQUE' || isLetterOperator(op.code)) return '';
+  if (isFormatOperator(op.code)) {
+    const v = readFormatValue(op.code, raw);
+    if (!v.parts.length) return 'Tick at least one part';
+    if (listPartOf(op.code) && v.parts.includes(listPartOf(op.code)!.code) && !v.list.length) return 'Add at least one value to the list';
+    return formatValueText(op.code, v).length > 255 ? 'The values are too long (max 255 characters together)' : '';
+  }
+  if (isAnyOfOperator(op.code)) {
+    const list = readListValue(raw);
+    if (!list.length) return 'Add at least one value';
+    return JSON.stringify(list).length > 255 ? 'The values are too long (max 255 characters together)' : '';
+  }
   if (op.code === 'ROWS_LTE' || op.code === 'ROWS_GTE') return /^\d{1,3}$/.test(String(raw ?? '').trim()) && Number(String(raw).trim()) >= 1 ? '' : 'Enter a whole number of rows';
   if (String(raw ?? '').trim() === '') return 'Enter a value';
   if (isSpecialOperator(op.code)) {
@@ -562,7 +699,8 @@ export function passesRule(rule: RuleLike, value: unknown, other?: unknown): boo
   // FILE rules are checked when a file is uploaded (uploadFileTypes), not on the saved form value
   if (!op || rule.valueType === 'FILE' || isListOperator(rule.operatorCode) || isSumOfOperator(rule.operatorCode)) return true;
   if (isRawOperator(rule.operatorCode)) {
-    const text = String(value ?? '').trim();
+    // No spaces also judges a space at the start or the end, which every other rule ignores
+    const text = rule.operatorCode === 'NO_SPACE' ? String(value ?? '') : String(value ?? '').trim();
     return !text || op.check(text, String(rule.value));
   }
   const a = readRuleValue(rule.valueType, value);
@@ -605,6 +743,12 @@ function describeCore(rule: RuleLike, op: ReturnType<typeof ruleOperator>): stri
   if (rule.compareFieldCode) return `${op?.symbol ?? rule.operatorCode} ${rule.compareLabel || rule.compareFieldCode}${scopeWords(rule.compareScope)}`;
   if (rule.operatorCode === 'CHAR_NONE') return 'No special characters';
   if (isLetterOperator(rule.operatorCode)) return op?.label ?? rule.operatorCode;
+  if (isFormatOperator(rule.operatorCode)) {
+    const v = readFormatValue(rule.operatorCode, rule.value);
+    const parts = formatPartsOf(rule.operatorCode).filter(p => v.parts.includes(p.code)).map(p => (p.list ? `${p.short} ${v.list.map(x => `"${x}"`).join(' or ')}` : p.short));
+    return `${op?.label ?? rule.operatorCode}: ${parts.join(', ')}`;
+  }
+  if (isAnyOfOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode} ${quotedList(readListValue(rule.value))}`;
   if (isTotalOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode} ${shownRuleValue('NUMBER', rule.value)}`;
   if (isSpecialOperator(rule.operatorCode)) return `${op?.label ?? rule.operatorCode}: ${rule.value}`;
   if (isLengthOperator(rule.operatorCode)) return `${op?.symbol ?? rule.operatorCode} ${rule.value}`;
@@ -612,6 +756,14 @@ function describeCore(rule: RuleLike, op: ReturnType<typeof ruleOperator>): stri
   if (!op) return `${rule.operatorCode} ${v}`;
   if (op.code === 'IN') return `Is one of ${v}`;
   return op.code === 'LIKE' ? `Contains ${v}` : `${op.symbol} ${v}`;
+}
+
+/** The rule on a chip: a format rule says how many parts it checks ("Valid website (5 parts)", the tooltip lists them), any other rule its one line. */
+export function shortRule(rule: RuleLike): string {
+  if (!isFormatOperator(rule.operatorCode)) return describeRule(rule);
+  const n = readFormatValue(rule.operatorCode, rule.value).parts.length;
+  const when = describeRule(rule).slice(describeCore(rule, ruleOperator(rule.operatorCode)).length);
+  return `${ruleOperator(rule.operatorCode)!.label} (${n} ${n === 1 ? 'part' : 'parts'})${when}`;
 }
 
 /** The message under a field that breaks the rule, e.g. "Must be at least 100,000,000", "Must be exactly 13 characters". */
@@ -632,7 +784,14 @@ export function ruleMessage(rule: RuleLike, comparedValue?: unknown): string {
   if (rule.operatorCode === 'NO_DIGIT') return 'Digits are not allowed';
   if (rule.operatorCode === 'DIGITS_ONLY') return 'Use digits only';
   if (rule.operatorCode === 'NO_LETTER') return 'Letters are not allowed';
+  if (rule.operatorCode === 'NO_SPACE') return 'Spaces are not allowed';
   if (rule.operatorCode === 'TITLE_CASE') return 'Must be in Title Case (e.g. "Budi Santoso")';
+  if (rule.operatorCode === 'VALID_EMAIL') return 'Must be a valid email (e.g. name@company.com)';
+  if (rule.operatorCode === 'VALID_WEBSITE') return 'Must be a valid website (e.g. https://company.com or www.company.com)';
+  if (isAnyOfOperator(rule.operatorCode)) {
+    const verb = rule.operatorCode === 'CONTAINS_ANY' ? 'contain' : rule.operatorCode === 'STARTS_ANY' ? 'start with' : 'end with';
+    return `Must ${verb} one of ${quotedList(readListValue(rule.value))}`;
+  }
   if (isSpecialOperator(rule.operatorCode)) {
     const list = [...String(rule.value)].join(' ');
     return rule.operatorCode === 'CHAR_ALLOW' ? `Only these special characters are allowed: ${list}` : `These characters are not allowed: ${list}`;
@@ -725,7 +884,7 @@ export function fieldRuleError(code: string, rules: RuleLike[], value: unknown, 
     }
     if (r.compareFieldCode && !valueOf) continue;
     const other = r.compareFieldCode ? valueOf!(compareKey(r)) : undefined;
-    if (!passesRule(r, value, other)) return ruleMessage(r, other);
+    if (!passesRule(r, value, other)) return isFormatOperator(r.operatorCode) ? formatRuleMessage(r, value) || ruleMessage(r) : ruleMessage(r, other);
   }
   return '';
 }
@@ -801,6 +960,9 @@ export const ALWAYS_REQUIRED_TIP = 'Always required: an application cannot be sa
 /** The NIB and NPWP of the debtor: their rules are also checked where a new customer is made, and in the NIB scan dialog. */
 export const NIB_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NIB';
 export const NPWP_FIELD = 'FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.NPWP';
+/** The website and the email of the company: their rules are also checked where a new customer is made. */
+export const WEBSITE_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.WEBSITE';
+export const COMPANY_EMAIL_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.EMAIL';
 
 /** Fields a rule condition can be set on, with the values to pick from (the field key of the form field code). */
 export const CONDITION_OPTIONS: Record<string, {value: string; label: string}[]> = {

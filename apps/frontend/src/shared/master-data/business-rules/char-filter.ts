@@ -1,5 +1,5 @@
 /**
- * Rules that judge each character (Master Data > Business Rules: the special characters rules and "No digits") also act while typing: a character such a rule refuses is not typed in, and a paste drops it.
+ * Rules that judge each character (Master Data > Business Rules: the special characters rules, "No digits", "No letters" and "No spaces") also act while typing: a character such a rule refuses is not typed in, and a paste drops it.
  * The "at most" rules of a number (At most, Less than) act the same way: what would go over the limit is not typed in, and a short note
  * ("Maximum 100") shows under the input for a moment. A length rule does not stop typing: its message shows under the input instead.
  * One listener for the whole page; the input says which field it is by `data-field` (or `data-rule-fields`, several codes

@@ -165,34 +165,6 @@ export function validateProposalTermsDigits(value: any): void {
   checkRecord(value);
 }
 
-export function isValidWebsite(raw: string): boolean {
-  const text = raw.trim();
-  if (!text || /\s/.test(text)) return false;
-  const withScheme = /^https?:\/\//i.test(text)
-    ? text
-    : /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text)
-      ? ''
-      : `https://${text}`;
-  if (!withScheme) return false;
-  try {
-    const url = new URL(withScheme);
-    if (!['http:', 'https:'].includes(url.protocol)) return false;
-    const host = url.hostname;
-    return /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(host) && /\.[a-zA-Z]{2,}$/.test(host);
-  } catch {
-    return false;
-  }
-}
-
-export function validateWebsiteInputs(value: any): void {
-  if (!value || typeof value !== 'object') return;
-  for (const container of [value, value.profile, value.customer]) {
-    if (!container || typeof container !== 'object') continue;
-    const err = fieldInputError('website', container.website);
-    if (err) throw Error(err);
-  }
-}
-
 export function fieldInputError(key: string, value: any): string {
   if (
     value === undefined ||
@@ -214,13 +186,7 @@ export function fieldInputError(key: string, value: any): string {
     const number = Number(text);
     if (!Number.isFinite(number) || Math.abs(number) >= 1e16) return 'Invalid number';
   }
-  if (
-    ['email', 'companyEmail', 'picEmail'].includes(key) &&
-    !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(text)
-  )
-    return 'Email must be a valid company email';
-  if (key === 'website' && !isValidWebsite(text))
-    return 'Website must be a valid URL or domain (e.g. https://company.com or www.company.com).';
+  // the format of an email or a website: business rules Valid email and Valid website (Master Data)
   // digits only (NIB, RT, deed number), a phone's digits and characters, a value that may not be negative: business rules (Master Data)
   return '';
 }

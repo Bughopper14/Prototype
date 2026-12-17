@@ -13,10 +13,14 @@ import {
   conditionValueLabel,
   describeRule,
   FIELD_COMPARE_OPERATORS,
+  isAnyOfOperator,
+  isFormatOperator,
   isLengthOperator,
   isSpecialOperator,
   isTodayValue,
   passesRule,
+  readFormatValue,
+  readListValue,
   readRuleValue,
   ruleOperator,
   shownRuleValue,
@@ -87,16 +91,46 @@ function lengthClash(a: Rule, b: Rule): boolean {
 function textClash(a: Rule, b: Rule): boolean {
   if (a.valueType !== 'TEXT' || b.valueType !== 'TEXT' || a.compareFieldCode || b.compareFieldCode) return false;
   // the text compare ignores case, so Title Case never decides
-  if (a.operatorCode === 'EQ') return (isLengthOperator(b.operatorCode) || isSpecialOperator(b.operatorCode) || ['LIKE', 'HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER'].includes(b.operatorCode)) && !passesRule(b, a.value);
+  if (a.operatorCode === 'EQ') return (isLengthOperator(b.operatorCode) || isSpecialOperator(b.operatorCode) || ['LIKE', 'HAS_LETTER', 'NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'NO_SPACE'].includes(b.operatorCode) || isFormatOperator(b.operatorCode) || isAnyOfOperator(b.operatorCode)) && !passesRule(b, a.value);
+  // one of several texts: a contradiction only when every one of them would be one as a Contains
+  if (isAnyOfOperator(a.operatorCode)) {
+    const list = readListValue(a.value);
+    return list.length > 0 && list.every(x => textClash({...a, operatorCode: 'LIKE', value: x}, b));
+  }
   if (a.operatorCode !== 'LIKE') return false;
+  // an email or a website without spaces
+  if (isFormatOperator(b.operatorCode)) return /\s/.test(a.value) && readFormatValue(b.operatorCode, b.value).parts.includes('NO_SPACE');
   if (b.operatorCode === 'LEN_LTE' || b.operatorCode === 'LEN_EQ') return a.value.trim().length > Number(b.value);
-  return (isSpecialOperator(b.operatorCode) || ['NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER'].includes(b.operatorCode)) && !passesRule(b, a.value);
+  return (isSpecialOperator(b.operatorCode) || ['NO_DIGIT', 'DIGITS_ONLY', 'NO_LETTER', 'NO_SPACE'].includes(b.operatorCode)) && !passesRule(b, a.value);
 }
 
 /** Letters that are asked for and refused, or digits. */
 function letterClash(a: Rule, b: Rule): boolean {
   if (a.operatorCode === 'DIGITS_ONLY') return b.operatorCode === 'NO_DIGIT' || b.operatorCode === 'HAS_LETTER';
   return a.operatorCode === 'NO_LETTER' && b.operatorCode === 'HAS_LETTER';
+}
+
+/**
+ * What a format rule (Valid email, Valid website) always needs, from its ticked parts: the special characters @ (one @) and . (a dot or an
+ * ending), letters (the ending), and the shortest length (a@b, a.co, a@b.co).
+ */
+function formatNeeds(r: Rule): {chars: string; letters: boolean; shortest: number} | null {
+  if (!isFormatOperator(r.operatorCode)) return null;
+  const {parts} = readFormatValue(r.operatorCode, r.value);
+  const at = r.operatorCode === 'VALID_EMAIL' && parts.includes('ONE_AT');
+  const ending = parts.includes('ENDING_LETTERS');
+  const dot = ending || parts.includes('HAS_DOT');
+  return {chars: `${at ? '@' : ''}${dot ? '.' : ''}`, letters: ending, shortest: (at ? 2 : 0) + Math.max(ending ? 4 : 0, at || dot ? 1 : 0)};
+}
+/** A format rule next to a rule that refuses what it always needs. */
+function formatClash(a: Rule, b: Rule): boolean {
+  const need = formatNeeds(a);
+  if (!need) return false;
+  if (b.operatorCode === 'DIGITS_ONLY') return !!need.chars || need.letters;
+  if (b.operatorCode === 'NO_LETTER') return need.letters;
+  if (isSpecialOperator(b.operatorCode)) return !!need.chars && !passesRule(b, need.chars);
+  if (b.operatorCode === 'LEN_LTE' || b.operatorCode === 'LEN_EQ') return Number(b.value) < need.shortest;
+  return false;
 }
 
 /** The total of all rows: must equal more than it may be, or two different totals. */
@@ -126,7 +160,7 @@ function clashesOf(rules: Rule[]): Clash[] {
     for (const b of rules.slice(i + 1)) {
       const compared = compareClash(a, b);
       if (compared) out.push(compared);
-      else if ([lengthClash, textClash, letterClash, totalClash].some(f => f(a, b) || f(b, a))) out.push({rules: [a, b]});
+      else if ([lengthClash, textClash, letterClash, formatClash, totalClash].some(f => f(a, b) || f(b, a))) out.push({rules: [a, b]});
     }
   }
   // no letters, no digits and no special character: nothing is left to type
