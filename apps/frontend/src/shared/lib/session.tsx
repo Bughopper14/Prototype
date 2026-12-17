@@ -19,6 +19,9 @@ export type SessionUser = {
   source: 'portal';
 };
 
+/** How often the session is asked before the server counts as not answering: the first try and one more (user, 2026-12-17). */
+const SESSION_TRIES = 2;
+
 const SessionContext = createContext<SessionUser | null>(null);
 let currentSessionUser: SessionUser | null = null;
 
@@ -58,7 +61,7 @@ export function RequireSession({children}: {children: ReactNode}) {
         .catch((err) => {
           if (!live) return;
           console.warn('Network error checking session:', err);
-          if (retryCount < 5) {
+          if (retryCount < SESSION_TRIES - 1) {
             retryCount++;
             retryTimer = setTimeout(checkSession, 1500);
           } else {
