@@ -12,7 +12,7 @@ import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
 import {masterDisplayValue, masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
 import {COMPANY_NAME_FIELD, fieldRuleError, formatCompanyName, label} from '@liugong/shared';
-import {rulesOf, useAttachedRules} from '@/shared/master-data';
+import {isFieldMandatory, rulesOf, useAttachedRules, useMandatoryRules} from '@/shared/master-data';
 import {
   ArrowRight,
   Check,
@@ -28,6 +28,9 @@ import {useClickOutside} from '@/shared/lib/useClickOutside';
 import {useEscapeKey} from '@/shared/lib/useEscapeKey';
 
 type Kind = 'NEW' | 'EXISTING';
+
+/** The Branch field of the FAP form: it must be picked here only when the workflow marks it mandatory. */
+const BRANCH_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.BRANCH-CODE';
 
 export type CreatedApplicationInfo = {
   id: string;
@@ -558,7 +561,9 @@ export function NewApplicationModal({
   const companyRules = rulesOf(useAttachedRules(), COMPANY_NAME_FIELD);
   const companyInvalidMsg = kind === 'NEW' && !companyMissing ? fieldRuleError(COMPANY_NAME_FIELD, companyRules, formatCompanyName(companyName.trim())) : '';
   const customerMissing = kind === 'EXISTING' && !customerId;
-  const branchMissing = branches.length > 0 && !branchCode;
+  // Branch is required only when the workflow marks it mandatory (the active workflow's rules: a new application starts there)
+  const branchRequired = isFieldMandatory(useMandatoryRules(), BRANCH_FIELD);
+  const branchMissing = branchRequired && branches.length > 0 && !branchCode;
   const picMissing = !mktPicId;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -743,7 +748,7 @@ export function NewApplicationModal({
             <div className="na-grid-2">
               {
                 <div className="na-field">
-                  <span className="na-label">Branch{branches.length > 1 && <i className="na-req">*</i>}</span>
+                  <span className="na-label">Branch{branchRequired && branches.length > 1 && <i className="na-req">*</i>}</span>
                   {branches.length > 1 ? (
                     <BranchPicker
                       branches={branches}
