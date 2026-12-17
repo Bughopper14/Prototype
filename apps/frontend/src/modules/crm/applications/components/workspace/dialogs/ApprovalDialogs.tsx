@@ -139,7 +139,9 @@ export function ApprovalDecisionDialog() {
     const rounds = (a.approval?.current || [])
       .map((c: any) => asShown(c, a.documentChecks || []))
       .filter((c: any) => (c.scope === 'DOCUMENT' || c.scope === 'SECTION') && c.stageCode === stageCode && c.steps.some((st: any) => ['APPROVED', 'PENDING', 'WAITING'].includes(st.status)));
-    const again = 'Approval starts again from the first level.';
+    const again = 'Its approval is cancelled.';
+    const noteOfComparison = (doc?: string) =>
+      doc ? `${again} Submit it again. If the ${doc} form changes, upload the newly signed ${doc} first.` : `${again} Submit it again. If the form changes, upload the newly signed document first.`;
     return [
       ...(a.documentChecks || [])
         .filter((d: any) => (d.files || []).some((f: any) => f.locked))
@@ -147,25 +149,25 @@ export function ApprovalDecisionDialog() {
         .map((d: any) => ({key: `doc-${d.id}`, name: String(d.documentName || d.documentCode), note: 'A new file can be uploaded.'})),
       ...rounds
         .filter((c: any) => c.scope === 'DOCUMENT' && c.checklistId)
-        .map((c: any) => ({key: `docap-${c.checklistId}`, name: String(c.scopeName).replace(/^Document\s+/, ''), note: `${again} The document needs to be submitted again.`})),
+        .map((c: any) => ({key: `docap-${c.checklistId}`, name: String(c.scopeName).replace(/^Document\s+/, ''), note: `${again} Submit it again.`})),
       ...(screenOfForm((a.workflow?.stages || []).find((s: any) => s.code === stageCode)?.formCode) === 'FAP'
         ? (a.legal?.deeds || []).filter((d: any) => d.approval?.submittedOnly).map((d: any) => ({key: `deed-${d.id}`, name: `Legal deed: Deed ${d.deedNumber || '-'}`, note: 'It can be corrected in Legal and needs to be submitted again.'}))
         : []),
       ...rounds
         .filter((c: any) => c.scope === 'SECTION' && c.subjectId)
-        .map((c: any) => ({key: `deedap-${c.subjectId}`, name: `Legal deed: ${String(c.scopeName).replace(/^.* - /, '')}`, note: `${again} It needs to be submitted again in Legal.`})),
+        .map((c: any) => ({key: `deedap-${c.subjectId}`, name: `Legal deed: ${String(c.scopeName).replace(/^.* - /, '')}`, note: `${again} Submit it again in Legal.`})),
       ...rounds
         .filter((c: any) => c.scope === 'SECTION' && !c.subjectId)
         .map((c: any) => ({
           key: `sec-${c.sectionCode}`,
           name: String(c.scopeName).replace(/^Section\s+/, ''),
-          note: `${again} It needs to be submitted again, after uploading a newly signed ${comparisonProfileOfSection(c.sectionCode)?.documentName ?? 'signed document'} if the form changed.`,
+          note: noteOfComparison(comparisonProfileOfSection(c.sectionCode)?.documentName),
         })),
     ];
   };
   /** The list of what opens again with a stage, its form data first. `indent` when not already in an indented list. */
   const opensBox = (stageCode: string, formName: string, indent: boolean) => {
-    const lines = [{key: 'form', name: `${formName} Form data`, note: 'It can be changed, and the stage needs to be submitted again.'}, ...opensWith(stageCode)];
+    const lines = [{key: 'form', name: `${formName} Form data`, note: 'Can be edited again. Submit the stage again afterwards.'}, ...opensWith(stageCode)];
     return (
       <div className="r1-follow-box" style={{marginLeft: indent ? 22 : 0, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc'}}>
         {lines.map((l, i) => (
@@ -181,7 +183,7 @@ export function ApprovalDecisionDialog() {
   };
   const opensNotice = (
     <div role="note" style={{padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, fontWeight: 600}}>
-      Everything below opens again, also what was already approved. The person responsible for this application stage needs to submit each item again.
+      All items below open again, including approved ones.
     </div>
   );
 
