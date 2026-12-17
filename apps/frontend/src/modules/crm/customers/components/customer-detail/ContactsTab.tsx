@@ -7,7 +7,7 @@ import {personCanSign, personIds, personKindLine, personName, personValue, rupia
 import {ContactDrawer} from './ContactDrawer';
 import {PicDrawer, picNameOf, picPlaceOf, picPositionOf} from './PicDrawer';
 
-/** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contacts (PIC) of the FAP form of every application (a row opens the contact's drawer). */
+/** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contact (PIC) of the FAP form of the newest application that has one (the row opens the contact's drawer). */
 export function ContactsTab({
   master,
   ownersAndBoard,
@@ -162,14 +162,9 @@ export function ContactsTab({
             <div>
               <h3 className="cdv-card-title">
                 Company contact (PIC)
-                {companyContacts.length > 0 && (
-                  <span className="cdv-count-pill">
-                    {companyContacts.length} {companyContacts.length === 1 ? 'contact' : 'contacts'}
-                  </span>
-                )}
               </h3>
               <p className="cdv-contacts-sub">
-                From the Primary Contact / Person in Charge (PIC) section of the FAP form of each application, newest first. Who LiuGong talks to day to day.
+                From the Primary Contact / Person in Charge (PIC) section of the FAP form of {companyContacts[0] ? `application ${companyContacts[0].appNo}` : 'the latest application that has one'}. Who LiuGong talks to day to day.
               </p>
             </div>
           </div>

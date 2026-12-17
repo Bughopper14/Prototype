@@ -378,7 +378,7 @@ export function CustomerDetailView({
     return {app: latestApp, detail: detailApp, deed: null, isApprovedByLegal: false, stakeholders: [] as any[]};
   }, [apps, detailsByAppId, latestApp, detailApp]);
 
-  // the PIC of the FAP form of every application of this customer, newest first; a PIC with a field filled but no name is kept
+  // the PIC of the FAP form of the newest application of this customer that has one; a PIC with a field filled but no name is kept
   const companyContacts = useMemo(
     () =>
       apps.flatMap(a => {
@@ -387,7 +387,7 @@ export function CustomerDetailView({
         const filled = ['picName', 'position', 'phone', 'email', 'currentAddress'].some(k => String(pic?.[k] ?? '').trim());
         if (!pic || !filled) return [];
         return [{pic, app: a, appNo: appDisplayNo(a, detail), appDate: a.application_date || a.created_at || a.createdAt || null}];
-      }),
+      }).slice(0, 1),
     [apps, detailsByAppId],
   );
 
