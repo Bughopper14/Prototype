@@ -1332,6 +1332,91 @@
   box-shadow: -12px 0 32px rgba(15, 23, 42, 0.14);
 }
 
+.cdv-contacts-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.cdv-drawer-wide {
+  width: min(860px, 96vw);
+}
+
+.cdv-history-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 6px;
+}
+
+.cdv-history-select {
+  width: 220px;
+}
+
+.cdv-history-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.cdv-history-item {
+  padding: 8px 0 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cdv-history-item:last-child {
+  border-bottom: none;
+}
+
+.cdv-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0 10px;
+}
+
+.cdv-history-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cdv-history-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.cdv-history-pic-apps {
+  white-space: nowrap;
+}
+
+.cdv-history-pic-apps .cdv-link-btn {
+  margin-top: 4px;
+}
+
+.cdv-history-pic-table .cdv-history-current {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+.cdv-history-current {
+  margin-left: 8px;
+}
+
+.cdv-history-current {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .cdv-drawer-head,
 .cdv-preview-head {
   display: flex;

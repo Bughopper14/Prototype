@@ -3,12 +3,12 @@
  * and collapsible Ownership history.
  */
 import {StakeholderDetailDrawer} from '@/modules/crm/fap/legal/components/stakeholders/StakeholderDetailDrawer';
+import {OwnershipHistoryTable} from '@/modules/crm/fap/legal/components/stakeholders/OwnershipHistoryTable';
 import {
   canStakeholderSign,
   formatDeedPillLabel,
   formatIdentityDisplay,
   formatStakeholderPct,
-  isSameStakeholder,
   resolveDeedCategories,
   resolveStakeholderRole,
   stakeholderFullName,
@@ -19,7 +19,7 @@ import {date} from '@/shared/lib/format';
 import {useMasterData, useTotalLimits} from '@/shared/master-data';
 import {SHARE_FIELD, deedInApproval, publishedDeeds} from '@liugong/shared';
 import {Check, ChevronDown, ChevronRight, Users} from 'lucide-react';
-import {type ReactNode, useMemo, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 
 function sortApprovedDeedsNewest(deeds: any[]): any[] {
@@ -121,96 +121,6 @@ function StakeholderOwnersTable({
           })}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function OwnershipHistoryTable({
-  rows,
-  deed,
-  prevDeed,
-  master,
-  onSelectPerson,
-}: {
-  rows: any[];
-  deed: any;
-  prevDeed: any | null;
-  master: any;
-  onSelectPerson: (person: any, deed: any) => void;
-}) {
-  if (rows.length === 0) {
-    return (
-      <div className="stk-empty-table">
-        <Users size={20} />
-        <span>No shareholders or board members recorded on this deed.</span>
-      </div>
-    );
-  }
-
-  const prevRows: any[] = Array.isArray(prevDeed?.stakeholders) ? prevDeed.stakeholders : [];
-  const showChangeCol = Boolean(prevDeed);
-  const changeHeader = prevDeed?.deedNumber
-    ? `CHANGE VS DEED NO. ${String(prevDeed.deedNumber).toUpperCase()}`
-    : 'CHANGE VS PREVIOUS DEED';
-
-  return (
-    <div className="stk-history-inset">
-      <div className="stk-table-wrap">
-        <table className="stk-history-subtable">
-          <thead>
-            <tr>
-              <th>NAME</th>
-              <th>POSITION</th>
-              <th>SHARES</th>
-              {showChangeCol && <th>{changeHeader}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((person: any, index: number) => {
-              const fullName = stakeholderFullName(person, `Stakeholder ${index + 1}`);
-              const roleLabel = resolveStakeholderRole(person, master);
-              const pct = Number(person?.sharePercentage || 0);
-              const prevMatch = showChangeCol
-                ? prevRows.find(r => isSameStakeholder(r, person))
-                : null;
-              const prevPct = prevMatch ? Number(prevMatch?.sharePercentage || 0) : 0;
-
-              let changeNode: ReactNode = null;
-              if (showChangeCol) {
-                if (!prevMatch) {
-                  changeNode = <span className="stk-change-new-pill">New shareholder</span>;
-                } else if (Math.abs(prevPct - pct) >= 0.01) {
-                  changeNode = (
-                    <span className="stk-change-delta">
-                      {formatStakeholderPct(prevPct)}% &rarr; {formatStakeholderPct(pct)}%
-                    </span>
-                  );
-                } else {
-                  changeNode = <span className="stk-change-same">Unchanged</span>;
-                }
-              }
-
-              return (
-                <tr
-                  key={person.id || `${fullName}-${index}`}
-                  className="stk-history-subrow"
-                  onClick={() => onSelectPerson(person, deed)}
-                >
-                  <td>
-                    <div className="stk-owner-name-cell">
-                      <span className="stk-owner-avatar">{stakeholderInitials(fullName)}</span>
-                      <span className="stk-history-subname">{fullName}</span>
-                    </div>
-                  </td>
-                  <td>{roleLabel}</td>
-                  <td className="stk-mono">{formatStakeholderPct(pct)}%</td>
-                  {showChangeCol && <td>{changeNode}</td>}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

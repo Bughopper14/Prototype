@@ -28,6 +28,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import './CustomerDetailView.css';
 import {ActivityPage} from '@/modules/crm/shell/components/lazy';
 import {ContactsTab} from './customer-detail/ContactsTab';
+import {buildDeedHistory, buildPicHistory, type HistorySource} from './customer-detail/contact-history';
 import {getAppAmount, initialsOf, statusMeta, StageStepIcon, appDisplayNo, buildStageItems, buildStageSummaryLine, buildFinancingSummaryLine, docRowStatusMeta} from './customer-detail/detail-helpers';
 import {formatFullRp, money} from '@/shared/lib/format';
 import {useClickOutside} from '@/shared/lib/useClickOutside';
@@ -378,17 +379,22 @@ export function CustomerDetailView({
     return {app: latestApp, detail: detailApp, deed: null, isApprovedByLegal: false, stakeholders: [] as any[]};
   }, [apps, detailsByAppId, latestApp, detailApp]);
 
-  // the PIC of the FAP form of the newest application of this customer that has one; a PIC with a field filled but no name is kept
-  const companyContacts = useMemo(
+  // every application of the customer with its loaded detail, newest first: the source of both histories in the Contacts tab
+  const historySources = useMemo<HistorySource[]>(
     () =>
       apps.flatMap(a => {
         const detail = detailsByAppId[a.id];
-        const pic = detail?.pic;
-        const filled = ['picName', 'position', 'phone', 'email', 'currentAddress'].some(k => String(pic?.[k] ?? '').trim());
-        if (!pic || !filled) return [];
-        return [{pic, app: a, appNo: appDisplayNo(a, detail), appDate: a.application_date || a.created_at || a.createdAt || null}];
-      }).slice(0, 1),
+        return detail ? [{app: a, appNo: appDisplayNo(a, detail), appDate: a.application_date || a.created_at || a.createdAt || null, detail}] : [];
+      }),
     [apps, detailsByAppId],
+  );
+  const ownersHistory = useMemo(() => buildDeedHistory(historySources, ownersAndBoard.deed?.id), [historySources, ownersAndBoard]);
+  const picHistory = useMemo(() => buildPicHistory(historySources), [historySources]);
+
+  // the PIC of the FAP form of the newest application of this customer that has one (the first entry of the PIC history); a PIC with a field filled but no name is kept
+  const companyContacts = useMemo(
+    () => picHistory.slice(0, 1).map(e => ({pic: e.pic, app: e.sources[0].app, appNo: e.sources[0].appNo, appDate: e.sources[0].appDate})),
+    [picHistory],
   );
 
   /* ----- Activity Tab: the activity of every application of this customer, shown with the Activity component of an application ----- */
@@ -1095,7 +1101,7 @@ export function CustomerDetailView({
         </div>
       )}
 
-      {subTab === 'contacts' && <ContactsTab master={master} ownersAndBoard={ownersAndBoard} companyContacts={companyContacts} loadingDocs={loadingDocs}
+      {subTab === 'contacts' && <ContactsTab master={master} ownersAndBoard={ownersAndBoard} companyContacts={companyContacts} ownersHistory={ownersHistory} picHistory={picHistory} loadingDocs={loadingDocs}
           canOpenStakeholders={canOpenStakeholders}
           canOpenLegal={canOpenLegal}
           canOpenFapForm={canOpenFapForm}

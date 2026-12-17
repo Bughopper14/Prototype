@@ -5,13 +5,18 @@ import {formatShortDate} from '@/modules/crm/customers/lib/customer-format';
 import {deedNoLabel} from '@/modules/crm/fap/legal/lib/deed-number';
 import {personCanSign, personIds, personKindLine, personName, personValue, rupiah, sharePct} from './contact-fields';
 import {ContactDrawer} from './ContactDrawer';
-import {PicDrawer, picNameOf, picPlaceOf, picPositionOf} from './PicDrawer';
+import {PicDrawer} from './PicDrawer';
+import {OwnersHistoryDrawer, PicHistoryDrawer} from './ContactHistoryDrawer';
+import {PicTable} from './PicTable';
+import {historyCount, type DeedHistoryEntry, type HistorySource, type PicHistoryEntry} from './contact-history';
 
 /** The Contacts tab of the customer page: the owners and board from the latest deed (a row opens the person's drawer), and the company contact (PIC) of the FAP form of the newest application that has one (the row opens the contact's drawer). */
 export function ContactsTab({
   master,
   ownersAndBoard,
   companyContacts,
+  ownersHistory,
+  picHistory,
   loadingDocs,
   canOpenStakeholders,
   canOpenLegal,
@@ -21,13 +26,17 @@ export function ContactsTab({
   master: any;
   ownersAndBoard: any;
   companyContacts: {pic: any; app: any; appNo: string; appDate: any}[];
+  ownersHistory: DeedHistoryEntry[];
+  picHistory: PicHistoryEntry[];
   loadingDocs: boolean;
   canOpenStakeholders: boolean;
   canOpenLegal: boolean;
   canOpenFapForm: boolean;
   onOpenApplication: (id: string, tab?: number) => void;
 }) {
-  const [openPerson, setOpenPerson] = useState<any>(null);
+  // the person with the application the data comes from: the card's own, or one of an older application opened from the history
+  const [openPerson, setOpenPerson] = useState<{person: any; source: HistorySource} | null>(null);
+  const [history, setHistory] = useState<'owners' | 'pic' | null>(null);
   const [openContact, setOpenContact] = useState<any>(null);
   const app = ownersAndBoard.app;
   const appNo = app ? appDisplayNo(app, ownersAndBoard.detail) : '';
@@ -37,9 +46,12 @@ export function ContactsTab({
   const openTab = canOpenStakeholders ? 1 : canOpenLegal ? 5 : undefined;
   const openApp = app ? () => onOpenApplication(app.application_number || app.id, openTab) : undefined;
   const people: any[] = ownersAndBoard.stakeholders;
-  const deeds: any[] = [...(ownersAndBoard.detail?.legal?.deeds || [])].sort((x, y) =>
-    String(y.deedDate || '').localeCompare(String(x.deedDate || '')),
-  );
+  const cardSource: HistorySource = {app, appNo, appDate, detail: ownersAndBoard.detail};
+  const selectPerson = (person: any) => setOpenPerson({person, source: cardSource});
+  // 2 or more records behind a card: the first is the card itself
+  const showOwnersHistory = historyCount(ownersHistory) > 1;
+  const showPicHistory = historyCount(picHistory) > 1;
+  const openPicApp = (c: {app: any}) => onOpenApplication(c.app.application_number || c.app.id, 0);
 
   return (
       <div className="cdv-contacts-stack">
@@ -65,11 +77,18 @@ export function ContactsTab({
                   : 'From the Stakeholders tab of each application.'}
               </p>
             </div>
-            {openApp && (
-              <button type="button" className="cdv-link-btn" onClick={openApp}>
-                Open in application ›
-              </button>
-            )}
+            <div className="cdv-contacts-actions">
+              {showOwnersHistory && (
+                <button type="button" className="cdv-link-btn" onClick={() => setHistory('owners')}>
+                  View history
+                </button>
+              )}
+              {openApp && (
+                <button type="button" className="cdv-link-btn" onClick={openApp}>
+                  Open in application ›
+                </button>
+              )}
+            </div>
           </div>
 
           {people.length > 0 ? (
@@ -96,7 +115,7 @@ export function ContactsTab({
                     const deposited = rupiah(s.depositedCapital);
                     const primary = rupiah(s.primaryCapital);
                     return (
-                      <tr key={s.id || idx} className="cdv-owner-row" onClick={() => setOpenPerson(s)}>
+                      <tr key={s.id || idx} className="cdv-owner-row" onClick={() => selectPerson(s)}>
                         <td>
                           <div className="cdv-owner-name-cell">
                             <span className="cdv-owner-avatar">{initialsOf(fullName)}</span>
@@ -137,7 +156,7 @@ export function ContactsTab({
                             className="cdv-btn-outline"
                             onClick={e => {
                               e.stopPropagation();
-                              setOpenPerson(s);
+                              selectPerson(s);
                             }}
                           >
                             View
@@ -167,68 +186,49 @@ export function ContactsTab({
                 From the Primary Contact / Person in Charge (PIC) section of the FAP form of {companyContacts[0] ? `application ${companyContacts[0].appNo}` : 'the latest application that has one'}. Who LiuGong talks to day to day.
               </p>
             </div>
+            <div className="cdv-contacts-actions">
+              {showPicHistory && (
+                <button type="button" className="cdv-link-btn" onClick={() => setHistory('pic')}>
+                  View history
+                </button>
+              )}
+              {canOpenFapForm && companyContacts[0] && (
+                <button type="button" className="cdv-link-btn" onClick={() => openPicApp(companyContacts[0])}>
+                  Open in application ›
+                </button>
+              )}
+            </div>
           </div>
 
           {companyContacts.length > 0 ? (
-            <div className="cust-table-wrap">
-              <table className="cdv-owners-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                    <th>City</th>
-                    <th>Application</th>
-                    <th aria-label="Open" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {companyContacts.map(c => {
-                    const name = picNameOf(c.pic);
-                    const hasName = !!String(c.pic?.picName ?? '').trim();
-                    const position = picPositionOf(c.pic, master);
-                    return (
-                      <tr key={c.app.id} className="cdv-owner-row" onClick={() => setOpenContact(c)}>
-                        <td>
-                          <div className="cdv-owner-name-cell">
-                            <span className="cdv-owner-avatar">{hasName ? initialsOf(name) : '?'}</span>
-                            <div>
-                              <div className={hasName ? 'cdv-owner-name' : 'cdv-owner-name cdv-owner-sub'}>{name}</div>
-                              <div className="cdv-owner-sub">{position || 'Primary Contact (PIC)'}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="cust-mono">{c.pic.phone || '—'}</td>
-                        <td>{c.pic.email || '—'}</td>
-                        <td>{picPlaceOf(c.pic, master) || '—'}</td>
-                        <td>
-                          <div>{c.appNo}</div>
-                          {c.appDate && <div className="cdv-owner-sub">{formatShortDate(c.appDate)}</div>}
-                        </td>
-                        <td className="cdv-owner-open">
-                          <button
-                            type="button"
-                            className="cdv-btn-outline"
-                            onClick={e => {
-                              e.stopPropagation();
-                              setOpenContact(c);
-                            }}
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <PicTable contacts={companyContacts} master={master} onOpen={setOpenContact} />
           ) : (
             <div className="cdv-empty-inline" style={{padding: '18px 24px'}}>
               {loadingDocs ? 'Loading contact...' : 'No company contact (PIC) recorded yet.'}
             </div>
           )}
         </div>
+
+        {history === 'owners' && (
+          <OwnersHistoryDrawer
+            entries={ownersHistory}
+            master={master}
+            covered={!!openPerson}
+            onSelectPerson={(person, source) => setOpenPerson({person, source})}
+            onOpenApplication={openTab ? source => onOpenApplication(source.app.application_number || source.app.id, openTab) : undefined}
+            onClose={() => setHistory(null)}
+          />
+        )}
+        {history === 'pic' && (
+          <PicHistoryDrawer
+            entries={picHistory}
+            master={master}
+            covered={!!openContact}
+            onSelect={(entry, source) => setOpenContact({pic: entry.pic, app: source.app, appNo: source.appNo, appDate: source.appDate})}
+            onOpenApplication={canOpenFapForm ? openPicApp : undefined}
+            onClose={() => setHistory(null)}
+          />
+        )}
 
         {openContact && (
           <PicDrawer
@@ -245,12 +245,16 @@ export function ContactsTab({
 
         {openPerson && (
           <ContactDrawer
-            person={openPerson}
-            deeds={deeds}
+            person={openPerson.person}
+            deeds={[...(openPerson.source.detail?.legal?.deeds || [])].sort((x, y) => String(y.deedDate || '').localeCompare(String(x.deedDate || '')))}
             master={master}
-            sourceLine={sourceLine}
-            appNo={appNo}
-            onOpenApplication={openApp}
+            sourceLine={`from ${openPerson.source.appNo}${openPerson.source.appDate ? ` (${formatShortDate(openPerson.source.appDate)})` : ''}`}
+            appNo={openPerson.source.appNo}
+            onOpenApplication={
+              openTab
+                ? () => onOpenApplication(openPerson.source.app.application_number || openPerson.source.app.id, openTab)
+                : undefined
+            }
             onClose={() => setOpenPerson(null)}
           />
         )}

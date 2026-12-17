@@ -124,3 +124,33 @@ export function resolveDeedCategories(deed: any, master: any): Array<{id: string
     };
   });
 }
+
+const rupiahText = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? `Rp ${n.toLocaleString('id-ID')}` : '—';
+};
+
+/**
+ * What changed for one person against the same person on the deed before: shares, position, deposited capital and the right to sign.
+ * One text per change ("Position: Main Director → Director"); empty when nothing changed.
+ */
+export function stakeholderChanges(person: any, prev: any, master: any): string[] {
+  const out: string[] = [];
+  const pct = Number(person?.sharePercentage || 0);
+  const prevPct = Number(prev?.sharePercentage || 0);
+  if (Math.abs(pct - prevPct) >= 0.01) out.push(`Shares: ${formatStakeholderPct(prevPct)}% → ${formatStakeholderPct(pct)}%`);
+  const role = resolveStakeholderRole(person, master);
+  const prevRole = resolveStakeholderRole(prev, master);
+  if (role !== prevRole) out.push(`Position: ${prevRole} → ${role}`);
+  const capital = rupiahText(person?.depositedCapital);
+  const prevCapital = rupiahText(prev?.depositedCapital);
+  if (capital !== prevCapital) out.push(`Deposited capital: ${prevCapital} → ${capital}`);
+  const sign = canStakeholderSign(person);
+  if (sign !== canStakeholderSign(prev)) out.push(`Can sign: ${canStakeholderSign(prev) ? 'Yes' : 'No'} → ${sign ? 'Yes' : 'No'}`);
+  return out;
+}
+
+/** The people of the deed before who are not on this deed any more. */
+export function stakeholdersLeft(rows: any[], prevRows: any[]): any[] {
+  return prevRows.filter(p => !rows.some(r => isSameStakeholder(r, p)));
+}
