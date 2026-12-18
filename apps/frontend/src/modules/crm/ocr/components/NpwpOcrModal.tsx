@@ -33,7 +33,7 @@ import {
   useMasterData,
   useUploadRules,
 } from '@/shared/master-data';
-import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
+import {extractWilayahFromAddressAndText} from '@/shared/lib/address-wilayah';
 import {
   isImageDocumentFile,
   isPdfFile,
@@ -71,7 +71,7 @@ const NPWP_REGION_KEYS = NPWP_REGION_FIELDS.map(f => f.key);
 function resolveNpwpRegions(base: typeof EMPTY_FORM, master: ReturnType<typeof useMasterData>): typeof EMPTY_FORM {
   const combined = [base.alamat, base.kelurahanKecamatan, base.kotaProvinsi].filter(Boolean).join(', ');
   if (!combined) return base;
-  const parsed = parseAllAddressFields(combined, master);
+  const parsed = extractWilayahFromAddressAndText(combined, base.alamat, master);
   return resolveWilayahUpwards(
     {
       ...base,
