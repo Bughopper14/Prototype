@@ -1,7 +1,7 @@
 /** Helpers for reading master-data entries, resolving display names, and resetting dependent fields. */
 import {label, masterGroups, masterKey, type Field, type MasterCatalog, type MasterItem} from '@liugong/shared';
 import {equipmentChildren} from './store';
-import {matchesMasterItem} from '../wilayah';
+import {cleanWilayahStr, matchesMasterItem} from '../wilayah';
 
 const idCollator = new Intl.Collator('id', {numeric: true, sensitivity: 'base'});
 const groupByKey = new Map(masterGroups.map(g => [g.key, g]));
@@ -140,9 +140,15 @@ export function resolveMasterItem(
   const cacheKey = `${preferActive ? '1' : '0'}|${val}`;
   if (idx.matchCache.has(cacheKey)) return idx.matchCache.get(cacheKey) ?? undefined;
 
+  // the exact name before a loose match: "Kota Bandung" must not become "Kabupaten Bandung", which comes first in the list
+  const cleaned = cleanWilayahStr(val);
+  const exactName = (x: MasterItem) => cleanWilayahStr(x.name) === cleaned;
   const found = preferActive
-    ? idx.source.find(x => x.active && matchesMasterItem(x, val)) ?? idx.source.find(x => matchesMasterItem(x, val))
-    : idx.source.find(x => matchesMasterItem(x, val));
+    ? idx.source.find(x => x.active && exactName(x)) ??
+      idx.source.find(exactName) ??
+      idx.source.find(x => x.active && matchesMasterItem(x, val)) ??
+      idx.source.find(x => matchesMasterItem(x, val))
+    : idx.source.find(exactName) ?? idx.source.find(x => matchesMasterItem(x, val));
   idx.matchCache.set(cacheKey, found ?? null);
   return found;
 }

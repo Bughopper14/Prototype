@@ -29,13 +29,15 @@ const clean = (extracted: NibOcrExtract) => ({
 /** Company fields to merge into the customer draft, or null when the scan had none of them. */
 export function nibCustomerPatch(extracted: NibOcrExtract) {
   const {rawComp, rawNib, rawDate} = clean(extracted);
-  if (!rawNib && !rawDate && !rawComp && !extracted.fullAddress && !extracted.alamat) return null;
+  const street = extracted.streetAddress || extracted.alamat;
+  if (!rawNib && !rawDate && !rawComp && !extracted.fullAddress && !street) return null;
   return {
     ...(rawNib ? {nib: rawNib} : {}),
     ...(rawComp ? {companyName: rawComp} : {}),
     ...(rawDate ? {nibDate: rawDate} : {}),
     ...(extracted.fullAddress ? {companyFullAddress: extracted.fullAddress} : {}),
-    ...(extracted.alamat ? {companyAddress: extracted.alamat} : {}),
+    // the Street Address box of the pop-up, as for the application below
+    ...(street ? {companyAddress: street} : {}),
   };
 }
 

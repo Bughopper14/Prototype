@@ -1,10 +1,7 @@
 /** NIB (OSS) OCR text → company fields. */
 import {type MasterCatalog} from '@liugong/shared';
 import {normalizeWilayahInput} from '@/shared/master-data';
-import {
-  extractWilayahFromAddressAndText,
-  parseAllAddressFields,
-} from '@/shared/lib/address-wilayah';
+import {extractWilayahFromAddressAndText, guessAddressParts} from '@/shared/lib/address-wilayah';
 
 export interface ParsedNibData {
   nib?: string;
@@ -205,15 +202,8 @@ export function parseNibText(text: string, catalog?: MasterCatalog): ParsedNibDa
 
   // 7. Extract Wilayah (Provinsi, Kota, Kecamatan, Kelurahan, Kode Pos, RT/RW, Alamat Jalan) directly from fullAddress
   if (result.fullAddress) {
-    const parsedAddr = parseAllAddressFields(result.fullAddress, catalog);
-    result.alamat = parsedAddr.alamat;
-    result.province = parsedAddr.province;
-    result.city = parsedAddr.city;
-    result.district = parsedAddr.district;
-    result.village = parsedAddr.village;
-    result.postalCode = parsedAddr.postalCode;
-    result.rt = parsedAddr.rt;
-    result.rw = parsedAddr.rw;
+    const blank = {alamat: '', province: '', city: '', district: '', village: '', postalCode: '', rt: '', rw: ''};
+    Object.assign(result, guessAddressParts({full: result.fullAddress, value: blank, master: catalog}));
   } else {
     const wilayah = extractWilayahFromAddressAndText(text, '', catalog);
     result.province = wilayah.province;

@@ -5,10 +5,11 @@
 import {useMasterData} from '@/shared/master-data';
 import {type FapSheetData} from '@/modules/crm/fap/lib/types';
 import {calculateAgeYearsMonths, deriveDeedSync} from '@/shared/lib/format';
-import {extractStreetAddress, resolveFinancingMethodGroup} from '@liugong/shared';
+import {resolveFinancingMethodGroup} from '@liugong/shared';
+import {streetPartOf} from '@/shared/lib/address-wilayah';
 import {useMemo} from 'react';
 
-const street = (text: any, hints: any): string => (text ? extractStreetAddress(String(text), hints) || String(text) : '');
+const street = (text: any, hints: any): string => streetPartOf(text, hints) || '';
 
 const stripEmptySentinel = (v: any): any => {
   if (typeof v !== 'string') return v;

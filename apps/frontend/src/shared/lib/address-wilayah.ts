@@ -1,5 +1,8 @@
-/** Pulls province / city / district / village out of the NIB address text. */
-import {cleanWilayahStr, matchWilayahName, normalizeWilayahInput, stripWilayahPrefix} from '@/shared/master-data';
+/**
+ * Everything about an address text, in one place: parsing it into street, RT/RW, regions and postal code, guessing those parts from an
+ * address read by OCR (the NIB scan), and the street part of a full address.
+ */
+import {cleanWilayahStr, matchWilayahName, normalizeWilayahInput, resolveWilayahUpwards, stripWilayahPrefix} from '@/shared/master-data';
 import {emptyMasterCatalog, extractStreetAddress, type MasterCatalog} from '@liugong/shared';
 
 const WILAYAH_ABBR: Record<string, string> = {
@@ -330,7 +333,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
 }
 
 /** Parses street address, RT/RW, postal code, and all administrative wilayah directly from a complete address string. */
-export function parseAllAddressFields(
+function parseAllAddressFields(
   fullAddress: string,
   catalog?: MasterCatalog,
 ): {
@@ -373,4 +376,37 @@ export function parseAllAddressFields(
     rt: w.rt || '',
     rw: w.rw || '',
   };
+}
+
+/** The address parts of the NIB record an OCR guess fills, by the name parseAllAddressFields gives them. */
+const ADDRESS_KEYS = ['alamat', 'rt', 'rw', 'province', 'city', 'district', 'village', 'postalCode'] as const;
+const REGION_KEYS = ['province', 'city', 'district', 'village'] as const;
+
+/** The record with its province, city, district and village as master names: the NIB dialog keeps names, a master pick gives ids. */
+export function regionNames<T extends Record<string, any>>(record: T, master: MasterCatalog): T {
+  const next: Record<string, any> = {...record};
+  for (const k of REGION_KEYS) if (next[k]) next[k] = master[k]?.find(x => x.value === next[k])?.name ?? next[k];
+  return next as T;
+}
+
+/**
+ * The NIB record read by OCR (street in `alamat`, regions as master names) with the address parts found in `full`, the parents of a part
+ * found filled too (district -> city -> province). A part not found keeps what `value` holds. An empty `full` changes nothing.
+ */
+export function guessAddressParts({full, value, master}: {full: string; value: any; master?: MasterCatalog}): any {
+  if (!String(full || '').trim()) return value;
+  const found: Record<string, string | undefined> = parseAllAddressFields(full, master);
+  const filled = {...value};
+  for (const key of ADDRESS_KEYS) if (found[key]) filled[key] = found[key];
+  const next = {...filled};
+  if (master) {
+    const resolved = regionNames(resolveWilayahUpwards(filled, master), master);
+    for (const k of [...REGION_KEYS, 'postalCode'] as const) if (resolved[k]) next[k] = resolved[k];
+  }
+  return next;
+}
+
+/** The street part of a full address (what is not a region, RT/RW or postal code); the address itself when it has no street part, an empty one as it is. */
+export function streetPartOf<T>(text: T, hints: any): T | string {
+  return text ? extractStreetAddress(String(text), hints) || String(text) : text;
 }

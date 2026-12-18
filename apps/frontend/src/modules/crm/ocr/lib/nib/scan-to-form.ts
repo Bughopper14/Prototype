@@ -1,7 +1,5 @@
 /** The NIB form and how the OCR server's scan result is turned into it. */
-import {
-  parseAllAddressFields,
-} from '@/shared/lib/address-wilayah';
+import {guessAddressParts} from '@/shared/lib/address-wilayah';
 import {normalizeWilayahInput, type useMasterData} from '@/shared/master-data';
 import {extractStreetAddress, formatCompanyName} from '@liugong/shared';
 
@@ -99,16 +97,30 @@ export function scanResultToForm(d: any, master: ReturnType<typeof useMasterData
     .replace(/[,.\s\-]+$/, '')
     .trim();
 
-  // Directly parse all address components (street address, RT/RW, kelurahan, kecamatan, kota, provinsi, kode pos) from the full address
-  const parsed = parseAllAddressFields(rawAddress, master);
-  let newProvince = normalizeWilayahInput(parsed.province || d.province || '');
-  let newCity = (parsed.city || d.city || '').trim();
-  let newDistrict = normalizeWilayahInput(parsed.district || d.district || '');
-  let newVillage = normalizeWilayahInput(parsed.village || d.village || '');
-  let newPostal = (parsed.postalCode || d.postal_code || '').replace(/\D/g, '').slice(0, 5);
-  let newRt = parsed.rt || String(d.rt || '').trim();
-  let newRw = parsed.rw || String(d.rw || '').trim();
-  const streetAddress = parsed.alamat || rawAddress;
+  // The address parts guessed from the full address (street, RT/RW, kelurahan, kecamatan, kota, provinsi, kode pos); a part the address
+  // does not name keeps what the OCR server read
+  const parts = guessAddressParts({
+    full: rawAddress,
+    master,
+    value: {
+      alamat: '',
+      province: d.province || '',
+      city: d.city || '',
+      district: d.district || '',
+      village: d.village || '',
+      postalCode: d.postal_code || '',
+      rt: String(d.rt || '').trim(),
+      rw: String(d.rw || '').trim(),
+    },
+  });
+  let newProvince = normalizeWilayahInput(parts.province || '');
+  let newCity = String(parts.city || '').trim();
+  let newDistrict = normalizeWilayahInput(parts.district || '');
+  let newVillage = normalizeWilayahInput(parts.village || '');
+  let newPostal = String(parts.postalCode || '').replace(/\D/g, '').slice(0, 5);
+  let newRt = parts.rt;
+  let newRw = parts.rw;
+  const streetAddress = parts.alamat || rawAddress;
 
   const newEmail = String(d.company_email || '').trim();
   const newPhone = String(d.phone_fax || '').trim();

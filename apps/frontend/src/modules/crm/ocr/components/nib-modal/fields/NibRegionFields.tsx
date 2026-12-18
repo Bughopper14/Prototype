@@ -1,37 +1,41 @@
-/** Province, city, district, village, postal code, RT and RW (how long RT and RW may be is a business rule of the company address fields). */
+/** Province, city, district, village and postal code as master dropdowns, RT and RW as text (how long RT and RW may be is a business rule of the company address fields). */
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
-import {MasterSelect, resetMasterChildren, resolveWilayahUpwards, useMasterData} from '@/shared/master-data';
+import {regionNames} from '@/shared/lib/address-wilayah';
+import {MasterSelect, resolveWilayahUpwards} from '@/shared/master-data';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
+import {applyFieldValue} from '@/shared/ui/fields/field-rules';
+import type {Field} from '@liugong/shared';
+import {useMemo} from 'react';
 
 const RT_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RT';
 const RW_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RW';
 
-const REGION_FIELDS = [
-  {key: 'province', dataField: 'nibProvince', label: 'Province', ariaLabel: 'Province'},
-  {key: 'city', dataField: 'nibCity', label: 'City / Regency', ariaLabel: 'City or regency'},
-  {key: 'district', dataField: 'nibDistrict', label: 'District', ariaLabel: 'District'},
-  {key: 'village', dataField: 'nibVillage', label: 'Village / Sub-district', ariaLabel: 'Village or sub-district'},
-  {key: 'postalCode', dataField: 'nibPostalCode', label: 'Postal / Zip Code', ariaLabel: 'Postal code'},
+/** The region dropdowns, top to bottom; a pick clears the levels below it and fills the ones above, as in the application form. */
+const REGIONS = [
+  ['province', 'Province'],
+  ['city', 'City / Regency'],
+  ['district', 'District'],
+  ['village', 'Village / Sub-district'],
+  ['postalCode', 'Postal / Zip Code'],
 ] as const;
-
-const REGION_KEYS = REGION_FIELDS.map(f => f.key);
+const REGION_FIELDS = REGIONS.map(([key]) => ({key}) as Field);
+const labelStyle = {fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4} as const;
 
 export function NibRegionFields() {
-  const {formData, setFormData} = useNibOcrModalContext();
-  const master = useMasterData();
-
-  const updateRegion = (key: (typeof REGION_KEYS)[number], val: string) => {
-    const changed = {...formData, [key]: val};
-    let next = resetMasterChildren(key, changed, REGION_KEYS);
-    if (key === 'village') {
-      next.postalCode = master.village.find(x => x.value === val)?.zipCode || '';
-    }
-    if (key === 'district' || key === 'village' || key === 'postalCode') {
-      next = resolveWilayahUpwards(next, master);
-    }
-    setFormData(next);
+  const {formData, setFormData, master} = useNibOcrModalContext();
+  const {province, city, district, village, postalCode} = formData;
+  // the dialog keeps names (what the scan read); the dropdowns take the master ids those names resolve to
+  const record = useMemo(
+    () => resolveWilayahUpwards({province, city, cityRegency: city, district, village, postalCode}, master),
+    [province, city, district, village, postalCode, master],
+  );
+  const pick = (key: string, v: string) => {
+    const next = regionNames(applyFieldValue({f: {key} as Field, fields: REGION_FIELDS, value: record, raw: v, master}), master);
+    setFormData({
+      ...formData,
+      ...Object.fromEntries(REGIONS.map(([k]) => [k, String(next[k] ?? '')])),
+    });
   };
-
   return (
     <div
       style={{
@@ -57,43 +61,23 @@ export function NibRegionFields() {
       </span>
 
       <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
-        {REGION_FIELDS.map(field => (
-          <div key={field.key} style={{minWidth: 0}}>
-            <label
-              style={{
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                color: '#334155',
-                display: 'block',
-                marginBottom: 4,
-              }}
-            >
-              {field.label}
-            </label>
+        {REGIONS.map(([key, label]) => (
+          <div key={key}>
+            <label style={labelStyle}>{label}</label>
             <MasterSelect
-              fieldKey={field.key}
-              dataField={field.dataField}
-              ariaLabel={field.ariaLabel}
-              value={String(formData[field.key] || '')}
-              record={formData}
+              fieldKey={key}
+              dataField={`nib-${key}`}
+              ariaLabel={label}
+              value={String(record[key] || '')}
+              record={record}
               disabled={false}
-              onChange={val => updateRegion(field.key, val)}
+              onChange={v => pick(key, v)}
             />
           </div>
         ))}
 
         <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            RT / RW
-          </label>
+          <label style={labelStyle}>RT / RW</label>
           <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
             <input name="nibRt" aria-label="RT" data-field={RT_FIELD}
               type="text"

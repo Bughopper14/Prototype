@@ -1,6 +1,7 @@
 import {calculateAgeYearsMonths} from '@/shared/lib/format';
 import {currentMasterData} from '@/shared/master-data';
-import {FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, extractStreetAddress} from '@liugong/shared';
+import {FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE} from '@liugong/shared';
+import {streetPartOf} from '@/shared/lib/address-wilayah';
 
 export function normalizeStakeholderIdType(
   rawType: string | undefined,
@@ -76,7 +77,7 @@ export function stakeholderEditorValues(s: any) {
     citizenship: s.citizenship || (s.nationalityType === 'WNA' ? 'FOREIGN' : 'INDONESIAN'),
     country: s.country || '',
     // the database keeps the full address; the form shows its street part (it is composed again when saved)
-    address: s.address && !isForeignAddress(s) ? extractStreetAddress(s.address, s) || s.address : s.address,
+    address: isForeignAddress(s) ? s.address : streetPartOf(s.address, s),
   };
 }
 
