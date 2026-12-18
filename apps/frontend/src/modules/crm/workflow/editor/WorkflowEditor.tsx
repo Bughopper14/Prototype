@@ -262,7 +262,13 @@ export function WorkflowEditor({
           <History size={15} /> History
         </button>
         {canEdit && !workflow.isActive && (
-          <button type="button" className="wf-btn wf-bar-btn green" disabled={busy || saving} onClick={activate}>
+          <button
+            type="button"
+            className="wf-btn wf-bar-btn green"
+            disabled={busy || saving || def.stages.length === 0}
+            title={def.stages.length === 0 ? 'Add at least one stage first' : undefined}
+            onClick={activate}
+          >
             <Power size={15} /> Set active
           </button>
         )}

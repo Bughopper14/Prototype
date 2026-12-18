@@ -3,7 +3,7 @@
  * what crm_master_mapping_documents maps it to (NIB and NPWP the FAP form, KTP, NPWP-EKITAS and the deed document the Legal deeds, the signed FAP and
  * Pre-analysis their Document Comparison), else nothing. Pure functions over what ApplicationsService.detail reads; the locks themselves are in file-locks.
  */
-import {DEED_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {DEED_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, type ComparisonProfile} from '@liugong/shared';
 import {comparisonState} from '../../fap/comparison-state';
 import {addedAfter, withFileApproval, type Round} from './file-approval';
 import {lockDocument, type FapStage} from './file-locks';
@@ -272,11 +272,11 @@ export function withoutFileNotApproved(documents: any[]) {
 
 /**
  * Whether the Document Checklist may upload a document (crm_master_mapping_documents.block_manual_upload) and, if not, where it comes in
- * instead: the name of the Document Comparison for the signed FAP, null for a document that comes in with its form.
+ * instead: the name of its form or section (Document Comparison, Legal, FAP form, Pre-analysis form).
  */
-export function uploadRule(mapping: {targetType?: string; targetCode: string; blockManualUpload: boolean} | undefined, sectionNames: Map<string, string>) {
+export function uploadRule(mapping: {targetType?: string; targetCode: string; targetName?: string | null; blockManualUpload: boolean} | undefined) {
   const blockManualUpload = !!mapping?.blockManualUpload;
-  const uploadVia = blockManualUpload && comparisonProfileOfSection(mapping!.targetCode) ? sectionNames.get(mapping!.targetCode) || mapping!.targetCode : null;
+  const uploadVia = blockManualUpload ? mapping!.targetName || mapping!.targetCode : null;
   return {
     blockManualUpload,
     uploadVia,
@@ -349,9 +349,9 @@ export function fileApprovals(documents: any[], c: {cfg: WorkflowConfig; approva
 /** The checklist as the detail returns it: locks, the approval of each file, nothing approved without a file, the status and where it is uploaded. */
 export function checklistView(
   documents: any[],
-  c: {cfg: WorkflowConfig; progress: any[]; raw: any; approval: any; docMappings: Map<string, any>; sectionNames: Map<string, string>; legal: any; fapStageProgress: any; fapSubmit: any; fapStage: FapStage; paSubmit?: any; paStage?: FapStage},
+  c: {cfg: WorkflowConfig; progress: any[]; raw: any; approval: any; docMappings: Map<string, any>; legal: any; fapStageProgress: any; fapSubmit: any; fapStage: FapStage; paSubmit?: any; paStage?: FapStage},
 ) {
   return withoutFileNotApproved(
     fileApprovals(lockDocuments(documents, {...c, rounds: c.approval.current}), {cfg: c.cfg, approval: c.approval, legal: c.legal}),
-  ).map(d => ({...d, status: checklistStatus(d), ...uploadRule(c.docMappings.get(String(d.documentCode || '').toUpperCase()), c.sectionNames)}));
+  ).map(d => ({...d, status: checklistStatus(d), ...uploadRule(c.docMappings.get(String(d.documentCode || '').toUpperCase()))}));
 }

@@ -9,6 +9,8 @@ let rulesCache: MandatoryRule[] = [];
 /** The workflow whose rules the screens use: the one of the open application, else the active workflow. */
 let rulesWorkflowId: string | undefined;
 let inFlight: Promise<MandatoryRule[]> | null = null;
+/** The rules of rulesWorkflowId were read once: a screen that mounts again uses them, no new request (QA BUG-24). */
+let loaded = false;
 
 export function setMandatoryRules(data: MandatoryRule[]) {
   rulesCache = data || [];
@@ -20,6 +22,7 @@ export function selectMandatoryWorkflow(workflowId?: string) {
   if (workflowId === rulesWorkflowId) return;
   rulesWorkflowId = workflowId;
   inFlight = null;
+  loaded = false;
   setMandatoryRules([]);
   void fetchMandatoryRules();
 }
@@ -38,7 +41,10 @@ export function fetchMandatoryRules(): Promise<MandatoryRule[]> {
     .then((data: any) => {
       inFlight = null;
       // an answer for a workflow that is no longer the selected one is dropped
-      if (Array.isArray(data) && wanted === rulesWorkflowId) setMandatoryRules(data);
+      if (Array.isArray(data) && wanted === rulesWorkflowId) {
+        loaded = true;
+        setMandatoryRules(data);
+      }
       return rulesCache;
     })
     .catch(() => {
@@ -52,7 +58,8 @@ export function useMandatoryRules(): MandatoryRule[] {
   const [rules, setRules] = useState<MandatoryRule[]>(rulesCache);
   useEffect(() => {
     let active = true;
-    void fetchMandatoryRules().then(data => active && setRules(data));
+    if (loaded) setRules(rulesCache);
+    else void fetchMandatoryRules().then(data => active && setRules(data));
     const update = () => active && setRules(rulesCache);
     window.addEventListener('mandatory-updated', update);
     return () => {

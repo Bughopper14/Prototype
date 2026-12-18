@@ -192,7 +192,9 @@ export function ApproverView() {
   const pendingDeeds = deedScopes.filter(c => !c.steps.every(s => s.status === 'APPROVED'));
   // no approval for the deeds: a deed is done once it is submitted (stored as approved, with the deed's own Submit or with the stage of the FAP form)
   const unsubmittedDeeds = deedScopes.length ? 0 : deeds.filter(d => deedApprovalStatus(d) !== 'APPROVED').length;
-  const ocrDiffCount = Number(a.fapComparison?.diffCount ?? a.ocrDiffCount ?? 0);
+  // every difference of the signed FAP, noted or not (user 2026-12-18): the comparison the server sends with the submit lock
+  const fapOcr = a.submitLock?.ocrComparison;
+  const ocrDiffCount = (fapOcr?.diffs?.length || 0) + (fapOcr?.notedDiffs?.length || 0);
 
   // Filter for Document & Deed approvals list: unapproved / waiting-approval items always appear first
   const waitingItems = stageItemScopes
@@ -433,16 +435,6 @@ export function ApproverView() {
                     <>
                       <div className="r1-before-row">
                         <span className="r1-before-left">
-                          <span className="r1-status-icon approved" style={{width: 18, height: 18, marginTop: 0}}>
-                            <Check size={11} strokeWidth={3} />
-                          </span>
-                          <span>{stageName} Form</span>
-                        </span>
-                        <span className="r1-before-right">All sections complete</span>
-                      </div>
-
-                      <div className="r1-before-row">
-                        <span className="r1-before-left">
                           {docScopes.length > 0 && approvedDocsCount === docScopes.length ? (
                             <span className="r1-status-icon approved" style={{width: 18, height: 18, marginTop: 0}}>
                               <Check size={11} strokeWidth={3} />
@@ -505,15 +497,6 @@ export function ApproverView() {
                     </>
                   ) : activeScreenOfTab === SCREEN.PRE_ANALYSIS ? (
                     <>
-                      <div className="r1-before-row">
-                        <span className="r1-before-left">
-                          <span className="r1-status-icon approved" style={{width: 18, height: 18, marginTop: 0}}>
-                            <Check size={11} strokeWidth={3} />
-                          </span>
-                          <span>Pre-analysis Form</span>
-                        </span>
-                        <span className="r1-before-right">All sections complete</span>
-                      </div>
                       <div className="r1-before-row">
                         <span className="r1-before-left">
                           {docScopes.length === 0 || approvedDocsCount === docScopes.length ? (

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {DEED_FILE_FIELD, deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
+import {DEED_FILE_FIELD, deedIdentityFileError, deedMandatoryGaps, formatDeedMandatoryError, isStakeholderFieldEmpty} from '@liugong/shared';
 import {mandatoryGaps} from '../src/modules/crm/applications/workflow/mandatory-check';
 
 describe('isStakeholderFieldEmpty', () => {
@@ -120,5 +120,28 @@ describe('QA document field', () => {
     assert.equal(missing({}), 1);
     assert.equal(missing({qaIlinkComment: 'iLink active', qaDocumentName: 'qa.pdf', qaDocumentPath: ''}), 1);
     assert.equal(missing({qaIlinkComment: 'qa.pdf', qaDocumentPath: 'crm/A-001-26-00001/PREANALYSIS_QA_A-001-26-00001_001.pdf'}), 0);
+  });
+});
+
+describe('deedIdentityFileError', () => {
+  const person = (firstName: string, extra: Record<string, unknown> = {}) => ({firstName, stakeholderType: 'INDIVIDUAL', idType: 'KTP_NPWP', ...extra});
+  it('names every person stakeholder without the file of their ID type, never a company', () => {
+    const deed = {
+      deedNumber: '12',
+      stakeholders: [
+        person('Ani', {ktpUrl: '/documents/a.jpg'}),
+        person('Budi'),
+        person('Chen', {idType: 'PASSPORT_KITAS', ktpUrl: '/documents/c.jpg'}),
+        {name: 'PT Induk', stakeholderType: 'CORPORATE'},
+      ],
+    };
+    assert.equal(
+      deedIdentityFileError(deed),
+      'Cannot request approval / submit Deed 12: the identity document file is missing for Budi (KTP), Chen (passport). Upload it in the stakeholder form and save the deed first.',
+    );
+  });
+  it('is empty when every person has the file (and for a deed without stakeholders)', () => {
+    assert.equal(deedIdentityFileError({stakeholders: [person('Ani', {ktpUrl: 'x'}), person('Chen', {idType: 'PASSPORT_KITAS', passportUrl: 'y'})]}), '');
+    assert.equal(deedIdentityFileError({stakeholders: []}), '');
   });
 });

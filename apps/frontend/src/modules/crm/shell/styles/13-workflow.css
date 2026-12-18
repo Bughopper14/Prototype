@@ -241,14 +241,14 @@
 .wf-docs-tab.is-empty { min-height: calc(100vh - 180px); align-content: stretch; }
 .wf-doc-table { display: grid; }
 .wf-doc-head,
-.wf-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px 80px 28px; gap: 10px; align-items: center; }
+.wf-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 28px; gap: 10px; align-items: center; }
 .wf-doc-head { padding: 4px 0 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #64748b; text-transform: uppercase; }
-.wf-doc-head > span:nth-child(2),
-.wf-doc-head > span:nth-child(3) { text-align: center; }
+.wf-doc-head > span:nth-child(2) { text-align: center; }
 .wf-doc-row { padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
 .wf-doc-name { display: grid; gap: 2px; min-width: 0; }
 .wf-doc-name b { font-size: 13.5px; font-weight: 500; color: #0f172a; }
 .wf-doc-name small { font-size: 12px; color: #64748b; }
+.wf-doc-name .wf-missing-text { font-size: 12px; }
 .wf-panel label.wf-switch { font-size: 13px; display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center; gap: 8px; font-weight: 700; cursor: pointer; }
 .wf-switch input { position: absolute; opacity: 0; pointer-events: none; }
 .wf-switch i { position: relative; width: 34px; height: 20px; border-radius: 999px; background: #cbd5e1; transition: background .15s; flex: none; }
@@ -849,10 +849,9 @@ svg.up { transform: rotate(180deg); }
 .wf-docs-tab.is-empty { min-height: calc(100vh - 180px); align-content: stretch; }
 .wf-doc-table { display: grid; }
 .wf-doc-head,
-.wf-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px 80px 28px; gap: 10px; align-items: center; }
+.wf-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 28px; gap: 10px; align-items: center; }
 .wf-doc-head { padding: 4px 0 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #64748b; text-transform: uppercase; }
-.wf-doc-head > span:nth-child(2),
-.wf-doc-head > span:nth-child(3) { text-align: center; }
+.wf-doc-head > span:nth-child(2) { text-align: center; }
 .wf-doc-row { padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
 .wf-doc-name { display: grid; gap: 2px; min-width: 0; }
 .wf-doc-name b { font-size: 13.5px; font-weight: 500; color: #0f172a; }

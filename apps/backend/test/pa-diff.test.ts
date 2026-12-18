@@ -92,3 +92,12 @@ test('what the screen shows of a scan: gaps inside a word closed, a lost gap bet
   assert.equal(rejoinWords('Unit LiuGong 922F', 'Unit LiuGong 922F'), 'Unit LiuGong 922F');
   assert.equal(rejoinWords('iLink GPS', ''), 'iLink GPS');
 });
+
+test('an empty unit table: its TOTAL 0 not found on the document is no difference, a filled one still is', () => {
+  const {form} = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  const nothingFound = {key: 'unitComposition-total', total: 6, matched: false, tokens: [], assigned: 0, found: '', similarity: 0, skipped: false, confidence: null};
+  const totalRow = (units: any[]) =>
+    computePaRows(paDocumentSections({...form, unitComposition: units}, names), {pieces: [nothingFound], extras: [], merged: []} as any).find(r => r.field === 'unitComposition-total');
+  assert.deepEqual([totalRow([])?.matched, totalRow([])?.statusDetail], [true, null]);
+  assert.deepEqual([totalRow([{kategoriAset: 'Excavator', brand: 'LiuGong', qty: 2}])?.matched, totalRow([{kategoriAset: 'Excavator', brand: 'LiuGong', qty: 2}])?.statusDetail], [false, 'MISSING']);
+});

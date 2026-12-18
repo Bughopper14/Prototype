@@ -1,6 +1,6 @@
 /** The side panel of one stage, in tabs: its details (name, order, department, form), the required fields, the documents and the approval. */
 export type StageTab = 'details' | 'fields' | 'documents' | 'approval';
-import {ALWAYS_REQUIRED_FIELDS, ALWAYS_REQUIRED_TIP} from '@liugong/shared';
+import {ALWAYS_REQUIRED_FIELDS, ALWAYS_REQUIRED_TIP, misplacedFormDocument} from '@liugong/shared';
 import {Lock, Search, Trash2, X} from 'lucide-react';
 import {departmentLabel} from '@/shared/lib/departments';
 import {useMemo, useState, Fragment} from 'react';
@@ -70,8 +70,14 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
   for (const d of def.documents)
     if (d.stageKey !== stage.key) usedElsewhere.set(d.documentCode, [...new Set([...(usedElsewhere.get(d.documentCode) || []), def.stages.find(s => s.key === d.stageKey)?.name ?? d.stageKey])]);
   const notHere = catalog.documents.filter(d => !docs.some(r => r.documentCode === d.code));
-  const free = notHere.filter(d => !usedElsewhere.has(d.code));
+  // A document that comes in only through a form this stage does not show cannot be added here (the save refuses it): it is shown apart too
+  const formElsewhere = (code: string) => {
+    const from = catalog.documents.find(d => d.code === code)?.from;
+    return misplacedFormDocument(from, stage.formCode) ? from!.place : null;
+  };
+  const free = notHere.filter(d => !usedElsewhere.has(d.code) && !formElsewhere(d.code));
   const taken = notHere.filter(d => usedElsewhere.has(d.code));
+  const formOnly = notHere.filter(d => !usedElsewhere.has(d.code) && formElsewhere(d.code));
   const docName = (code: string) => catalog.documents.find(d => d.code === code)?.name ?? code;
   const patchDoc = (code: string, patch: Partial<Definition['documents'][number]>) =>
     setDef({...def, documents: def.documents.map(d => (d.stageKey === stage.key && d.documentCode === code ? {...d, ...patch} : d))});
@@ -289,7 +295,6 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                 <div className="wf-doc-table">
                   <div className="wf-doc-head">
                     <span>DOCUMENT</span>
-                    <span>DEFAULT</span>
                     <span>MANDATORY</span>
                     <span />
                   </div>
@@ -297,16 +302,18 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                     const docApproval = approvalOf(def, {scope: 'DOCUMENT', stageKey: stage.key, documentCode: d.documentCode});
                     const docApprovalObj = docApproval?.approvalCode ? catalog.approvals.find(a => a.code === docApproval.approvalCode) : undefined;
                     const docSteps = docApprovalObj ? levelsOf(docApprovalObj).length : 0;
+                    const place = formElsewhere(d.documentCode);
                     return (
                       <div className="wf-doc-row" key={d.documentCode}>
                         <div className="wf-doc-name">
                           <b>{docName(d.documentCode)}</b>
                           <small>{docSteps > 0 ? `${docSteps}-step approval` : 'No approval'}</small>
+                          {place && (
+                            <span className="wf-missing-text" role="alert">
+                              Uploaded only through {place}. Move it to the stage with that form to save the workflow.
+                            </span>
+                          )}
                         </div>
-                        <label className="wf-switch" aria-label={`Default ${docName(d.documentCode)}`}>
-                          <input name={`docDefault-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isDefault} onChange={e => patchDoc(d.documentCode, {isDefault: e.target.checked})} />
-                          <i />
-                        </label>
                         <label className="wf-switch" aria-label={`Mandatory ${docName(d.documentCode)}`}>
                           <input name={`docMandatory-${d.documentCode}`} type="checkbox" disabled={locked} checked={d.isMandatory} onChange={e => patchDoc(d.documentCode, {isMandatory: e.target.checked})} />
                           <i />
@@ -340,7 +347,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
 
               {!docs.length && locked && <div className="wf-note">No document in this stage yet.</div>}
 
-              {!locked && (free.length > 0 || taken.length > 0) && (
+              {!locked && (free.length > 0 || taken.length > 0 || formOnly.length > 0) && (
                 <div className={`wf-add-doc-card ${!docs.length ? 'full' : ''}`}>
                   <div className="wf-add-doc-head">
                     <b>Add documents</b>
@@ -364,7 +371,17 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
                       <div className="wf-add-doc-taken-title">Already used by another stage</div>
                       {taken.map(d => (
                         <div key={d.code} className="wf-add-doc-taken-row" title="Remove it from that stage first to use it here">
-                          {d.name} · used in {usedElsewhere.get(d.code)!.join(', ')}
+                          {d.name}: used in {usedElsewhere.get(d.code)!.join(', ')}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {formOnly.length > 0 && (
+                    <div className="wf-add-doc-taken">
+                      <div className="wf-add-doc-taken-title">Uploaded through another stage's form</div>
+                      {formOnly.map(d => (
+                        <div key={d.code} className="wf-add-doc-taken-row" title="Add it to a stage that shows that form">
+                          {d.name}: via {formElsewhere(d.code)}
                         </div>
                       ))}
                     </div>

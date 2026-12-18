@@ -4,6 +4,7 @@ import {
   assertDeedSubmittable,
   canEditLegal,
   DEED_SECTION,
+  deedIdentityFileError,
   deedMandatoryGaps,
   formatDeedMandatoryError,
   mergeLegal,
@@ -138,6 +139,8 @@ export class LegalService {
     if (gaps.deedMissing.length || gaps.stakeholderMissing.length) {
       throw new Problem(422, formatDeedMandatoryError(deed, gaps));
     }
+    const noIdentityFile = deedIdentityFileError(deed);
+    if (noIdentityFile) throw new Problem(422, noIdentityFile);
     await this.db.transaction(conn =>
       this.legal.setApproval(conn, id, deedId, 'APPROVED', {decidedAt: new Date(), by: by(actor)}),
     );

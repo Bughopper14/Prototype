@@ -344,7 +344,8 @@ export function computePaRows(sections: DocSection[], alignment: DocumentAlignme
         continue;
       }
       if (!r.matched && !r.tokens.length) {
-        rows.push({...row, newValue: '', matched: false, similarity: 0, statusDetail: 'MISSING'});
+        if (piece.emptyOnDocumentOk) rows.push({...row, newValue: '', matched: true, similarity: 1, statusDetail: null});
+        else rows.push({...row, newValue: '', matched: false, similarity: 0, statusDetail: 'MISSING'});
         continue;
       }
       const ok = same(piece, r, ocr, labelBefore.get(piece.key) || '');

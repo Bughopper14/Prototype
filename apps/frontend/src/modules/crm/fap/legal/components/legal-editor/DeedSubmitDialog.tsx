@@ -1,10 +1,10 @@
 /**
  * What a draft deed asks before it is sent: "Ready for review" (the stakeholders meet the business rules of the deed: how many, and the share
- * total; mandatory deed/stakeholder fields are filled)
- * or blocked ("Ownership required" / "Mandatory fields required") with a direct shortcut to fix the missing details.
+ * total; mandatory deed/stakeholder fields are filled; every person stakeholder has the file of their identity document)
+ * or blocked ("Ownership required" / "Mandatory fields required" / "Identity documents required") with a direct shortcut to fix the missing details.
  * `reviewers` is who the workflow asks to approve the deed (null: the workflow has no approval for deeds, the deed is only submitted).
  */
-import {FORM_SECTION, SHARE_FIELD, type DeedMandatoryGaps} from '@liugong/shared';
+import {FORM_SECTION, SHARE_FIELD, type DeedIdentityGap, type DeedMandatoryGaps} from '@liugong/shared';
 import {useMinRows, useTotalLimits} from '@/shared/master-data';
 import {X} from 'lucide-react';
 import {createPortal} from 'react-dom';
@@ -17,6 +17,7 @@ export function DeedSubmitDialog({
   totalShare,
   reviewers,
   mandatoryGaps,
+  identityGaps = [],
   busy = false,
   onSend,
   onManage,
@@ -30,6 +31,8 @@ export function DeedSubmitDialog({
   totalShare: number;
   reviewers: string | null;
   mandatoryGaps?: DeedMandatoryGaps;
+  /** Person stakeholders without the file of their identity document: the server refuses the deed until it is uploaded. */
+  identityGaps?: DeedIdentityGap[];
   busy?: boolean;
   onSend: () => void;
   onManage: (step: 1 | 2) => void;
@@ -46,7 +49,8 @@ export function DeedSubmitDialog({
   const hasDeedGaps = deedMissing.length > 0;
   const hasStakeholderGaps = stakeholderMissing.length > 0;
   const hasMandatoryGaps = hasDeedGaps || hasStakeholderGaps;
-  const ready = ownershipOk && !hasMandatoryGaps;
+  const hasIdentityGaps = identityGaps.length > 0;
+  const ready = ownershipOk && !hasMandatoryGaps && !hasIdentityGaps;
 
   const total = `${Math.round(totalShare * 100) / 100}%`;
   const recorded = `${holders} shareholder${holders === 1 ? '' : 's'}, ${total} recorded`;
@@ -57,7 +61,7 @@ export function DeedSubmitDialog({
       : 'Submit this deed?'
     : 'This draft is not ready for approval';
 
-  const eyebrow = ready ? 'READY FOR REVIEW' : !ownershipOk ? 'OWNERSHIP REQUIRED' : 'MANDATORY FIELDS REQUIRED';
+  const eyebrow = ready ? 'READY FOR REVIEW' : !ownershipOk ? 'OWNERSHIP REQUIRED' : hasMandatoryGaps ? 'MANDATORY FIELDS REQUIRED' : 'IDENTITY DOCUMENTS REQUIRED';
   const lead = ready
     ? reviewers
       ? `Send ${deedTitle} to ${target} for review.`
@@ -66,9 +70,11 @@ export function DeedSubmitDialog({
       ? !enoughHolders
         ? `Add at least ${minHolders} ${minHolders === 1 ? 'shareholder' : 'shareholders'} before sending this deed to ${target}.`
         : `The shares on this deed must add up to ${shareTotal}% before it is sent to ${target}.`
-      : `Fill all mandatory fields on ${
-          hasDeedGaps && hasStakeholderGaps ? 'the deed details and stakeholders' : hasDeedGaps ? 'the deed details' : 'every stakeholder'
-        } before sending this deed to ${target}.`;
+      : hasMandatoryGaps
+        ? `Fill all mandatory fields on ${
+            hasDeedGaps && hasStakeholderGaps ? 'the deed details and stakeholders' : hasDeedGaps ? 'the deed details' : 'every stakeholder'
+          } before sending this deed to ${target}.`
+        : `Upload the identity document of every stakeholder before sending this deed to ${target}.`;
 
   const note = ready
     ? reviewers
@@ -80,7 +86,9 @@ export function DeedSubmitDialog({
         ? sharesOk
           ? `The deed needs at least ${minHolders} ${minHolders === 1 ? 'shareholder' : 'shareholders'}.`
           : `The total must be ${shareTotal}%.`
-        : 'You can save this deed as a draft now, or open the editor to complete the missing mandatory fields.';
+        : hasMandatoryGaps
+          ? 'You can save this deed as a draft now, or open the editor to complete the missing mandatory fields.'
+          : 'You can save this deed as a draft now, or open the editor to upload the missing identity documents.';
 
   const fixStep: 1 | 2 = !ownershipOk ? 2 : hasDeedGaps ? 1 : 2;
   const fixLabel = fixStep === 1 ? 'Fill deed details' : 'Manage stakeholders';
@@ -116,6 +124,16 @@ export function DeedSubmitDialog({
               {stakeholderMissing.map(s => (
                 <p key={s.index}>
                   <b>{s.name}:</b> {s.fields.map(f => f.label).join(', ')}
+                </p>
+              ))}
+            </div>
+          )}
+          {hasIdentityGaps && (
+            <div className="deed-modal-next-box" style={{borderColor: '#fecaca', background: '#fef2f2'}}>
+              <strong>Missing identity document files</strong>
+              {identityGaps.map(g => (
+                <p key={g.index}>
+                  <b>{g.name}:</b> {g.document}
                 </p>
               ))}
             </div>

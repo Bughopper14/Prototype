@@ -25,6 +25,7 @@ const EVENT = 'field-rules-updated';
 
 let docCache: AttachedDocumentRule[] = [];
 let docInFlight: Promise<AttachedDocumentRule[]> | null = null;
+let docLoaded = false;
 const DOC_EVENT = 'document-rules-updated';
 
 export function fetchAttachedRules(): Promise<AttachedRule[]> {
@@ -69,6 +70,7 @@ export function fetchAttachedDocumentRules(): Promise<AttachedDocumentRule[]> {
     .then((data: any) => {
       docInFlight = null;
       if (Array.isArray(data)) {
+        docLoaded = true;
         docCache = data;
         window.dispatchEvent(new Event(DOC_EVENT));
       }
@@ -94,7 +96,9 @@ export function useAttachedDocumentRules(): AttachedDocumentRule[] {
   const [rules, setRules] = useState<AttachedDocumentRule[]>(docCache);
   useEffect(() => {
     let active = true;
-    void fetchAttachedDocumentRules().then(data => active && setRules(data));
+    // read once; Master Data reads them again after a change (QA BUG-24)
+    if (docLoaded) setRules(docCache);
+    else void fetchAttachedDocumentRules().then(data => active && setRules(data));
     const update = () => active && setRules(docCache);
     window.addEventListener(DOC_EVENT, update);
     return () => {
@@ -114,7 +118,8 @@ export function useAttachedRules(): AttachedRule[] {
   const [rules, setRules] = useState<AttachedRule[]>(cache);
   useEffect(() => {
     let active = true;
-    void fetchAttachedRules().then(data => active && setRules(data));
+    if (loadedAt) setRules(cache);
+    else void fetchAttachedRules().then(data => active && setRules(data));
     const update = () => active && setRules(cache);
     window.addEventListener(EVENT, update);
     return () => {

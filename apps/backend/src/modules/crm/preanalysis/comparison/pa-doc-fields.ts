@@ -31,6 +31,8 @@ export type DocPiece = {
   ownTitle?: boolean;
   /** placed on the document (the reader needs it to find the text around it) but never compared nor listed: the signatory dates (user, 2026-12-16) */
   notCompared?: boolean;
+  /** nothing found for it on the document is no difference: the TOTAL 0 of an empty unit table (both sides empty, user 2026-12-18) */
+  emptyOnDocumentOk?: boolean;
 };
 export type DocSection = {id: string; title: string; pieces: DocPiece[]};
 export type DocNames = {projectStatus?: string; recommendation?: string; investmentOptions?: Record<string, string>};
@@ -271,7 +273,7 @@ export function paDocumentSections(form: Form, names: DocNames = {}): DocSection
     add('4', `unitComposition-${i}-qty`, `Unit ${i + 1}, qty`, 'number', str(u.qty), {group: 'unitComposition'});
   });
   // the printed table always ends with its TOTAL row, an empty table too ("TOTAL 0")
-  add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition'});
+  add('4', 'unitComposition-total', 'Unit composition, total', 'number', `TOTAL ${units.reduce((s, u) => s + (Number(u.qty) || 0), 0)}`, {group: 'unitComposition', emptyOnDocumentOk: !units.length});
   row('4', 'priorLiugongExperience', 'Prior LiuGong Experience', 'rich', plain(form.priorLiugongExperience), 'Prior LiuGong Experience');
   row('4', 'serviceAgreementFmc', 'Have Service Agreement / FMC', 'rich', plain(form.serviceAgreementFmc), 'Have Service Agreement / FMC');
 

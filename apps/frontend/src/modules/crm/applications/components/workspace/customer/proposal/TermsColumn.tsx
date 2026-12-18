@@ -3,6 +3,7 @@ import {useWorkspace} from '@/modules/crm/applications/components/workspace/Work
 import {TermsField} from '@/modules/crm/applications/components/workspace/customer/proposal/TermsField';
 import type {TermsGroupConfig} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
 import {parseMoney} from '@/modules/crm/applications/lib/financing-proposal';
+import {termsColumnHas, type FapTermsColumn} from '@liugong/shared';
 import {Calculator, Info} from 'lucide-react';
 
 export function TermsColumn({config}: {config: TermsGroupConfig}) {
@@ -18,13 +19,10 @@ export function TermsColumn({config}: {config: TermsGroupConfig}) {
     draft.proposal?.financing_value;
   const financingValue = parseMoney(rawFinancing);
 
-  // Down Payment / Security Deposit
-  const rawDp =
-    activeTerms.downPayment ||
-    activeTerms.securityDeposit ||
-    draft.proposal?.downPaymentValue ||
-    draft.proposal?.securityDeposit ||
-    0;
+  // Only a down payment lowers the principal (the method's column must have it); a security deposit is a guarantee and does not (user decision 2026-12-18)
+  const rawDp = termsColumnHas(config.group as FapTermsColumn, 'downPayment')
+    ? activeTerms.downPayment || draft.proposal?.downPaymentValue || 0
+    : 0;
   const downPayment = parseMoney(rawDp);
 
   // Interest Rate

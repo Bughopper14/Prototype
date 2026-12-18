@@ -55,6 +55,17 @@ export type DocumentMapping = {
   targetCode: string;
   inheritApproval: boolean;
   blockManualUpload: boolean;
+  /** The name of the form or section (null when the masters do not have it). */
+  targetName: string | null;
+  /** The form the target is, or the form its section is in. */
+  formCode: string | null;
+  formName: string | null;
+};
+
+/** Where a mapped document comes in, for a message: "the Pre-analysis form", "Legal of the FAP form". */
+export const uploadPlaceOf = (m: DocumentMapping) => {
+  const form = `the ${m.formName || m.formCode || m.targetCode}`;
+  return m.targetType === 'SECTION' ? `${m.targetName || m.targetCode} of ${form}` : form;
 };
 
 @Injectable()
@@ -64,8 +75,11 @@ export class DocumentsRepository {
   /** Internal document -> parent (FORM or SECTION) mapping from crm_master_mapping_documents. */
   async mappings(conn: Conn = this.db.pool): Promise<Map<string, DocumentMapping>> {
     const [rows] = await conn.execute<any[]>(
-      `SELECT document_code, target_type, target_code, inherit_approval, block_manual_upload
-       FROM ${CRM.masterMappingDocuments}`,
+      `SELECT m.document_code, m.target_type, m.target_code, m.inherit_approval, m.block_manual_upload,
+              IF(m.target_type='SECTION', s.name, f.name) AS target_name, f.code AS form_code, f.name AS form_name
+       FROM ${CRM.masterMappingDocuments} m
+       LEFT JOIN ${CRM.masterFormSections} s ON m.target_type='SECTION' AND s.code=m.target_code
+       LEFT JOIN ${CRM.masterForms} f ON f.code=IF(m.target_type='SECTION', s.form_code, m.target_code)`,
     );
     return new Map(
       rows.map(r => [
@@ -76,6 +90,9 @@ export class DocumentsRepository {
           targetCode: String(r.target_code),
           inheritApproval: Number(r.inherit_approval) === 1,
           blockManualUpload: Number(r.block_manual_upload) === 1,
+          targetName: r.target_name ?? null,
+          formCode: r.form_code ?? null,
+          formName: r.form_name ?? null,
         },
       ]),
     );

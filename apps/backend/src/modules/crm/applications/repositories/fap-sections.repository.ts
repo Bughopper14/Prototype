@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {FAP_TERMS_COLUMNS} from '@liugong/shared';
+import {FAP_TERMS_COLUMNS, resolveFinancingMethodGroup, termsColumnHas} from '@liugong/shared';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {installment} from '../../../../core/domain';
@@ -312,6 +312,11 @@ export class FapSectionsRepository {
       const values: Record<string, any> = {};
       if (input.proposal) {
         Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, input.proposal));
+        // a terms amount the chosen method has no input for (down payment of a lease, security deposit of installment financing) is not kept from an
+        // earlier method: only the down payment lowers the principal of the installment
+        const column = resolveFinancingMethodGroup(input.proposal.financingMethod);
+        if (column && !termsColumnHas(column, 'downPayment')) values.down_payment_value = null;
+        if (column && !termsColumnHas(column, 'securityDeposit')) values.security_deposit = null;
         // a down payment above the financing value is refused by a business rule of Down Payment (Master Data), not here
         const [timing] = values.payment_timing_id
           ? await conn.execute<any[]>(`SELECT timing_type FROM ${CRM.masterPaymentTimings} WHERE id=?`, [values.payment_timing_id])

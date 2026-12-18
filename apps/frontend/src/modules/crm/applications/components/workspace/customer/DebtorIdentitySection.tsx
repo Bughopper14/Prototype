@@ -73,19 +73,20 @@ export function DebtorIdentitySection() {
     const hasLegalAmendment = legalDeeds.some((d: any) => d.type === 'amendment');
     const estDate = String(c.establishmentDate || '').slice(0, 10);
     const exp = calculateAgeYearsMonths(estDate);
-    setDraft((prev: any) => ({
-      ...prev,
-      customer: c,
-      // If no establishment deed in legal yet, use the registered one as latest
-      ...(!hasLegalAmendment && !hasLegalEstablishment
-        ? {
-            latestDeedNo: c.establishmentActNo || prev.latestDeedNo || '',
-            latestDeedDate: estDate || prev.latestDeedDate || '',
-          }
-        : {}),
-      // Experience always calculated from establishmentDate
-      ...(estDate ? {experienceYears: exp.years, experienceMonths: exp.months} : {}),
-    }));
+    setDraft((prev: any) => {
+      // No deed in Legal yet: the latest deed copies the establishment deed while it is empty or still that copy; one typed in Section 03 stays (user decision 2026-12-18)
+      const copies = (latest: unknown, establishment: unknown) => !String(latest || '') || String(latest) === String(establishment || '');
+      const prevEstDate = String(prev.customer?.establishmentDate || '').slice(0, 10);
+      const follow = !hasLegalAmendment && !hasLegalEstablishment;
+      return {
+        ...prev,
+        customer: c,
+        ...(follow && copies(prev.latestDeedNo, prev.customer?.establishmentActNo) ? {latestDeedNo: c.establishmentActNo || ''} : {}),
+        ...(follow && copies(String(prev.latestDeedDate || '').slice(0, 10), prevEstDate) ? {latestDeedDate: estDate} : {}),
+        // Experience always calculated from establishmentDate
+        ...(estDate ? {experienceYears: exp.years, experienceMonths: exp.months} : {}),
+      };
+    });
   };
   const chooseCustomer = (c: any) => {
     setCustomerId(c.id);

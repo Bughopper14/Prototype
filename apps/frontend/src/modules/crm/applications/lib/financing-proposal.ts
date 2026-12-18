@@ -6,7 +6,7 @@
  */
 import {defaultFiscalYears, newFiscalYearRow} from '@/modules/crm/applications/lib/financial-statements';
 import {normalizePaymentMethod} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
-import {blank, extractStreetAddress, FAP_TERMS_COLUMNS, projectFields} from '@liugong/shared';
+import {blank, extractStreetAddress, FAP_TERMS_COLUMNS, projectFields, termsColumnHas} from '@liugong/shared';
 
 /** Reads a number typed the Indonesian way ("1.500.000.000", "11,5", "11.5% Flat", "36 Bulan"). */
 export function parseMoney(val: any): number {
@@ -68,13 +68,16 @@ export function mergedProposal(draft: any) {
     v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '-' ? null : parseMoney(v);
   const pick = (formValue: any, fallback: any) =>
     formValue !== undefined ? optMoney(formValue) : fallback ? optMoney(fallback) : null;
+  // a terms field the chosen method has no input for (down payment of a lease, security deposit of installment financing) is not kept from an earlier method
+  const own = (key: string, formValue: any, fallback: any) =>
+    column && !termsColumnHas(column, key) ? null : pick(formValue, fallback);
   return {
     ...(draft.proposal || {}),
     financingMethod: method,
     currency: fp.facilityProposed?.currencyChoice || terms.currency || draft.proposal?.currency || '',
     financingValue: pick(fp.facilityProposed?.financingValue, draft.proposal?.financingValue),
-    downPaymentValue: pick(terms.downPayment, draft.proposal?.downPaymentValue),
-    securityDeposit: pick(terms.securityDeposit, draft.proposal?.securityDeposit),
+    downPaymentValue: own('downPayment', terms.downPayment, draft.proposal?.downPaymentValue),
+    securityDeposit: own('securityDeposit', terms.securityDeposit, draft.proposal?.securityDeposit),
     interestRate: pick(terms.interestRate, draft.proposal?.interestRate),
     tenorMonths: pick(terms.tenor, draft.proposal?.tenorMonths),
     paymentMethod: normalizePaymentMethod(

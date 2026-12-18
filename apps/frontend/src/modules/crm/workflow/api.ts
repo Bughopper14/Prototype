@@ -60,8 +60,15 @@ export type Catalog = {
   /** isApproval = the place may have an approval (the flag in the masters: the registry). */
   forms: {code: string; name: string; isApproval: boolean}[];
   sections: {formCode: string; code: string; name: string; isApproval: boolean; isRepeating: boolean}[];
-  /** `from`: the form or form section the document is part of; with inheritApproval it follows that approval unless it gets its own. */
-  documents: {code: string; name: string; from?: {targetType: 'FORM' | 'SECTION'; targetCode: string; inheritApproval: boolean} | null}[];
+  /**
+   * `from`: the form or form section the document is part of; with inheritApproval it follows that approval unless it gets its own. With
+   * blockManualUpload it comes in only through that form (`place`: where, for a message), so only a stage showing `formCode` may have it.
+   */
+  documents: {
+    code: string;
+    name: string;
+    from?: {targetType: 'FORM' | 'SECTION'; targetCode: string; inheritApproval: boolean; blockManualUpload: boolean; formCode: string | null; place: string} | null;
+  }[];
   departments: {code: string; name: string}[];
   approvals: MasterApproval[];
 };

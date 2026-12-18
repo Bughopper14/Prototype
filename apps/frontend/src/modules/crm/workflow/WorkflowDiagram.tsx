@@ -262,7 +262,6 @@ function StageDetail({
                 <li key={d.documentCode}>
                   {docName(d.documentCode)}
                   <em className={d.isMandatory ? 'must' : ''}>{d.isMandatory ? 'Required' : 'Optional'}</em>
-                  {!d.isDefault && <em>Added</em>}
                 </li>
               ))}
             </ul>

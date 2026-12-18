@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
-import {approverLabel, approverList, businessToday, DEED_SECTION, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPANY_NAME_FIELD, validateDateInputs, validateStakeholderCapitals, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
+import {approverLabel, approverList, businessToday, DEED_SECTION, deedIdentityFileError, deedMandatoryGaps, deedNoLabel, formatCompanyName, formatDeedMandatoryError, screenOfForm, COMPANY_NAME_FIELD, validateDateInputs, validateStakeholderCapitals, validateNumberInputs, COMPARISON_SECTION, COMPARISON_PROFILES, comparisonProfileOfDocument, comparisonProfileOfSection, type ComparisonProfile} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
@@ -845,7 +845,7 @@ export class ApplicationsService {
       paComparisonLocked,
       paComparisonReviewLocked,
       // what was submitted is locked: each file says whether it can still be removed, the document whether its file can be replaced
-      documentChecks: checklistView(documentsWithApproval, {cfg, progress, raw, approval, docMappings, sectionNames, legal, fapStageProgress, fapSubmit, fapStage, paSubmit, paStage}),
+      documentChecks: checklistView(documentsWithApproval, {cfg, progress, raw, approval, docMappings, legal, fapStageProgress, fapSubmit, fapStage, paSubmit, paStage}),
       // Every stage with where it stands and whether it can be submitted now (and if not, why).
       stageProgress: cfg.stages.map(st => {
         const p = progress.find((x: any) => x.stage_code === st.code);
@@ -1221,11 +1221,7 @@ export class ApplicationsService {
     }
 
     const holds = await this.documents.comparisonHolds();
-    const [inboxMappings, [inboxSections]] = await Promise.all([
-      this.documents.mappings(),
-      this.db.pool.query<any[]>(`SELECT code,name FROM ${CRM.masterFormSections}`),
-    ]);
-    const inboxSectionNames = new Map<string, string>(inboxSections.map((r: any) => [r.code, r.name]));
+    const inboxMappings = await this.documents.mappings();
     const isAppAdmin = actorHasApplicationAdminView(actor);
     const actorUserId = Number.isInteger(actor.portalUserId) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
     const actorAuthSet = new Set((actor.authorities || []).map(a => String(a || '').trim()).filter(Boolean));
@@ -1317,7 +1313,7 @@ export class ApplicationsService {
         hasOwnApproval,
         approvalProgress: held ? null : approvalProgress,
         heldByComparison: !!held,
-        ...uploadRule(inboxMappings.get(String(d.code || '').toUpperCase()), inboxSectionNames),
+        ...uploadRule(inboxMappings.get(String(d.code || '').toUpperCase())),
       });
       docsByApp.set(d.application_id, list);
     }
@@ -2230,6 +2226,8 @@ export class ApplicationsService {
       if (gaps.deedMissing.length || gaps.stakeholderMissing.length) {
         throw new Problem(422, formatDeedMandatoryError(storedDeed, gaps));
       }
+      const noIdentityFile = deedIdentityFileError(storedDeed);
+      if (noIdentityFile) throw new Problem(422, noIdentityFile);
     }
   }
 

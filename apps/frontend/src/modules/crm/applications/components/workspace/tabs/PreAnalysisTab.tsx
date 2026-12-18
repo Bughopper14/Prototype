@@ -19,6 +19,7 @@ export function PreAnalysisTab() {
     assignedPreAnalysisNo,
     onChange,
     refreshDocuments,
+    retryStageChecks,
   } = useWorkspace();
   return (
     <>
@@ -38,6 +39,8 @@ export function PreAnalysisTab() {
           // the server records what the save changed (Activity tab); the activity lists only read it again
           onSaved={() => {
             window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
+            // the stored form changes what the stage still misses: the Submit tab count reads it again (QA BUG-09)
+            retryStageChecks();
             // the QA file of the form is also a row of the document checklist: read the checklist again so the tab shows it at once
             if (a?.id) api(`/applications/${a.id}`).then(fresh => fresh?.documentChecks && refreshDocuments(fresh)).catch(() => undefined);
           }}

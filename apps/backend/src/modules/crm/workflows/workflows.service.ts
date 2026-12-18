@@ -2,12 +2,12 @@ import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
 import {CrmDatabase} from '../../../core/db/crm-database';
-import {ALWAYS_REQUIRED_FIELDS, OTHER_DOCUMENT_CODE} from '@liugong/shared';
+import {ALWAYS_REQUIRED_FIELDS, misplacedFormDocument, OTHER_DOCUMENT_CODE} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {Problem, ensure} from '../../../core/domain';
 import {WorkflowFreezeRepository} from './workflow-freeze.repository';
 import {diffVersions, summarize, type VersionContent} from './workflow-diff';
-import {DocumentsRepository} from '../documents/documents.repository';
+import {DocumentsRepository, uploadPlaceOf} from '../documents/documents.repository';
 import {UsersApproversLookup} from './users-approvers.lookup';
 import {
   activationIssues,
@@ -129,7 +129,9 @@ export class WorkflowsService {
         return {
           code: d.code,
           name: d.name,
-          from: m ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval} : null,
+          from: m
+            ? {targetType: m.targetType, targetCode: m.targetCode, inheritApproval: m.inheritApproval, blockManualUpload: m.blockManualUpload, formCode: m.formCode, place: uploadPlaceOf(m)}
+            : null,
         };
       }),
       departments: await this.departments(),
@@ -275,7 +277,7 @@ export class WorkflowsService {
   /** The definition as it may be stored: the shape, the references and everything it points at in the masters. */
   private async checked(raw: unknown): Promise<WorkflowDefinition> {
     const def = parseOrProblem(definitionSchema, raw);
-    const issues = referenceIssues(def, await this.documentCodes()).filter(i => i.level === 'error');
+    const issues = [...referenceIssues(def, await this.documentCodes()).filter(i => i.level === 'error'), ...(await this.placementIssues(def))];
     const departments = new Set((await this.departments()).map(d => d.code));
     for (const s of def.stages)
       if (s.departmentCode && !departments.has(s.departmentCode))
@@ -425,8 +427,27 @@ export class WorkflowsService {
   }
 
   private async issuesOf(definition: WorkflowDefinition): Promise<{ok: boolean; issues: Issue[]}> {
-    const issues = [...referenceIssues(definition, await this.documentCodes()), ...activationIssues(definition)];
+    const issues = [...referenceIssues(definition, await this.documentCodes()), ...(await this.placementIssues(definition)), ...activationIssues(definition)];
     return {ok: !issues.some(i => i.level === 'error'), issues};
+  }
+
+  /**
+   * A document that comes in only through its form (crm_master_mapping_documents.block_manual_upload) must be in a stage that shows that form: in any
+   * other stage nobody can give it a file, and a change on the form would reach a stage that is already submitted.
+   */
+  private async placementIssues(def: WorkflowDefinition): Promise<Issue[]> {
+    const mappings = await this.documents.mappings();
+    const issues: Issue[] = [];
+    for (const d of def.documents) {
+      const m = mappings.get(d.documentCode.toUpperCase());
+      const stage = def.stages.find(s => s.key === d.stageKey);
+      if (!m || !stage || !misplacedFormDocument(m, stage.formCode)) continue;
+      issues.push({
+        level: 'error',
+        message: `The document "${d.documentCode}" comes in only through ${uploadPlaceOf(m)}, so it must be in a stage that shows that form, not in "${stage.name}".`,
+      });
+    }
+    return issues;
   }
 
   /** The workflow becomes the one new applications start in (the newest freeze of it); the one that was active is switched off. */

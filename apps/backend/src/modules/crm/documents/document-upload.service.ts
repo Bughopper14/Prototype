@@ -17,7 +17,7 @@ import {OcrWorkerService, toOcrProblem} from '../ocr/ocr-worker.service';
 import {validateUploadedDocumentFile} from './document-file-validation';
 import {hashPdfPassword, pdfPasswordOf, pdfPasswordWrong} from './pdf-password';
 import {allowedUploadTypes} from './upload-file-types';
-import {DocumentsRepository, FAP_DOCUMENT_CODE} from './documents.repository';
+import {DocumentsRepository, FAP_DOCUMENT_CODE, uploadPlaceOf} from './documents.repository';
 import {SignedDocumentFreeze} from './signed-document-freeze';
 
 export type UploadScreen = 'CHECKLIST' | 'COMPARISON' | 'PA_COMPARISON' | 'LEGAL';
@@ -118,13 +118,14 @@ export class DocumentUploadService {
     else if (screen === 'PA_COMPARISON') ensure(checklistCode === PA_DOCUMENT, 'Only the Pre-analysis document can be uploaded here.', 422);
     else if (screen === 'LEGAL') ensure(checklistCode === DEED_DOCUMENT, 'Only deed documents can be uploaded here.', 422);
     else if (mappings.get(checklistCode)?.blockManualUpload || mappings.get(subType)?.blockManualUpload) {
+      const via = mappings.get(checklistCode)?.blockManualUpload ? mappings.get(checklistCode)! : mappings.get(subType)!;
       throw new Problem(
         422,
         checklistCode === FAP_DOCUMENT_CODE
           ? 'The FAP document can only be uploaded through Document Comparison.'
           : checklistCode === PA_DOCUMENT
             ? 'The Pre-analysis document can only be uploaded through Document Comparison.'
-            : 'This document cannot be uploaded manually in the Document Checklist. Upload it through its form (Customer / Legal / Stakeholders).',
+            : `This document cannot be uploaded manually in the Document Checklist. Upload it through ${uploadPlaceOf(via)}.`,
       );
     }
 

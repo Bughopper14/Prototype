@@ -351,15 +351,42 @@ export function deedMandatoryGaps(
         missing.push({key: f.key, label: options.stakeholderLabels?.[f.key] || f.label});
       }
     }
-    if (missing.length) {
-      const displayName =
-        [s?.firstName, s?.middleName, s?.lastName].map(x => String(x || '').trim()).filter(Boolean).join(' ') ||
-        String(s?.name || '').trim() ||
-        `Stakeholder ${i + 1}`;
-      stakeholderMissing.push({index: i, name: displayName, fields: missing});
-    }
+    if (missing.length) stakeholderMissing.push({index: i, name: stakeholderDisplayName(s, i), fields: missing});
   }
   return {deedMissing, stakeholderMissing};
+}
+
+function stakeholderDisplayName(s: any, index: number): string {
+  return (
+    [s?.firstName, s?.middleName, s?.lastName].map(x => String(x || '').trim()).filter(Boolean).join(' ') ||
+    String(s?.name || '').trim() ||
+    `Stakeholder ${index + 1}`
+  );
+}
+
+/**
+ * The refusal of a deed whose person stakeholders lack the file of their identity document (KTP, or the passport for ID type Passport / KITAS), '' when
+ * none does. A company stakeholder has no such document. An approved deed is locked, so the file must be there before the deed is sent (user decision
+ * 2026-12-18). Reads `ktpUrl` / `passportUrl`, the newest file of each kind the legal read gives every stakeholder.
+ */
+export function deedIdentityFileError(deed: any): string {
+  const missing = deedIdentityFileGaps(deed);
+  if (!missing.length) return '';
+  const no = String(deed?.deedNumber || '').trim();
+  return `Cannot request approval / submit${no ? ` Deed ${no}` : ' this deed'}: the identity document file is missing for ${missing.map(g => `${g.name} (${g.document})`).join(', ')}. Upload it in the stakeholder form and save the deed first.`;
+}
+
+export type DeedIdentityGap = {index: number; name: string; document: 'KTP' | 'passport'};
+
+/** The person stakeholders of the deed without the file of their identity document (the list behind `deedIdentityFileError`). */
+export function deedIdentityFileGaps(deed: any): DeedIdentityGap[] {
+  const people: any[] = Array.isArray(deed?.stakeholders) ? deed.stakeholders : [];
+  return people.flatMap((s, index) => {
+    if (String(s?.stakeholderType || '').toUpperCase() === 'CORPORATE') return [];
+    const passport = String(s?.idType || '').toUpperCase() === 'PASSPORT_KITAS';
+    if (passport ? s?.passportUrl : s?.ktpUrl) return [];
+    return [{index, name: stakeholderDisplayName(s, index), document: passport ? ('passport' as const) : ('KTP' as const)}];
+  });
 }
 
 /** Formats a clear user-facing error message explaining missing mandatory deed or stakeholder fields. */

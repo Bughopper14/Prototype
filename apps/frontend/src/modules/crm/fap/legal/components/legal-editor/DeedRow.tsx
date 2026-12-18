@@ -20,7 +20,7 @@ const ruleKey = (r: MandatoryRule) => fieldKeyOfCode(r.code);
 import {api} from '@/shared/lib/api';
 import {hasAuthority} from '@/shared/lib/auth';
 import {date} from '@/shared/lib/format';
-import {DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, deedApprovalStatus, deedMandatoryGaps} from '@liugong/shared';
+import {DEED_EDIT_AUTHORITY, DEED_SECTION, FORM_SECTION, deedApprovalStatus, deedIdentityFileGaps, deedMandatoryGaps} from '@liugong/shared';
 import {MoreHorizontal, Trash2} from 'lucide-react';
 import {useState} from 'react';
 
@@ -473,6 +473,7 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
                 totalShare={totalShare}
                 reviewers={masterApproves ? getDeedApproversText(application) : null}
                 mandatoryGaps={mandatoryGaps}
+                identityGaps={deedIdentityFileGaps({...x, stakeholders: stakeholdersList})}
                 busy={submitBusy}
                 onSend={() => {
                   const {send} = submitAsk;
