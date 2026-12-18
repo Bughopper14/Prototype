@@ -401,6 +401,8 @@ export class ApplicationsService {
           rounds.length ? rounds : (templatesOfFreeze.get(r.workflow_freeze_id) ?? []).filter(t => t.scope === 'STAGE' && t.stageCode === st.code),
         );
         const groupRound = newestRound(appSteps.filter((s: AppStep) => s.scope === 'GROUP' && s.groupCode === st.groupCode));
+        const groupPending = groupRound.filter((s: AppStep) => s.status === 'PENDING');
+        const groupRejected = groupRound.some((s: AppStep) => s.status === 'REJECTED' && s.decision === 'REJECTED');
 
         const stageLatestSteps = latestAppSteps.filter((s: AppStep) => s.stageCode === st.code);
         const rejectedChildStep = stageLatestSteps.find((s: AppStep) => s.status === 'REJECTED' && s.decision === 'REJECTED');
@@ -412,7 +414,7 @@ export class ApplicationsService {
         let status: 'APPROVED' | 'WAITING_APPROVAL' | 'NEEDS_CHANGES' | 'IN_PROGRESS' | 'NOT_STARTED' = 'NOT_STARTED';
         // the stored state of the stage decides; also surface NEEDS_CHANGES if any document/section under the stage is currently rejected
         if (p?.completed_at || p?.approval_status === 'APPROVED') {
-          status = 'APPROVED';
+          status = groupPending.length > 0 && !groupRejected ? 'WAITING_APPROVAL' : 'APPROVED';
         } else if ((p?.approval_status === 'REJECTED' && !p?.submitted_at) || hasRejectedChild) {
           status = 'NEEDS_CHANGES';
         } else if (p?.submitted_at) {
@@ -572,6 +574,10 @@ export class ApplicationsService {
           if (open.length) {
             const at = levels.findIndex(l => l.sortOrder === open[0].sortOrder) + 1;
             waiting = `Waiting on ${approverList(open)}, level ${at} of ${levels.length}`;
+          } else if (groupPending.length) {
+            const gLevels = approvalLevels(groupRound);
+            const at = gLevels.findIndex(l => l.sortOrder === groupPending[0].sortOrder) + 1;
+            waiting = `Waiting on ${approverList(groupPending)}, level ${at} of ${gLevels.length}`;
           }
         }
 

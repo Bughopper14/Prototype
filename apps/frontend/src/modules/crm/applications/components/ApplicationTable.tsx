@@ -78,7 +78,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   });
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [stagePopoverOpen, setStagePopoverOpen] = useState(false);
-  const [tempStage, setTempStage] = useState<string>('Pre-analysis');
+  const [tempStage, setTempStage] = useState<string>('');
   const [tempStatuses, setTempStatuses] = useState<Set<string>>(new Set());
   const stagePopoverRef = useRef<HTMLDivElement>(null);
   const stagePanelRef = useRef<HTMLDivElement>(null);
@@ -235,24 +235,19 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     return available.length > 0 ? available : STAGE_OPTIONS.filter(st => st.key !== 'ICLF');
   }, [rows]);
 
-  const defaultStageKey = useMemo(() => {
-    if (visibleStageOptions.some(s => s.key === 'Pre-analysis')) return 'Pre-analysis';
-    return visibleStageOptions[0]?.key || 'FAP';
-  }, [visibleStageOptions]);
-
   useEffect(() => {
     if (selectedStage && rows.length > 0 && !visibleStageOptions.some(st => st.key === selectedStage)) {
       setSelectedStage(null);
       setSelectedStatuses([]);
     }
-    if (!visibleStageOptions.some(st => st.key === tempStage)) {
-      setTempStage(defaultStageKey);
+    if (tempStage && !visibleStageOptions.some(st => st.key === tempStage)) {
+      setTempStage('');
     }
-  }, [rows.length, visibleStageOptions, selectedStage, tempStage, defaultStageKey]);
+  }, [rows.length, visibleStageOptions, selectedStage, tempStage]);
 
   // Stage & Status Filter handlers
   const openStagePopover = () => {
-    setTempStage(selectedStage && visibleStageOptions.some(st => st.key === selectedStage) ? selectedStage : defaultStageKey);
+    setTempStage(selectedStage && visibleStageOptions.some(st => st.key === selectedStage) ? selectedStage : '');
     setTempStatuses(new Set(selectedStatuses));
     setStagePopoverOpen(prev => !prev);
   };
@@ -271,8 +266,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
       if (next.has(key)) next.delete(key);
       else next.add(key);
 
-      const stage = tempStage || selectedStage || defaultStageKey;
-      if (next.size === 0) {
+      const stage = tempStage || selectedStage || '';
+      if (next.size === 0 || !stage) {
         setSelectedStage(null);
         setSelectedStatuses([]);
       } else {
@@ -293,8 +288,8 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     }
     setTempStatuses(next);
 
-    const stage = tempStage || selectedStage || defaultStageKey;
-    if (next.size === 0) {
+    const stage = tempStage || selectedStage || '';
+    if (next.size === 0 || !stage) {
       setSelectedStage(null);
       setSelectedStatuses([]);
     } else {
@@ -304,14 +299,15 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
   };
 
   const handleClearStageFilter = () => {
+    setTempStage('');
     setTempStatuses(new Set());
     setSelectedStage(null);
     setSelectedStatuses([]);
   };
 
   const handleApplyStageFilter = () => {
-    if (tempStatuses.size === 0) return;
-    setSelectedStage(tempStage || defaultStageKey);
+    if (!tempStage || tempStatuses.size === 0) return;
+    setSelectedStage(tempStage);
     setSelectedStatuses(Array.from(tempStatuses));
     setStagePopoverOpen(false);
   };
@@ -783,9 +779,13 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   </div>
                 </div>
 
-                {tempStatuses.size === 0 && (
+                {(!tempStage || tempStatuses.size === 0) && (
                   <div className="app-stage-count" style={{padding: '0 12px 6px', color: '#b45309'}}>
-                    Tick at least one status
+                    {!tempStage && tempStatuses.size === 0
+                      ? 'Select a stage and at least one status'
+                      : !tempStage
+                        ? 'Select a stage'
+                        : 'Tick at least one status'}
                   </div>
                 )}
                 {/* Footer */}
@@ -807,7 +807,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                       type="button"
                       className="app-stage-apply-btn"
                       onClick={handleApplyStageFilter}
-                      disabled={tempStatuses.size === 0}
+                      disabled={!tempStage || tempStatuses.size === 0}
                     >
                       Apply
                     </button>
