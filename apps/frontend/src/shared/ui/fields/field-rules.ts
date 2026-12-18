@@ -72,22 +72,43 @@ export function applyFieldValue({
     next.ageYears = years;
     next.ageMonths = months;
   }
-  if (f.key === 'companyFullAddress' && sanitized) {
-    const parsed = parseAllAddressFields(sanitized, master);
-    if (parsed.alamat && fields.some(x => x.key === 'companyAddress')) {
-      next.companyAddress = parsed.alamat;
-    }
-    if (parsed.rt && fields.some(x => x.key === 'rt')) next.rt = parsed.rt;
-    if (parsed.rw && fields.some(x => x.key === 'rw')) next.rw = parsed.rw;
-    if (parsed.province && fields.some(x => x.key === 'province')) next.province = parsed.province;
-    if (parsed.city && fields.some(x => x.key === 'city')) next.city = parsed.city;
-    if (parsed.district && fields.some(x => x.key === 'district')) next.district = parsed.district;
-    if (parsed.village && fields.some(x => x.key === 'village')) next.village = parsed.village;
-    if (parsed.postalCode && fields.some(x => x.key === 'postalCode')) next.postalCode = parsed.postalCode;
-    next = resolveWilayahUpwards(next, master);
-  }
   if (masterLinked && ['district', 'village', 'postalCode'].includes(f.key)) {
     next = resolveWilayahUpwards(next, master);
   }
   return next;
+}
+
+/** The parts of the address guessed from the Full Address. */
+const ADDRESS_GUESS_KEYS = ['companyAddress', 'rt', 'rw', 'province', 'city', 'district', 'village', 'postalCode'];
+
+/**
+ * The record with the address parts guessed from its Full Address (run once typing pauses or the field is left, QA BUG-03). A part this guess
+ * does not find is cleared while it still holds what the previous guess put there (`previous`); a part the user picked by hand stays.
+ * `guessed` is what this guess put in the record, to pass as `previous` next time.
+ */
+export function applyAddressGuess({
+  fields,
+  value,
+  master,
+  previous = {},
+}: {
+  fields: Field[];
+  value: any;
+  master: ReturnType<typeof useMasterData>;
+  previous?: Record<string, string>;
+}): {next: any; guessed: Record<string, string>} {
+  const full = String(value?.companyFullAddress ?? '').trim();
+  if (!full) return {next: value, guessed: {}};
+  const parsed = parseAllAddressFields(full, master);
+  const found: Record<string, string | undefined> = {...parsed, companyAddress: parsed.alamat};
+  const keys = ADDRESS_GUESS_KEYS.filter(k => fields.some(x => x.key === k));
+  const filled = {...value};
+  for (const k of keys) {
+    if (found[k]) filled[k] = found[k];
+    else if (previous[k] && String(value?.[k] ?? '') === previous[k]) filled[k] = '';
+  }
+  const next = resolveWilayahUpwards(filled, master);
+  const guessed: Record<string, string> = {};
+  for (const k of keys) if (next[k] && (found[k] || String(next[k]) !== String(filled[k] ?? ''))) guessed[k] = String(next[k]);
+  return {next, guessed};
 }

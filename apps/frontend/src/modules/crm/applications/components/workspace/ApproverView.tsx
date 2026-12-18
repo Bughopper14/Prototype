@@ -69,7 +69,7 @@ export function ApproverView() {
   const openView = useOpenView();
   const [inspectModal, setInspectModal] = useState<{row: ChecklistRow; fileId?: string | null} | null>(null);
   const [drawerScope, setDrawerScope] = useState<Shown | null>(null);
-  const [filterMode, setFilterMode] = useState<'all' | 'waiting' | 'approved'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'waiting' | 'approved' | 'rejected'>('all');
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
 
@@ -197,16 +197,22 @@ export function ApproverView() {
   const ocrDiffCount = (fapOcr?.diffs?.length || 0) + (fapOcr?.notedDiffs?.length || 0);
 
   // Filter for Document & Deed approvals list: unapproved / waiting-approval items always appear first
+  const isApprovedScope = (c: Shown) => c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED');
+  // rejected and not sent again yet: the pill and the item's own "Rejected" status use this one test (QA BUG-31)
+  const isRejectedScope = (c: Shown) => !c.earlier && !isApprovedScope(c) && c.steps.some(s => s.reopened || shownStatus(s) === 'REJECTED');
   const waitingItems = stageItemScopes
-    .filter(c => !(c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED')))
+    .filter(c => !isApprovedScope(c) && !isRejectedScope(c))
     .sort((x, y) => Number(y.steps.some(s => s.status === 'PENDING')) - Number(x.steps.some(s => s.status === 'PENDING')));
-  const approvedItems = stageItemScopes.filter(c => c.steps.length > 0 && c.steps.every(s => s.status === 'APPROVED'));
+  const rejectedItems = stageItemScopes.filter(isRejectedScope);
+  const approvedItems = stageItemScopes.filter(isApprovedScope);
   const displayedItems =
     filterMode === 'waiting'
       ? waitingItems
       : filterMode === 'approved'
         ? approvedItems
-        : [...waitingItems, ...approvedItems];
+        : filterMode === 'rejected'
+          ? rejectedItems
+          : [...waitingItems, ...rejectedItems, ...approvedItems];
 
   // Build grouped Approval History per approved subject + Round numbers
   const scopeSubjectKey = (sc: Scope) =>
@@ -603,6 +609,9 @@ export function ApproverView() {
             <button type="button" className={filterMode === 'approved' ? 'active' : ''} onClick={() => setFilterMode('approved')}>
               Approved {approvedItems.length}
             </button>
+            <button type="button" className={filterMode === 'rejected' ? 'active' : ''} onClick={() => setFilterMode('rejected')}>
+              Rejected {rejectedItems.length}
+            </button>
           </div>
         </div>
 
@@ -627,13 +636,11 @@ export function ApproverView() {
                 : rawTitle;
 
               const layers = layersOf(sc.steps);
-              const allApproved = sc.steps.length > 0 && sc.steps.every(s => s.status === 'APPROVED');
-              const hasReopened = sc.steps.some(s => s.reopened);
-              const hasRejected = sc.steps.some(s => shownStatus(s) === 'REJECTED');
+              const allApproved = isApprovedScope(sc);
               const pendingWho = [...new Set(sc.steps.filter(s => s.status === 'PENDING').map(whoOf))];
               const myItemStep = sc.steps.find(s => s.canAct);
 
-              const needsChanges = !sc.earlier && !allApproved && (hasRejected || hasReopened);
+              const needsChanges = isRejectedScope(sc);
               const nextItemRound = (sc.roundNo || 1) + 1;
               const statusTone = sc.earlier ? 'blue' : allApproved ? 'green' : needsChanges ? 'red' : pendingWho.length > 0 ? 'amber' : 'gray';
               const statusTitle = sc.earlier ? 'Ready to submit' : allApproved ? 'Approved' : needsChanges ? 'Rejected' : isMyTurn(myItemStep) ? 'Waiting on you' : 'In approval';

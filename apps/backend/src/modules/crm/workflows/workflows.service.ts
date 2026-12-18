@@ -444,7 +444,7 @@ export class WorkflowsService {
       if (!m || !stage || !misplacedFormDocument(m, stage.formCode)) continue;
       issues.push({
         level: 'error',
-        message: `The document "${d.documentCode}" comes in only through ${uploadPlaceOf(m)}, so it must be in a stage that shows that form, not in "${stage.name}".`,
+        message: `"${d.documentCode}" is uploaded only through ${uploadPlaceOf(m)}. Move it from "${stage.name}" to the stage with that form.`,
       });
     }
     return issues;

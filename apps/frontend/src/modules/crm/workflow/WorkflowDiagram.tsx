@@ -6,7 +6,7 @@
 import {ArrowDown, ArrowRight, Building2, FileText, Flag, ListChecks, Play, ShieldCheck, Zap} from 'lucide-react';
 import {Fragment, useMemo, useState} from 'react';
 import type {Catalog, Definition, Group, Stage} from './api';
-import {sortStages, stepsOf} from './definition-ops';
+import {requiredFieldsOf, sortStages, stepsOf} from './definition-ops';
 import {GROUP_COLORS} from './palette';
 
 type Tier = Stage[];
@@ -137,7 +137,7 @@ function GroupBox({group, color, def, catalog, deptName, picked, onPick}: {group
             )}
             <div className="wf-dg-stages">
               {tier.map(s => {
-                const mandatory = def.fields.filter(f => f.stageKey === s.key && f.mandatory).length;
+                const mandatory = requiredFieldsOf(def, s, catalog?.formFields).length;
                 const docs = def.documents.filter(d => d.stageKey === s.key).length;
                 const approvals = def.approvals.filter(a => a.scope !== 'GROUP' && a.stageKey === s.key).length;
                 const dept = deptName(s.departmentCode);
@@ -188,7 +188,7 @@ function StageDetail({
   deptName: string | null;
   onOpenStage?: (stageKey: string) => void;
 }) {
-  const fields = def.fields.filter(f => f.stageKey === stage.key && f.mandatory);
+  const fields = requiredFieldsOf(def, stage, catalog?.formFields);
   const docs = def.documents.filter(d => d.stageKey === stage.key);
   const form = catalog?.forms.find(f => f.code === stage.formCode)?.name;
   const labelOf = (f: Definition['fields'][number]) => catalog?.formFields.find(x => x.formCode === f.formCode && x.section === f.section && x.code === f.code)?.label || f.code;

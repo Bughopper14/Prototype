@@ -5,6 +5,7 @@ import {Lock, Search, Trash2, X} from 'lucide-react';
 import {departmentLabel} from '@/shared/lib/departments';
 import {useMemo, useState, Fragment} from 'react';
 import type {Catalog, Definition, Stage} from '../api';
+import {requiredFieldsOf} from '../definition-ops';
 import {ApprovalList, approvalOf, levelsOf} from './ApprovalList';
 
 type Props = {
@@ -63,7 +64,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
     setDef({...def, fields});
   }
 
-  const requiredCount = def.fields.filter(f => f.stageKey === stage.key && f.mandatory).length;
+  const requiredCount = requiredFieldsOf(def, stage, catalog.formFields).length;
   const docs = def.documents.filter(d => d.stageKey === stage.key);
   // A document belongs to one stage of a workflow (the checklist of an application is one list): one already used by another stage is shown apart, greyed, with where it is used.
   const usedElsewhere = new Map<string, string[]>();

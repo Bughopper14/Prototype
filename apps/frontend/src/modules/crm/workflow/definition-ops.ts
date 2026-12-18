@@ -1,4 +1,5 @@
-import type {Definition, Group, Stage} from './api';
+import {ALWAYS_REQUIRED_FIELDS} from '@liugong/shared';
+import type {CatalogField, Definition, Group, Stage} from './api';
 
 /** A temporary key for a new group or stage (the backend builds the real code from the name when it is saved). */
 export const tempKey = (prefix: string) => `new-${prefix}-${Math.random().toString(36).slice(2, 8)}`;
@@ -136,4 +137,13 @@ export function placementOptions<T extends Ordered>(items: T[], key: string): {l
     out.push({label: `After step ${i + 1} (${names(st)})`, to: {after: others[0].key}, group: 'alone'});
   });
   return out.filter(o => place(items, key, o.to) !== null);
+}
+
+/** The required fields of a stage, with the always-required fields of its form that the server adds on save, so every count agrees before the save (QA BUG-14). */
+export function requiredFieldsOf(def: Definition, stage: Stage, formFields: CatalogField[] = []): Definition['fields'] {
+  const own = def.fields.filter(f => f.stageKey === stage.key && f.mandatory);
+  const always = formFields
+    .filter(x => x.formCode === stage.formCode && ALWAYS_REQUIRED_FIELDS.has(x.code) && !own.some(f => f.code === x.code))
+    .map(x => ({stageKey: stage.key, formCode: x.formCode, section: x.section, code: x.code, mandatory: true}));
+  return [...own, ...always];
 }

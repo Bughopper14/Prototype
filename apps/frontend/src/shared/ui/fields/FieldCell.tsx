@@ -33,9 +33,9 @@ import {ClearableSelect} from '@/shared/ui/ClearableSelect';
 import {DateInput} from '@/shared/ui/DateInput';
 import {NumberInput} from '@/shared/ui/NumberInput';
 import {ScanLine} from 'lucide-react';
-import {useId} from 'react';
+import {useEffect, useId, useRef} from 'react';
 
-import {AGE_KEYS, applyFieldValue, TITLE_CASE_KEYS} from '@/shared/ui/fields/field-rules';
+import {AGE_KEYS, applyAddressGuess, applyFieldValue, TITLE_CASE_KEYS} from '@/shared/ui/fields/field-rules';
 
 /** The input of a text field with a "Digits only" rule: digits, at most what the column holds (the length a form takes is a rule too). */
 const digitsInput = (key: string): NumberField => ({kind: 'DIGITS', ...(textMaxLength(key) ? {maxLength: textMaxLength(key)} : {})});
@@ -129,6 +129,25 @@ export function FieldCell({
   const ruleCheck = useRuleError(businessRules, fieldValue, otherValue);
   const serverRuleErr = useSaveRuleError(code, businessRules, fieldValue, otherValue);
   const displayedRuleErr = ruleCheck.error || serverRuleErr;
+  // the address parts are guessed from the Full Address once typing pauses or the field is left, not on every key (QA BUG-03)
+  const guessesAddress = f.key === 'companyFullAddress';
+  const latest = useRef({value, onChange});
+  latest.current = {value, onChange};
+  const guessTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastGuess = useRef<Record<string, string>>({});
+  const runAddressGuess = () => {
+    guessTimer.current = null;
+    const {next, guessed} = applyAddressGuess({fields, value: latest.current.value, master, previous: lastGuess.current});
+    lastGuess.current = guessed;
+    if (next !== latest.current.value) latest.current.onChange(next);
+  };
+  const scheduleAddressGuess = (ms: number) => {
+    if (guessTimer.current) clearTimeout(guessTimer.current);
+    guessTimer.current = setTimeout(runAddressGuess, ms);
+  };
+  useEffect(() => () => {
+    if (guessTimer.current) clearTimeout(guessTimer.current);
+  }, []);
   const update = (raw: string) => {
     if (isAgeField) return;
     ruleCheck.markChanged();
@@ -136,6 +155,7 @@ export function FieldCell({
       clearSaveRuleError(code);
     }
     onChange(applyFieldValue({f, fields, value, raw, master}));
+    if (guessesAddress) scheduleAddressGuess(600);
   };
   const fieldErrors = [
     customErrors?.[f.key],
@@ -179,6 +199,8 @@ export function FieldCell({
         update(v);
       }
     }
+    // a guess still waiting runs now, after the record holds the last change
+    if (guessesAddress && guessTimer.current) scheduleAddressGuess(0);
   };
   return (
     <label

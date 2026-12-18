@@ -27,7 +27,7 @@ import {errorKindOf} from '@/shared/lib/error-pages';
 import {workflowHref} from '@/shared/lib/routes';
 import {WorkflowHistory} from '../WorkflowHistory';
 import {workflowApi, type Catalog, type Definition, type Group, type Issue, type Stage, type WorkflowHeader} from '../api';
-import {placeGroup, placeStage, removePart, sortGroups, sortStages, stepsOf, tempKey, type Placement} from '../definition-ops';
+import {placeGroup, placeStage, removePart, requiredFieldsOf, sortGroups, sortStages, stepsOf, tempKey, type Placement} from '../definition-ops';
 import {MoveMenu} from './MoveMenu';
 import {GROUP_COLORS} from '../palette';
 import {ApprovalList} from './ApprovalList';
@@ -231,7 +231,7 @@ export function WorkflowEditor({
       stages: [...def.stages, {key: tempKey('s'), groupKey: group.key, name: `Stage ${mine.length + 1}`, departmentCode: null, order: mine.length ? Math.max(...mine.map(s => s.order)) + 1 : 1, formCode: null}],
     });
   };
-  const requiredCount = (key: string) => def.fields.filter(f => f.stageKey === key && f.mandatory).length;
+  const requiredCount = (stage: Stage) => requiredFieldsOf(def, stage, catalog.formFields).length;
   const approvalCount = (key: string) => def.approvals.filter(a => a.stageKey === key).length;
   const docCount = (key: string) => def.documents.filter(d => d.stageKey === key).length;
   const panelStage = panel ? def.stages.find(s => s.key === panel.key) : undefined;
@@ -390,8 +390,8 @@ export function WorkflowEditor({
                                 </div>
                               )}
                               <div className="wf-stage-links">
-                                <button type="button" className={requiredCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
-                                  {requiredCount(stage.key)} {requiredCount(stage.key) === 1 ? 'field' : 'fields'}
+                                <button type="button" className={requiredCount(stage) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
+                                  {requiredCount(stage)} {requiredCount(stage) === 1 ? 'field' : 'fields'}
                                 </button>
                                 <span>·</span>
                                 <button type="button" className={docCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
