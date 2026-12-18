@@ -9,7 +9,7 @@ import {saveStakeholderScans} from '@/modules/crm/fap/legal/lib/stakeholder-scan
 import {prepareStakeholderRecord, stakeholderEditorValues, stakeholderForSave} from '@/modules/crm/fap/legal/lib/stakeholder-values';
 import {findStakeholderRuleErrors, inlineStakeholderKey, type InlineStakeholderFieldKey} from '@/modules/crm/fap/legal/lib/stakeholder-validation';
 import {parseBusinessRuleErrors} from '@/shared/lib/scroll-to-error';
-import {isFieldMandatory, rulesOf, setSaveRuleErrors, useAttachedRules, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
+import {isFieldMandatory, refreshAttachedRules, rulesOf, setSaveRuleErrors, useAttachedRules, useMandatoryRules, useMasterData, useMinRows, useRowsRules, useTotalLimits} from '@/shared/master-data';
 import {SHARE_FIELD, ruleMessage, deedInApproval, legalDeedFields, deedApprovalStatus, DEED_EDIT_AUTHORITY, DEED_FILE_FIELD, DEED_SECTION, FORM_SECTION, fieldCodeOf, fieldInputError, fieldKeyOfCode, fieldRuleError, safeUUID} from '@liugong/shared';
 import {otherDeedValues} from '@/modules/crm/fap/legal/lib/other-deed-values';
 import {useEffect, useRef, useState} from 'react';
@@ -201,6 +201,7 @@ export function useLegalEditor({
 
   const handlePersistError = (msg: string, deedDraft: any) => {
     const parsedRules = parseBusinessRuleErrors(msg, attachedRules);
+    void refreshAttachedRules();
     if (parsedRules.length > 0) {
       setSaveRuleErrors(Object.fromEntries(parsedRules.map(m => [m.code, m.message])));
       const deedRules = parsedRules.filter(m => m.sectionCode === FORM_SECTION.FAP_DEEDS);
@@ -224,7 +225,9 @@ export function useLegalEditor({
         const matchedIdx = rows.findIndex((r: any) =>
           findStakeholderRuleErrors({person: r, deedType: deedDraft?.type, attachedRules}).some(v => v.code === firstRule.code),
         );
-        const personIndex = matchedIdx >= 0 ? matchedIdx : 0;
+        // the browser finds nothing wrong: the person the server names ("Budi (deed 19)")
+        const namedIdx = rows.findIndex((r: any) => (r.firstName || r.name) && firstRule.item.startsWith(`${r.firstName || r.name} (`));
+        const personIndex = Math.max(matchedIdx >= 0 ? matchedIdx : namedIdx, 0);
         const targetRow = rows[personIndex];
         if (targetRow) {
           setFormError('');

@@ -127,17 +127,12 @@ export function FieldCell({
   // a number field (field-types.ts) gets the NumberInput, which only takes what the field allows
   const numberDef = digitsOnly ? digitsInput(f.key) : numberField(f.key);
   const ruleCheck = useRuleError(businessRules, fieldValue, otherValue);
-  const saveRuleMsg = useSaveRuleError(code);
-  const serverRuleErr = saveRuleMsg
-    ? businessRules.length && !businessRules.some(r => isListOperator(r.operatorCode))
-      ? fieldRuleError(code, businessRules, fieldValue, otherValue)
-      : saveRuleMsg
-    : '';
+  const serverRuleErr = useSaveRuleError(code, businessRules, fieldValue, otherValue);
   const displayedRuleErr = ruleCheck.error || serverRuleErr;
   const update = (raw: string) => {
     if (isAgeField) return;
     ruleCheck.markChanged();
-    if (saveRuleMsg && (!businessRules.length || businessRules.some(r => isListOperator(r.operatorCode)))) {
+    if (serverRuleErr && (!businessRules.length || businessRules.some(r => isListOperator(r.operatorCode)))) {
       clearSaveRuleError(code);
     }
     onChange(applyFieldValue({f, fields, value, raw, master}));

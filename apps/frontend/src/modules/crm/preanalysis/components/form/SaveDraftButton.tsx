@@ -2,7 +2,7 @@
 import {AlertCircle, CheckCircle2, Loader2, Save} from 'lucide-react';
 import {usePreAnalysisContext} from '@/modules/crm/preanalysis/components/PreAnalysisContext';
 import {parseBusinessRuleErrors, saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
-import {setSaveRuleErrors, useAttachedRules} from '@/shared/master-data';
+import {refreshAttachedRules, setSaveRuleErrors, useAttachedRules} from '@/shared/master-data';
 import {useEffect, useLayoutEffect, useMemo, useState} from 'react';
 
 export function SaveDraftButton() {
@@ -22,9 +22,17 @@ export function SaveDraftButton() {
       setServerRulesReady(false);
       return;
     }
-    setSaveRuleErrors(Object.fromEntries(parsedRuleErrors.map(m => [m.code, m.message])));
+    setSaveRuleErrors(
+      Object.fromEntries(parsedRuleErrors.map(m => [m.code, m.message])),
+      parsedRuleErrors.filter(m => !m.item).map(m => m.code),
+    );
     setServerRulesReady(true);
   }, [saveError, parsedRuleKey]);
+
+  // a refused save: the rules may have changed since the page was opened
+  useEffect(() => {
+    if (saveError) void refreshAttachedRules();
+  }, [saveError]);
 
   // a refused save: go to the field whose message the error names (the error itself is shown next to this button)
   useEffect(() => {

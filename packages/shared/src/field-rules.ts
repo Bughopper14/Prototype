@@ -263,11 +263,12 @@ export function formatBreak(code: unknown, ruleValue: unknown, raw: string): For
   return formatPartsOf(code).find(p => parts.includes(p.code) && !passes[p.code]?.()) ?? null;
 }
 const quotedList = (list: string[]) => list.map(x => `"${x}"`).join(', ');
-/** The message of a format rule the value breaks. */
+/** The message of a format rule the value breaks, with the part it breaks: "Must be a valid website: the domain needs a dot (e.g. company.com)". */
 export function formatRuleMessage(rule: {operatorCode: string; value: string}, value: unknown): string {
   const part = formatBreak(rule.operatorCode, rule.value, String(value ?? ''));
   if (!part) return '';
-  return rule.operatorCode === 'VALID_EMAIL' ? 'Must be a valid Email' : 'Must be a valid website';
+  const what = rule.operatorCode === 'VALID_EMAIL' ? 'Email' : 'website';
+  return `Must be a valid ${what}: ${part.message}${part.list ? ` ${quotedList(readFormatValue(rule.operatorCode, rule.value).list)}` : ''}`;
 }
 /** Rules that judge each character on its own, so a character they refuse is kept out while typing: the special characters, NO_DIGIT, DIGITS_ONLY, NO_LETTER and NO_SPACE. */
 export const blocksTyping = (code: unknown) => isSpecialOperator(code) || code === 'NO_DIGIT' || code === 'DIGITS_ONLY' || code === 'NO_LETTER' || code === 'NO_SPACE';

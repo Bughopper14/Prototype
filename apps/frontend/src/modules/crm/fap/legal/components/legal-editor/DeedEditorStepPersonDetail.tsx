@@ -234,7 +234,7 @@ export function DeedEditorStepPersonDetail({
   const [saving, setSaving] = useState(false);
   /** Region names as the scan printed them (screen state only, never saved): shown as a hint under the region dropdowns. */
   const [detectedRegions, setDetectedRegions] = useState<Record<string, string>>({});
-  const [rulePrompt, setRulePrompt] = useState<{key: string; message: string; seq: number} | null>(null);
+  const [rulePrompt, setRulePrompt] = useState<{key: string; message: string; seq: number; /** The value a save was refused for. */ refused?: {value: unknown}} | null>(null);
 
   const rawIdType = String(curVal.idType || '')
     .toUpperCase()
@@ -527,6 +527,7 @@ export function DeedEditorStepPersonDetail({
       setRulePrompt(prev => ({
         key: step2FieldError.key,
         message: step2FieldError.message,
+        refused: {value: step2FieldError.value},
         seq: (prev?.seq || 0) + 1,
       }));
     }
@@ -534,6 +535,8 @@ export function DeedEditorStepPersonDetail({
 
   useEffect(() => {
     if (!rulePrompt) return;
+    // refused by the server: the message stays until the value changes, also when the browser finds nothing wrong
+    if (rulePrompt.refused && Object.is(rulePrompt.refused.value, curVal?.[rulePrompt.key])) return;
     const stillBroken = findStakeholderRuleErrors({
       person: curVal,
       deedType: editing?.type,

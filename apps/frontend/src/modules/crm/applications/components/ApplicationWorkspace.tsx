@@ -30,8 +30,8 @@ import {
   type ApplicationWorkspaceProps,
 } from '@/modules/crm/applications/hooks/useApplicationWorkspace';
 import {screenOf} from '@/modules/crm/applications/lib/workspace/stage';
-import {parseBusinessRuleErrors, saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
-import {SCREEN, setSaveRuleErrors, useAttachedRules} from '@/shared/master-data';
+import {parseBusinessRuleErrors, saveErrorHasField, scrollToSaveError} from '@/shared/lib/scroll-to-error';
+import {refreshAttachedRules, SCREEN, setSaveRuleErrors, useAttachedRules} from '@/shared/master-data';
 import {FORM_SECTION} from '@liugong/shared';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 
@@ -108,7 +108,10 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
       return;
     }
     const nextMap = Object.fromEntries(parsedRuleErrors.map(m => [m.code, m.message]));
-    setSaveRuleErrors(nextMap);
+    setSaveRuleErrors(
+      nextMap,
+      parsedRuleErrors.filter(m => !m.item).map(m => m.code),
+    );
     if (tab === 0) {
       const toOpen: Record<string, boolean> = {};
       for (const m of parsedRuleErrors) {
@@ -123,10 +126,6 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
   }, [error, parsedRuleKey, tab]);
 
   // a refused save: go to the field whose message the error names (Save sits at the bottom of a long form)
-  const [errorAtFields, setErrorAtFields] = useState(false);
-  useLayoutEffect(() => {
-    setErrorAtFields(saveErrorShownAtFields(error));
-  }, [error, serverRulesReady, state.openSections, parsedRuleKey, tab]);
   const hasClosingPendingAccordion =
     tab === 0 && parsedRuleErrors.some(m => SECTION_ACCORDION_KEY[m.sectionCode] && !state.openSections[SECTION_ACCORDION_KEY[m.sectionCode]]);
   useEffect(() => {
@@ -136,7 +135,27 @@ export function ApplicationWorkspace(props: ApplicationWorkspaceProps) {
       null,
       parsedRuleErrors.map(m => m.code),
     );
-  }, [error, errorAtFields, serverRulesReady, hasClosingPendingAccordion, parsedRuleKey, tab]);
+  }, [error, serverRulesReady, hasClosingPendingAccordion, parsedRuleKey, tab]);
+
+  // The rules may have changed since the page was opened: read them again, so the fields judge like the server. What no field can show then
+  // (someone else changed the application, no connection, a row that is not on screen) is told by the app's error notice.
+  const errorCodes = useRef<string[]>([]);
+  errorCodes.current = parsedRuleErrors.map(m => m.code);
+  useEffect(() => {
+    if (!error) return;
+    let timer = 0;
+    let live = true;
+    void refreshAttachedRules().then(() => {
+      if (!live) return;
+      timer = window.setTimeout(() => {
+        if (!saveErrorHasField(error, errorCodes.current)) notify(error, 'error');
+      }, 300);
+    });
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [error, notify]);
   return (
     <WorkspaceContext.Provider value={state}>
       <>

@@ -18,6 +18,8 @@ import {
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 let cache: AttachedRule[] = [];
+let cacheText = '';
+let loadedAt = 0;
 let inFlight: Promise<AttachedRule[]> | null = null;
 const EVENT = 'field-rules-updated';
 
@@ -31,8 +33,14 @@ export function fetchAttachedRules(): Promise<AttachedRule[]> {
     .then((data: any) => {
       inFlight = null;
       if (Array.isArray(data)) {
-        cache = data;
-        window.dispatchEvent(new Event(EVENT));
+        loadedAt = Date.now();
+        // the same rules again: the same array and no event, so no field is drawn again
+        const text = JSON.stringify(data);
+        if (text !== cacheText) {
+          cacheText = text;
+          cache = data;
+          window.dispatchEvent(new Event(EVENT));
+        }
       }
       return cache;
     })
@@ -47,6 +55,12 @@ export function fetchAttachedRules(): Promise<AttachedRule[]> {
 export function refreshAttachedRules() {
   inFlight = null;
   return fetchAttachedRules();
+}
+
+const RETURN_RELOAD_MS = 30_000;
+/** The user came back to the tab: rules changed elsewhere are read again, at most once per 30 seconds (user decision 2026-12-17). */
+export function refreshAttachedRulesOnReturn() {
+  if (loadedAt && Date.now() - loadedAt >= RETURN_RELOAD_MS) void refreshAttachedRules();
 }
 
 export function fetchAttachedDocumentRules(): Promise<AttachedDocumentRule[]> {
@@ -198,12 +212,17 @@ export function useRuleError(rules: AttachedRule[], value: unknown, valueOf?: (f
   return {error: unchanged ? '' : fieldRuleError(code, rules, value, valueOf), markChanged};
 }
 
-let saveErrors: Record<string, string> = {};
+/** `single`: the field has one input on the form, so the message belongs to it; else it is about one row of a list. `at`: the refused value. */
+type SaveRuleError = {message: string; single: boolean; at?: {value: string}};
+let saveErrors: Record<string, SaveRuleError> = {};
 const SAVE_ERROR_EVENT = 'save-rule-errors-updated';
 
-/** Publishes server-refused business rule messages per field code so closed/remounted sections still display them under the field. */
-export function setSaveRuleErrors(next: Record<string, string>) {
-  saveErrors = next;
+/**
+ * Publishes server-refused business rule messages per field code so closed/remounted sections still display them under the field.
+ * `singleCodes`: the fields whose message names no row.
+ */
+export function setSaveRuleErrors(next: Record<string, string>, singleCodes: string[] = []) {
+  saveErrors = Object.fromEntries(Object.entries(next).map(([code, message]) => [code, {message, single: singleCodes.includes(code)}]));
   window.dispatchEvent(new Event(SAVE_ERROR_EVENT));
 }
 
@@ -214,13 +233,25 @@ export function clearSaveRuleError(code: string) {
   window.dispatchEvent(new Event(SAVE_ERROR_EVENT));
 }
 
-export function useSaveRuleError(code: string): string {
-  const [msg, setMsg] = useState<string>(() => (code ? saveErrors[code] || '' : ''));
+/**
+ * The message of a refused save for one input. The browser's own check comes first, it follows what is typed. When the browser finds nothing
+ * wrong (its rules are older than the server's, or the rule reads a field this input does not know) the server's message is shown until the
+ * value changes; without that the page would go to a field that says nothing. A message about a row is not put under every row.
+ */
+export function useSaveRuleError(code: string, rules: AttachedRule[], value: unknown, valueOf?: (fieldCode: string) => unknown): string {
+  const [, redraw] = useState(0);
   useEffect(() => {
-    setMsg(code ? saveErrors[code] || '' : '');
-    const update = () => setMsg(code ? saveErrors[code] || '' : '');
+    const update = () => redraw(n => n + 1);
     window.addEventListener(SAVE_ERROR_EVENT, update);
     return () => window.removeEventListener(SAVE_ERROR_EVENT, update);
-  }, [code]);
-  return msg;
+  }, []);
+  const refused = code ? saveErrors[code] : undefined;
+  if (!refused) return '';
+  const byRow = !rules.length || rules.some(r => isListOperator(r.operatorCode));
+  if (!refused.single && byRow) return refused.message;
+  const own = fieldRuleError(code, rules, value, valueOf);
+  if (own || !refused.single) return own;
+  const now = typeof value === 'object' ? JSON.stringify(value ?? '') : String(value ?? '');
+  refused.at ??= {value: now};
+  return refused.at.value === now ? refused.message : '';
 }

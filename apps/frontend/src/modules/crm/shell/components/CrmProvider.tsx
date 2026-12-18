@@ -11,7 +11,7 @@ import {type CreatedApplicationInfo} from '@/modules/crm/applications/NewApplica
 import {api} from '@/shared/lib/api';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
-import {refreshMasterData, useRuleCharFilter} from '@/shared/master-data';
+import {refreshAttachedRulesOnReturn, refreshMasterData, useRuleCharFilter} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
 import {usePdfPassword, type AskPdfPassword} from '@/shared/ui/PdfPasswordDialog';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
@@ -280,6 +280,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
     const syncCatalog = () => {
       if (document.visibilityState === 'hidden') return;
       void refreshMasterData().catch(() => {});
+      refreshAttachedRulesOnReturn();
     };
     window.addEventListener('focus', syncCatalog);
     document.addEventListener('visibilitychange', syncCatalog);

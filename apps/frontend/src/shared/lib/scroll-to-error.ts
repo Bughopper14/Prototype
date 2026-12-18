@@ -4,10 +4,12 @@ export interface ParsedBusinessRuleError {
   code: string;
   sectionCode: string;
   message: string;
+  /** The row the message is about ("bank 2", "deed 19"); '' when the field has one input on the form. */
+  item: string;
 }
 
 /**
- * Matches server-returned business rule refusal lines ("Business rule: <Label> (<Section>): <Message>")
+ * Matches server-returned business rule refusal lines ("Business rule: <Label> (<Section>, <row>): <Message>", or "<Label>: <Message>" for a new customer)
  * back to their attached rule metadata (formFieldCode & sectionCode).
  */
 export function parseBusinessRuleErrors(saveError: string, rules: AttachedRule[]): ParsedBusinessRuleError[] {
@@ -28,6 +30,7 @@ export function parseBusinessRuleErrors(saveError: string, rules: AttachedRule[]
   const found: ParsedBusinessRuleError[] = [];
   const seen = new Set<string>();
   for (const part of rawParts) {
+    const before = found.length;
     for (const r of rules) {
       if (seen.has(r.formFieldCode)) continue;
       const head = r.label || r.formFieldCode;
@@ -37,18 +40,28 @@ export function parseBusinessRuleErrors(saveError: string, rules: AttachedRule[]
         const sep = part.indexOf(': ', head.length + sec.length + 2);
         if (sep < 0) continue;
         seen.add(r.formFieldCode);
-        found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice(sep + 2).trim()});
-        break;
-      } else {
-        if (!part.startsWith(`${head}: `)) continue;
-        seen.add(r.formFieldCode);
-        found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice(head.length + 2).trim()});
+        const item = part.slice(head.length + 2 + sec.length, sep).replace(/^, /, '').replace(/\)$/, '');
+        found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice(sep + 2).trim(), item});
         break;
       }
     }
+    if (found.length > before) continue;
+    // without a section: the label alone
+    const r = rules.find(x => !seen.has(x.formFieldCode) && part.startsWith(`${x.label || x.formFieldCode}: `));
+    if (!r) continue;
+    seen.add(r.formFieldCode);
+    found.push({code: r.formFieldCode, sectionCode: r.sectionCode, message: part.slice((r.label || r.formFieldCode).length + 2).trim(), item: ''});
   }
   return found;
 }
+
+const visibleFields = (code: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-field="${CSS.escape(code)}"]`)].filter(el => el.offsetParent !== null);
+/** A red message is shown at this field: inside it or next to it. */
+const hasMessage = (el: HTMLElement) =>
+  [el, el.closest('label, .field-group'), el.parentElement].some(box =>
+    [...(box?.querySelectorAll<HTMLElement>('.input-validation-error') ?? [])].some(m => m.offsetParent !== null),
+  );
 
 /**
  * After a refused save: bring the message into view. The field whose red message (.input-validation-error) appears in the save error
@@ -59,9 +72,8 @@ export function scrollToSaveError(saveError: string, fallback?: HTMLElement | nu
   if (!saveError) return;
   window.requestAnimationFrame(() => {
     const byFieldCode = fieldCodes?.length
-      ? fieldCodes
-          .map(c => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(c)}"]`))
-          .find((el): el is HTMLElement => !!el && el.offsetParent !== null)
+      ? // the row that shows the message, not just the first row of the list
+        fieldCodes.map(c => visibleFields(c).find(hasMessage)).find(Boolean) || fieldCodes.map(c => visibleFields(c)[0]).find(Boolean)
       : null;
     const messages = [...document.querySelectorAll<HTMLElement>('.input-validation-error')];
     const target = messages.find(m => {
@@ -82,6 +94,11 @@ export function scrollToSaveError(saveError: string, fallback?: HTMLElement | nu
         );
     control?.focus({preventScroll: true});
   });
+}
+
+/** True when the user can read why the save was refused at the fields: every field the error names shows a message, or the error has no field but its text is shown. */
+export function saveErrorHasField(saveError: string, fieldCodes: string[]): boolean {
+  return saveErrorShownAtFields(saveError) || (fieldCodes.length > 0 && fieldCodes.every(c => visibleFields(c).some(hasMessage)));
 }
 
 /**

@@ -19,7 +19,7 @@ export function FieldRuleNote(props: {code: string; value: unknown; valueOf?: (f
   // only a valueOf the caller passed: reading it from props unchecked would give Object.prototype.valueOf when it is left out
   const valueOf = Object.hasOwn(props, 'valueOf') ? props.valueOf : undefined;
   const rules = rulesOf(useAttachedRules(), code);
-  const saveRuleMsg = useSaveRuleError(code);
+  const refused = useSaveRuleError(code, rules, value, valueOf);
   const others = otherValuesKey(rules, valueOf);
   const latest = useRef({value, others});
   latest.current = {value, others};
@@ -38,16 +38,9 @@ export function FieldRuleNote(props: {code: string; value: unknown; valueOf?: (f
     document.addEventListener('focusin', take, true);
     return stop;
   }, []);
-  if (!rules.length) return null;
   const type = ruleValueType(code);
   const changed = !!opened && (readRuleValue(type, value) !== readRuleValue(type, opened.value) || others !== opened.others);
-  const error = changed
-    ? fieldRuleError(code, rules, value, valueOf)
-    : saveRuleMsg
-      ? !rules.some(r => isListOperator(r.operatorCode))
-        ? fieldRuleError(code, rules, value, valueOf)
-        : saveRuleMsg
-      : '';
+  const error = (changed && fieldRuleError(code, rules, value, valueOf)) || refused;
   return error ? (
     <small className="input-validation-error" role="alert" title={error}>
       {error}

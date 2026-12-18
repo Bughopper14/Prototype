@@ -5,7 +5,7 @@ import {DeedEditorStepPersonDetail} from '@/modules/crm/fap/legal/components/leg
 import {useLegalEditorContext} from '@/modules/crm/fap/legal/components/legal-editor/LegalEditorContext';
 import {getDeedRejectionDetails} from '@/modules/crm/fap/legal/lib/deed-approver-labels';
 import {date} from '@/shared/lib/format';
-import {useTotalLimits} from '@/shared/master-data';
+import {useAttachedRules, useTotalLimits} from '@/shared/master-data';
 import {FORM_SECTION, SHARE_FIELD} from '@liugong/shared';
 import {saveErrorShownAtFields, scrollToSaveError} from '@/shared/lib/scroll-to-error';
 import {Check, ChevronRight, X} from 'lucide-react';
@@ -69,9 +69,11 @@ export function DeedEditorModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step2FieldError?.seq]);
 
+  // checked again once the rules were read again after the refusal: the field shows the message then, and the banner would repeat it
+  const attachedRules = useAttachedRules();
   useEffect(() => {
     setErrorAtFields(saveErrorShownAtFields(formError));
-  }, [formError, step]);
+  }, [formError, step, attachedRules]);
 
   useEffect(() => {
     if (!formError) return;
