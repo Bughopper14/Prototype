@@ -1,12 +1,37 @@
 /** Province, city, district, village, postal code, RT and RW (how long RT and RW may be is a business rule of the company address fields). */
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
+import {MasterSelect, resetMasterChildren, resolveWilayahUpwards, useMasterData} from '@/shared/master-data';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 
 const RT_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RT';
 const RW_FIELD = 'FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.RW';
 
+const REGION_FIELDS = [
+  {key: 'province', dataField: 'nibProvince', label: 'Province', ariaLabel: 'Province'},
+  {key: 'city', dataField: 'nibCity', label: 'City / Regency', ariaLabel: 'City or regency'},
+  {key: 'district', dataField: 'nibDistrict', label: 'District', ariaLabel: 'District'},
+  {key: 'village', dataField: 'nibVillage', label: 'Village / Sub-district', ariaLabel: 'Village or sub-district'},
+  {key: 'postalCode', dataField: 'nibPostalCode', label: 'Postal / Zip Code', ariaLabel: 'Postal code'},
+] as const;
+
+const REGION_KEYS = REGION_FIELDS.map(f => f.key);
+
 export function NibRegionFields() {
   const {formData, setFormData} = useNibOcrModalContext();
+  const master = useMasterData();
+
+  const updateRegion = (key: (typeof REGION_KEYS)[number], val: string) => {
+    const changed = {...formData, [key]: val};
+    let next = resetMasterChildren(key, changed, REGION_KEYS);
+    if (key === 'village') {
+      next.postalCode = master.village.find(x => x.value === val)?.zipCode || '';
+    }
+    if (key === 'district' || key === 'village' || key === 'postalCode') {
+      next = resolveWilayahUpwards(next, master);
+    }
+    setFormData(next);
+  };
+
   return (
     <div
       style={{
@@ -32,147 +57,30 @@ export function NibRegionFields() {
       </span>
 
       <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
-        <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            Province
-          </label>
-          <input name="nibProvince" aria-label="Province"
-            type="text"
-            value={formData.province}
-            placeholder=""
-            onChange={e => setFormData({...formData, province: e.target.value})}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.82rem',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: formData.province ? '#f0f7ff' : '#ffffff',
-            }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            City / Regency
-          </label>
-          <input name="nibCity" aria-label="City or regency"
-            type="text"
-            value={formData.city}
-            placeholder=""
-            onChange={e => setFormData({...formData, city: e.target.value})}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.82rem',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: formData.city ? '#f0f7ff' : '#ffffff',
-            }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            District
-          </label>
-          <input name="nibDistrict" aria-label="District"
-            type="text"
-            value={formData.district}
-            placeholder=""
-            onChange={e => setFormData({...formData, district: e.target.value})}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.82rem',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: formData.district ? '#f0f7ff' : '#ffffff',
-            }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            Village / Sub-district
-          </label>
-          <input name="nibVillage" aria-label="Village or sub-district"
-            type="text"
-            value={formData.village}
-            placeholder=""
-            onChange={e => setFormData({...formData, village: e.target.value})}
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.82rem',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: formData.village ? '#f0f7ff' : '#ffffff',
-            }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#334155',
-              display: 'block',
-              marginBottom: 4,
-            }}
-          >
-            Postal / Zip Code
-          </label>
-          <input name="nibPostalCode" aria-label="Postal code"
-            type="text"
-            value={formData.postalCode}
-            placeholder=""
-            onChange={e =>
-              setFormData({...formData, postalCode: e.target.value.replace(/\D/g, '').slice(0, 5)})
-            }
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.82rem',
-              borderRadius: 6,
-              border: '1px solid #cbd5e1',
-              background: formData.postalCode ? '#f0f7ff' : '#ffffff',
-            }}
-          />
-        </div>
+        {REGION_FIELDS.map(field => (
+          <div key={field.key} style={{minWidth: 0}}>
+            <label
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                color: '#334155',
+                display: 'block',
+                marginBottom: 4,
+              }}
+            >
+              {field.label}
+            </label>
+            <MasterSelect
+              fieldKey={field.key}
+              dataField={field.dataField}
+              ariaLabel={field.ariaLabel}
+              value={String(formData[field.key] || '')}
+              record={formData}
+              disabled={false}
+              onChange={val => updateRegion(field.key, val)}
+            />
+          </div>
+        ))}
 
         <div>
           <label

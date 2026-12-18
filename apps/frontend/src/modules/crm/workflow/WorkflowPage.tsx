@@ -6,6 +6,7 @@ import {Modal} from '@/shared/ui/Modal';
 import {toCode} from '@liugong/shared';
 import {ArrowDown, ArrowUp, ArrowUpDown, Check, Plus, X} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {claimBottomToastSlot, releaseBottomToastSlot} from '@/shared/lib/toast-order';
 import {useNavigate, useParams} from 'react-router';
 import {workflowHref} from '@/shared/lib/routes';
 import {ActivityLog} from '@/shared/ui/ActivityLog';
@@ -624,11 +625,16 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    releaseBottomToastSlot(dismissToast);
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4500);
+    const t = window.setTimeout(dismissToast, 4500);
     return () => window.clearTimeout(t);
-  }, [toast]);
+  }, [toast, dismissToast]);
 
   const notify = useCallback(
     (m: string, tone?: 'info' | 'error') => {
@@ -636,9 +642,10 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
         crmNotify(m, 'error');
         return;
       }
+      claimBottomToastSlot(dismissToast);
       setToast(m);
     },
-    [crmNotify],
+    [crmNotify, dismissToast],
   );
 
   const openId = workflowId ? decodeURIComponent(workflowId) : null;
@@ -711,7 +718,7 @@ function WorkflowSetup({onLoadError}: {onLoadError: (error: unknown) => void}) {
         <div className="wf-toast" role="status" aria-live="polite">
           <span className="wf-toast-icon"><Check size={13} strokeWidth={3} /></span>
           <span>{toast}</span>
-          <button type="button" className="wf-toast-close" onClick={() => setToast(null)} aria-label="Dismiss notification">
+          <button type="button" className="wf-toast-close" onClick={dismissToast} aria-label="Dismiss notification">
             <X size={14} />
           </button>
         </div>

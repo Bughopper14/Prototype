@@ -1007,7 +1007,7 @@ footer i {
   position: fixed;
   right: 28px;
   bottom: 25px;
-  max-width: 480px;
+  max-width: min(480px, calc(100vw - 32px));
   padding: 13px 16px;
   display: flex;
   align-items: center;

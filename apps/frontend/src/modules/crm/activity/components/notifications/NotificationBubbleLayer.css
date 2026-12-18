@@ -211,3 +211,12 @@
 .notif-bubble:hover .notif-bubble-timer-bar {
   animation-play-state: paused;
 }
+
+@media (max-width: 640px) {
+  .notif-bubble-stack {
+    left: 12px;
+    right: 12px;
+    top: 64px;
+    width: auto;
+  }
+}

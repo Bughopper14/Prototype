@@ -241,7 +241,7 @@ export function listRuleGaps(detail: any, rules: Rule[], include: (target: Gap['
       const place = g.item ? `${where}, ${g.item}` : where;
       const at = {...base, ...(read.groups ? {group: g.id} : {})};
       if (r.operatorCode === 'ROWS_GTE') {
-        if (rows.length < Number(r.value)) out.push({...at, label: `${place}: ${ruleMessage(r)}${onParent ? '' : condText}`, detail: `Now ${rows.length}`});
+        if (rows.length < Number(r.value)) out.push({...at, label: `${place}: ${ruleMessage(r)}${onParent ? '' : condText}`});
         continue;
       }
       if (!rows.length) continue;

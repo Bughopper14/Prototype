@@ -171,7 +171,11 @@ export function buildStageSummaryLine(a: any, d?: any): string {
     const currentRounds: any[] = d?.approval?.current || [];
     const allSteps = currentRounds.flatMap(r => r.steps || []);
     const finalStep = allSteps[allSteps.length - 1];
-    const byWho = finalStep?.authorityName || finalStep?.authority || '';
+    const lastDecision = finalStep?.decisions?.[finalStep.decisions.length - 1];
+    const listApprovedBy = [...(a?.stages || [])]
+      .reverse()
+      .find((s: any) => s.approvedBy && s.approvedBy !== '-')?.approvedBy;
+    const byWho = lastApproved?.actionBy || lastDecision?.by || listApprovedBy || '';
     return byWho ? `Approved ${dt} by ${byWho}` : `Approved ${dt}`;
   }
 

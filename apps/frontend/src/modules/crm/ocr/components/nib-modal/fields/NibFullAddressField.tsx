@@ -53,6 +53,12 @@ export function NibFullAddressField() {
         value={formData.fullAddress}
         placeholder=""
         onChange={e => {
+          setFormData({
+            ...formData,
+            fullAddress: e.target.value,
+          });
+        }}
+        onBlur={e => {
           const newFull = e.target.value;
           const parsed = parseAllAddressFields(newFull, master);
           setFormData({

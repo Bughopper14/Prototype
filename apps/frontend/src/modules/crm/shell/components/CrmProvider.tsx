@@ -10,6 +10,7 @@ import {type SystemActivity, type SystemNotificationItem} from '@/modules/crm/ac
 import {type CreatedApplicationInfo} from '@/modules/crm/applications/NewApplicationStart';
 import {api} from '@/shared/lib/api';
 import {hasAnyAuthority, hasAuthority} from '@/shared/lib/auth';
+import {claimBottomToastSlot, releaseBottomToastSlot} from '@/shared/lib/toast-order';
 import {applicationHref, CRM_BASE, CRM_PAGES, inboxHref, pageHref, type InboxTarget} from '@/shared/lib/routes';
 import {refreshAttachedRulesOnReturn, refreshMasterData, useRuleCharFilter} from '@/shared/master-data';
 import {useConfirm, type ConfirmAsk} from '@/shared/ui/ConfirmDialog';
@@ -212,20 +213,25 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
 
   const clearActionError = useCallback(() => {
     setActionError(null);
+    releaseBottomToastSlot(clearActionError);
   }, []);
 
   useEffect(() => {
     if (!actionError) return;
-    const timer = window.setTimeout(() => setActionError(null), 8000);
+    const timer = window.setTimeout(clearActionError, 8000);
     return () => window.clearTimeout(timer);
-  }, [actionError]);
+  }, [actionError, clearActionError]);
 
-  const notify = useCallback((message: string, tone?: 'info' | 'error') => {
-    const resolvedTone = tone ?? (/^(failed|could not|error|cannot)/i.test(message.trim()) ? 'error' : 'info');
-    // Only notifications saved in crm_application_notifications appear as notification bubbles; local actions stay quiet unless an error needs attention.
-    if (resolvedTone !== 'error') return;
-    setActionError({id: Date.now(), message});
-  }, []);
+  const notify = useCallback(
+    (message: string, tone?: 'info' | 'error') => {
+      const resolvedTone = tone ?? (/^(failed|could not|error|cannot)/i.test(message.trim()) ? 'error' : 'info');
+      // Only notifications saved in crm_application_notifications appear as notification bubbles; local actions stay quiet unless an error needs attention.
+      if (resolvedTone !== 'error') return;
+      claimBottomToastSlot(clearActionError);
+      setActionError({id: Date.now(), message});
+    },
+    [clearActionError],
+  );
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -342,6 +348,7 @@ export function CrmProvider({user, children}: {user: any; children: ReactNode}) 
   const markNotificationRead = useCallback(
     async (id: string) => {
       setLiveBubbles(prev => prev.filter(n => n.id !== id));
+      if (pendingReadRef.current.has(id)) return;
       const target = serverNotificationsRef.current.find(n => n.id === id);
       if (!target || !isOwnNotification(target, user)) return;
       if (!isNotificationUnread(target)) return;
