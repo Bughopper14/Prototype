@@ -6,7 +6,8 @@
  */
 import {defaultFiscalYears, newFiscalYearRow} from '@/modules/crm/applications/lib/financial-statements';
 import {normalizePaymentMethod} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
-import {blank, extractStreetAddress, FAP_TERMS_COLUMNS, projectFields, termsColumnHas} from '@liugong/shared';
+import {blank, FAP_TERMS_COLUMNS, projectFields, termsColumnHas} from '@liugong/shared';
+import {streetPartOf as street} from '@/shared/lib/address-wilayah';
 
 /** Reads a number typed the Indonesian way ("1.500.000.000", "11,5", "11.5% Flat", "36 Bulan"). */
 export function parseMoney(val: any): number {
@@ -32,7 +33,6 @@ export function parseMoney(val: any): number {
 export function initDraftBase(a: any) {
   const base = structuredClone(a || {});
   // the database keeps the FULL address of the company and of the contact person; the form shows and edits the street part (the full one is composed again when saved)
-  const street = (text: any, hints: any) => (text ? extractStreetAddress(String(text), hints) || text : text);
   if (base.companyAddress) base.companyAddress = street(base.companyAddress, base);
   if (base.customer?.companyAddress) base.customer.companyAddress = street(base.customer.companyAddress, base.customer);
   if (base.pic?.currentAddress) base.pic.currentAddress = street(base.pic.currentAddress, base.pic);

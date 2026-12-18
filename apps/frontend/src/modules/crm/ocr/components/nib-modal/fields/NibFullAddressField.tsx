@@ -1,10 +1,9 @@
 /** Full extracted address. */
 import {Check, Copy, MapPin} from 'lucide-react';
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
-import {parseAllAddressFields} from '@/shared/lib/address-wilayah';
 
 export function NibFullAddressField() {
-  const {copiedKey, formData, setFormData, copyToClipboard, master} = useNibOcrModalContext();
+  const {copiedKey, formData, setFormData, copyToClipboard} = useNibOcrModalContext();
   return (
     <div>
       <div
@@ -52,21 +51,10 @@ export function NibFullAddressField() {
         rows={2}
         value={formData.fullAddress}
         placeholder=""
+        // typed by hand: only the address itself changes, the other boxes are filled by a scan or by hand (user decision)
         onChange={e => {
           const newFull = e.target.value;
-          const parsed = parseAllAddressFields(newFull, master);
-          setFormData({
-            ...formData,
-            fullAddress: newFull,
-            alamat: parsed.alamat || (newFull ? formData.alamat : ''),
-            province: parsed.province || formData.province,
-            city: parsed.city || formData.city,
-            district: parsed.district || formData.district,
-            village: parsed.village || formData.village,
-            postalCode: parsed.postalCode || formData.postalCode,
-            rt: parsed.rt || formData.rt,
-            rw: parsed.rw || formData.rw,
-          });
+          setFormData({...formData, fullAddress: newFull, ...(newFull ? {} : {alamat: ''})});
         }}
         style={{
           width: '100%',

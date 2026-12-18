@@ -89,16 +89,59 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
   const rawProv = next.province;
   const rawZip = next.postalCode;
 
-  const findPreferActive = (list: MasterItem[], pred: (x: MasterItem) => boolean) =>
-    list.find(x => x.active && pred(x)) ?? list.find(pred);
+  const zip = rawZip ? String(rawZip).trim() : '';
+  const parentOf = (list: MasterItem[], item?: MasterItem) =>
+    item?.parentValue ? list.find(x => x.value === item.parentValue) : undefined;
+  const named = (item: MasterItem | undefined, raw: unknown) => !!item && !!raw && matchesMasterItem(item, String(raw));
+  // Many places share a name (9 villages are called Kali Baru): take the one whose own name and whose district, postal code, city
+  // and province agree best with the record (an exact name over a loose one), then an active one, then the first.
+  // 2 for the exact name, 1 for a loose one ("Kabupaten Bandung" for "Kota Bandung": documents mix them up)
+  const nameScore = (item: MasterItem | undefined, raw: unknown) =>
+    !item || !raw ? 0 : item.value === raw || cleanWilayahStr(item.name) === cleanWilayahStr(String(raw)) ? 2 : named(item, raw) ? 1 : 0;
+  const findInContext = (list: MasterItem[], pred: (x: MasterItem) => boolean, context: (x: MasterItem) => number, raw?: unknown) => {
+    let best: MasterItem | undefined;
+    let bestScore = -1;
+    for (const x of list) {
+      if (!pred(x)) continue;
+      const score = (context(x) + nameScore(x, raw)) * 2 + (x.active ? 1 : 0);
+      if (score > bestScore) [best, bestScore] = [x, score];
+    }
+    return best;
+  };
+  const cityContext = (c?: MasterItem) => nameScore(parentOf(pList, c), rawProv);
+  const districtContext = (d?: MasterItem) => {
+    const c = parentOf(cList, d);
+    return nameScore(c, rawCity) + cityContext(c);
+  };
+  const villageContext = (v: MasterItem) => {
+    const d = parentOf(dList, v);
+    return nameScore(d, rawDist) + (zip && v.zipCode === zip ? 2 : 0) + districtContext(d);
+  };
+  // A place found by its name or postal code alone must not sit outside the city or province the record names ("Jawa Tengah" and "Bogor" are
+  // village names too). A city or province name that matches nothing (an OCR typo) sets no limit.
+  const cityNamed = !!rawCity && cList.some(c => named(c, rawCity));
+  const provNamed = !!rawProv && pList.some(p => named(p, rawProv));
+  const inNamedCity = (c?: MasterItem) =>
+    (!cityNamed || named(c, rawCity)) && (!provNamed || named(parentOf(pList, c), rawProv));
 
   // 1. Try finding village
   let villageItem: MasterItem | undefined;
   if (rawVill) {
-    villageItem = findPreferActive(vList, x => matchesMasterItem(x, rawVill));
+    villageItem = findInContext(
+      vList,
+      x => matchesMasterItem(x, rawVill) && inNamedCity(parentOf(cList, parentOf(dList, x))),
+      villageContext,
+      rawVill,
+    );
   }
-  if (!villageItem && rawZip) {
-    villageItem = findPreferActive(vList, x => x.zipCode === String(rawZip).trim());
+  if (!villageItem && zip) {
+    // a postal code covers several villages: only one in the district named, so a district just picked does not get a village of another
+    const distNamed = !!rawDist && dList.some(d => named(d, rawDist));
+    villageItem = findInContext(
+      vList,
+      x => x.zipCode === zip && (!distNamed || named(parentOf(dList, x), rawDist)) && inNamedCity(parentOf(cList, parentOf(dList, x))),
+      villageContext,
+    );
   }
 
   // 2. Try finding district
@@ -107,7 +150,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     districtItem = dList.find(x => x.value === villageItem!.parentValue);
   }
   if (!districtItem && rawDist) {
-    districtItem = findPreferActive(dList, x => matchesMasterItem(x, rawDist));
+    districtItem = findInContext(dList, x => matchesMasterItem(x, rawDist) && inNamedCity(parentOf(cList, x)), districtContext, rawDist);
   }
 
   // 3. Try finding city
@@ -116,7 +159,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     cityItem = cList.find(x => x.value === districtItem!.parentValue);
   }
   if (!cityItem && rawCity) {
-    cityItem = findPreferActive(cList, x => matchesMasterItem(x, rawCity));
+    cityItem = findInContext(cList, x => matchesMasterItem(x, rawCity), cityContext, rawCity);
   }
 
   // 4. Try finding province
@@ -125,7 +168,7 @@ export function resolveWilayahUpwards(record: any, data: MasterCatalog) {
     provItem = pList.find(x => x.value === cityItem!.parentValue);
   }
   if (!provItem && rawProv) {
-    provItem = findPreferActive(pList, x => matchesMasterItem(x, rawProv));
+    provItem = findInContext(pList, x => matchesMasterItem(x, rawProv), () => 0, rawProv);
   }
 
   // Fill the levels above from the parent ids. When the city was found through the district / village that was just
