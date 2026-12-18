@@ -469,9 +469,10 @@ export async function extractKitasTextFromImage(
   const d = res.data || {};
   const resolvedGen =
     resolveGender(d.gender) || resolveGender(d.jenis_kelamin) || resolveGender(d.sex) || undefined;
+  const rawPermit = d.permit_number || d.permitNumber;
   const parsed: ParsedKitasData = {
     scan: res.scan,
-    permitNumber: d.permit_number || d.permitNumber,
+    permitNumber: rawPermit ? String(rawPermit).replace(/[^A-Za-z0-9]/g, '').toUpperCase() || undefined : undefined,
     niora: d.niora,
     nama: d.nama,
     kewarganegaraan: d.kewarganegaraan,

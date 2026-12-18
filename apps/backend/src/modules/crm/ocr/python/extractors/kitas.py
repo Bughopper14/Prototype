@@ -136,7 +136,7 @@ def extract_kitas(
             m = re.search(r"\b([0-9][A-Z0-9]{8,11})\s*[-.]?\s*([A-Z0-9])\b", val.upper())
             if not m:
                 continue
-            kitas.permit_number = f"{m.group(1)}-{m.group(2)}"
+            kitas.permit_number = f"{m.group(1)}{m.group(2)}"
         box["field_mapping"] = key
     # Regex fallbacks if any fields were missed
     if not kitas.niora:
@@ -153,8 +153,8 @@ def extract_kitas(
         for b in boxes_sorted:
             m = re.search(r'\b([0-9][A-Z0-9]{8,11})\s*[-.]\s*([A-Z0-9])\b', b.get("text", "").upper())
             if m:
-                p = f"{m.group(1)}-{m.group(2)}"
-                if p.endswith("-6"): p = p[:-2] + "-Q"
+                p = f"{m.group(1)}{m.group(2)}"
+                if p.endswith("6"): p = p[:-1] + "Q"
                 kitas.permit_number = p
                 b["field_mapping"] = "permit_number"
                 break

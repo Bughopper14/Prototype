@@ -240,7 +240,7 @@ export function mergeExtractedDoc(
       kitasOcrText: extracted.rawText || '',
       kitasData: extracted,
       idType: 'PASSPORT_KITAS',
-      idNumberSecondary: extracted.permitNumber || extracted.niora || '',
+      idNumberSecondary: String(extracted.permitNumber || extracted.niora || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
       citizenship: 'FOREIGN',
       nationalityType: 'WNA',
     };

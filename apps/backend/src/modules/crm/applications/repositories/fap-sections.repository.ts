@@ -335,8 +335,15 @@ export class FapSectionsRepository {
       }
       const fp = input.financingProposal;
       if (fp) {
-        if (fp.facilityProposed?.financingValue !== undefined)
+        if (fp.facilityProposed?.financingValue !== undefined) {
           values.financing_value_display = clean(fp.facilityProposed.financingValue);
+          if (
+            input.proposal?.financingValue === undefined ||
+            (input.proposal.financingValue == null && fp.facilityProposed.financingValue != null)
+          ) {
+            values.financing_value = parseAmount(fp.facilityProposed.financingValue);
+          }
+        }
         if (fp.realizationPlan)
           for (const [k, c] of REALIZATION) {
             const raw = fp.realizationPlan[k];

@@ -1,5 +1,5 @@
 /* Workflow setup page: wide, large, card based. Colours follow the app (navy #002060, orange #ff9900). */
-.wf-page { width: 100%; padding: 4px 0 40px; font-size: 14px; color: #0f172a; }
+.wf-page { width: 100%; min-width: 0; padding: 4px 0 40px; font-size: 14px; color: #0f172a; }
 .wf-page *, .wf-panel *, .wf-scrim * { box-sizing: border-box; }
 .wf-muted, .wf-page .muted { color: #64748b; }
 
@@ -147,7 +147,8 @@
 .wf-toast-close:hover { color: #fff; }
 
 /* ---- editor ---- */
-.wf-editor { display: grid; gap: 14px; }
+.wf-editor { display: grid; gap: 14px; width: 100%; min-width: 0; }
+.wf-editor > * { min-width: 0; max-width: 100%; }
 .wf-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px #0f172a0d; }
 .wf-bar { align-items: center; }
 .wf-title { display: grid; gap: 4px; min-width: 220px; padding-left: 4px; }
@@ -162,7 +163,7 @@
 .wf-banner.error b { display: flex; align-items: center; gap: 8px; }
 .wf-banner ul { margin: 8px 0 0; padding-left: 22px; }
 
-.wf-board-scroll { overflow-x: auto; padding: 6px 2px 20px; }
+.wf-board-scroll { width: 100%; min-width: 0; overflow-x: auto; padding: 6px 2px 20px; }
 .wf-board { display: flex; align-items: flex-start; gap: 0; min-width: min-content; width: 100%; }
 .wf-arrow { display: grid; place-items: center; align-self: flex-start; margin-top: 110px; width: 36px; flex: none; color: #94a3b8; }
 .wf-step { display: grid; gap: 8px; flex: 1 1 320px; min-width: 320px; max-width: 390px; padding: 0; border-radius: 0; background: transparent; border: 0; align-content: start; }
@@ -1395,7 +1396,7 @@ svg.up { transform: rotate(180deg); }
   border: 1px solid #e2e8f0;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .wf-bar-sep {
   width: 1px;
@@ -1414,16 +1415,19 @@ svg.up { transform: rotate(180deg); }
 }
 .wf-editor > .wf-bar .wf-title {
   min-width: 0;
+  max-width: 100%;
   padding-left: 0;
 }
 .wf-editor > .wf-bar .wf-title-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 .wf-editor > .wf-bar input.wf-title-input {
   width: auto !important;
-  min-width: 180px;
-  max-width: 460px;
+  min-width: 140px;
+  max-width: min(460px, 100%);
   field-sizing: content;
   font-size: 14px;
   font-weight: 600;
@@ -1452,6 +1456,7 @@ svg.up { transform: rotate(180deg); }
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;
+  white-space: nowrap;
 }
 .wf-bar-btn.danger {
   color: #dc2626;
@@ -1510,4 +1515,17 @@ svg.up { transform: rotate(180deg); }
   background: transparent;
   border-bottom-color: #002060;
   box-shadow: none;
+}
+
+@media (max-width: 1100px) {
+  .wf-editor > .wf-bar .wf-spacer {
+    display: none;
+  }
+  .wf-editor > .wf-bar .wf-title {
+    flex: 1 1 220px;
+  }
+  .wf-editor > .wf-tabs {
+    overflow-x: auto;
+    gap: 18px;
+  }
 }

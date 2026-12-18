@@ -118,6 +118,7 @@ export function buildStageItems(a: any, d?: any): {code: string; name: string; s
     return wfStages.map(ws => {
       const sp = progress.find(p => p.stage === ws.code);
       const round = currentRounds.find(c => c.scope === 'STAGE' && c.stageCode === ws.code);
+      const groupRound = ws.groupCode ? currentRounds.find(c => c.scope === 'GROUP' && c.groupCode === ws.groupCode) : undefined;
       const listStage = listStages.find(ls => ls.code === ws.code);
       const hasDocs = docChecks.some(
         chk => chk.stageCode === ws.code && ((chk.files || []).length > 0 || (chk.approvalStatus && chk.approvalStatus !== 'NOT_STARTED')),
@@ -125,7 +126,10 @@ export function buildStageItems(a: any, d?: any): {code: string; name: string; s
 
       let state: StageStepState = 'NOT_STARTED';
       if (sp?.completed || (round?.steps?.length > 0 && round.steps.every((s: any) => s.status === 'APPROVED'))) {
-        state = 'APPROVED';
+        const groupWaiting =
+          groupRound?.steps?.some((s: any) => s.status === 'PENDING' || s.status === 'WAITING') &&
+          !groupRound?.steps?.some((s: any) => s.status === 'REJECTED' && !s.reopened);
+        state = groupWaiting ? 'WAITING_APPROVAL' : 'APPROVED';
       } else if (round?.steps?.some((s: any) => s.status === 'REJECTED' && !s.reopened)) {
         state = 'NEEDS_CHANGES';
       } else if (sp?.submitted || round?.steps?.some((s: any) => s.status === 'PENDING' || s.status === 'WAITING')) {

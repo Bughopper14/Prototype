@@ -62,9 +62,24 @@ const isForeignStakeholder = (s: any) =>
   String(s?.citizenship || '').toUpperCase() === 'FOREIGN' && ['PASSPORT_KITAS', 'PASSPORT', 'KITAS'].includes(String(s?.idType || s?.id_type || '').toUpperCase());
 
 const num = numOrNull;
-const enumValue = (v: any) => {
+const STAKEHOLDER_ENUMS: Record<string, readonly string[]> = {
+  stakeholderType: ['INDIVIDUAL', 'CORPORATE'],
+  signatory: ['YES', 'NO'],
+  idType: ['KTP_NPWP', 'PASSPORT_KITAS'],
+  title: ['MR', 'MRS', 'MS', 'DR', 'OTHER'],
+  maritalStatus: ['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'OTHER'],
+  gender: ['MALE', 'FEMALE', 'OTHER'],
+  citizenship: ['INDONESIAN', 'FOREIGN'],
+};
+const enumValue = (key: string, v: any) => {
   const text = clean(v);
-  return text === null ? null : String(text).toUpperCase();
+  if (text === null) return null;
+  const upper = String(text).toUpperCase();
+  const allowed = STAKEHOLDER_ENUMS[key];
+  if (allowed && !allowed.includes(upper)) {
+    throw bad(`Unknown ${key} "${text}".`);
+  }
+  return upper;
 };
 
 /**
@@ -302,7 +317,7 @@ export class LegalRepository {
     for (const f of STAKEHOLDER) {
       const v = s[f.key];
       if (f.master) out[f.column] = await this.ids.idOf(f.master, v, conn);
-      else if (f.type === 'enum') out[f.column] = enumValue(v);
+      else if (f.type === 'enum') out[f.column] = enumValue(f.key, v);
       else if (f.type === 'number') out[f.column] = parseAmount(v);
       else if (f.type === 'date') out[f.column] = clean(v, 'date');
       else out[f.column] = clean(v);

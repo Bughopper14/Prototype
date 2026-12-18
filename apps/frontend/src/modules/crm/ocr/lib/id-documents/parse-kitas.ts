@@ -13,7 +13,7 @@ export function parseKitasText(text: string): ParsedKitasData {
   const pMatch = text.match(
     /(?:izin\s*tinggal|permit\s*no\.?|kitas\s*no\.?|itas\s*no\.?)[\s:.\-–—]*([A-Za-z0-9\/\-]{8,25})/i,
   );
-  if (pMatch) result.permitNumber = pMatch[1].trim().toUpperCase();
+  if (pMatch) result.permitNumber = pMatch[1].trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 
   // NIORA
   const nMatch = text.match(/(?:niora|no\.?\s*register)[\s:.\-–—]*([A-Za-z0-9]{8,20})/i);
