@@ -9,15 +9,15 @@ import type {useMasterData} from '@/shared/master-data';
 
 export function useNibOcr({
   master,
-  keepCompanyName,
+  customerLocked,
   customerCategory,
   setCustomerCategory,
   setCustomerDraft,
   setDraft,
 }: {
   master: ReturnType<typeof useMasterData>;
-  /** The Company Name is locked: a scan leaves it as it is. */
-  keepCompanyName: boolean;
+  /** The application exists: a scan leaves the Company Name and the Customer Category as they are. */
+  customerLocked: boolean;
   customerCategory: string;
   setCustomerCategory: (v: string) => void;
   setCustomerDraft: (fn: (prev: any) => any) => void;
@@ -26,11 +26,11 @@ export function useNibOcr({
   const [nibOcrOpen, setNibOcrOpen] = useState(false);
 
   const handleApplyNibOcr = (scanned: NibOcrExtract) => {
-    const extracted = keepCompanyName ? {...scanned, companyName: undefined} : scanned;
+    const extracted = customerLocked ? {...scanned, companyName: undefined} : scanned;
     const patch = nibCustomerPatch(extracted);
     if (patch) setCustomerDraft((prev: any) => ({...prev, ...patch}));
     setDraft((prev: any) => applyNibOcrToDraft(prev, extracted, master));
-    if (customerCategory === 'EXISTING') {
+    if (customerCategory === 'EXISTING' && !customerLocked) {
       setCustomerCategory('NEW');
     }
   };

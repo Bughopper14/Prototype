@@ -17,11 +17,14 @@ export interface NpwpOcrExtract {
 }
 
 export function useNpwpOcr({
+  customerLocked,
   customerCategory,
   setCustomerCategory,
   setCustomerDraft,
   setDraft,
 }: {
+  /** The application exists: a scan leaves the Customer Category as it is. */
+  customerLocked: boolean;
   customerCategory: string;
   setCustomerCategory: (v: string) => void;
   setCustomerDraft: (fn: (prev: any) => any) => void;
@@ -49,7 +52,7 @@ export function useNpwpOcr({
         : {}),
       npwpPerusahaan: extracted,
     }));
-    if (customerCategory === 'EXISTING') {
+    if (customerCategory === 'EXISTING' && !customerLocked) {
       setCustomerCategory('NEW');
     }
   };

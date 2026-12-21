@@ -150,7 +150,7 @@ export function useApplicationWorkspace({
 
   const {nibOcrOpen, setNibOcrOpen, handleApplyNibOcr} = useNibOcr({
     master,
-    keepCompanyName: customerLocked,
+    customerLocked,
     customerCategory,
     setCustomerCategory,
     setCustomerDraft,
@@ -158,6 +158,7 @@ export function useApplicationWorkspace({
   });
 
   const {npwpOcrOpen, setNpwpOcrOpen, handleApplyNpwpOcr} = useNpwpOcr({
+    customerLocked,
     customerCategory,
     setCustomerCategory,
     setCustomerDraft,
