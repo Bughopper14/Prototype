@@ -3,7 +3,7 @@ import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibO
 import {EMPTY_NIB_FORM} from '@/modules/crm/ocr/lib/nib/scan-to-form';
 
 export function ViewerFooter() {
-  const {fileInputRef, setFileUrl, setFileName, fileType, setFileType, zoom, setRawText, setFormData} =
+  const {fileInputRef, setFileUrl, setFileName, fileType, setFileType, zoom, setRawText, setFormData, setFileError, setTempKey} =
     useNibOcrModalContext();
   return (
     <div
@@ -29,6 +29,8 @@ export function ViewerFooter() {
           setFileType(null);
           setRawText('');
           setFormData(EMPTY_NIB_FORM);
+          setFileError('');
+          setTempKey(null); // a removed scan is not filed in the checklist
           if (fileInputRef.current) fileInputRef.current.value = '';
         }}
         style={{

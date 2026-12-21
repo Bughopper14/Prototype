@@ -20,7 +20,7 @@ export default function NotificationsPage() {
           notifications={notifications}
           currentUser={user}
           currentUserId={user?.portalUserId}
-          isAdmin={hasAuthority(user, 'CRM_NOTIFICATION_ADMIN_VIEW')}
+          seesAllRecipients={hasAuthority(user, 'CRM_NOTIFICATION_ADMIN_VIEW')}
           onOpen={openNotification}
           onMarkRead={markNotificationRead}
           onMarkAllRead={markAllNotificationsRead}

@@ -467,7 +467,7 @@ test('at most 1 establishment deed: a rows rule with a condition counts only the
 
   // at least 1 stakeholder in every deed (no condition), amendments too
   const everyDeed = {code: 'AT-LEAST-1-ROW', valueType: 'NUMBER' as const, operatorCode: 'ROWS_GTE', value: '1', formFieldCode: 'FAP-FORM.SHAREHOLDERS-MANAGEMENT.SHARE-PERCENTAGE', formCode: 'FAP-FORM', sectionCode: 'SHAREHOLDERS-MANAGEMENT', sectionName: 'Shareholders'};
-  assert.deepEqual(listRuleGaps(legal('amendment'), [everyDeed], () => true).map(g => [g.group, g.detail]), [['d0', 'Now 0']]);
+  assert.deepEqual(listRuleGaps(legal('amendment'), [everyDeed], () => true).map(g => [g.group, g.detail]), [['d0', undefined]], 'a missing row has no "Now N" suffix, only a sum rule does');
   assert.deepEqual(listRuleGaps({legal: {deeds: [{id: 'd0', type: 'amendment', stakeholders: [{sharePercentage: 10}]}]}}, [everyDeed], () => true), []);
 
   // a deed without a type is stored as the establishment deed when it is the first one: the check reads it so
@@ -543,7 +543,7 @@ test('the save check reads what the save stores, and a rule is checked again whe
 
 test('a deed is submitted without code checks of its type, people or names: those are rules and Workflow mandatory fields', async () => {
   const {assertDeedSubmittable} = await import('@liugong/shared');
-  const actor = {authorities: ['CRM_LEGAL_EDIT', 'CRM_FAP_EDIT', 'CRM_ADMIN'], roles: ['SUPER_ADMIN']} as any;
+  const actor = {authorities: ['CRM_LEGAL_EDIT', 'CRM_FAP_EDIT']} as any;
   const deed = {id: 'd', type: 'amendment', approval: {revision: 1}, stakeholders: [{firstName: '', lastName: '', sharePercentage: 0}]};
   assert.doesNotThrow(() => assertDeedSubmittable({...deed, stakeholders: []}, actor, 1));
   assert.doesNotThrow(() => assertDeedSubmittable(deed, actor, 1));

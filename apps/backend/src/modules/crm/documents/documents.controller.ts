@@ -199,9 +199,8 @@ export class DocumentsController {
     return res.send(zip);
   }
 
-  /** A short-lived link to a file: inline for the preview, or `?download=1` to save it. */
-  @Get('files/:id/url')
-  async fileUrl(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+  /** The file, when this user may open it now: checked for the link and again when the link is used (access can be removed in between). */
+  private async viewableFile(req: ApiRequest) {
     requireAuthority(
       req.actor,
       'CRM_DOCUMENT_CHECKLIST_VIEW',
@@ -220,6 +219,13 @@ export class DocumentsController {
       ensure(app, 'Application not found', 404);
       await assertCanViewApplication(this.db.pool, req.actor, app);
     }
+    return file;
+  }
+
+  /** A short-lived link to a file: inline for the preview, or `?download=1` to save it. */
+  @Get('files/:id/url')
+  async fileUrl(@ApiReq() req: ApiRequest, @Res() res: ApiResponse) {
+    const file = await this.viewableFile(req);
     const download = req.query.download === '1';
     const url = `/api/v1/files/${file.id}/content?token=${signFileToken(file.id, req.actor.id)}${download ? '&download=1' : ''}`;
     return {url, expiresIn: 900};
@@ -234,8 +240,7 @@ export class DocumentsController {
       throw new Problem(403, 'Document link has expired');
     }
     ensure(token.fileId === req.params.id && token.userId === req.actor.id, 'Invalid document link', 403);
-    const file = await this.documents.readFile(req.params.id);
-    ensure(file, 'File not found', 404);
+    const file = await this.viewableFile(req);
     const allowInline = isPdfFile(file.fileName, file.mimeType) || isImageDocumentFile(file.fileName, file.mimeType);
     const disposition = req.query.download === '1' || !allowInline ? 'attachment' : 'inline';
     res.removeHeader('Content-Security-Policy');

@@ -3,19 +3,16 @@ import {validateCompanyEmail} from '@/modules/crm/ocr/lib/nib/validate-email';
 import {
   EMPTY_NIB_FORM,
   nibFormFromApplication,
-  nibStreetAddress,
   scanResultToForm,
   type NibFormData,
 } from '@/modules/crm/ocr/lib/nib/scan-to-form';
 import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
 import {rescanSavedFile, useSavedDocument} from '@/modules/crm/ocr/hooks/useSavedDocument';
-import {extractNibTextFromDocument} from '@/modules/crm/ocr/lib/nib/extract';
 import {api} from '@/shared/lib/api';
 import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {useMasterData, useUploadRules} from '@/shared/master-data';
 import {
-  formatCompanyName,
   isImageDocumentFile,
   isPdfFile,
 } from '@liugong/shared';
@@ -189,73 +186,29 @@ export function useNibOcrModal({
       const res = await scanDocumentFile(f, {docType: 'nib', subType: 'NIB', applicationId});
       if (isStale()) return;
       setTempKey(res?.temp_key || null);
-      if (res?.ocrSkipped || res?.status === 'ocr_skipped') {
-        showPreview();
-        setOcrLoading(false);
-        return;
-      }
-      if (res && res.data) {
-        const d = res.data;
-        const {formData: scanned, rawText: scannedText} = scanResultToForm(d, master);
+      // a file type OCR does not read is only shown, the form is filled in by hand
+      if (res?.data && !res.ocrSkipped && res.status !== 'ocr_skipped') {
+        const {formData: scanned, rawText: scannedText} = scanResultToForm(res.data, master);
         setFormData(scanned);
         setRawText(scannedText);
-        showPreview();
-        setOcrLoading(false);
-        return;
       }
     } catch (backendErr: any) {
       if (isStale()) return;
       console.warn('Backend OCR scan failed:', backendErr);
-      const isValidationRejection = isScanRejection(backendErr);
-      if (isValidationRejection || !isImg) {
+      if (isScanRejection(backendErr)) {
         setOcrLoading(false);
         const msg = backendErr?.message || 'Server validation error';
         setFileError(msg);
         return;
       }
+      // The file stays on show and the form is filled in by hand: OCR only runs on our server.
+      // busy and "took too long" say what to do, so the server's own words stay
+      const explained = backendErr?.code === 'OCR_BUSY' || backendErr?.status === 504;
+      setFileError(explained ? backendErr.message : 'OCR is unavailable right now. Fill in the fields yourself or try again later.');
     }
 
-    if (isImg) {
-      // 2. Client-side fallback for images when server is unavailable
-      const r = new FileReader();
-      r.onload = async () => {
-        const dataUrl = r.result as string;
-        try {
-          const extracted = await extractNibTextFromDocument(dataUrl, master);
-          if (isStale()) return;
-          setFileName(f.name);
-          setFileType('image');
-          setFileUrl(dataUrl);
-          setRawText(extracted.rawText);
-          setFormData({
-            nib: extracted.nib || '',
-            companyName: formatCompanyName(extracted.companyName || ''),
-            fullAddress: extracted.fullAddress || extracted.alamat || '',
-            alamat: extracted.alamat || '',
-            streetAddress: nibStreetAddress(extracted.alamat || '', extracted),
-            email: extracted.email || '',
-            phone: extracted.phone || '',
-            tanggalTerbit: extracted.tanggalTerbit || '',
-            city: extracted.city || '',
-            district: extracted.district || '',
-            village: extracted.village || '',
-            postalCode: extracted.postalCode || '',
-            province: extracted.province || '',
-            rt: extracted.rt || '',
-            rw: extracted.rw || '',
-          });
-        } catch (err: any) {
-          console.warn('Client-side OCR fallback error:', err);
-          setFileError(err?.message || 'The document could not be read. Fill in the fields yourself.');
-        } finally {
-          setOcrLoading(false);
-        }
-      };
-      r.readAsDataURL(f);
-    } else {
-      showPreview();
-      setOcrLoading(false);
-    }
+    showPreview();
+    setOcrLoading(false);
   };
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -408,5 +361,7 @@ export function useNibOcrModal({
     nibAcceptAttr,
     nibAcceptLabel,
     fileError,
+    setFileError,
+    setTempKey,
   };
 }

@@ -5,7 +5,7 @@
 export const SESSION_COOKIE = 'los_session';
 
 export const MAX_LIFETIME_MINUTES = () => Number(process.env.SESSION_MAX_LIFETIME_MINUTES || 480);
-/** Absolute lifetime of a session that has no inactivity timeout (administrators, "unlimited" users): long, but never endless. */
+/** Absolute lifetime of a session that has no inactivity timeout (SESSION_INACTIVITY_MINUTES=0, the same for every account): long, but never endless. */
 export const ABSOLUTE_LIFETIME_MINUTES = () => Math.max(Number(process.env.SESSION_ABSOLUTE_MINUTES) || 720, 60);
 
 export type Actor = {
@@ -17,7 +17,6 @@ export type Actor = {
   email: string;
   role: string;
   displayRole: string;
-  isAdmin: boolean;
   /** True when the user holds a role on the CRM app. Without it the session is valid for the portal only. */
   crmAccess: boolean;
   authorities: string[];

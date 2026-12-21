@@ -8,7 +8,7 @@ import {hasAuthority} from '@/shared/lib/auth';
 import {useUploadRules} from '@/shared/master-data';
 import {UploadError} from '@/shared/ui/UploadError';
 import {UPLOAD_DOCUMENT} from '@liugong/shared';
-import {formatDateTime} from '@/shared/lib/format';
+import {formatDateTime, plural} from '@/shared/lib/format';
 
 export function FapFileHeaderCard() {
   const {
@@ -72,7 +72,7 @@ export function FapFileHeaderCard() {
             ? {label: 'Rejected', tone: 'danger'}
             : fapComparison && !fapComparison.hasDifferences
               ? fapComparison.notedDiffs?.length
-                ? {label: `${fapComparison.notedDiffs.length} differences noted`, tone: 'warn'}
+                ? {label: `${plural(fapComparison.notedDiffs.length, 'difference')} noted`, tone: 'warn'}
                 : {label: 'No differences', tone: 'verified'}
               : {label: 'Needs review', tone: 'warn'};
   // every file of the FAP, the earlier ones too

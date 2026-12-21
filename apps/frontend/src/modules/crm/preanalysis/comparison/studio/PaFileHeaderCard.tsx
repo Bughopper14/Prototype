@@ -5,7 +5,7 @@ import {ConfirmUploadBubble} from '@/shared/ui/ConfirmUploadBubble';
 import {UploadError} from '@/shared/ui/UploadError';
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {hasAuthority} from '@/shared/lib/auth';
-import {formatDateTime} from '@/shared/lib/format';
+import {formatDateTime, plural} from '@/shared/lib/format';
 
 export function PaFileHeaderCard() {
   const {a, user, busy, preDoc, allFiles, activeFile, canUpload, mayUpload, scanning, stillReading, reload, sectionApproval, comparison, rows, reviewLocked, approvalStatus, acceptAttr, setHistoryOpen, upload, rerun, uploadError, refuseFile} = usePaStudio();
@@ -51,7 +51,7 @@ export function PaFileHeaderCard() {
               ? {label: 'Submitted', tone: 'verified'}
               : comparison && !comparison.hasDifferences
                 ? noted
-                  ? {label: `${noted} differences noted`, tone: 'warn'}
+                  ? {label: `${plural(noted, 'difference')} noted`, tone: 'warn'}
                   : {label: 'No differences', tone: 'verified'}
                 : comparison
                   ? {label: 'Needs review', tone: 'warn'}

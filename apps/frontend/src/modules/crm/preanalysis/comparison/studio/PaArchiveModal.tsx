@@ -12,6 +12,7 @@ import {Modal} from '@/shared/ui/Modal';
 import {PreAnalysisStaticDocument} from '@/modules/crm/preanalysis/components/preview/PreAnalysisStaticDocument';
 import {buildPaRows, groupPaRows, PA_SECTIONS, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {PaStatusPill} from '@/modules/crm/preanalysis/comparison/studio/PaStatusPill';
+import {plural} from '@/shared/lib/format';
 
 const happened = (code?: string) => (code === 'APPROVED' ? 'Approved' : code === 'REJECTED' ? 'Rejected' : code === 'UPLOADED' ? 'Pre-analysis uploaded' : 'Submitted');
 const when = (v?: string) => (v ? new Date(v).toLocaleString('en-GB') : '-');
@@ -119,7 +120,7 @@ export function PaArchiveModal({
                   {archives.map((arc, idx) => (
                     <option key={arc.id || idx} value={idx}>
                       Version #{archives.length - idx} - {decisionSummary(arc.decision) || happened(arc.statusCode)} {when(arc.frozenAt)} by {arc.frozenByName || '-'}
-                      {typeof arc.differenceCount === 'number' ? ` (${arc.differenceCount} differences)` : ''}
+                      {typeof arc.differencesCount === 'number' ? ` (${plural(arc.differencesCount, 'difference')})` : ''}
                     </option>
                   ))}
                 </select>

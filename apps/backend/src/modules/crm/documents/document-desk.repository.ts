@@ -18,7 +18,7 @@ export class DocumentDeskRepository {
 
   /**
    * Checklist rows across active applications for the Document Desk.
-   * For non-admin users, scoped to documents directed to that user for approval based on their authorities
+   * Scoped to the applications the user may see and the documents directed to that user for approval, by their authorities
    * (or PIC Marketing assignment) and the approval rules configured on each document and its parent section/stage/group.
    */
   async desk(actor?: Actor) {

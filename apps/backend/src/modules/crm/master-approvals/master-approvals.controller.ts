@@ -5,10 +5,10 @@ import {requireAuthority, type Actor} from '../../users/auth/session';
 import {MasterApprovalsService} from './master-approvals.service';
 import {userId} from '../../../core/db/user-id';
 
-/** Master approval is set up by administrators (Super Admin), like Workflow setup. */
+/** Master approval setup: the authorities below decide who may read and change it, like Workflow setup. */
 const MASTER_APPROVAL_VIEW = 'CRM_MASTER-APPROVAL_VIEW';
 const MASTER_APPROVAL_EDIT = 'CRM_MASTER-APPROVAL_EDIT';
-/** Reading needs the view authority (or the edit one); changing needs the edit authority. Administrators pass both. */
+/** Reading needs the view authority (or the edit one); changing needs the edit authority. */
 const requireView = (actor: Actor) => requireAuthority(actor, MASTER_APPROVAL_VIEW, MASTER_APPROVAL_EDIT);
 const requireEdit = (actor: Actor) => requireAuthority(actor, MASTER_APPROVAL_EDIT);
 

@@ -8,10 +8,10 @@ import {DocumentOverridesService} from '../documents/document-overrides.service'
 import {WorkflowsService} from './workflows.service';
 import {userId} from '../../../core/db/user-id';
 
-/** Workflow setup is for administrators (Super Admin); the authorities below are checked for the rest. */
+/** Workflow setup: the authorities below decide who may read and change it. */
 const WORKFLOW_VIEW = 'CRM_WORKFLOW_VIEW';
 const WORKFLOW_EDIT = 'CRM_WORKFLOW_EDIT';
-/** Reading needs the view authority (or the edit one); changing needs the edit authority. Administrators pass both. */
+/** Reading needs the view authority (or the edit one); changing needs the edit authority. */
 const requireView = (actor: Actor) => requireAuthority(actor, WORKFLOW_VIEW, WORKFLOW_EDIT);
 const requireEdit = (actor: Actor) => requireAuthority(actor, WORKFLOW_EDIT);
 

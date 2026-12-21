@@ -9,11 +9,9 @@ import {MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, hashPassword, verifyPassword} 
 import {
   createSessionRecord,
   endSession,
-  isAdminUser,
   logAudit,
   sessionCookie,
   signSession,
-  userTimeoutMinutes,
   endOtherSessions,
 } from './session';
 import {clientIp, currentActor} from './current-actor';
@@ -91,10 +89,7 @@ export class AuthController {
     attempts.delete(ipKey);
     attempts.delete(userKey);
 
-    const admin = await isAdminUser(user.id);
-    const timeout = await userTimeoutMinutes(user.id, admin);
-    const unlimited = timeout === 0;
-    const {sid} = await createSessionRecord(
+    const {sid, unlimited} = await createSessionRecord(
       user.id,
       ip,
       req.headers.get('user-agent') || null,

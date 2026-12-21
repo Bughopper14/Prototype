@@ -50,7 +50,6 @@ export const CRM_PAGES: CrmPageDef[] = [
     anyOf: ['CRM_CUSTOMER_VIEW', 'CRM_CUSTOMER_VIEW_ALL'],
   },
   {name: 'Customize master data', href: `${CRM_BASE}/master-data`, authority: 'CRM_MASTER-DATA_VIEW'},
-  // Only administrators: no role holds this authority, so the page is for the Super Admin.
   {name: 'Workflow', href: `${CRM_BASE}/workflows`, authority: 'CRM_WORKFLOW_VIEW'},
   {
     name: 'Notifications',

@@ -4,6 +4,7 @@ import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {api} from '@/shared/lib/api';
 import {checkUploadFile} from '@/shared/master-data';
 import {withPdfPassword} from '@/shared/ui/PdfPasswordDialog';
+import {plural} from '@/shared/lib/format';
 
 /** Document type of the signed FAP form (crm_master_document_types.code); its upload starts the OCR comparison. */
 const FAP_CODE = 'FAP';
@@ -203,7 +204,7 @@ export function useDocumentFileActions({
         setFapComparison(res.comparison);
         setRightViewMode('ocr');
         if (res.comparison.hasDifferences) {
-          notify(`OCR scan complete: ${res.comparison.diffs?.length || 0} data differences found.`);
+          notify(`OCR scan complete: ${plural(res.comparison.diffs?.length || 0, 'data difference')} found.`);
         } else {
           notify('OCR scan complete: Physical document data matches 100% with the system database.');
         }

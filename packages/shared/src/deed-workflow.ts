@@ -20,7 +20,6 @@ type DeedActor = {
   /** The id of the signed-in user (users table). */
   portalUserId?: number;
   role?: string;
-  isAdmin?: boolean;
   authorities?: string[];
 };
 /** True when the actor holds the authority (from their DB roles). */

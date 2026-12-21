@@ -14,7 +14,7 @@ export function paListOf(row: Pick<PaRow, 'field' | 'label'>): string | null {
   return PA_LISTS.find(l => l.test.test(key))?.key ?? null;
 }
 
-/** A unit table without a unit prints only its total ("TOTAL 0"): shown as an empty value, like any other empty field. */
+/** A unit table whose quantities are all 0 prints "TOTAL 0" (without a quantity only "TOTAL"): shown as an empty value, like any other empty field. */
 const unitText = (list: string, text: string) => (list === 'unitComposition' && /^TOTAL\s*0$/i.test(text) ? '' : text);
 
 /**

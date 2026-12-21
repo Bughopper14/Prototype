@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {ageFromDateOfBirth, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, type ErrorCode} from '@liugong/shared';
+import {ageFromDateOfBirth, businessToday, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, type ErrorCode} from '@liugong/shared';
 import {Problem} from '../../../../core/domain';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
@@ -205,7 +205,7 @@ export class LegalRepository {
           row.deed_type === 'ESTABLISHMENT'
             ? 'ACTIVE'
             : row.valid_until
-              ? (clean(row.valid_until, 'date') as string) >= new Date().toISOString().slice(0, 10) ? 'ACTIVE' : 'INACTIVE'
+              ? (clean(row.valid_until, 'date') as string) >= businessToday() ? 'ACTIVE' : 'INACTIVE'
               : row.deed_status,
         expiryDate: row.deed_type === 'ESTABLISHMENT' ? null : clean(row.valid_until, 'date'),
         isLatestDeed: !!row.is_latest_deed,
@@ -413,7 +413,7 @@ export class LegalRepository {
       [applicationId],
     );
     const validFileIds = new Set(appFiles.map(r => r.id));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessToday();
     const kept: string[] = [];
     let selected: string | undefined = legal?.selectedDeedId;
     for (const [i, d] of deeds.entries()) {

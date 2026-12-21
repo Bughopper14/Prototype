@@ -15,8 +15,8 @@ the database and are edited in the app (Workflow, Customize master data, User Ma
 3. After repeated failed sign-ins from one IP address, sign-in is locked for a while (10 failures, 15 minutes).
 
 A session ends after a period without activity. The default comes from `SESSION_INACTIVITY_MINUTES` (15 minutes when it is not
-set; `.env.example` sets 15). Each user can get their own timeout in User Management; `0` means no idle logout. Administrators
-(users flagged as admin, or holding the Super Admin role) have no idle logout unless a timeout is set for them. Every session also
+set; `.env.example` sets 15). Each user can get their own timeout in User Management; `0` means no idle logout. No account is an
+exception: there is no administrator flag, and a role name (Super Admin too) gives nothing by itself. Every session also
 has a hard limit:
 
 | Setting | Applies to | Default when the key is not set | Minimum |

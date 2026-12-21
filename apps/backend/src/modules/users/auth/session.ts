@@ -15,7 +15,7 @@ import {pool} from '../../../core/db/pool';
 import {USER_TABLES} from '../../../core/db/user-tables';
 import {one} from '../../../core/db/query';
 import {Problem} from '../../../core/domain';
-import {findUser, getAuthoritiesForActor, syncCrmUser} from '../users/users.repository';
+import {findUser, getAuthoritiesForActor} from '../users/users.repository';
 
 
 const DEV_JWT_SECRET = 'dev-jwt-secret-change-in-production';
@@ -49,19 +49,8 @@ function pruneSessionLog() {
     .catch(() => {});
 }
 
-export type CrmRole = {role: string; displayRole: string; isAdmin: boolean; hasAccess: boolean};
-
-const ROLE_NAME_TO_CODE: Record<string, string> = {
-  'Super Admin': 'ADMIN',
-  'Marketing (MKT)': 'MKT',
-  'Business Support (BS)': 'BS',
-  'Credit Analyst (CA)': 'CA',
-  'Legal Officer (LEGAL)': 'LEGAL',
-  'Credit Committee': 'COMMITTEE',
-  'Quality Assurance (QA)': 'QA',
-  Finance: 'FINANCE',
-  'Legal Approval': 'LEGAL_APPROVAL',
-};
+/** A role is only a name: what a user may do comes from the authorities of their roles, never from the role name (user 2026-12-21). */
+export type CrmRole = {role: string; displayRole: string; hasAccess: boolean};
 
 const SESSION_AUDIENCE = 'session';
 const FILE_AUDIENCE = 'file';
@@ -82,24 +71,10 @@ export const signFileToken = (fileId: string, userId: string) =>
 export const verifyFileToken = (token: string) =>
   jwt.verify(token, JWT_SECRET(), {audience: FILE_AUDIENCE}) as {fileId: string; userId: string};
 
-/** Portal level administrator (users_users.is_admin or a Super Admin role on any app). It does NOT grant CRM access. */
-export async function isAdminUser(userId: number) {
-  const row = await one<{ok: number}>(
-    `SELECT 1 AS ok
-     FROM ${USER_TABLES.users} u
-     LEFT JOIN ${USER_TABLES.user_app_roles} uar ON uar.user_id = u.id
-     LEFT JOIN ${USER_TABLES.roles} r ON r.id = uar.role_id
-     WHERE u.id = ? AND (u.is_admin = 1 OR r.role_name = 'Super Admin')
-     LIMIT 1`,
-    [userId],
-  );
-  return Boolean(row?.ok);
-}
-
 /** CRM access comes only from a role on the CRM app (app_id 2); no role means no CRM access, even for a portal administrator. */
 export async function resolveCrmRole(userId: number): Promise<CrmRole> {
-  const row = await one<{role_id: number; role_name: string}>(
-    `SELECT r.id AS role_id, r.role_name
+  const row = await one<{role_name: string}>(
+    `SELECT r.role_name
      FROM ${USER_TABLES.user_app_roles} uar
      JOIN ${USER_TABLES.roles} r ON r.id = uar.role_id
      WHERE uar.user_id = ? AND uar.app_id = 2
@@ -107,19 +82,12 @@ export async function resolveCrmRole(userId: number): Promise<CrmRole> {
      LIMIT 1`,
     [userId],
   );
-  if (!row) return {role: 'GUEST', displayRole: 'No CRM Role', isAdmin: false, hasAccess: false};
-  const code =
-    ROLE_NAME_TO_CODE[row.role_name] ||
-    row.role_name
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
-  const isAdmin = row.role_name === 'Super Admin' || row.role_id === 2;
-  return {role: code, displayRole: row.role_name, isAdmin, hasAccess: true};
-}
-
-export async function userTimeoutMinutes(_userId: number, admin: boolean) {
-  return admin ? 0 : INACTIVITY_MINUTES();
+  if (!row) return {role: 'GUEST', displayRole: 'No CRM Role', hasAccess: false};
+  const code = row.role_name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return {role: code, displayRole: row.role_name, hasAccess: true};
 }
 
 export async function createSessionRecord(
@@ -130,8 +98,8 @@ export async function createSessionRecord(
 ) {
   pruneSessionLog();
   const sid = crypto.randomUUID();
-  const admin = await isAdminUser(userId);
-  const timeout = await userTimeoutMinutes(userId, admin);
+  // the same inactivity timeout for every account (no administrator exception, user 2026-12-21)
+  const timeout = INACTIVITY_MINUTES();
   const expiresSql = timeout > 0 ? 'DATE_ADD(NOW(), INTERVAL ? MINUTE)' : 'NULL';
   const params = timeout > 0 ? [userId, sid, ip, userAgent, appName, timeout] : [userId, sid, ip, userAgent, appName];
   await pool.execute(
@@ -218,7 +186,7 @@ export async function authenticate(token: string | null, options: AuthenticateOp
     return {ok: false, reason: 'This session is not valid or was signed out.', reasonCode: 'signed-out'};
   }
 
-  const timeout = await userTimeoutMinutes(user.id, await isAdminUser(user.id));
+  const timeout = INACTIVITY_MINUTES();
   if (timeout > 0) {
     if (Number(s.expired || 0) === 1 || Number(s.idle || 0) > timeout * 60) {
       await pool.query(
@@ -241,19 +209,11 @@ export async function authenticate(token: string | null, options: AuthenticateOp
   }
 
   const name = user.full_name || user.username;
-  const id = await syncCrmUser({
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    name,
-    role: crm.role,
-    isAdmin: crm.isAdmin,
-  });
-  const authorities = await getAuthoritiesForActor(crm.role, crm.isAdmin, user.id);
+  const authorities = await getAuthoritiesForActor(user.id);
   return {
     ok: true,
     actor: {
-      id,
+      id: `portal-${user.id}`,
       portalUserId: user.id,
       sessionId: payload.sid,
       username: user.username,
@@ -261,7 +221,6 @@ export async function authenticate(token: string | null, options: AuthenticateOp
       email: user.email || `${user.username}@portal.local`,
       role: crm.role,
       displayRole: crm.displayRole,
-      isAdmin: crm.isAdmin,
       crmAccess: crm.hasAccess,
       authorities,
       source: 'portal',

@@ -10,6 +10,7 @@ import {useUploadRules} from '@/shared/master-data';
 import {withPdfPassword} from '@/shared/ui/PdfPasswordDialog';
 import {useCrm} from '@/modules/crm/shell/components/CrmProvider';
 import {buildPaRows, groupPaRows} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
+import {plural} from '@/shared/lib/format';
 
 /** The checklist item of the Pre-analysis document of an application. */
 export function findPreAnalysisDocument(a: any): any {
@@ -251,7 +252,7 @@ export function usePaComparison({a, user, onChange, notify}: {a: any; user: any;
           c.status === 'processing'
             ? 'The scan is running.'
             : c.hasDifferences
-              ? `Scan complete: ${groupPaRows(buildPaRows(c)).filter(r => r.status === 'different').length} differences found.`
+              ? `Scan complete: ${plural(groupPaRows(buildPaRows(c)).filter(r => r.status === 'different').length, 'difference')} found.`
               : 'Scan complete: the signed document matches the system data.',
         );
       }

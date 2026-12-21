@@ -81,7 +81,7 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
     const n = `Shareholder ${i + 1}`;
     add(`sh-${i}-name`, `${n}: name`, [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' '));
     add(`sh-${i}-pos`, `${n}: position`, s.position_name);
-    add(`sh-${i}-shares`, `${n}: amount of share`, amount(s.deposited_capital || s.primary_capital), 'number');
+    add(`sh-${i}-shares`, `${n}: amount of share`, amount(s.deposited_capital) || amount(s.primary_capital), 'number'); // a paid-up capital of 0.00 is a string and counts as empty, like the printed form
     add(`sh-${i}-pct`, `${n}: % share`, amount(s.share_percentage), 'number');
   }
 

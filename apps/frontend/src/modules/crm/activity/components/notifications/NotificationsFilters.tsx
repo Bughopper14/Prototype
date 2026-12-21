@@ -287,7 +287,7 @@ export function NotificationsFilters({
   setSearch,
   unreadCount,
   totalCount,
-  isAdmin = false,
+  seesAllRecipients = false,
   recipient = 'ALL',
   setRecipient,
   recipientOptions = [],
@@ -298,7 +298,7 @@ export function NotificationsFilters({
   setSearch: (v: string) => void;
   unreadCount: number;
   totalCount: number;
-  isAdmin?: boolean;
+  seesAllRecipients?: boolean;
   recipient?: string;
   setRecipient?: (v: string) => void;
   recipientOptions?: NotificationRecipientOption[];
@@ -359,7 +359,7 @@ export function NotificationsFilters({
       </div>
 
       <div style={{display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap'}}>
-        {isAdmin && recipientOptions.length > 0 && setRecipient && (
+        {seesAllRecipients && recipientOptions.length > 0 && setRecipient && (
           <RecipientDropdown
             value={recipient}
             options={recipientOptions}

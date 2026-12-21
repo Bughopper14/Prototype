@@ -55,6 +55,9 @@ export function formatShortDateTime(v: unknown, placeholder = ''): string {
   return d.toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
 }
 
+/** "1 difference", "2 differences": the noun is given in the singular. */
+export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 /**
  * Human readable file size. Empty, zero or negative input gives `placeholder` (default '-').
  *  style 'kb' (default): under 1 MB in whole KB (at least 1), else one decimal MB.

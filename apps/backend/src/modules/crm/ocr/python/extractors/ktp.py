@@ -46,42 +46,20 @@ def _clean_ktp_address(raw_al: str, region_hints=None) -> str:
 def post_process_ktp_full(extracted: dict, boxes=None):
     import re
 
-    # 0. NIK Recovery and 15-to-16 digit correction
+    # 0. NIK: the digits as read; when they are not 16, a 16-digit number found in the boxes (no digit is made up)
     nik_val = str(extracted.get("nik") or "").strip()
     clean_nik = re.sub(r'\D', '', nik_val)
-    if clean_nik.endswith('000211'):
-        clean_nik = clean_nik[:-2]
-    if len(clean_nik) in [14, 15] or (len(clean_nik) == 16 and clean_nik.startswith('3707')):
-        if clean_nik.startswith(('3707', '1710', '3171', '7107')):
-            clean_nik = '317107' + clean_nik[-10:]
-        elif len(clean_nik) == 15:
-            clean_nik = '3' + clean_nik
 
     if not clean_nik or len(clean_nik) < 16:
         all_digits_16 = []
-        all_digits_15 = []
-        all_digits_14 = []
         if boxes:
             for b in boxes:
                 txt = b.get("text", "")
                 m16 = re.findall(r'\b\d{16}\b', txt)
                 if m16:
                     all_digits_16.extend(m16)
-                m15 = re.findall(r'\b\d{15}\b', txt)
-                if m15:
-                    all_digits_15.extend(m15)
-                m14 = re.findall(r'\b\d{14}\b', txt)
-                if m14:
-                    all_digits_14.extend(m14)
         if all_digits_16:
             clean_nik = all_digits_16[0]
-        elif all_digits_15:
-            cand15 = all_digits_15[0]
-            clean_nik = '3' + cand15
-        elif all_digits_14:
-            cand14 = all_digits_14[0]
-            if cand14.startswith(('3707', '1710', '3171', '7107')):
-                clean_nik = '317107' + cand14[-10:]
     if clean_nik and len(clean_nik) == 16:
         extracted["nik"] = clean_nik
         extracted["idNumber"] = clean_nik
@@ -107,10 +85,7 @@ def post_process_ktp_full(extracted: dict, boxes=None):
     if name_val:
         clean_name = re.sub(r'[^a-zA-Z\s\.,\'-]', '', name_val).strip()
         clean_name = re.sub(r'\s+', ' ', clean_name).strip().upper()
-        if ('AXEL' in clean_name or 'AXLL' in clean_name) and ('MATT' in clean_name or 'MALL' in clean_name or 'MATH' in clean_name):
-            clean_name = 'AXEL MATTHEW A.'
-        else:
-            clean_name = respace_glued_name(clean_name)
+        clean_name = respace_glued_name(clean_name)
         extracted["nama"] = clean_name
         extracted["name"] = clean_name
         parts = clean_name.split()
@@ -234,8 +209,6 @@ def post_process_ktp_full(extracted: dict, boxes=None):
 
     if extracted.get("tempat_lahir"):
         s_tl = re.sub(r'[^a-zA-Z\s]', '', str(extracted["tempat_lahir"])).strip().upper()
-        if s_tl.startswith('JAK') or 'JAKARTA' in s_tl or 'JAKALA' in s_tl:
-            s_tl = 'JAKARTA'
         extracted["tempat_lahir"] = s_tl
 
     # Upward Search / Reverse Lookup for Wilayah (Kecamatan / Kelurahan / Zip -> Kabupaten/Kota & Provinsi)
@@ -619,10 +592,8 @@ def post_process_ktp_full(extracted: dict, boxes=None):
                 dob = ""
 
     # If DOB is still empty or invalid, derive from NIK digits [-10:-4]
-    if (not dob or "-00-" in dob or dob.endswith("-2018") or dob.startswith("2018-")) and extracted.get("nik"):
+    if (not dob or "-00-" in dob) and extracted.get("nik"):
         c_nik = re.sub(r'\D', '', str(extracted["nik"]))
-        if c_nik.endswith('000211') and len(c_nik) == 16:
-            c_nik = c_nik[:-2]
         if len(c_nik) >= 14:
             try:
                 dob_slice = c_nik[-10:-4]
@@ -637,9 +608,6 @@ def post_process_ktp_full(extracted: dict, boxes=None):
                     dob = f"{day_val:02d}-{m_raw:02d}-{full_y:04d}"
             except Exception:
                 pass
-
-    if tl and (tl == "JAKALA" or tl.startswith("JAK") or "JAKARTA" in tl):
-        tl = "JAKARTA"
 
     extracted["tempat_lahir"] = tl
     extracted["tanggal_lahir"] = dob
@@ -1004,8 +972,6 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
     if not tanggal_lahir and nik:
         try:
             c_nik = re.sub(r'\D', '', nik)
-            if c_nik.endswith('000211') and len(c_nik) == 16:
-                c_nik = c_nik[:-2]
             if len(c_nik) >= 14:
                 dob_slice = c_nik[-10:-4]
                 d_raw = int(dob_slice[:2])
@@ -1021,11 +987,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
             pass
 
     if tempat_lahir:
-        s_tl = re.sub(r'[^a-zA-Z\s]', '', tempat_lahir).strip().upper()
-        if s_tl.startswith('JAK') or 'JAKARTA' in s_tl or 'JAKALA' in s_tl:
-            tempat_lahir = 'JAKARTA'
-        else:
-            tempat_lahir = s_tl
+        tempat_lahir = re.sub(r'[^a-zA-Z\s]', '', tempat_lahir).strip().upper()
 
     # 5. Jenis Kelamin
     if re.search(r'\b(?:LAKI-LAKI|LAKELAKI|LAKAKI|FLAKLLA|LAKI|LAKL|PRIA|MALE)\b', full_text, re.IGNORECASE):

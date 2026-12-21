@@ -4,7 +4,9 @@ import {CheckCircle2, FileSearch, Loader2} from 'lucide-react';
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
 
 export function NibStatusBar() {
-  const {ocrLoading, filledCount, hasData} = useNibOcrModalContext();
+  const {ocrLoading, filledCount, hasData, fileUrl} = useNibOcrModalContext();
+  // the upload invitation is only for an empty pop-up
+  if (!ocrLoading && !hasData && fileUrl) return null;
   return (
     <div
       style={{

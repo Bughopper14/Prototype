@@ -12,7 +12,6 @@ export type SessionUser = {
   email: string;
   role: string;
   displayRole: string;
-  isAdmin: boolean;
   /** False when the account has no role on the CRM app (portal only). */
   crmAccess: boolean;
   authorities: string[];

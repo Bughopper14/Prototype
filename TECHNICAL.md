@@ -8,7 +8,7 @@ changing the code.
 
 | Part | Technology |
 | --- | --- |
-| `apps/frontend` | Vite 6, React 19, React Router 7, plain CSS (`login.css`, `portal.css`, CRM styles in `modules/crm/shell/styles/*.css`, injected by `CrmStyles.tsx` only inside the CRM), lucide icons, FontAwesome 6 for portal icons, TinyMCE, tesseract.js |
+| `apps/frontend` | Vite 6, React 19, React Router 7, plain CSS (`login.css`, `portal.css`, CRM styles in `modules/crm/shell/styles/*.css`, injected by `CrmStyles.tsx` only inside the CRM), lucide icons, FontAwesome 6 for portal icons, TinyMCE |
 | `apps/backend` | NestJS 11 on Express, `mysql2` (no ORM), JWT session cookie, helmet, compression, local disk or NAS storage |
 | `apps/backend/src/modules/crm/ocr/python` | Python 3.12: RapidOCR, PyMuPDF, Tesseract fallback, kept alive as a worker process started by the backend |
 | `packages/shared` | Framework-free TypeScript used by both sides (field definitions, input validation, master catalog, deed workflow), built to ESM + CJS with tsup |
@@ -295,8 +295,8 @@ suggestion: names and dates need to be checked by a person.
 
 ## Performance notes
 
-- Every page is its own chunk; heavy screens (Pre-Analysis, OCR modal, FAP preview, activity) load on demand, and
-  tesseract.js only loads when a scan runs. React and TinyMCE are separate vendor chunks.
+- Every page is its own chunk; heavy screens (Pre-Analysis, OCR modal, FAP preview, activity) load on demand.
+  React and TinyMCE are separate vendor chunks.
 - `/api/v1/master-data` (about 15 MB of JSON, 3 MB gzip) is revalidated with an ETag, so repeat visits cost a 304.
 - Identical GET requests made within 1.5 s share one network call (`apps/frontend/src/shared/lib/api.ts`).
 - Stored documents are only served to signed-in users and cached privately for 5 minutes.

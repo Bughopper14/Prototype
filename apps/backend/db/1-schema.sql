@@ -2795,7 +2795,6 @@ CREATE TABLE IF NOT EXISTS `users_users` (
   `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `phone` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
-  `is_admin` tinyint(1) NOT NULL DEFAULT '0',
   `is_placeholder` tinyint(1) NOT NULL DEFAULT '0',
   `force_logout_at` datetime DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,

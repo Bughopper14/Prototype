@@ -93,7 +93,17 @@ test('what the screen shows of a scan: gaps inside a word closed, a lost gap bet
   assert.equal(rejoinWords('iLink GPS', ''), 'iLink GPS');
 });
 
-test('an empty unit table: its TOTAL 0 not found on the document is no difference, a filled one still is', () => {
+test('the system TOTAL of the unit table is written like the print: the number only when a unit has a quantity', () => {
+  const {form} = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  const totalOf = (units: any[]) =>
+    paDocumentSections({...form, unitComposition: units}, names).flatMap((s: any) => s.fields || s.rows || s.pieces || []).find((x: any) => x.key === 'unitComposition-total')?.text;
+  assert.deepEqual(
+    [totalOf([]), totalOf([{kategoriAset: 'Truck', brand: 'Hino', qty: ''}]), totalOf([{kategoriAset: 'Truck', brand: 'Hino', qty: 0}]), totalOf([{kategoriAset: 'Truck', brand: 'Hino', qty: 2}, {kategoriAset: 'HE', brand: 'LiuGong', qty: 3}])],
+    ['TOTAL', 'TOTAL', 'TOTAL 0', 'TOTAL 5'],
+  );
+});
+
+test('an empty unit table: its TOTAL not found on the document is no difference, a filled one still is', () => {
   const {form} = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
   const nothingFound = {key: 'unitComposition-total', total: 6, matched: false, tokens: [], assigned: 0, found: '', similarity: 0, skipped: false, confidence: null};
   const totalRow = (units: any[]) =>

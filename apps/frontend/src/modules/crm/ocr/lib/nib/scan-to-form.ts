@@ -42,7 +42,7 @@ export const EMPTY_NIB_FORM: NibFormData = {
 };
 
 /** The street / building part of a full NIB address: what is not a province, city, district, village, RT/RW or postal code. */
-export function nibStreetAddress(
+function nibStreetAddress(
   fullAddress: string,
   regions: {province?: string; city?: string; district?: string; village?: string; postalCode?: string},
 ): string {

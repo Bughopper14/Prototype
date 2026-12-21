@@ -8,6 +8,7 @@ import {PaVerificationRemarks} from '@/modules/crm/preanalysis/comparison/studio
 import {usePaStudio} from '@/modules/crm/preanalysis/comparison/hooks/PaComparisonContext';
 import {PA_SECTIONS, paSubsectionOf, type PaRow} from '@/modules/crm/preanalysis/comparison/lib/pa-comparison-rows';
 import {paSectionHeading} from '@/modules/crm/preanalysis/lib/pa-section-names';
+import {plural} from '@/shared/lib/format';
 
 /** Notes and comments can be long: they wrap and scroll inside their cell. */
 const longText = (value: string) =>
@@ -200,10 +201,10 @@ export function PaComparisonTableView({
             <div className="fap-r2-banner-left">
               <HelpCircle size={16} />
               <span>
-                <strong>{totalDiffCount} differences</strong>{' '}
+                <strong>{plural(totalDiffCount, 'difference')}</strong>{' '}
                 {notedOnly
-                  ? `between system data and the signed form were noted${comparison.reviewedBy ? ` by ${comparison.reviewedBy}` : ''}. System data was not changed.`
-                  : 'between system data and the signed form were detected. Review or note differences below.'}
+                  ? `between system data and the signed form ${totalDiffCount === 1 ? 'was' : 'were'} noted${comparison.reviewedBy ? ` by ${comparison.reviewedBy}` : ''}. System data was not changed.`
+                  : `between system data and the signed form ${totalDiffCount === 1 ? 'was' : 'were'} detected. Review or note ${totalDiffCount === 1 ? 'the difference' : 'differences'} below.`}
               </span>
             </div>
             <span className="fap-r2-banner-hint">Click a row to see it on both documents</span>

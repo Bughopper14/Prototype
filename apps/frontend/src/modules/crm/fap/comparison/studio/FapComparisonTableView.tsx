@@ -11,6 +11,7 @@ import {
   type ComparisonRow,
 } from '@/modules/crm/fap/comparison/lib/fap-comparison-rows';
 import {useDocumentsStudioContext} from '@/modules/crm/documents/components/studio/DocumentsContext';
+import {plural} from '@/shared/lib/format';
 
 /** Notes and comments can be long: they wrap and scroll inside their cell. */
 const longText = (value: string) =>
@@ -217,10 +218,10 @@ export function FapComparisonTableView({
             <div className="fap-r2-banner-left">
               <HelpCircle size={16} />
               <span>
-                <strong>{totalDiffCount} differences</strong>{' '}
+                <strong>{plural(totalDiffCount, 'difference')}</strong>{' '}
                 {notedOnly
-                  ? `between system data and the signed form were noted${fapComparison.reviewedBy ? ` by ${fapComparison.reviewedBy}` : ''}. System data was not changed.`
-                  : 'between system data and the signed form were detected. Review or note differences below.'}
+                  ? `between system data and the signed form ${totalDiffCount === 1 ? 'was' : 'were'} noted${fapComparison.reviewedBy ? ` by ${fapComparison.reviewedBy}` : ''}. System data was not changed.`
+                  : `between system data and the signed form ${totalDiffCount === 1 ? 'was' : 'were'} detected. Review or note ${totalDiffCount === 1 ? 'the difference' : 'differences'} below.`}
               </span>
             </div>
             <span className="fap-r2-banner-hint">Click a row to see it on both documents</span>

@@ -23,7 +23,7 @@ interface EnhancedNotificationsPageProps {
   notifications: SystemNotificationItem[];
   currentUser?: NotificationOwnerRef;
   currentUserId?: number | string | null;
-  isAdmin?: boolean;
+  seesAllRecipients?: boolean;
   onOpen: (item: SystemNotificationItem) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
@@ -54,7 +54,7 @@ export function EnhancedNotificationsPage({
   notifications,
   currentUser,
   currentUserId,
-  isAdmin = false,
+  seesAllRecipients = false,
   onOpen,
   onMarkRead,
   onMarkAllRead,
@@ -67,7 +67,7 @@ export function EnhancedNotificationsPage({
   const ownerRef = currentUser ?? currentUserId;
 
   const recipientOptions = useMemo<NotificationRecipientOption[]>(() => {
-    if (!isAdmin) return [];
+    if (!seesAllRecipients) return [];
     const byKey = new Map<string, NotificationRecipientOption>();
     for (const n of notifications) {
       for (const entry of recipientEntriesOf(n)) {
@@ -80,10 +80,10 @@ export function EnhancedNotificationsPage({
       }
     }
     return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [isAdmin, notifications]);
+  }, [seesAllRecipients, notifications]);
 
   const activeRecipient =
-    isAdmin && recipient !== 'ALL' && recipientOptions.some(o => o.key === recipient) ? recipient : 'ALL';
+    seesAllRecipients && recipient !== 'ALL' && recipientOptions.some(o => o.key === recipient) ? recipient : 'ALL';
   const scopedList =
     activeRecipient === 'ALL'
       ? notifications
@@ -99,7 +99,7 @@ export function EnhancedNotificationsPage({
   const displayList = filterNotifications(filter === 'unread' ? unreadList : scopedList, search);
   const visibleList = displayList.slice(0, visibleCount);
   const dayGroups = groupNotificationsByDay(visibleList);
-  const coversOthers = isAdmin && activeRecipient === 'ALL';
+  const coversOthers = seesAllRecipients && activeRecipient === 'ALL';
   const resetPaging = () => setVisibleCount(PAGE_SIZE);
 
   return (
@@ -121,7 +121,7 @@ export function EnhancedNotificationsPage({
         }}
         unreadCount={unreadList.length}
         totalCount={scopedList.length}
-        isAdmin={isAdmin}
+        seesAllRecipients={seesAllRecipients}
         recipient={activeRecipient}
         setRecipient={r => {
           setRecipient(r);
