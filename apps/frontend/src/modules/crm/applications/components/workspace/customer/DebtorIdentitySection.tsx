@@ -20,6 +20,7 @@ export function DebtorIdentitySection() {
     setNibOcrOpen,
     setNpwpOcrOpen,
     fapCustomerFields,
+    customerLocked,
     changeCategory,
     draft,
     setDraft,
@@ -196,7 +197,7 @@ export function DebtorIdentitySection() {
         <select name="customerCategory" aria-label="Customer Category"
           className="customer-category-select-input"
           value={customerCategory}
-          disabled={!canEditCustomerPic || (!draft.isNew && Boolean(a.customerId || a.customer_id))}
+          disabled={!canEditCustomerPic || customerLocked}
           onFocus={() => handleTriggerFieldSync('customerCategory', 'header')}
           onChange={e => {
             // a customer chosen for Existing is released when the category goes back to New
@@ -320,7 +321,7 @@ export function DebtorIdentitySection() {
       </div>
       <div className="new-customer-fields-block" style={{marginTop: 12}}>
         <Fields
-          fields={fapCustomerFields}
+          fields={customerLocked ? fapCustomerFields.map(f => (f.key === 'companyName' ? {...f, locked: true} : f)) : fapCustomerFields}
           onNibOcr={canUploadNib && !chosen ? () => setNibOcrOpen(true) : undefined}
           onNpwpOcr={canUploadNpwp && !chosen ? () => setNpwpOcrOpen(true) : undefined}
           value={customerDraft}

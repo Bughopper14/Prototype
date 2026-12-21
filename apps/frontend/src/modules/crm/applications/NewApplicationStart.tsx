@@ -10,8 +10,8 @@
  */
 import {api} from '@/shared/lib/api';
 import {useSession} from '@/shared/lib/session';
-import {masterDisplayValue, masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
-import {COMPANY_NAME_FIELD, fieldRuleError, formatCompanyName, label} from '@liugong/shared';
+import {masterEntries, refreshMasterData, useMasterData} from '@/shared/master-data';
+import {COMPANY_NAME_FIELD, companyNameKey, fieldRuleError, formatCompanyName, label} from '@liugong/shared';
 import {isFieldMandatory, rulesOf, useAttachedRules, useMandatoryRules} from '@/shared/master-data';
 import {
   ArrowRight,
@@ -45,21 +45,6 @@ type MarketingPicUser = {
   departmentName?: string | null;
   departmentCode?: string | null;
 };
-
-function normalizeFullName(name: string): string {
-  return String(name || '')
-    .toLowerCase()
-    .replace(/[.,]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function normalizeCoreName(name: string): string {
-  return normalizeFullName(name)
-    .replace(/^(pt|cv|ud|pd|firma|fa|yayasan|koperasi)\s+/i, '')
-    .replace(/\s+(tbk|persero)$/i, '')
-    .trim();
-}
 
 function customerSubtitle(c: any): string {
   const npwp = String(c.npwp ?? '').trim();
@@ -538,21 +523,12 @@ export function NewApplicationModal({
   }, []);
   useEscapeKey(onClose, !busy);
 
-  // Flow 6: Detect if typed new company name matches an already-registered customer
+  // Flow 6: the typed new company name is a registered customer's: Create stays off until that customer is used (the server refuses it
+  // too); another legal form (PT vs CV) is another company and shows nothing (user, 21/12)
   const duplicateCustomer = useMemo(() => {
     if (kind !== 'NEW') return null;
-    const raw = companyName.trim();
-    if (!raw) return null;
-    const full = normalizeFullName(raw);
-    const core = normalizeCoreName(raw);
-    if (core.length < 3) return null;
-    return (
-      sortedCustomers.find(c => {
-        const cFull = normalizeFullName(c.companyName);
-        const cCore = normalizeCoreName(c.companyName);
-        return full === cFull || (cCore.length >= 3 && core === cCore);
-      }) || null
-    );
+    const key = companyNameKey(companyName);
+    return key ? sortedCustomers.find(c => companyNameKey(c.companyName) === key) || null : null;
   }, [kind, companyName, sortedCustomers]);
 
   // Flow 3: Field-level validation
@@ -571,7 +547,7 @@ export function NewApplicationModal({
     setSubmitted(true);
     setApiError('');
 
-    if (companyMissing || companyInvalidMsg || customerMissing || branchMissing || picMissing) {
+    if (companyMissing || companyInvalidMsg || customerMissing || branchMissing || picMissing || duplicateCustomer) {
       return;
     }
 
@@ -692,20 +668,12 @@ export function NewApplicationModal({
                   <span className="na-field-error">{companyInvalidMsg}</span>
                 )}
 
-                {/* Flow 6: Duplicate customer name warning */}
+                {/* Flow 6: the name is already registered */}
                 {duplicateCustomer && (
                   <div className="na-dup-banner" role="status">
                     <span className="na-dup-text">
                       <CircleHelp size={16} />
-                      <span>
-                        {[
-                          'Already registered',
-                          duplicateCustomer.companyType && label(duplicateCustomer.companyType),
-                          duplicateCustomer.branchCode && masterDisplayValue(master, 'branchCode', duplicateCustomer.branchCode),
-                        ]
-                          .filter(Boolean)
-                          .join(' - ')}
-                      </span>
+                      <span>Already registered. Use the existing customer to continue.</span>
                     </span>
                     <button
                       type="button"
@@ -788,7 +756,7 @@ export function NewApplicationModal({
             <button type="button" className="button na-btn-cancel" onClick={onClose} disabled={busy}>
               Cancel
             </button>
-            <button type="submit" className="button primary na-btn-submit" disabled={busy}>
+            <button type="submit" className="button primary na-btn-submit" disabled={busy || !!duplicateCustomer}>
               {busy ? (
                 <>
                   <Loader2 size={15} className="spin" />

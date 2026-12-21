@@ -145,8 +145,12 @@ export function useApplicationWorkspace({
     setDraft((prev: any) => applyMasterCustomerToDraft(customer, prev));
   }
 
+  // once the application exists its customer is fixed: Customer Category and Company Name are locked (Company Name: user, 21/12)
+  const customerLocked = !draft.isNew && Boolean(a.customerId || a.customer_id);
+
   const {nibOcrOpen, setNibOcrOpen, handleApplyNibOcr} = useNibOcr({
     master,
+    keepCompanyName: customerLocked,
     customerCategory,
     setCustomerCategory,
     setCustomerDraft,
@@ -411,6 +415,7 @@ export function useApplicationWorkspace({
     selectExistingCustomer,
     fapCustomerKeys: FAP_CUSTOMER_KEYS,
     fapCustomerFields,
+    customerLocked,
     changeCategory,
     saveNewApplication: newApplication.saveNewApplication,
     preAnalysisDraft: newApplication.preAnalysisDraft,

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
+import {companyNameKey} from '@liugong/shared';
 import {CrmDatabase} from '../../../core/db/crm-database';
 import {Problem} from '../../../core/domain';
 import {uniqueCode} from '../../../core/domain/code';
@@ -107,21 +108,31 @@ export class BusinessPartnersRepository {
       }
     }
     const id = crypto.randomUUID();
-    await this.db.pool.execute(
-      `INSERT INTO ${CRM.masterBusinessPartners}
-         (id,company_name,business_category_id,nib,npwp,created_by)
-       VALUES (?,?,?,?,?,?)`,
-      [
-        id,
-        companyName,
-        await this.ids.idOf('businessCategory', input.companyType),
-        nib,
-        npwp,
-        by,
-      ],
+    const categoryId = await this.ids.idOf('businessCategory', input.companyType);
+    // the name check and the insert hold the lock a new application holds too, so two requests never both pass the check
+    await this.db.withNamedLock(
+      APPLICATION_NUMBER_LOCK,
+      async conn => {
+        await this.assertNameFree(conn, companyName);
+        await conn.query(
+          `INSERT INTO ${CRM.masterBusinessPartners}
+             (id,company_name,business_category_id,nib,npwp,created_by)
+           VALUES (?,?,?,?,?,?)`,
+          [id, companyName, categoryId, nib, npwp, by],
+        );
+        await this.customerNo(conn, id);
+      },
+      'Another customer is being saved. Try again.',
     );
-    await this.giveNumber(id);
     return this.get(id);
+  }
+
+  /** A new customer may not take the name of a registered one (companyNameKey: case, spaces, dots, commas, Tbk / Persero ignored; user, 21/12). The caller holds APPLICATION_NUMBER_LOCK. */
+  async assertNameFree(conn: Conn, companyName: string) {
+    const key = companyNameKey(companyName);
+    const [rows] = await conn.query<any[]>(`SELECT company_name FROM ${CRM.masterBusinessPartners} WHERE deleted_at IS NULL`);
+    if (rows.some(r => companyNameKey(r.company_name) === key))
+      throw new Problem(422, 'Already registered. Use the existing customer to continue.');
   }
 
   /** A customer gets its number when it is made, also before it has an application (user, 17/12). Under the lock of the application number, so two never share one. */

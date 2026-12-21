@@ -1537,6 +1537,7 @@ export class ApplicationsService {
       APPLICATION_NUMBER_LOCK,
       () =>
         this.db.transaction(async conn => {
+          if (!customerId) await this.partners.assertNameFree(conn, customer.companyName);
           await this.partners.saveFromApplication(conn, partnerId, customer, profile, by(actor));
           applicationNumber = await this.apps.nextApplicationNumber(conn, today, await this.partners.customerNo(conn, partnerId));
           await this.apps.insert(
@@ -1724,6 +1725,10 @@ export class ApplicationsService {
     options?: {skipTouch?: boolean; conn?: any; current?: any},
   ) {
     const current = options?.current ?? (await this.detailOr404(id, actor));
+    // the Company Name is fixed once the application exists, as the customer category is (user, 21/12)
+    const storedName = String(current.customer?.companyName ?? '').trim();
+    if (storedName && body.customer && 'companyName' in body.customer)
+      ensure(String(body.customer.companyName ?? '').trim() === storedName, 'Company Name cannot be changed after the application is created.', 422, 'companyName');
     const customer = {...(current.customer || {}), ...(body.customer || {})};
     const profile = {...current, ...(body.profile || {})};
     const category: 'NEW' | 'EXISTING' = profile.customerStatus === 'EXISTING' ? 'EXISTING' : 'NEW';

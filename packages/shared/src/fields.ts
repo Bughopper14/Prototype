@@ -115,6 +115,16 @@ export function formatCompanyName(str: string): string {
   return formatted;
 }
 
+/** A company name as compared for "already registered": case, spaces, dots, commas and a trailing Tbk or Persero do not count (user, 21/12). */
+export function companyNameKey(name: unknown): string {
+  return String(name ?? '')
+    .toLowerCase()
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s+(tbk|persero)$/, '');
+}
+
 export const profileFields = [
   f('branchCode', 'Branch', 'select'),
   f('customerStatus', 'Customer Relationship', 'select', ['NEW', 'EXISTING']),
