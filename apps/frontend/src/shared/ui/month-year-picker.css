@@ -1,6 +1,6 @@
 .myp-trigger { font-family: inherit; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: 0.75rem; color: #0f172a; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; text-align: left; }
 .myp-trigger:focus-visible, .myp-trigger[aria-expanded='true'] { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18); }
-.myp-trigger:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
+.myp-trigger:disabled { cursor: not-allowed; opacity: 1; }
 .myp-trigger svg { color: #64748b; flex-shrink: 0; }
 .myp-placeholder { color: #94a3b8; }
 .myp-panel { position: fixed; z-index: 3000; padding: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-family: inherit; }

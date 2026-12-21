@@ -1,24 +1,5 @@
-/* Approved v01.2025 Excel layout and read-only pre-analysis inputs. */
+/* Approved v01.2025 Excel layout. */
 /* ==========================================================================
    APPROVED v01/2025 APPLICATION FORM STYLES
    ========================================================================== */
 
-/* Pre-Analysis read-only greyed out inputs */
-.preana-input-greyed-out,
-input.preana-input-greyed-out {
-  background-color: #cbd5e1 !important;
-  background: #cbd5e1 !important;
-  color: #1e293b !important;
-  border: 1px solid #94a3b8 !important;
-  cursor: not-allowed !important;
-  font-weight: 500 !important;
-}
-
-.preana-input-greyed-out:focus,
-input.preana-input-greyed-out:focus {
-  background-color: #cbd5e1 !important;
-  background: #cbd5e1 !important;
-  border-color: #94a3b8 !important;
-  box-shadow: none !important;
-  outline: none !important;
-}

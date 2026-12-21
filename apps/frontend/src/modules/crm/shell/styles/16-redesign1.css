@@ -1910,12 +1910,6 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
-.master-drawer-field input:disabled {
-  background: #f8fafc;
-  color: #64748b;
-  cursor: not-allowed;
-}
-
 .master-drawer-field input.is-invalid,
 .master-drawer-field select.is-invalid,
 .master-drawer-field textarea.is-invalid {
@@ -3700,7 +3694,8 @@ main:has(.master-split-layout) {
 }
 
 .deed-editor-drawer .formgrid input,
-.deed-editor-drawer .formgrid select {
+.deed-editor-drawer .formgrid select,
+.deed-editor-drawer .formgrid .crm-clearable-select {
   height: 38px !important;
   font-size: 13px !important;
   border-radius: 8px !important;
@@ -5859,9 +5854,8 @@ select.master-rules-filter {
   border-color: #ef4444 !important;
 }
 .ui-select-button:disabled {
-  background: #f8fafc !important;
-  color: #94a3b8;
   cursor: not-allowed;
+  opacity: 1;
 }
 .ui-select-list {
   position: absolute;

@@ -29,62 +29,19 @@ export function DocumentIdentityFields() {
         >
           Tax ID (NPWP){reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID')}
         </label>
-        {data.taxId ? (
-          <input
-            aria-label="Tax ID (NPWP)"
-            type="text"
-            name="taxId"
-            data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID"
-            className="preana-input-greyed-out"
-            value={data.taxId}
-            readOnly
-            tabIndex={-1}
-            onFocus={() => scrollToPreviewElement('preana-preview-cell-taxId')}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '6px 10px',
-              fontSize: '0.8rem',
-              borderRadius: '4px',
-              border: '1px solid #94a3b8',
-              backgroundColor: '#cbd5e1',
-              background: '#cbd5e1',
-              color: '#1e293b',
-              fontStyle: 'normal',
-              cursor: 'not-allowed',
-              fontWeight: 500,
-            }}
-          />
-        ) : (
-          <div
-            role="textbox"
-            aria-readonly="true"
-            aria-label="Tax ID (NPWP)"
-            data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID"
-            className="preana-input-greyed-out"
-            onClick={() => scrollToPreviewElement('preana-preview-cell-taxId')}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '6px 10px',
-              fontSize: '0.8rem',
-              lineHeight: 1.35,
-              borderRadius: '4px',
-              border: '1px solid #94a3b8',
-              backgroundColor: '#cbd5e1',
-              background: '#cbd5e1',
-              color: '#475569',
-              fontStyle: 'italic',
-              cursor: 'not-allowed',
-              fontWeight: 500,
-              whiteSpace: 'normal',
-              overflowWrap: 'break-word',
-              wordBreak: 'break-word',
-            }}
-          >
-            Company NPWP is uploaded in FAP Form and Auto Inputted Here
-          </div>
-        )}
+        {/* looks like the other inputs; it cannot be typed in */}
+        <input
+          aria-label="Tax ID (NPWP)"
+          type="text"
+          name="taxId"
+          data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID"
+          value={data.taxId || ''}
+          placeholder="Company NPWP is uploaded in FAP Form and Auto Inputted Here"
+          readOnly
+          tabIndex={-1}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-taxId')}
+          style={{...INPUT_BASE_WHITE, cursor: 'not-allowed'}}
+        />
         <FieldRuleNote code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.TAX-ID" value={data.taxId || ''} />
       </div>
     </>

@@ -131,17 +131,44 @@ textarea:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
-input:disabled,
-select:disabled {
-  background: #f8fafc;
-  color: #64748b;
-  border-color: #e2e8f0;
-}
-/* Locked / read-only fields show the "blocked" cursor on hover */
+/* A locked field looks like an open one (also the dropdowns); only the "blocked" cursor on hover tells */
 input:disabled,
 select:disabled,
 textarea:disabled {
   cursor: not-allowed !important;
+  opacity: 1; /* the browser fades a disabled select */
+}
+/* A locked checkbox or radio is drawn like an open one: the browser's own disabled look is gray. --locked-check follows the accent colour.
+   !important: the global input border and background (02-brand.css) */
+:where(input[type='checkbox'], input[type='radio']):disabled {
+  appearance: none;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  border: 1px solid #767676 !important;
+  background: #fff !important;
+}
+input[type='radio']:disabled {
+  border-radius: 50% !important;
+}
+input[type='checkbox']:disabled {
+  border-radius: 3px !important;
+}
+input[type='checkbox']:disabled:checked {
+  border-color: var(--locked-check, #2563eb) !important;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E") center / 100% no-repeat
+    var(--locked-check, #2563eb) !important;
+}
+input[type='radio']:disabled:checked {
+  border-color: var(--locked-check, #2563eb) !important;
+  background: radial-gradient(circle, var(--locked-check, #2563eb) 0 48%, #fff 54%) !important;
+}
+.wf-page {
+  --locked-check: #002060;
 }
 select {
   cursor: pointer;
@@ -961,6 +988,11 @@ footer i {
   min-width: 0;
   box-sizing: border-box;
   font-size: 12px;
+}
+/* a dropdown is a button: the same text size and height (40px) as the text inputs beside it */
+.formgrid .crm-clearable-select {
+  font-size: 12px;
+  line-height: 18px;
 }
 .segmented {
   display: flex;

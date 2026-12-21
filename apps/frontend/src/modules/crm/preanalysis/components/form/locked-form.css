@@ -3,18 +3,8 @@
   display: none !important;
 }
 
-/* the fields of a locked form look like every disabled field of the app (01-base.css); !important because most fields of this form set
-   their own white background and dark text inline */
-.preana-form-locked input:disabled,
-.preana-form-locked textarea:disabled,
-.preana-form-locked select:disabled {
-  background: #f1f5f9 !important;
-  color: #475569 !important;
-  border-color: #e2e8f0 !important;
-  cursor: not-allowed !important;
-}
-
-.preana-form-locked button:disabled {
+/* the fields of a locked form look like open ones, as everywhere in the app (01-base.css); only the cursor tells */
+.preana-form-locked button:disabled:not(.crm-clearable-select, .ui-select-button, .myp-trigger) {
   cursor: not-allowed !important;
   opacity: 0.75;
 }

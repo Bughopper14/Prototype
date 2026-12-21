@@ -208,17 +208,10 @@ th.fap-preview-sync-highlight,
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
+/* opacity: button:disabled (01-base.css) would fade it */
 .crm-clearable-select:disabled {
-  background: #f8fafc;
-  color: #64748b;
-  border-color: #e2e8f0;
   cursor: not-allowed !important;
-}
-
-.crm-clearable-select.terms-select-input:disabled {
-  background: #ffffff;
-  color: #0f172a;
-  border-color: #cbd5e1;
+  opacity: 1;
 }
 
 .deed-people-role-cell .crm-clearable-select {
@@ -241,10 +234,6 @@ th.fap-preview-sync-highlight,
   flex-shrink: 0;
   color: #0f172a;
   pointer-events: none;
-}
-
-.crm-clearable-select:disabled .crm-clearable-select-chevron {
-  color: #94a3b8;
 }
 
 .crm-clearable-select-menu {

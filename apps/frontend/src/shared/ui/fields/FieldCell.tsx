@@ -103,9 +103,6 @@ export function FieldCell({
     f.key === 'companyName' ? formatCompanyName(text) : toTitleCase(text);
   const isAgeField = AGE_KEYS.includes(f.key);
   const isFieldDisabled = disabled || isAgeField || !!f.locked;
-  const ageStyle = isAgeField
-    ? {backgroundColor: '#f1f5f9', cursor: 'not-allowed', color: '#64748b'}
-    : undefined;
   // business rules of this field (Master Data > Business Rules): a message once the user changed the value
   const businessRules = rulesOf(useAttachedRules(), code);
   // a rule that compares with another field reads it from this row, else from the values the form passes in (`outsideValues`, by field code)
@@ -307,7 +304,6 @@ export function FieldCell({
             required={isRequired}
             disabled={isFieldDisabled}
             readOnly={isAgeField}
-            style={ageStyle}
             field={numberDef}
             onFocus={() => {
               if (onFieldFocus) onFieldFocus(f.key, section);
@@ -326,7 +322,6 @@ export function FieldCell({
           required={isRequired}
           disabled={isFieldDisabled}
           readOnly={isAgeField}
-          style={ageStyle}
           field={numberDef}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
@@ -344,7 +339,6 @@ export function FieldCell({
             required={isRequired}
             disabled={isFieldDisabled}
             readOnly={isAgeField}
-            style={ageStyle}
             type={f.type === 'number' ? 'text' : f.type || 'text'}
             onFocus={() => {
               if (onFieldFocus) onFieldFocus(f.key, section);
@@ -366,7 +360,6 @@ export function FieldCell({
           required={isRequired}
           disabled={isFieldDisabled}
           readOnly={isAgeField}
-          style={ageStyle}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
           }}
@@ -382,7 +375,6 @@ export function FieldCell({
           required={isRequired}
           disabled={isFieldDisabled}
           readOnly={isAgeField}
-          style={ageStyle}
           type={f.type === 'number' ? 'text' : f.type || 'text'}
           onFocus={() => {
             if (onFieldFocus) onFieldFocus(f.key, section);
