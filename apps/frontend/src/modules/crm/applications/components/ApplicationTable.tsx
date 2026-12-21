@@ -62,7 +62,7 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
     ref
   ) {
   const master = useMasterData();
-  const {reload, user} = useCrm();
+  const {reload, user, startNewApplication} = useCrm();
   // the server lets only these authorities change the PIC (applications.controller.ts AUTH.bulkChangePic): nobody else is offered the action (BUG-010)
   const canChangePic = hasAuthority(user, 'CRM_APPLICATION_EDIT') || hasAuthority(user, 'CRM_APPLICATION_CREATE');
   const [search, setSearch] = useState('');
@@ -974,11 +974,15 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
             <h3 className="app-table-empty-title">
               {search.trim()
                 ? `No applications match "${search.trim()}"`
-                : 'No applications match the selected filters'}
+                : hasActiveFilters
+                  ? 'No applications match the selected filters'
+                  : 'No applications yet'}
             </h3>
-            <p className="app-table-empty-desc">
-              Check the spelling, or search by FAP number, company name or branch.
-            </p>
+            {hasActiveFilters && (
+              <p className="app-table-empty-desc">
+                Check the spelling, or search by FAP number, company name or branch.
+              </p>
+            )}
             <div className="app-table-empty-actions">
               {search.trim() ? (
                 <button
@@ -989,13 +993,24 @@ export const ApplicationTable = forwardRef<ApplicationTableHandle, ApplicationTa
                   Clear search
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="app-table-empty-btn-secondary"
-                onClick={clearAllFilters}
-              >
-                Reset all filters
-              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="app-table-empty-btn-secondary"
+                  onClick={clearAllFilters}
+                >
+                  Reset all filters
+                </button>
+              )}
+              {!hasActiveFilters && hasAuthority(user, 'CRM_APPLICATION_CREATE') && (
+                <button
+                  type="button"
+                  className="app-table-empty-btn-secondary"
+                  onClick={() => startNewApplication()}
+                >
+                  New application
+                </button>
+              )}
             </div>
           </div>
         )}
