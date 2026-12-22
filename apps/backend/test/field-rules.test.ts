@@ -501,13 +501,13 @@ test('the save check reads what the save stores, and a rule is checked again whe
   // the detail as it is read: the proposal summary, and the cards read back from it
   const detail = (fv: number, dp: number) => {
     const proposal = {financingMethod: method, financingValue: fv, downPaymentValue: dp};
-    return {proposal, financingProposal: proposalCardsAfterSave(proposal, String(fv), undefined)};
+    return {proposal, financingProposal: proposalCardsAfterSave(proposal)};
   };
   // a page-1 save: the form copy of the terms (as the screen keeps them) and the summary the save stores
   const save = (before: any, fv: number, dpForm: number, dpStored: number) => {
     const form = {facilityProposed: {financingMethod: method, financingValue: String(fv)}, termsInstallmentFinancing: {downPayment: String(dpForm)}};
     const proposal = {...before.proposal, financingValue: fv, downPaymentValue: dpStored};
-    return {...before, proposal, financingProposal: {...form, ...proposalCardsAfterSave(proposal, form.facilityProposed.financingValue, before.financingProposal.facilityProposed.financingValue)}};
+    return {...before, proposal, financingProposal: {...form, ...proposalCardsAfterSave(proposal)}};
   };
   const ok = detail(1000, 200);
   assert.deepEqual(changedRuleBreaks(ok, save(ok, 1000, 200, 200), [lt], 'FAP_FORM'), []);
@@ -522,10 +522,13 @@ test('the save check reads what the save stores, and a rule is checked again whe
   // nothing of the row changed: the stored break stays valid; corrected: saved
   assert.deepEqual(changedRuleBreaks(broken, save(broken, 1000, 1500, 1500), [lt], 'FAP_FORM'), []);
   assert.deepEqual(changedRuleBreaks(broken, save(broken, 1000, 200, 200), [lt], 'FAP_FORM'), []);
-  // an amount typed with separators is stored as a number; a financing value typed as 0 or empty is read from the summary
-  assert.equal(proposalCardsAfterSave({financingMethod: method, downPaymentValue: '1.500.000'}, undefined, undefined).termsInstallmentFinancing.downPayment, '1500000');
-  assert.equal(proposalCardsAfterSave({financingMethod: method, financingValue: 700}, '0', '900').facilityProposed.financingValue, '700');
-  assert.equal(proposalCardsAfterSave({financingMethod: method, financingValue: 700}, undefined, '900').facilityProposed.financingValue, '900', 'not sent: the stored one stays');
+  // an amount typed with separators is stored as a number; financingValue is always read from the stored numeric summary
+  assert.equal(proposalCardsAfterSave({financingMethod: method, downPaymentValue: '1.500.000'}).termsInstallmentFinancing.downPayment, '1500000');
+  assert.equal(proposalCardsAfterSave({financingMethod: method, financingValue: 700}).facilityProposed.financingValue, '700');
+  // a mismatched form copy cannot bypass the rule when the numeric financingValue is lower than downPayment
+  const okMismatched = save(ok, 1000, 1500, 1500);
+  okMismatched.financingProposal.facilityProposed.financingValue = '1000';
+  assert.deepEqual(changedRuleBreaks(ok, okMismatched, [lt], 'FAP_FORM'), refused);
 
   // a field of another screen: its rule is checked again when this save changes the field it compares with
   const deedDate = {

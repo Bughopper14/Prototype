@@ -17,7 +17,7 @@ export const money = (n: any, compact = false) =>
   new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'IDR',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: compact ? 2 : 0,
     ...(compact ? {notation: 'compact' as const} : {}),
   })
     .format(Number(n) || 0)

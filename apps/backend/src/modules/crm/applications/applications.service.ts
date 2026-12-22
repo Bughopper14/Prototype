@@ -1805,7 +1805,7 @@ export class ApplicationsService {
     if (sent || form)
       financingProposal = {
         ...(financingProposal || {}),
-        ...proposalCardsAfterSave(proposal || {}, form?.facilityProposed?.financingValue, before.financingProposal?.facilityProposed?.financingValue),
+        ...proposalCardsAfterSave(proposal || {}),
       };
     return {
       ...before,

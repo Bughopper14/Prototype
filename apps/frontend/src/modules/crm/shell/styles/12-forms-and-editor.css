@@ -267,3 +267,43 @@ th.fap-preview-sync-highlight,
   color: #1d4ed8;
   font-weight: 500;
 }
+
+.crm-clearable-select-search-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #ffffff;
+  padding: 6px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.crm-clearable-select-search-icon {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.crm-clearable-select-search {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #0f172a;
+  background: #f8fafc;
+  outline: none;
+}
+
+.crm-clearable-select-search:focus {
+  border-color: #3b82f6;
+  background: #ffffff;
+}
+
+.crm-clearable-select-empty {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #64748b;
+}

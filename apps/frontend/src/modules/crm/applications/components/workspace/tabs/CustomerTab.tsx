@@ -30,17 +30,8 @@ export function CustomerTab() {
     <>
       {tab === 0 && (
         <>
-          <div
-            className="customer-reference"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '10px',
-            }}
-          >
-            <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
+          <div className="customer-reference">
+            <div style={{display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0}}>
               <Building2 size={18} />
               <span>
                 <b>
@@ -52,7 +43,7 @@ export function CustomerTab() {
                 {customerCategory === 'EXISTING' ? selectedCustomer?.npwp || '—' : liveNpwp || '—'}
               </span>
             </div>
-            <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
+            <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px'}}>
               <button
                 type="button"
                 className="button small"

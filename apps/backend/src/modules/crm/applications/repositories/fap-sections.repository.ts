@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {FAP_TERMS_COLUMNS, resolveFinancingMethodGroup, termsColumnHas} from '@liugong/shared';
+import {FAP_TERMS_COLUMNS, parseAmount, resolveFinancingMethodGroup, termsColumnHas} from '@liugong/shared';
+export {parseAmount};
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
 import {installment} from '../../../../core/domain';
@@ -14,20 +15,6 @@ import {placeholders} from '../../../../core/db/placeholders';
 type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const bad = (message: string) => Object.assign(new Error(message), {status: 422});
 
-/** Reads an amount typed the Indonesian way ("1.500.000.000", "11,5", "11.5% Flat", "36 Bulan"). */
-export function parseAmount(val: any): number | null {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-  const text = String(val ?? '').trim().replace(/[^\d.,-]/g, '');
-  if (!text) return null;
-  let n: number;
-  if ((text.match(/\./g) || []).length > 1 || (text.includes('.') && text.includes(',')))
-    n = Number(text.replace(/\./g, '').replace(',', '.'));
-  else if ((text.match(/,/g) || []).length > 1) n = Number(text.replace(/,/g, ''));
-  else if (/^\d+\.\d{3}$/.test(text)) n = Number(text.replace('.', ''));
-  else n = Number(text.replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
-}
-
 const num = (v: any) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 /** An amount of the proposal as the form shows it: '' for none or 0, else the number as text. */
@@ -35,15 +22,15 @@ const amountText = (v: unknown) => (v === null || v === undefined || Number(v) =
 
 /**
  * Facility Proposed and the Terms & Conditions column of the financing method, as they are read back from the proposal row: from the
- * summary (`summary`: financing method, currency and amounts, as stored) and the financing value as typed (`typed`). The read builds
- * them from the row, the page-1 save check from the request, so a business rule reads the values the save stores.
+ * summary (`summary`: financing method, currency and amounts, as stored). The read builds them from the row, the page-1 save check from
+ * the request, so a business rule reads the exact numeric values the save stores.
  */
-export function proposalCards(summary: Record<string, any>, typed: unknown): Record<string, any> {
+export function proposalCards(summary: Record<string, any>): Record<string, any> {
   const cards: Record<string, any> = {
     facilityProposed: {
       financingMethod: summary.financingMethod,
       currencyChoice: summary.currency,
-      financingValue: typed && typed !== '0' ? typed : amountText(summary.financingValue),
+      financingValue: amountText(summary.financingValue),
       applicationSource: summary.applicationSource,
     },
   };
@@ -122,14 +109,12 @@ const PROPOSAL_FIELDS: RowSection['fields'] = [
 ];
 /**
  * The cards a page-1 save will read back (proposalCards), from the request: `summary` is the proposal of the request merged over the
- * stored one (its amounts are parsed the way the save stores them), `typed` the financing value typed in the form (undefined: not sent,
- * the stored one stays).
+ * stored one (its amounts are parsed the way the save stores them).
  */
-export function proposalCardsAfterSave(summary: Record<string, any>, typed: unknown, storedTyped: unknown): Record<string, any> {
+export function proposalCardsAfterSave(summary: Record<string, any>): Record<string, any> {
   const stored = {...summary};
   for (const f of PROPOSAL_FIELDS) if (f.type === 'number') stored[f.key] = parseAmount(summary[f.key]);
-  const text = typed === undefined ? storedTyped : typed === null || typeof typed === 'object' ? null : String(typed).trim() || null;
-  return proposalCards(stored, text);
+  return proposalCards(stored);
 }
 /** Unit realization plan of section 08 (financingProposal.realizationPlan) → proposal columns. */
 const REALIZATION = [
@@ -187,7 +172,7 @@ export class FapSectionsRepository {
 
     const financingProposal: Record<string, any> = {};
     if (p) {
-      const {facilityProposed, ...terms} = proposalCards(proposal!, p.financing_value_display);
+      const {facilityProposed, ...terms} = proposalCards(proposal!);
       financingProposal.facilityProposed = facilityProposed;
       financingProposal.realizationPlan = Object.fromEntries(
         REALIZATION.map(([k, c]) => [k, p[c] === null || p[c] === undefined ? '' : Number(p[c])]),
@@ -310,11 +295,49 @@ export class FapSectionsRepository {
     if (input.proposal || input.financingProposal) {
       const {row: existingProposal, id: proposalId} = await this.proposalRow(conn, applicationId, by);
       const values: Record<string, any> = {};
-      if (input.proposal) {
-        Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, input.proposal));
+      const fp = input.financingProposal;
+      const fpFacility = fp?.facilityProposed;
+      const hasFpTerms = Boolean(
+        fpFacility || (fp && Object.keys(FAP_TERMS_COLUMNS).some(col => fp[col] && typeof fp[col] === 'object')),
+      );
+      if (input.proposal || hasFpTerms) {
+        const baseProposal = input.proposal
+          ? {}
+          : existingProposal
+            ? await this.decode(PROPOSAL_FIELDS, existingProposal)
+            : {};
+        const methodForCol = input.proposal?.financingMethod ?? fpFacility?.financingMethod ?? baseProposal.financingMethod;
+        const termsColName = Object.entries(FAP_TERMS_COLUMNS).find(([, code]) => code === methodForCol)?.[0];
+        const fpCol = termsColName ? fp?.[termsColName] : undefined;
+        const fpFields: Record<string, any> = {};
+        const pick = (k: string, ...candidates: any[]) => {
+          for (const c of candidates) {
+            if (c !== undefined) {
+              fpFields[k] = c;
+              return;
+            }
+          }
+        };
+        pick('facilityPurpose', fpFacility?.facilityPurpose, fpCol?.workingCapitalInvestment);
+        pick('purposeDetail', fpFacility?.purposeDetail);
+        pick('financingMethod', fpFacility?.financingMethod);
+        pick('currency', fpFacility?.currencyChoice, fpFacility?.currency, fpCol?.currency);
+        pick('financingValue', fpFacility?.financingValue);
+        pick('downPaymentValue', fpFacility?.downPaymentValue, fpFacility?.downPayment, fpCol?.downPayment);
+        pick('securityDeposit', fpFacility?.securityDeposit, fpCol?.securityDeposit);
+        pick('interestRate', fpFacility?.interestRate, fpCol?.interestRate);
+        pick('tenorMonths', fpFacility?.tenorMonths, fpFacility?.tenor, fpCol?.tenor);
+        pick('paymentMethod', fpFacility?.paymentMethod, fpCol?.paymentMethod);
+        pick('applicationSource', fpFacility?.applicationSource);
+
+        const mergedProposalInput = {...baseProposal, ...fpFields, ...(input.proposal || {})};
+        if (input.proposal?.financingValue == null && fpFacility?.financingValue != null) {
+          mergedProposalInput.financingValue = fpFacility.financingValue;
+        }
+        Object.assign(values, await this.encode(conn, PROPOSAL_FIELDS, mergedProposalInput));
         // a terms amount the chosen method has no input for (down payment of a lease, security deposit of installment financing) is not kept from an
         // earlier method: only the down payment lowers the principal of the installment
-        const column = resolveFinancingMethodGroup(input.proposal.financingMethod);
+        const column = resolveFinancingMethodGroup(mergedProposalInput.financingMethod);
         if (column && !termsColumnHas(column, 'downPayment')) values.down_payment_value = null;
         if (column && !termsColumnHas(column, 'securityDeposit')) values.security_deposit = null;
         // a down payment above the financing value is refused by a business rule of Down Payment (Master Data), not here
@@ -330,20 +353,12 @@ export class FapSectionsRepository {
           },
           (timing as any[])[0]?.timing_type === 'ADVANCE',
         );
-        if (input.proposal.termsNotes !== undefined) values.proposal_notes = cleanRichText(clean(input.proposal.termsNotes));
-        await this.saveRows(conn, UNITS, {application_id: applicationId, proposal_id: proposalId}, input.proposal.units || [], by);
-      }
-      const fp = input.financingProposal;
-      if (fp) {
-        if (fp.facilityProposed?.financingValue !== undefined) {
-          values.financing_value_display = clean(fp.facilityProposed.financingValue);
-          if (
-            input.proposal?.financingValue === undefined ||
-            (input.proposal.financingValue == null && fp.facilityProposed.financingValue != null)
-          ) {
-            values.financing_value = parseAmount(fp.facilityProposed.financingValue);
-          }
+        if (input.proposal) {
+          if (input.proposal.termsNotes !== undefined) values.proposal_notes = cleanRichText(clean(input.proposal.termsNotes));
+          await this.saveRows(conn, UNITS, {application_id: applicationId, proposal_id: proposalId}, input.proposal.units || [], by);
         }
+      }
+      if (fp) {
         if (fp.realizationPlan)
           for (const [k, c] of REALIZATION) {
             const raw = fp.realizationPlan[k];

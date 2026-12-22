@@ -8,14 +8,27 @@ export function DocumentIdentityFields() {
   const {data, scrollToPreviewElement, reqMark} = usePreAnalysisContext();
   return (
     <>
-      <TextField
-        code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.CUSTOMER-PROJECT-NAME"
-        label="Customer / Project"
-        labelStyle={LABEL_BLOCK}
-        inputStyle={INPUT_BASE_WHITE}
-        emptyIfMissing
-        wrapperStyle={{gridColumn: '1 / -1'}}
-      />
+      {/* locked like Company Name in the FAP form and Tax ID below: looks open, cannot be typed in */}
+      <div style={{gridColumn: '1 / -1', minWidth: 0}}>
+        <label style={LABEL_BLOCK}>
+          Customer / Project{reqMark('PRE-ANALYSIS-FORM.GENERAL-INFORMATION.CUSTOMER-PROJECT-NAME')}
+        </label>
+        <input
+          aria-label="Customer / Project"
+          type="text"
+          name="customerProjectName"
+          data-field="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.CUSTOMER-PROJECT-NAME"
+          value={data.customerProjectName || ''}
+          readOnly
+          tabIndex={-1}
+          onFocus={() => scrollToPreviewElement('preana-preview-cell-customerProjectName')}
+          style={{...INPUT_BASE_WHITE, cursor: 'not-allowed'}}
+        />
+        <FieldRuleNote
+          code="PRE-ANALYSIS-FORM.GENERAL-INFORMATION.CUSTOMER-PROJECT-NAME"
+          value={data.customerProjectName || ''}
+        />
+      </div>
       {/* the NPWP is the one of the application (it is not stored in the Pre-Analysis), so it is only shown */}
       <div style={{gridColumn: '1 / -1', minWidth: 0}}>
         <label

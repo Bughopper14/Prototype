@@ -1,7 +1,7 @@
 /** Province, city, district, village and postal code as master dropdowns, RT and RW as text (how long RT and RW may be is a business rule of the company address fields). */
 import {useNibOcrModalContext} from '@/modules/crm/ocr/components/nib-modal/NibOcrModalContext';
 import {regionNames} from '@/shared/lib/address-wilayah';
-import {MasterSelect, resolveWilayahUpwards} from '@/shared/master-data';
+import {detectedRegionHint, MasterSelect, resolveMasterItem, resolveWilayahUpwards} from '@/shared/master-data';
 import {FieldRuleNote} from '@/shared/ui/FieldRuleNote';
 import {applyFieldValue} from '@/shared/ui/fields/field-rules';
 import type {Field} from '@liugong/shared';
@@ -22,7 +22,7 @@ const REGION_FIELDS = REGIONS.map(([key]) => ({key}) as Field);
 const labelStyle = {fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4} as const;
 
 export function NibRegionFields() {
-  const {formData, setFormData, master} = useNibOcrModalContext();
+  const {formData, setFormData, detectedRegions, setDetectedRegions, master} = useNibOcrModalContext();
   const {province, city, district, village, postalCode} = formData;
   // the dialog keeps names (what the scan read); the dropdowns take the master ids those names resolve to
   const record = useMemo(
@@ -30,10 +30,20 @@ export function NibRegionFields() {
     [province, city, district, village, postalCode, master],
   );
   const pick = (key: string, v: string) => {
-    const next = regionNames(applyFieldValue({f: {key} as Field, fields: REGION_FIELDS, value: record, raw: v, master}), master);
+    const nextRecord = applyFieldValue({f: {key} as Field, fields: REGION_FIELDS, value: record, raw: v, master});
+    const next = regionNames(nextRecord, master);
     setFormData({
       ...formData,
       ...Object.fromEntries(REGIONS.map(([k]) => [k, String(next[k] ?? '')])),
+    });
+    setDetectedRegions(prev => {
+      const stale = REGIONS.map(([k]) => k).filter(
+        k => prev[k] !== undefined && String(nextRecord[k] || '') !== String(record[k] || ''),
+      );
+      if (!stale.length) return prev;
+      const rest = {...prev};
+      for (const k of stale) delete rest[k];
+      return rest;
     });
   };
   return (
@@ -61,20 +71,25 @@ export function NibRegionFields() {
       </span>
 
       <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
-        {REGIONS.map(([key, label]) => (
-          <div key={key}>
-            <label style={labelStyle}>{label}</label>
-            <MasterSelect
-              fieldKey={key}
-              dataField={`nib-${key}`}
-              ariaLabel={label}
-              value={String(record[key] || '')}
-              record={record}
-              disabled={false}
-              onChange={v => pick(key, v)}
-            />
-          </div>
-        ))}
+        {REGIONS.map(([key, label]) => {
+          const selectedName = resolveMasterItem(master, key, String(record[key] || ''), true)?.name;
+          const hint = detectedRegionHint(detectedRegions[key], selectedName);
+          return (
+            <div key={key}>
+              <label style={labelStyle}>{label}</label>
+              <MasterSelect
+                fieldKey={key}
+                dataField={`nib-${key}`}
+                ariaLabel={label}
+                value={String(record[key] || '')}
+                record={record}
+                disabled={false}
+                onChange={v => pick(key, v)}
+              />
+              {hint && <div className="muted" style={{marginTop: 4}}>{hint}</div>}
+            </div>
+          );
+        })}
 
         <div>
           <label style={labelStyle}>RT / RW</label>

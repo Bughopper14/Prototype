@@ -1,6 +1,6 @@
 /** Select dropdown with blank initial display, no empty option in the menu, and double-click to clear. */
 import {keyOfDataField} from '@/shared/lib/data-field';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown, Search} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -22,6 +22,7 @@ export function ClearableSelect({
   required,
   ariaInvalid,
   maxVisibleOptions,
+  searchable = false,
   onChange,
   onFocus,
 }: {
@@ -39,20 +40,29 @@ export function ClearableSelect({
   required?: boolean;
   ariaInvalid?: boolean;
   maxVisibleOptions?: number;
+  searchable?: boolean;
   onChange: (value: string) => void;
   onFocus?: () => void;
 }) {
   const autoId = useId();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(-1);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const cleanOptions = useMemo(
     () => options.filter(opt => opt.value !== ''),
     [options],
   );
+  const visibleOptions = useMemo(() => {
+    if (!searchable) return cleanOptions;
+    const q = query.trim().toLowerCase();
+    if (!q) return cleanOptions;
+    return cleanOptions.filter(opt => opt.label.toLowerCase().includes(q));
+  }, [cleanOptions, query, searchable]);
   const selected = useMemo(
     () => (value ? cleanOptions.find(opt => opt.value === value) : undefined),
     [cleanOptions, value],
@@ -91,6 +101,7 @@ export function ClearableSelect({
     let maxH = 260;
     if (maxVisibleOptions && maxVisibleOptions > 0 && menuRef.current) {
       const opts = menuRef.current.querySelectorAll<HTMLElement>('[role="option"]');
+      const searchWrap = menuRef.current.querySelector<HTMLElement>('[data-search-wrap]');
       if (opts.length > 0) {
         const cs = getComputedStyle(menuRef.current);
         const padY =
@@ -98,7 +109,7 @@ export function ClearableSelect({
           (parseFloat(cs.paddingBottom) || 0) +
           (parseFloat(cs.borderTopWidth) || 0) +
           (parseFloat(cs.borderBottomWidth) || 0);
-        let h = padY;
+        let h = padY + (searchWrap?.offsetHeight || 0);
         const count = Math.min(maxVisibleOptions, opts.length);
         for (let i = 0; i < count; i++) h += opts[i].offsetHeight;
         if (h > 0) maxH = Math.min(260, Math.ceil(h));
@@ -122,11 +133,20 @@ export function ClearableSelect({
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setQuery('');
+      return;
+    }
     updateMenuPosition();
-    const idx = cleanOptions.findIndex(opt => opt.value === value);
-    setActiveIdx(idx >= 0 ? idx : 0);
-  }, [open, cleanOptions, value]);
+    const idx = visibleOptions.findIndex(opt => opt.value === value);
+    setActiveIdx(idx >= 0 ? idx : visibleOptions.length > 0 ? 0 : -1);
+  }, [open, visibleOptions, value]);
+
+  useEffect(() => {
+    if (!open || !searchable) return;
+    const raf = requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [open, searchable]);
 
   useEffect(() => {
     if (!open) return;
@@ -221,8 +241,8 @@ export function ClearableSelect({
             e.preventDefault();
             if (!open) {
               if (cleanOptions.length > 0) setOpen(true);
-            } else if (cleanOptions.length > 0) {
-              setActiveIdx(i => (i + 1) % cleanOptions.length);
+            } else if (visibleOptions.length > 0) {
+              setActiveIdx(i => (i + 1) % visibleOptions.length);
             }
             return;
           }
@@ -230,8 +250,8 @@ export function ClearableSelect({
             e.preventDefault();
             if (!open) {
               if (cleanOptions.length > 0) setOpen(true);
-            } else if (cleanOptions.length > 0) {
-              setActiveIdx(i => (i <= 0 ? cleanOptions.length - 1 : i - 1));
+            } else if (visibleOptions.length > 0) {
+              setActiveIdx(i => (i <= 0 ? visibleOptions.length - 1 : i - 1));
             }
             return;
           }
@@ -239,8 +259,8 @@ export function ClearableSelect({
             e.preventDefault();
             if (!open) {
               if (cleanOptions.length > 0) setOpen(true);
-            } else if (activeIdx >= 0 && activeIdx < cleanOptions.length) {
-              choose(cleanOptions[activeIdx].value);
+            } else if (activeIdx >= 0 && activeIdx < visibleOptions.length) {
+              choose(visibleOptions[activeIdx].value);
             }
           }
         }}
@@ -253,29 +273,79 @@ export function ClearableSelect({
         cleanOptions.length > 0 &&
         createPortal(
           <div ref={menuRef} role="listbox" className="crm-clearable-select-menu" style={menuStyle}>
-            {cleanOptions.map((opt, idx) => {
-              const isSelected = opt.value === value;
-              const isActive = idx === activeIdx;
-              return (
-                <div
-                  key={opt.value}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`crm-clearable-select-option${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`}
-                  onMouseEnter={() => setActiveIdx(idx)}
-                  onMouseDown={e => {
-                    // Prevent trigger blur before option click runs
-                    e.preventDefault();
+            {searchable && (
+              <div
+                data-search-wrap="true"
+                className="crm-clearable-select-search-wrap"
+                onMouseDown={e => e.stopPropagation()}
+              >
+                <Search size={13} className="crm-clearable-select-search-icon" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="crm-clearable-select-search"
+                  placeholder="Search..."
+                  aria-label={ariaLabel ? `Search ${ariaLabel}` : 'Search options'}
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Tab') {
+                      setOpen(false);
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                      return;
+                    }
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      if (visibleOptions.length > 0) setActiveIdx(i => (i + 1) % visibleOptions.length);
+                      return;
+                    }
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      if (visibleOptions.length > 0) setActiveIdx(i => (i <= 0 ? visibleOptions.length - 1 : i - 1));
+                      return;
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (activeIdx >= 0 && activeIdx < visibleOptions.length) {
+                        choose(visibleOptions[activeIdx].value);
+                      }
+                    }
                   }}
-                  onClick={e => {
-                    e.stopPropagation();
-                    choose(opt.value);
-                  }}
-                >
-                  {opt.label}
-                </div>
-              );
-            })}
+                />
+              </div>
+            )}
+            {visibleOptions.length === 0 ? (
+              <div className="crm-clearable-select-empty">No matches</div>
+            ) : (
+              visibleOptions.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                const isActive = idx === activeIdx;
+                return (
+                  <div
+                    key={opt.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`crm-clearable-select-option${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onMouseDown={e => {
+                      // Prevent trigger blur before option click runs
+                      e.preventDefault();
+                    }}
+                    onClick={e => {
+                      e.stopPropagation();
+                      choose(opt.value);
+                    }}
+                  >
+                    {opt.label}
+                  </div>
+                );
+              })
+            )}
           </div>,
           document.body,
         )}

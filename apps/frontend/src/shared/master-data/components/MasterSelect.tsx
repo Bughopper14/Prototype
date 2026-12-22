@@ -13,6 +13,8 @@ const MAX_VISIBLE_OPTIONS: Record<string, number> = {
   village: 5,
 };
 
+const SEARCHABLE_GROUPS = new Set(['province', 'city', 'district', 'village', 'postalCode']);
+
 export function MasterSelect({
   fieldKey,
   dataField,
@@ -65,6 +67,7 @@ export function MasterSelect({
       value={selectedValue}
       options={options}
       maxVisibleOptions={MAX_VISIBLE_OPTIONS[fieldKey]}
+      searchable={SEARCHABLE_GROUPS.has(group.key)}
       onFocus={onFocus}
       onChange={onChange}
     />

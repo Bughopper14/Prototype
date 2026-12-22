@@ -352,7 +352,6 @@ export class FapFreezeRepository {
         financing_method_name: fp.fm_name,
         currency_code: fp.cur_code,
         financing_value: fp.financing_value,
-        financing_value_display: fp.financing_value_display,
         down_payment_value: fp.down_payment_value,
         security_deposit: fp.security_deposit,
         interest_rate: fp.interest_rate,

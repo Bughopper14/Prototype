@@ -42,7 +42,15 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     postalCode?: string;
     rt?: string;
     rw?: string;
+    rawDetected?: {
+      province?: string;
+      city?: string;
+      district?: string;
+      village?: string;
+      postalCode?: string;
+    };
   } = {};
+  const rawDetected: NonNullable<typeof result.rawDetected> = {};
 
   const fullText = `${alamat || ''}\n${rawText || ''}`;
 
@@ -68,6 +76,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
   const postalFromText = !!postalMatch;
   if (postalMatch) {
     result.postalCode = postalMatch[1];
+    rawDetected.postalCode = postalMatch[1];
   }
 
   // 3. Extract Explicit Labeled Administrative Fields from fullText (evaluates alamat & rawText)
@@ -76,6 +85,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     /(?:provinsi|propinsi|prov\.|prov\b|prop\.|prop\b)\s*[:.]?\s*([a-zA-Z\s]{3,35}?)(?:,\s*kode\s*pos|,\s*\d{5}|[\n\r,;]|$)/i,
   );
   if (provExplicit && provExplicit[1].trim()) {
+    rawDetected.province = provExplicit[1].trim();
     result.province = normalizeWilayahInput(provExplicit[1].trim());
   }
 
@@ -84,6 +94,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     /(?:kabupaten\/kota|kota\/kabupaten|kabupaten|kota\s*adm(?:inistrasi)?\.?|kota|kot\.|kot\b|kodya\b\.?|kab\.|kab\b)\s*[:.]?\s*([a-zA-Z\s]{3,35}?)(?:,\s*prov|\bprovinsi|\bpropinsi|\bprov\.|,\s*kode\s*pos|[\n\r,;]|$)/i,
   );
   if (cityExplicit && cityExplicit[1].trim()) {
+    rawDetected.city = cityExplicit[1].trim();
     result.city = normalizeWilayahInput(cityExplicit[1].trim());
   }
 
@@ -92,6 +103,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     /(?:kecamatan|kec\.|kec\b)\s*[:.]?\s*([a-zA-Z.\s]{3,40}?)(?:,\s*kab|,\s*kota|,\s*kot|\bkab\.|\bkabupaten|\bkota|\bkot|\bprov|[\n\r,;]|$)/i,
   );
   if (distExplicit && distExplicit[1].trim()) {
+    rawDetected.district = distExplicit[1].trim();
     result.district = normalizeWilayahInput(expandWilayahAbbr(distExplicit[1]));
   }
 
@@ -100,6 +112,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     /(?:desa\/kelurahan|kelurahan\/desa|kelurahan|desa|kel\.|kel\b|ds\.|ds\b)\s*[:.]?\s*([a-zA-Z.\s]{3,40}?)(?:,\s*kec|\bkec\.|\bkecamatan|\bkab|[\n\r,;]|$)/i,
   );
   if (villExplicit && villExplicit[1].trim()) {
+    rawDetected.village = villExplicit[1].trim();
     result.village = normalizeWilayahInput(expandWilayahAbbr(villExplicit[1]));
   }
 
@@ -117,6 +130,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     for (const part of [...parts].reverse()) {
       const match = pList.find(p => matchWilayahName(p.name, part));
       if (match) {
+        rawDetected.province = part;
         result.province = normalizeWilayahInput(match.name);
         break;
       }
@@ -133,6 +147,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     for (const part of [...parts].reverse()) {
       const match = cList.find(c => matchWilayahName(c.name, part));
       if (match) {
+        rawDetected.city = part;
         result.city = match.name;
         break;
       }
@@ -147,6 +162,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     for (const part of [...parts].reverse()) {
       const match = dList.find(d => matchWilayahName(d.name, part));
       if (match) {
+        rawDetected.district = part;
         result.district = normalizeWilayahInput(match.name);
         break;
       }
@@ -164,6 +180,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
     for (const part of [...parts].reverse()) {
       const match = vList.find(v => matchWilayahName(v.name, part));
       if (match) {
+        rawDetected.village = part;
         result.village = normalizeWilayahInput(match.name);
         if (!result.postalCode && match.zipCode) result.postalCode = match.zipCode;
         break;
@@ -328,6 +345,7 @@ export function extractWilayahFromAddressAndText(rawText: string, alamat: string
   if (result.city) result.city = result.city.trim();
   if (result.district) result.district = normalizeWilayahInput(result.district);
   if (result.village) result.village = normalizeWilayahInput(result.village);
+  result.rawDetected = rawDetected;
 
   return result;
 }

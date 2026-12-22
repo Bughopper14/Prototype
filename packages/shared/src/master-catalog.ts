@@ -130,14 +130,14 @@ export function validateMasterGroupItems(
           branchCode: 20,
           brand: 50,
           paymentMethod: 50,
-          position: 100,
-          projectRole: 100,
-          applicationSource: 100,
+          position: 80,
+          projectRole: 80,
+          applicationSource: 80,
           province: 100,
           city: 100,
           district: 100,
           village: 100,
-          modelName: 100,
+          modelName: 80,
         } as Record<string, number>
       )[groupKey] || 150;
 

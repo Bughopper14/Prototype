@@ -1,6 +1,7 @@
 // Public API of @liugong/shared. Only framework-free TypeScript belongs here (no React, no NestJS, no Node APIs).
 export * from './address';
 export * from './age';
+export * from './amount';
 export * from './approval-labels';
 export * from './authorities';
 export * from './codes';

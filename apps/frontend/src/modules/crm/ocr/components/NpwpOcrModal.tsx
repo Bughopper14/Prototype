@@ -26,6 +26,7 @@ import {useOwnedObjectUrl} from '@/modules/crm/ocr/hooks/useOwnedObjectUrl';
 import {isScanRejection, scanDocumentFile} from '@/modules/crm/ocr/lib/scan-request';
 import {UPLOAD_DOCUMENT} from '@liugong/shared';
 import {
+  detectedRegionHint,
   MasterSelect,
   resetMasterChildren,
   resolveMasterItem,
@@ -68,21 +69,38 @@ const NPWP_REGION_FIELDS = [
 
 const NPWP_REGION_KEYS = NPWP_REGION_FIELDS.map(f => f.key);
 
-function resolveNpwpRegions(base: typeof EMPTY_FORM, master: ReturnType<typeof useMasterData>): typeof EMPTY_FORM {
+function resolveNpwpRegionsWithHints(
+  base: typeof EMPTY_FORM,
+  master: ReturnType<typeof useMasterData>,
+): {formData: typeof EMPTY_FORM; hints: Partial<Record<(typeof NPWP_REGION_KEYS)[number], string>>} {
   const combined = [base.alamat, base.kelurahanKecamatan, base.kotaProvinsi].filter(Boolean).join(', ');
-  if (!combined) return base;
+  if (!combined) return {formData: base, hints: {}};
   const parsed = extractWilayahFromAddressAndText(combined, base.alamat, master);
-  return resolveWilayahUpwards(
-    {
-      ...base,
-      province: base.province || parsed.province || '',
-      city: base.city || parsed.city || '',
-      district: base.district || parsed.district || '',
-      village: base.village || parsed.village || '',
-      postalCode: base.postalCode || parsed.postalCode || '',
-    },
-    master,
-  );
+  const hints: Record<(typeof NPWP_REGION_KEYS)[number], string> = {
+    province: base.province || parsed.rawDetected?.province || '',
+    city: base.city || parsed.rawDetected?.city || '',
+    district: base.district || parsed.rawDetected?.district || '',
+    village: base.village || parsed.rawDetected?.village || '',
+    postalCode: base.postalCode || parsed.rawDetected?.postalCode || '',
+  };
+  return {
+    formData: resolveWilayahUpwards(
+      {
+        ...base,
+        province: base.province || parsed.province || '',
+        city: base.city || parsed.city || '',
+        district: base.district || parsed.district || '',
+        village: base.village || parsed.village || '',
+        postalCode: base.postalCode || parsed.postalCode || '',
+      },
+      master,
+    ),
+    hints,
+  };
+}
+
+function resolveNpwpRegions(base: typeof EMPTY_FORM, master: ReturnType<typeof useMasterData>): typeof EMPTY_FORM {
+  return resolveNpwpRegionsWithHints(base, master).formData;
 }
 
 export interface NpwpOcrModalProps {
@@ -147,6 +165,7 @@ export function NpwpOcrModal({
   const [isDragging, setIsDragging] = useState(false);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [detectedRegions, setDetectedRegions] = useState<Partial<Record<(typeof NPWP_REGION_KEYS)[number], string>>>({});
   const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
   // Set once the user picks or removes a file in this opening: what is saved on the application then no longer fills the pop-up
   const picked = useRef(false);
@@ -176,7 +195,10 @@ export function NpwpOcrModal({
         setFileName('');
         setFileType(null);
         setTempKey(null);
-        if (!keepForm.current) setFormData(EMPTY_FORM);
+        if (!keepForm.current) {
+          setFormData(EMPTY_FORM);
+          setDetectedRegions({});
+        }
       }
     }
   }, [open]);
@@ -255,6 +277,7 @@ export function NpwpOcrModal({
     setRotation(0);
     setTempKey(null);
     setFormData(EMPTY_FORM);
+    setDetectedRegions({});
     setCustomFields({});
 
     let extractedNpwp = '';
@@ -320,22 +343,22 @@ export function NpwpOcrModal({
             setFileName(f.name);
             setFileType('image');
             setFileUrl(dataUrl);
-            setFormData(
-              resolveNpwpRegions(
-                {
-                  ...EMPTY_FORM,
-                  npwp: npwpFinal,
-                  nama: parsed.nama || '',
-                  nik: parsed.nik || '',
-                  alamat: parsed.alamat || '',
-                  kelurahanKecamatan: parsed.kelurahanKecamatan || '',
-                  kotaProvinsi: parsed.kotaProvinsi || '',
-                  kpp: parsed.kpp || '',
-                  tanggalTerdaftar: parsed.tanggalTerdaftar || '',
-                },
-                master,
-              ),
+            const {formData: resolved, hints} = resolveNpwpRegionsWithHints(
+              {
+                ...EMPTY_FORM,
+                npwp: npwpFinal,
+                nama: parsed.nama || '',
+                nik: parsed.nik || '',
+                alamat: parsed.alamat || '',
+                kelurahanKecamatan: parsed.kelurahanKecamatan || '',
+                kotaProvinsi: parsed.kotaProvinsi || '',
+                kpp: parsed.kpp || '',
+                tanggalTerdaftar: parsed.tanggalTerdaftar || '',
+              },
+              master,
             );
+            setFormData(resolved);
+            setDetectedRegions(hints);
             setCustomFields({});
             setOcrLoading(false);
             if (!npwpFinal) {
@@ -354,22 +377,22 @@ export function NpwpOcrModal({
     }
 
     showPreview();
-    setFormData(
-      resolveNpwpRegions(
-        {
-          ...EMPTY_FORM,
-          npwp: extractedNpwp,
-          nama: extractedNama,
-          nik: extractedNik,
-          alamat: extractedAlamat,
-          kelurahanKecamatan: extractedKelKec,
-          kotaProvinsi: extractedKotaProv,
-          kpp: extractedKpp,
-          tanggalTerdaftar: extractedTanggal,
-        },
-        master,
-      ),
+    const {formData: resolved, hints} = resolveNpwpRegionsWithHints(
+      {
+        ...EMPTY_FORM,
+        npwp: extractedNpwp,
+        nama: extractedNama,
+        nik: extractedNik,
+        alamat: extractedAlamat,
+        kelurahanKecamatan: extractedKelKec,
+        kotaProvinsi: extractedKotaProv,
+        kpp: extractedKpp,
+        tanggalTerdaftar: extractedTanggal,
+      },
+      master,
     );
+    setFormData(resolved);
+    setDetectedRegions(hints);
     setCustomFields(extractedCustom);
     setOcrLoading(false);
 
@@ -476,7 +499,15 @@ export function NpwpOcrModal({
         next[k] = scanned[k];
       }
     });
-    setFormData(resolveNpwpRegions(next, master));
+    const {formData: resolved, hints} = resolveNpwpRegionsWithHints(next, master);
+    setFormData(resolved);
+    setDetectedRegions(prev => {
+      const nextHints = {...prev};
+      for (const k of NPWP_REGION_KEYS) {
+        if (!formData[k] && hints[k]) nextHints[k] = hints[k];
+      }
+      return nextHints;
+    });
   };
   const filledCount = Object.values(formData).filter(v => Boolean(v && v.trim())).length;
 
@@ -549,6 +580,13 @@ export function NpwpOcrModal({
     if (key === 'district' || key === 'village' || key === 'postalCode') {
       next = resolveWilayahUpwards(next, master);
     }
+    setDetectedRegions(prev => {
+      const stale = NPWP_REGION_KEYS.filter(k => prev[k] !== undefined && next[k] !== formData[k]);
+      if (!stale.length) return prev;
+      const rest = {...prev};
+      for (const k of stale) delete rest[k];
+      return rest;
+    });
     const labelOf = (groupKey: 'province' | 'city' | 'district' | 'village', rawVal: string) => {
       if (!rawVal) return '';
       return resolveMasterItem(master, groupKey, rawVal, true)?.name || rawVal;
@@ -1100,30 +1138,35 @@ export function NpwpOcrModal({
                   Administrative Regions
                 </span>
                 <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12}}>
-                  {NPWP_REGION_FIELDS.map(field => (
-                    <div key={field.key} style={{minWidth: 0}}>
-                      <label
-                        style={{
-                          fontSize: '0.76rem',
-                          fontWeight: 700,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 4,
-                        }}
-                      >
-                        {field.label}
-                      </label>
-                      <MasterSelect
-                        fieldKey={field.key}
-                        dataField={field.dataField}
-                        ariaLabel={field.ariaLabel}
-                        value={String(formData[field.key] || '')}
-                        record={formData}
-                        disabled={false}
-                        onChange={val => updateRegion(field.key, val)}
-                      />
-                    </div>
-                  ))}
+                  {NPWP_REGION_FIELDS.map(field => {
+                    const selectedName = resolveMasterItem(master, field.key, String(formData[field.key] || ''), true)?.name;
+                    const hint = detectedRegionHint(detectedRegions[field.key], selectedName);
+                    return (
+                      <div key={field.key} style={{minWidth: 0}}>
+                        <label
+                          style={{
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            color: '#334155',
+                            display: 'block',
+                            marginBottom: 4,
+                          }}
+                        >
+                          {field.label}
+                        </label>
+                        <MasterSelect
+                          fieldKey={field.key}
+                          dataField={field.dataField}
+                          ariaLabel={field.ariaLabel}
+                          value={String(formData[field.key] || '')}
+                          record={formData}
+                          disabled={false}
+                          onChange={val => updateRegion(field.key, val)}
+                        />
+                        {hint && <div className="muted" style={{marginTop: 4}}>{hint}</div>}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

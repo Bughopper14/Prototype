@@ -6,27 +6,12 @@
  */
 import {defaultFiscalYears, newFiscalYearRow} from '@/modules/crm/applications/lib/financial-statements';
 import {normalizePaymentMethod} from '@/modules/crm/applications/components/workspace/customer/proposal/terms-config';
-import {blank, FAP_TERMS_COLUMNS, projectFields, termsColumnHas} from '@liugong/shared';
+import {blank, FAP_TERMS_COLUMNS, parseAmount, projectFields, termsColumnHas} from '@liugong/shared';
 import {streetPartOf as street} from '@/shared/lib/address-wilayah';
 
-/** Reads a number typed the Indonesian way ("1.500.000.000", "11,5", "11.5% Flat", "36 Bulan"). */
+/** Reads a number typed in Indonesian or international format (delegates to shared `parseAmount`). */
 export function parseMoney(val: any): number {
-  if (typeof val === 'number') return Number.isNaN(val) ? 0 : val;
-  if (!val) return 0;
-  const clean = String(val)
-    .trim()
-    .replace(/[^\d.,-]/g, '');
-  if (!clean) return 0;
-  if ((clean.match(/\./g) || []).length > 1) return Number(clean.replace(/\./g, '').replace(',', '.')) || 0;
-  if (clean.includes('.') && clean.includes(','))
-    return Number(clean.replace(/\./g, '').replace(',', '.')) || 0;
-  if ((clean.match(/,/g) || []).length > 1) return Number(clean.replace(/,/g, '')) || 0;
-  if (clean.includes('.')) {
-    const parts = clean.split('.');
-    if (parts.length === 2 && parts[1].length === 3 && Number(parts[0]) > 0)
-      return Number(clean.replace('.', '')) || 0;
-  }
-  return Number(clean.replace(/,/g, '.')) || 0;
+  return parseAmount(val) ?? 0;
 }
 
 /** Fills the section 05/07/08 form state from what the API returned. */

@@ -1,12 +1,12 @@
 /* Extras for shared/ui/Modal: sizes and the right side drawer. The base look (.modal-scrim, .modal) lives in the CRM base styles. */
 .modal.modal-size-sm {
-  width: 440px;
+  width: min(440px, 94vw);
 }
 .modal.modal-size-lg {
-  width: 980px;
+  width: min(980px, 94vw);
 }
 .modal.modal-size-xl {
-  width: 1240px;
+  width: min(1240px, 96vw);
 }
 .modal-scrim.modal-scrim-drawer {
   justify-content: flex-end !important;

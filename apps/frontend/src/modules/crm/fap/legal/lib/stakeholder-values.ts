@@ -28,10 +28,15 @@ export function isForeignAddress(s: any) {
   return s?.citizenship === 'FOREIGN' && normalizeStakeholderIdType(s.idType, s) === 'PASSPORT_KITAS';
 }
 
+const indonesiaCountryValue = () =>
+  currentMasterData().country?.find((x: any) => x.value === 'ID' || /^indonesia$/i.test(String(x.name || '').trim()))
+    ?.value || 'ID';
+
 /**
  * A foreign stakeholder (PASSPORT - KITAS) always has "Others" from Country to ZIP, and the
  * fields are locked: this runs on every change, so OCR, old records and typing cannot leave
- * another value there. When the stakeholder stops being foreign the "Others" values are cleared.
+ * another value there. When the stakeholder stops being foreign the "Others" values are cleared
+ * and Indonesian citizens default to Indonesia.
  */
 export function applyForeignAddress(s: any, prev?: any) {
   if (!s) return s;
@@ -42,9 +47,12 @@ export function applyForeignAddress(s: any, prev?: any) {
     return next;
   }
   const wasForeign = prev ? isForeignAddress(prev) : false;
-  if (!wasForeign && !FOREIGN_REGION_KEYS.some(k => s[k] === FOREIGN_REGION_VALUE)) return s;
+  const isIndonesian = s.citizenship === 'INDONESIAN';
+  const needsIndoCountry = isIndonesian && (!s.country || s.country === FOREIGN_REGION_VALUE);
+  if (!wasForeign && !needsIndoCountry && !FOREIGN_REGION_KEYS.some(k => s[k] === FOREIGN_REGION_VALUE)) return s;
   const next = {...s};
   for (const k of FOREIGN_REGION_KEYS) if (next[k] === FOREIGN_REGION_VALUE) next[k] = '';
+  if (isIndonesian && !next.country) next.country = indonesiaCountryValue();
   return next;
 }
 
@@ -54,6 +62,7 @@ export function stakeholderEditorValues(s: any) {
     .split(/\s+/);
   const resolvedIdType = normalizeStakeholderIdType(s.idType, s);
   const idNumberSecondary = s.idNumberSecondary || s.taxId || s.npwp || s.permitNumber || s.niora || '';
+  const citizenship = s.citizenship || (s.nationalityType === 'WNA' ? 'FOREIGN' : 'INDONESIAN');
   return {
     ...s,
     positions: s.positions || '',
@@ -74,8 +83,8 @@ export function stakeholderEditorValues(s: any) {
     sharePercentage: s.sharePercentage ?? 0,
     depositedCapital: s.depositedCapital ?? s.shareAmount ?? '',
     primaryCapital: s.primaryCapital ?? '',
-    citizenship: s.citizenship || (s.nationalityType === 'WNA' ? 'FOREIGN' : 'INDONESIAN'),
-    country: s.country || '',
+    citizenship,
+    country: s.country || (citizenship === 'INDONESIAN' ? indonesiaCountryValue() : ''),
     // the database keeps the full address; the form shows its street part (it is composed again when saved)
     address: isForeignAddress(s) ? s.address : streetPartOf(s.address, s),
   };

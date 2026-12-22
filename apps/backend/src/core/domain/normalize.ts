@@ -37,6 +37,9 @@ export function lookalikeDigits(s: string): string {
  * three digits is a thousands mark even when the scan mixes them ("4,400.000.000", "17.600,000.000", "2.500,.000.000"). Anything else is read
  * by parseAmount. Only for what the reader returned, never for a stored value (a stored "500.000" is a decimal).
  */
+import {parseAmount} from '@liugong/shared';
+export {parseAmount};
+
 export function parseReadAmount(val: unknown): number | null {
   if (typeof val === 'number') return Number.isFinite(val) ? val : null;
   const text = lookalikeDigits(String(val ?? '').trim().replace(/^(rp|idr|usd)\b\.?/i, ''))
@@ -44,34 +47,6 @@ export function parseReadAmount(val: unknown): number | null {
     .replace(/[.,]{2,}/g, m => m[m.length - 1]);
   if (/^-?\d{1,3}([.,]\d{3})+$/.test(text)) return Number(text.replace(/[.,]/g, ''));
   return parseAmount(text);
-}
-
-export function parseAmount(val: unknown, options: {machine?: boolean} = {}): number | null {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-  let text = String(val ?? '')
-    .trim()
-    .replace(/^(rp|idr|usd)\b\.?/i, '')
-    .replace(/[.,]?-+\s*$/, '')
-    .replace(/[^\d.,-]/g, '');
-  if (!/\d/.test(text)) return null;
-  const negative = text.startsWith('-');
-  if (negative) text = text.slice(1);
-  if (text.includes('-')) return null;
-  let n: number;
-  if (options.machine) n = Number(text.replace(/,/g, ''));
-  else {
-    const dots = (text.match(/\./g) || []).length;
-    const commas = (text.match(/,/g) || []).length;
-    if (dots && commas) {
-      const decimal = text.lastIndexOf('.') > text.lastIndexOf(',') ? '.' : ',';
-      const group = decimal === '.' ? ',' : '.';
-      n = Number(text.split(group).join('').replace(decimal, '.'));
-    } else if (dots > 1 || commas > 1) n = Number(text.replace(/[.,]/g, ''));
-    else if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(text)) n = Number(text.replace(/[.,]/, ''));
-    else n = Number(text.replace(',', '.'));
-  }
-  if (!Number.isFinite(n)) return null;
-  return negative ? -n : n;
 }
 
 const MONTH_NUMBER: Record<string, number> = {

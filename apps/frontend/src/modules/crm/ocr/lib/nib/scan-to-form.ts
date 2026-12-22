@@ -1,5 +1,5 @@
 /** The NIB form and how the OCR server's scan result is turned into it. */
-import {guessAddressParts} from '@/shared/lib/address-wilayah';
+import {extractWilayahFromAddressAndText, guessAddressParts} from '@/shared/lib/address-wilayah';
 import {normalizeWilayahInput, type useMasterData} from '@/shared/master-data';
 import {extractStreetAddress, formatCompanyName} from '@liugong/shared';
 
@@ -163,5 +163,16 @@ export function scanResultToForm(d: any, master: ReturnType<typeof useMasterData
     rt: newRt,
     rw: newRw,
   };
-  return {formData, rawText: fullAddress || JSON.stringify(d, null, 2)};
+  const rawAddressParts = extractWilayahFromAddressAndText(rawAddress, rawAddress, master).rawDetected;
+  const detectedRegions = {
+    province: String(d.province || rawAddressParts?.province || '').trim(),
+    city: String(d.city || rawAddressParts?.city || '').trim(),
+    district: String(d.district || rawAddressParts?.district || '').trim(),
+    village: String(d.village || rawAddressParts?.village || '').trim(),
+    postalCode: String(d.postal_code || rawAddressParts?.postalCode || '')
+      .replace(/\D/g, '')
+      .slice(0, 5),
+  };
+
+  return {formData, rawText: fullAddress || JSON.stringify(d, null, 2), detectedRegions};
 }

@@ -18,7 +18,7 @@ function CompanyStrip({
   const {data, props} = usePreAnalysisContext();
   const customer = props.application?.customer || props.customer || {};
   return (
-    <div className="customer-reference" style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px'}}>
+    <div className="customer-reference">
       <div style={{display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0}}>
         <Building2 size={18} />
         <span>
@@ -26,7 +26,7 @@ function CompanyStrip({
           {data.taxId || customer.npwp || '—'}
         </span>
       </div>
-      <div style={{display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap'}}>
+      <div style={{display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
         {props.headerActions}
         <div className="fap-tab-layout-toggle" style={{margin: 0}}>
           <button

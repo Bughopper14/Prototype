@@ -89,6 +89,9 @@ export function useNibOcrModal({
   const [isDragging, setIsDragging] = useState(false);
 
   const [formData, setFormData] = useState<NibFormData>(EMPTY_NIB_FORM);
+  const [detectedRegions, setDetectedRegions] = useState<
+    Partial<Record<'province' | 'city' | 'district' | 'village' | 'postalCode', string>>
+  >({});
 
   // Set once the user picks a file in this opening: what was saved on the application then no longer fills the pop-up
   const picked = useRef(false);
@@ -121,6 +124,7 @@ export function useNibOcrModal({
         if (!keepForm.current) {
           setRawText('');
           setFormData(EMPTY_NIB_FORM);
+          setDetectedRegions({});
         }
       }
     }
@@ -179,6 +183,7 @@ export function useNibOcrModal({
     // what an earlier file gave does not belong to this one
     setTempKey(null);
     setFormData(EMPTY_NIB_FORM);
+    setDetectedRegions({});
     setRawText('');
 
     try {
@@ -188,8 +193,9 @@ export function useNibOcrModal({
       setTempKey(res?.temp_key || null);
       // a file type OCR does not read is only shown, the form is filled in by hand
       if (res?.data && !res.ocrSkipped && res.status !== 'ocr_skipped') {
-        const {formData: scanned, rawText: scannedText} = scanResultToForm(res.data, master);
+        const {formData: scanned, rawText: scannedText, detectedRegions: scannedRegions} = scanResultToForm(res.data, master);
         setFormData(scanned);
+        setDetectedRegions(scannedRegions);
         setRawText(scannedText);
       }
     } catch (backendErr: any) {
@@ -306,7 +312,7 @@ export function useNibOcrModal({
       notify?.('The saved NIB file could not be scanned.', 'error');
       return;
     }
-    const scanned = scanResultToForm(data, master).formData;
+    const {formData: scanned, detectedRegions: scannedRegions} = scanResultToForm(data, master);
     const next: NibFormData = {...formData};
     (Object.keys(scanned) as (keyof NibFormData)[]).forEach(k => {
       if (!formData[k] && scanned[k]) {
@@ -314,6 +320,13 @@ export function useNibOcrModal({
       }
     });
     setFormData(next);
+    setDetectedRegions(prev => {
+      const nextHints = {...prev};
+      for (const k of ['province', 'city', 'district', 'village', 'postalCode'] as const) {
+        if (!formData[k] && scannedRegions[k]) nextHints[k] = scannedRegions[k];
+      }
+      return nextHints;
+    });
   };
 
   return {
@@ -345,6 +358,8 @@ export function useNibOcrModal({
     setIsDragging,
     formData,
     setFormData,
+    detectedRegions,
+    setDetectedRegions,
     copyToClipboard,
     processFile,
     handleFileUpload,

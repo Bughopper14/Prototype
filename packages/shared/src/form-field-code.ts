@@ -18,8 +18,25 @@ export function splitFieldCode(code: string): {formCode: string; sectionCode: st
 /** The field part of a code (FAP-FORM.REGISTRATION-OFFICE-COMPANY-DOMICILE.EMAIL -> EMAIL). */
 export const fieldPartOfCode = (code: string) => splitFieldCode(code).part;
 
+/** Legacy flat field codes (without dots) mapped to their form value key. */
+const LEGACY_FIELD_KEYS: Record<string, string> = {
+  'FINANCING-PROPOSAL-IF-CURRENCY': 'currency',
+  'FINANCING-PROPOSAL-IF-PAYMENT': 'paymentMethod',
+  'FINANCING-PROPOSAL-IF-PURPOSE': 'workingCapitalInvestment',
+  'FINANCING-PROPOSAL-IF-RATE': 'interestRate',
+  'FINANCING-PROPOSAL-IF-TENOR': 'tenor',
+  'FINANCING-PROPOSAL-SLB-CURRENCY': 'currency',
+  'FINANCING-PROPOSAL-SLB-DEPOSIT': 'securityDeposit',
+  'FINANCING-PROPOSAL-SLB-PAYMENT': 'paymentMethod',
+  'FINANCING-PROPOSAL-SLB-PURPOSE': 'workingCapitalInvestment',
+  'FINANCING-PROPOSAL-SLB-RATE': 'interestRate',
+  'FINANCING-PROPOSAL-SLB-TENOR': 'tenor',
+  'REGISTRATION-OFFICE-COMPANY-DOMICILE-COMPANY-FULL-ADDRESS': 'companyFullAddress',
+};
+
 /** The key a field's value is saved under: the field part in camelCase (EMAIL -> email, LATEST-DEED-NO -> latestDeedNo). */
 export const fieldKeyOfCode = (code: string) =>
+  LEGACY_FIELD_KEYS[code] ??
   fieldPartOfCode(code)
     .toLowerCase()
     .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
