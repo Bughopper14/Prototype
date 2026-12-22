@@ -1,5 +1,5 @@
 /** Printing the official FAP sheet: the Ctrl+P hotkey and the print button (which saves first). */
-import {useEffect} from 'react';
+import {useCallback, useEffect} from 'react';
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {printFapDocument} from '@/modules/crm/fap/lib/print';
 import {api} from '@/shared/lib/api';
@@ -28,20 +28,7 @@ export function usePrintFap({
   setBusy: (v: boolean) => void;
   save: () => Promise<unknown>;
 }) {
-  // Ctrl+P / Cmd+P on the FAP form or documents prints the official FAP sheet, not the web page
-  useEffect(() => {
-    const handlePrintHotkey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && (tab === 0 || tab === 6)) {
-        e.preventDefault();
-        if (tab === 0) logFapPrint(a?.id);
-        printFapDocument(a?.fapNumber || draft?.fapNumber, 'system');
-      }
-    };
-    window.addEventListener('keydown', handlePrintHotkey);
-    return () => window.removeEventListener('keydown', handlePrintHotkey);
-  }, [tab, a?.id, a?.fapNumber, draft?.fapNumber]);
-
-  const handlePrintFap = async () => {
+  const handlePrintFap = useCallback(async () => {
     if (draft.isNew) {
       setError('Please save the new application before printing the FAP document.');
       return;
@@ -59,7 +46,23 @@ export function usePrintFap({
     } finally {
       setBusy(false);
     }
-  };
+  }, [a?.id, a?.fapNumber, draft?.isNew, draft?.fapNumber, save, setBusy, setError]);
+
+  // Ctrl+P / Cmd+P on the FAP form saves & validates first via handlePrintFap(); on documents tab it prints the sheet
+  useEffect(() => {
+    const handlePrintHotkey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && (tab === 0 || tab === 6)) {
+        e.preventDefault();
+        if (tab === 0) {
+          void handlePrintFap();
+        } else {
+          printFapDocument(a?.fapNumber || draft?.fapNumber, 'system');
+        }
+      }
+    };
+    window.addEventListener('keydown', handlePrintHotkey);
+    return () => window.removeEventListener('keydown', handlePrintHotkey);
+  }, [tab, handlePrintFap, a?.fapNumber, draft?.fapNumber]);
 
   return {handlePrintFap};
 }
