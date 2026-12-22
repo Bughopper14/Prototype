@@ -1,5 +1,5 @@
 /** Prints the document through a hidden frame. The print saves the form first; the server then fixes the signature dates that were not chosen and logs the print. */
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {ACTIVITY_EVENT} from '@/modules/crm/activity/lib/activity-store';
 import {api} from '@/shared/lib/api';
@@ -67,6 +67,20 @@ export function usePreAnalysisPrint(
     }
     printDocument();
   };
+
+  // Keep latest handlePrint in a ref so Ctrl+P / Cmd+P prints the official Pre-Analysis sheet (not the raw web page)
+  const handlePrintRef = useRef(handlePrint);
+  handlePrintRef.current = handlePrint;
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        void handlePrintRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const printDocument = () => {
     const docElement = document.getElementById('preana-digital-twin-doc');
