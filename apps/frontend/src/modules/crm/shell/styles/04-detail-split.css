@@ -517,6 +517,13 @@ label.field-active-sync .field-label {
   }
 }
 
+.fap-fin-row-input-wrap .input-field.fap-fin-total-input {
+  background: #e2e8f0 !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+  cursor: not-allowed !important;
+}
+
 .pre-analysis-full-width .fap-detail-form-col {
   flex: 1 1 100% !important;
   width: 100% !important;

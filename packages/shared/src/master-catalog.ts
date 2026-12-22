@@ -128,21 +128,50 @@ export function validateMasterGroupItems(
           postalCode: 20,
           currency: 5,
           branchCode: 20,
+          locationStatus: 30,
+          companyType: 50,
+          industrySegment: 50,
+          businessRole: 50,
+          country: 50,
+          province: 50,
+          city: 50,
+          district: 50,
+          village: 50,
+          unitCategory: 50,
           brand: 50,
+          facilityPurpose: 50,
           paymentMethod: 50,
+          representativeType: 60,
+          designation: 60,
+          positions: 60,
+          financingMethod: 60,
+          documents: 60,
           position: 80,
+          remarkCategoryId: 80,
+          bankOrFinInstitution: 80,
           projectRole: 80,
           applicationSource: 80,
-          province: 100,
-          city: 100,
-          district: 100,
-          village: 100,
+          unitType: 80,
           modelName: 80,
+          assetName: 80,
+          preanInvestmentPlanOptions: 80,
+          preanRecommendations: 80,
+          preanProjectStatuses: 80,
+          preanSignatoryRoles: 80,
+        } as Record<string, number>
+      )[groupKey] || 150;
+    const nameLimit =
+      (
+        {
+          currency: 100,
+          locationStatus: 100,
         } as Record<string, number>
       )[groupKey] || 150;
 
     if (value.length > valueLimit)
       throw Error(`${groupName} code exceeds maximum of ${valueLimit} characters.`);
+    if (name.length > nameLimit)
+      throw Error(`${groupName} name exceeds maximum of ${nameLimit} characters.`);
     if (!value || value.length > 150 || !name || name.length > 150)
       throw Error('Code and name are required, maximum 150 characters.');
     const uniqueValue =

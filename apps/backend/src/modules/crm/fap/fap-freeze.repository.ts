@@ -437,8 +437,8 @@ export class FapFreezeRepository {
       [applicationId],
     );
     const amounts = [
-      'current_assets', 'non_current_assets', 'total_assets', 'current_liabilities', 'non_current_liabilities',
-      'total_liabilities', 'equity', 'total_liabilities_and_equity', 'revenue', 'gross_profit', 'operating_profit_ebit',
+      'current_assets', 'non_current_assets', 'current_liabilities', 'non_current_liabilities',
+      'equity', 'revenue', 'gross_profit', 'operating_profit_ebit',
       'tax', 'net_income',
     ];
     for (const s of statements)

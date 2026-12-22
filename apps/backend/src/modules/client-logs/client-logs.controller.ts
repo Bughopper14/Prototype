@@ -35,7 +35,7 @@ export class ClientLogsController {
     if (!events.length) return;
     let user: string | undefined;
     try {
-      const check = await authenticate(readCookie(req.headers.get('cookie'), SESSION_COOKIE));
+      const check = await authenticate(readCookie(req.headers.get('cookie'), SESSION_COOKIE), {touch: false});
       if (check.ok) user = `${check.actor.id}:${check.actor.username}`; // the same "id:username" as the backend log
     } catch {
       /* no session: the user column stays empty */

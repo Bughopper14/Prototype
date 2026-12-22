@@ -52,7 +52,7 @@ export function useSaveApplication({
   onSaved?: () => void;
   notify: (s: string) => void;
 }) {
-  async function save() {
+  async function save(): Promise<boolean> {
     // FAP Stage is fully editable per specification
     setBusy(true);
     setError('');
@@ -189,8 +189,10 @@ export function useSaveApplication({
       onSaved?.();
       // the server records what the save changed: the activity lists read it again
       window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
+      return true;
     } catch (e: any) {
       setError(e.message || 'Failed to save changes.');
+      return false;
     } finally {
       setBusy(false);
     }

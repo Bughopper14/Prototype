@@ -466,7 +466,7 @@ function WorkflowList({
             </span>
             <div className="wf-start-text">
               <p className="wf-start-title">
-                New applications start in <b>{activeWorkflow.name} · v{activeWorkflow.freezeVersion ?? 0}</b>
+                New applications start in <b>{activeWorkflow.name} - v{activeWorkflow.freezeVersion ?? 0}</b>
               </p>
             </div>
           </>
@@ -556,7 +556,7 @@ function WorkflowList({
                     </span>
                   </div>
                   <div className="wf-row-code">
-                    {w.code} · v{w.freezeVersion ?? 0}
+                    {w.code} - v{w.freezeVersion ?? 0}
                   </div>
                   {w.description && <p className="wf-row-desc">{w.description}</p>}
                 </div>

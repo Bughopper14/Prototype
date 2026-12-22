@@ -1,11 +1,7 @@
 import {numberField, numberKindError} from './field-types';
+import {todayIso} from './field-rules';
 export function businessToday(now = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Bangkok',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  return todayIso(now);
 }
 const historicalDateKeys = new Set([
   'establishmentDate',
@@ -82,7 +78,7 @@ function dateInputError(key: string, value: any): string {
     value instanceof Date
       ? Number.isNaN(value.getTime())
         ? 'invalid'
-        : value.toISOString().slice(0, 10)
+        : todayIso(value)
       : String(value).trim();
   const raw = text.slice(0, 10),
     match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw),

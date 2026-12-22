@@ -100,7 +100,25 @@ export function UserManagement({
       </div>
 
       {error && (
-        <div className="um-notice error" onClick={() => setError(null)}>
+        <div
+          className="um-notice error"
+          role="alert"
+          style={
+            dialog
+              ? {
+                  position: 'fixed',
+                  top: 16,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  zIndex: 2000,
+                  maxWidth: 'min(560px, calc(100vw - 32px))',
+                  width: 'max-content',
+                  boxShadow: '0 10px 30px rgba(15, 23, 42, 0.25)',
+                }
+              : undefined
+          }
+          onClick={() => setError(null)}
+        >
           {error}
         </div>
       )}

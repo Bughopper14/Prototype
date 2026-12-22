@@ -256,7 +256,7 @@ export function WorkflowEditor({
         </div>
         <span className="wf-spacer" />
         <span className="wf-info" title="The newest version and the number of applications that run on this workflow">
-          v{workflow.freezeVersion ?? 0} · {workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}
+          v{workflow.freezeVersion ?? 0} - {workflow.applications ?? 0} application{workflow.applications === 1 ? '' : 's'}
         </span>
         <button type="button" className="wf-btn wf-bar-btn" onClick={openHistory}>
           <History size={15} /> History
@@ -393,11 +393,11 @@ export function WorkflowEditor({
                                 <button type="button" className={requiredCount(stage) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'fields'})}>
                                   {requiredCount(stage)} {requiredCount(stage) === 1 ? 'field' : 'fields'}
                                 </button>
-                                <span>·</span>
+                                <span>-</span>
                                 <button type="button" className={docCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'documents'})}>
                                   {docCount(stage.key)} {docCount(stage.key) === 1 ? 'document' : 'documents'}
                                 </button>
-                                <span>·</span>
+                                <span>-</span>
                                 <button type="button" className={approvalCount(stage.key) > 0 ? 'has' : 'zero'} onClick={() => setPanel({key: stage.key, tab: 'approval'})}>
                                   {approvalCount(stage.key)} {approvalCount(stage.key) === 1 ? 'approval' : 'approvals'}
                                 </button>

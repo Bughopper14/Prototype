@@ -4,7 +4,7 @@ import type {PoolConnection} from 'mysql2/promise';
 import {z} from 'zod';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
-import {money, ratios} from '../../../../core/domain';
+import {balanceSheetTotals, money, ratios} from '../../../../core/domain';
 import {type UserId} from '../../../../core/db/user-id';
 import {placeholders} from '../../../../core/db/placeholders';
 
@@ -14,12 +14,9 @@ type Conn = Pick<PoolConnection, 'query' | 'execute'>;
 const METRICS = {
   currentAssets: 'current_assets',
   nonCurrentAssets: 'non_current_assets',
-  totalAssets: 'total_assets',
   currentLiabilities: 'current_liabilities',
   nonCurrentLiabilities: 'non_current_liabilities',
-  totalLiabilities: 'total_liabilities',
   equity: 'equity',
-  totalLiabAndEquity: 'total_liabilities_and_equity',
   revenue: 'revenue',
   grossMargin: 'gross_profit',
   operatingMargin: 'operating_profit_ebit',
@@ -42,6 +39,7 @@ export class FinancialStatementsRepository {
       fiscalYear: row.fiscal_year,
       isAudited: !!row.is_audited,
       ...Object.fromEntries(Object.entries(METRICS).map(([key, column]) => [key, row[column]])),
+      ...balanceSheetTotals(row),
     }));
     return {
       financialStatements,

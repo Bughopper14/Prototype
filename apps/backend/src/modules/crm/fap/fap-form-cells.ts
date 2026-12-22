@@ -5,6 +5,7 @@
  * be highlighted on the sheet. System values come from the FAP form frozen at the upload.
  */
 import {businessToday, fapCellSectionId, fapSectionTitle} from '@liugong/shared';
+import {balanceSheetTotals} from '../../../core/domain';
 import {htmlToPlain, parseAmount, parseReadAmount, str} from '../../../core/domain/normalize';
 import type {FapDiff} from './fap-diff';
 
@@ -179,8 +180,15 @@ export function sheetFields(f: FrozenSheet): SheetField[] {
       add(`fin-${cell}-yr-${i}`, `${name}: year ${i + 1}`, x.fiscal_year, 'year');
       out[out.length - 1].also = starting;
     }
+    const totals = balanceSheetTotals(x);
+    const stmtRow: Record<string, any> = {
+      ...x,
+      total_assets: totals.totalAssets,
+      total_liabilities: totals.totalLiabilities,
+      total_liabilities_and_equity: totals.totalLiabAndEquity,
+    };
     for (const [cell, column, name] of STATEMENT_ROWS)
-      add(`fin-${cell}-${i}`, `${name} ${x.fiscal_year || `(column ${i + 1})`}`, amount(x[column]), 'number');
+      add(`fin-${cell}-${i}`, `${name} ${x.fiscal_year || `(column ${i + 1})`}`, amount(stmtRow[column]), 'number');
   }
   return out;
 }

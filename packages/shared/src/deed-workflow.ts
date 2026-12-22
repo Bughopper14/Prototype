@@ -87,6 +87,8 @@ export function publishedDeeds(legal: any) {
     .filter((d: any) => deedApprovalStatus(d) === 'APPROVED')
     .map((d: any) => ({...d, approvedAt: d.approval?.decidedAt ?? null}));
 }
+import {todayIso} from './field-rules';
+
 export function mergeLegal(previous: any, incoming: any) {
   assert(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'The legal data is not valid.');
   if (incoming.deeds !== undefined) assert(Array.isArray(incoming.deeds), 'The list of deeds must be an array.');
@@ -96,10 +98,7 @@ export function mergeLegal(previous: any, incoming: any) {
   const normDate = (d: any) => {
     if (!d) return null;
     if (d instanceof Date) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
+      return Number.isNaN(d.getTime()) ? null : todayIso(d);
     }
     const str = String(d).trim();
     const match = str.match(/^(\d{4}-\d{2}-\d{2})/);

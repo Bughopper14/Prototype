@@ -98,7 +98,7 @@ export function StagePanel({def, setDef, catalog, stage, locked, initialTab = 'd
             <h3>{stage.name || 'Untitled stage'}</h3>
             {stageGroup && (
               <p className="wf-muted" style={{margin: '2px 0 0', fontSize: 12}}>
-                {stageGroup.name} · Step {stepNo}
+                {stageGroup.name} - Step {stepNo}
               </p>
             )}
           </div>

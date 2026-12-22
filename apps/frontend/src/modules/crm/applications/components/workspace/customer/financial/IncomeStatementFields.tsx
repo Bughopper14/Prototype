@@ -95,11 +95,7 @@ export function IncomeStatementFields({
                 key={`rule-${currentIndex}`}
                 code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
                 valueOf={rowValueOf(r)}
-                value={
-                  r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
-                    ? ''
-                    : (r[item.key] ?? '')
-                }
+                value={r[item.key] ?? ''}
               />
             </div>
           </div>

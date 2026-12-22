@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {Injectable} from '@nestjs/common';
 import type {PoolConnection} from 'mysql2/promise';
-import {ageFromDateOfBirth, businessToday, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, type ErrorCode} from '@liugong/shared';
+import {ageFromDateOfBirth, businessToday, experienceFromEstablishmentDate, FOREIGN_REGION_KEYS, FOREIGN_REGION_VALUE, type ErrorCode} from '@liugong/shared';
 import {Problem} from '../../../../core/domain';
 import {CrmDatabase} from '../../../../core/db/crm-database';
 import {CRM} from '../../../../core/db/crm-tables';
@@ -619,10 +619,15 @@ export class LegalRepository {
     if (establishment?.deed_number) {
       values.establishment_act_no = establishment.deed_number;
       values.establishment_date = establishment.deed_date;
+      const exp = experienceFromEstablishmentDate(establishment.deed_date);
+      values.experience_years = clean(exp.experienceYears, 'int') ?? 0;
+      values.experience_months = clean(exp.experienceMonths, 'int') ?? 0;
     } else if (removedEst) {
       // Prevent deleted establishment deeds from being recreated by FAP profile auto-sync on refresh.
       values.establishment_act_no = null;
       values.establishment_date = null;
+      values.experience_years = 0;
+      values.experience_months = 0;
     }
     if (latestAmendment?.deed_number) {
       values.latest_deed_no = latestAmendment.deed_number;

@@ -1807,15 +1807,20 @@ export class ApplicationsService {
         ...(financingProposal || {}),
         ...proposalCardsAfterSave(proposal || {}),
       };
+    const stripNpwpPunct = (v: unknown) => (typeof v === 'string' ? v.replace(/[.\-\s]/g, '') : v);
+    const normalizedProfile =
+      profile.npwp !== undefined ? {...profile, npwp: stripNpwpPunct(profile.npwp)} : profile;
+    const normalizedCustomer =
+      body.customer?.npwp !== undefined ? {...body.customer, npwp: stripNpwpPunct(body.customer.npwp)} : body.customer || {};
     return {
       ...before,
-      ...profile,
+      ...normalizedProfile,
       // the Comments box of References sent without the profile (a user with bank rights only)
       ...(body.profile ? {} : body.referenceComments !== undefined ? {referenceComments: body.referenceComments} : {}),
       // the page-1 save never writes the deeds or the Pre-analysis: a copy in the profile is not stored
       legal: before.legal,
       preAnalysis: before.preAnalysis,
-      customer: {...(before.customer || {}), ...(body.customer || {})},
+      customer: {...(before.customer || {}), ...normalizedCustomer},
       pic: body.pic ? {...(before.pic || {}), ...body.pic} : before.pic,
       projects: Array.isArray(body.projects) ? body.projects : before.projects,
       bankReferences: Array.isArray(body.bankReferences) ? body.bankReferences : before.bankReferences,

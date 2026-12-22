@@ -724,6 +724,8 @@ def _process_document(file_path: Optional[str], doc_type: str = "auto", data: Op
         except DocumentTooLarge:
             raise
         except Exception as error:
+            if _UNREADABLE.search(str(error)):
+                raise
             _log(f"PDF extraction note: {scrub_paths(error)}")
     elif not boxes:
         boxes, page_count = _read_image(path, doc_type, data, filename)

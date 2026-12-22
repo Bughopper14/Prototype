@@ -128,18 +128,20 @@ function matchesStreet(key: string, system: string, document: string, app: any) 
   return !!street && !differs(key, street, document, false);
 }
 
-/** Business experience of the application: the stored years/months, otherwise counted from the establishment date. */
+/** Business experience of the application: counted from the establishment date when present, otherwise stored years/months. */
 function experience(app: any) {
   const pick = (a: any, b: any) => (a !== undefined && a !== null && a !== '' ? a : b !== undefined && b !== null && b !== '' ? b : '');
-  let years = pick(app.experienceYears, app.customer?.experienceYears);
-  let months = pick(app.experienceMonths, app.customer?.experienceMonths);
   const established = app.establishmentDate || app.customer?.establishmentDate || app.legal?.establishmentDate;
-  if (years === '' && established) {
+  if (established) {
     const e = experienceFromEstablishmentDate(established);
-    years = e.experienceYears;
-    months = e.experienceMonths;
+    if (e.experienceYears !== null && e.experienceYears !== undefined) {
+      return {years: e.experienceYears, months: e.experienceMonths};
+    }
   }
-  return {years, months};
+  return {
+    years: pick(app.experienceYears, app.customer?.experienceYears),
+    months: pick(app.experienceMonths, app.customer?.experienceMonths),
+  };
 }
 
 function legalDeedFields(a: any) {

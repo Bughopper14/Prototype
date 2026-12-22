@@ -70,17 +70,20 @@ export function BalanceSheetFields({
                 fieldKey={item.key}
                 aria-label={item.label}
                 data-field={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
-                className="input-field"
+                className={item.isTotal ? 'input-field fap-fin-total-input' : 'input-field'}
                 style={{
                   width: 150,
                   textAlign: 'right',
                   padding: '5px 8px',
                   fontSize: '0.82rem',
                   fontWeight: item.isTotal ? 700 : 400,
-                  background: item.isTotal ? '#ffffff' : '#ffffff',
-                  borderColor: item.isTotal ? '#93c5fd' : '#cbd5e1',
+                  background: item.isTotal ? '#f1f5f9' : '#ffffff',
+                  color: item.isTotal ? '#475569' : undefined,
+                  borderColor: item.isTotal ? '#cbd5e1' : '#cbd5e1',
+                  cursor: item.isTotal ? 'not-allowed' : undefined,
                 }}
-                disabled={!canFinance}
+                disabled={!canFinance || Boolean(item.isTotal)}
+                readOnly={Boolean(item.isTotal)}
                 value={r[item.key] ?? ''}
                 onValueChange={v => {
                   updateField(currentIndex, item.key, v);
@@ -98,11 +101,7 @@ export function BalanceSheetFields({
                 key={`rule-${currentIndex}`}
                 code={fieldCodeOf(FORM_SECTION.FAP_FINANCIAL, item.key)}
                 valueOf={rowValueOf(r)}
-                value={
-                  r[item.key] === 0 || r[item.key] === '0' || r[item.key] === '0.00'
-                    ? ''
-                    : (r[item.key] ?? '')
-                }
+                value={r[item.key] ?? ''}
               />
             </div>
           </div>

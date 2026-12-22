@@ -67,9 +67,9 @@ export function WorkflowHistory({workflowId, rows}: {workflowId: string; rows: W
           onViewApplications={setAppsOf}
           facts={v => (
             <span>
-              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'} · {v.counts.fields} field
-              {v.counts.fields === 1 ? '' : 's'} · {v.counts.documents} document
-              {v.counts.documents === 1 ? '' : 's'} · {v.counts.approvals} approval
+              {v.counts.stages} stage{v.counts.stages === 1 ? '' : 's'} - {v.counts.fields} field
+              {v.counts.fields === 1 ? '' : 's'} - {v.counts.documents} document
+              {v.counts.documents === 1 ? '' : 's'} - {v.counts.approvals} approval
               {v.counts.approvals === 1 ? '' : 's'}
             </span>
           )}

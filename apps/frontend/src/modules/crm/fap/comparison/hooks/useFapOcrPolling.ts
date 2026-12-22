@@ -27,6 +27,11 @@ export function useFapOcrPolling({
     let pollTimer: any = null;
 
     if (selectedCode === 'FAP' && activeFiles.length > 0) {
+      // Clear previous file's comparison immediately so stale diffs never appear beside the newly selected file
+      setFapComparison(null);
+      setFapRemarks('');
+      setRemarksSaveStatus('idle');
+      setIsFapOcrScanning(false);
       // the comparison of the file on screen (the current file when none is chosen yet)
       const fileQuery = activeFileId ? `?fileId=${encodeURIComponent(activeFileId)}` : '';
       api(`/applications/${a.id}/fap-comparison${fileQuery}`)

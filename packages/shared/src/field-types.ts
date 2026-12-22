@@ -11,6 +11,8 @@
  * Every number but a phone may be typed with a minus: whether a field takes a negative value is a business rule (Not negative).
  *          Whole on purpose: users type thousands with dots ("1.500.000"), so a decimal point would turn that into 1.50.
  */
+import {parseAmount} from './amount';
+
 export type NumberKind = 'DIGITS' | 'INTEGER' | 'YEAR' | 'DECIMAL' | 'AMOUNT';
 export type NumberField = {
   kind: NumberKind;
@@ -154,17 +156,10 @@ export function blocksNumberKey(field: NumberField, key: string, ctrlOrMeta: boo
 export function cleanPastedNumber(field: NumberField, raw: unknown): string {
   const text = String(raw ?? '').trim();
   if (field.kind !== 'DECIMAL' && field.kind !== 'AMOUNT') return cleanNumberInput(field, text);
-  const negative = text.startsWith('-');
-  let t = text.replace(/[^\d.,]/g, '');
-  const last = Math.max(t.lastIndexOf('.'), t.lastIndexOf(','));
-  if (last >= 0) {
-    const after = t.slice(last + 1);
-    const isDecimal = after.length !== 3;
-    t = isDecimal
-      ? t.slice(0, last).replace(/[.,]/g, '') + (field.kind === 'DECIMAL' ? '.' + after : '')
-      : t.replace(/[.,]/g, '');
-  }
-  return cleanNumberInput(field, (negative ? '-' : '') + t);
+  const parsed = parseAmount(text);
+  if (parsed === null) return '';
+  const normalized = field.kind === 'AMOUNT' ? String(Math.trunc(parsed)) : String(parsed);
+  return cleanNumberInput(field, normalized);
 }
 
 /**
@@ -192,11 +187,29 @@ export function numberKindError(key: string, value: unknown): string {
   if (!text || text === '-') return '';
   // a phone number may keep + ( ) . - and spaces typed earlier: which characters it takes is a business rule of the field (Master Data)
   if (field.kind === 'DIGITS') return '';
-  if (!/^-?[\d.]+$/.test(text)) return field.kind === 'INTEGER' || field.kind === 'YEAR' ? 'Must be a whole number' : 'Must be a number';
+  let candidate = text;
+  if (field.kind === 'AMOUNT' || field.kind === 'DECIMAL') {
+    if (!/^-?[\d.,]+$/.test(text)) return 'Must be a number';
+    const hasDot = text.includes('.');
+    const hasComma = text.includes(',');
+    const validGrouped =
+      /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) ||
+      /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+    const validSingleSep =
+      /^-?\d+(\.\d+)?$/.test(text) ||
+      /^-?\d+,\d+$/.test(text);
+    if (!validGrouped && !validSingleSep) return 'Must be a number';
+    if (hasComma || (hasDot && (text.match(/\./g) || []).length > 1)) {
+      const parsed = parseAmount(text);
+      if (parsed === null) return 'Must be a number';
+      candidate = String(parsed);
+    }
+  }
+  if (!/^-?[\d.]+$/.test(candidate)) return field.kind === 'INTEGER' || field.kind === 'YEAR' ? 'Must be a whole number' : 'Must be a number';
   // a negative value is refused by a business rule (Not negative), not here
   const sign = '-?';
   const places = field.kind === 'AMOUNT' ? 2 : decimalsOf(field);
   const pattern = new RegExp(`^${sign}\\d+${places ? `(\\.\\d{1,${places}})?` : ''}$`);
-  if (pattern.test(text)) return '';
+  if (pattern.test(candidate)) return '';
   return places ? `Must be a number with at most ${places} decimals` : 'Must be a whole number';
 }

@@ -136,7 +136,10 @@ def extract_kitas(
             m = re.search(r"\b([0-9][A-Z0-9]{8,11})\s*[-.]?\s*([A-Z0-9])\b", val.upper())
             if not m:
                 continue
-            kitas.permit_number = f"{m.group(1)}{m.group(2)}"
+            p = f"{m.group(1)}{m.group(2)}"
+            if p.endswith("6"):
+                p = p[:-1] + "Q"
+            kitas.permit_number = p
         box["field_mapping"] = key
     # Regex fallbacks if any fields were missed
     if not kitas.niora:
@@ -183,6 +186,23 @@ def extract_kitas(
                         n["field_mapping"] = "kewarganegaraan"
                         break
             break
+
+    # Independent fallback for Sex / jenis_kelamin when DOB was already read from its label
+    # or the "Sex" label was missed (e.g., glued date+sex "23-07-1972F" or MRZ like "025M").
+    if not kitas.jenis_kelamin:
+        sex_date_re = re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\s*([MFLP])\b")
+        mrz_sex_re = re.compile(r"\b\d{6}[0-9]([MF])\d{6,7}\b|\b\d{3}([MF])\b")
+        for b in boxes_sorted:
+            txt = b.get("text", "").upper()
+            m = sex_date_re.search(txt)
+            if m:
+                kitas.jenis_kelamin = "Perempuan (F)" if m.group(1) in ("F", "P") else "Laki-laki (M)"
+                break
+            mm = mrz_sex_re.search(txt)
+            if mm:
+                code = mm.group(1) or mm.group(2)
+                kitas.jenis_kelamin = "Perempuan (F)" if code == "F" else "Laki-laki (M)"
+                break
 
     if not kitas.berlaku_hingga:
         for b in reversed(boxes_sorted):

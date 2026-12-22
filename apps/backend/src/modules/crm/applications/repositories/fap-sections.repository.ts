@@ -19,18 +19,22 @@ const num = (v: any) => (v === null || v === undefined || v === '' ? null : Numb
 
 /** An amount of the proposal as the form shows it: '' for none or 0, else the number as text. */
 const amountText = (v: unknown) => (v === null || v === undefined || Number(v) === 0 ? '' : String(Number(v)));
+/** An amount of the proposal for business-rule validation: '' only for none/empty, keeping 0 as '0'. */
+const ruleAmountText = (v: unknown) =>
+  v === null || v === undefined || v === '' ? '' : Number.isFinite(Number(v)) ? String(Number(v)) : '';
 
 /**
  * Facility Proposed and the Terms & Conditions column of the financing method, as they are read back from the proposal row: from the
  * summary (`summary`: financing method, currency and amounts, as stored). The read builds them from the row, the page-1 save check from
  * the request, so a business rule reads the exact numeric values the save stores.
  */
-export function proposalCards(summary: Record<string, any>): Record<string, any> {
+export function proposalCards(summary: Record<string, any>, keepZero = false): Record<string, any> {
+  const fmt = keepZero ? ruleAmountText : amountText;
   const cards: Record<string, any> = {
     facilityProposed: {
       financingMethod: summary.financingMethod,
       currencyChoice: summary.currency,
-      financingValue: amountText(summary.financingValue),
+      financingValue: fmt(summary.financingValue),
       applicationSource: summary.applicationSource,
     },
   };
@@ -40,10 +44,10 @@ export function proposalCards(summary: Record<string, any>): Record<string, any>
     cards[column] = {
       workingCapitalInvestment: summary.facilityPurpose ?? '',
       currency: summary.currency ?? '',
-      securityDeposit: amountText(summary.securityDeposit),
-      downPayment: amountText(summary.downPaymentValue),
-      interestRate: amountText(summary.interestRate),
-      tenor: amountText(summary.tenorMonths),
+      securityDeposit: fmt(summary.securityDeposit),
+      downPayment: fmt(summary.downPaymentValue),
+      interestRate: fmt(summary.interestRate),
+      tenor: fmt(summary.tenorMonths),
       paymentMethod: summary.paymentMethod ?? '',
     };
   return cards;
@@ -114,7 +118,7 @@ const PROPOSAL_FIELDS: RowSection['fields'] = [
 export function proposalCardsAfterSave(summary: Record<string, any>): Record<string, any> {
   const stored = {...summary};
   for (const f of PROPOSAL_FIELDS) if (f.type === 'number') stored[f.key] = parseAmount(summary[f.key]);
-  return proposalCards(stored);
+  return proposalCards(stored, true);
 }
 /** Unit realization plan of section 08 (financingProposal.realizationPlan) → proposal columns. */
 const REALIZATION = [
@@ -301,11 +305,9 @@ export class FapSectionsRepository {
         fpFacility || (fp && Object.keys(FAP_TERMS_COLUMNS).some(col => fp[col] && typeof fp[col] === 'object')),
       );
       if (input.proposal || hasFpTerms) {
-        const baseProposal = input.proposal
-          ? {}
-          : existingProposal
-            ? await this.decode(PROPOSAL_FIELDS, existingProposal)
-            : {};
+        const baseProposal = existingProposal
+          ? await this.decode(PROPOSAL_FIELDS, existingProposal)
+          : {};
         const methodForCol = input.proposal?.financingMethod ?? fpFacility?.financingMethod ?? baseProposal.financingMethod;
         const termsColName = Object.entries(FAP_TERMS_COLUMNS).find(([, code]) => code === methodForCol)?.[0];
         const fpCol = termsColName ? fp?.[termsColName] : undefined;
@@ -338,8 +340,18 @@ export class FapSectionsRepository {
         // a terms amount the chosen method has no input for (down payment of a lease, security deposit of installment financing) is not kept from an
         // earlier method: only the down payment lowers the principal of the installment
         const column = resolveFinancingMethodGroup(mergedProposalInput.financingMethod);
-        if (column && !termsColumnHas(column, 'downPayment')) values.down_payment_value = null;
-        if (column && !termsColumnHas(column, 'securityDeposit')) values.security_deposit = null;
+        if (!column) {
+          values.facility_purpose_id = null;
+          values.purpose_detail = null;
+          values.down_payment_value = null;
+          values.security_deposit = null;
+          values.interest_rate = null;
+          values.tenor_months = null;
+          values.payment_timing_id = null;
+        } else {
+          if (!termsColumnHas(column, 'downPayment')) values.down_payment_value = null;
+          if (!termsColumnHas(column, 'securityDeposit')) values.security_deposit = null;
+        }
         // a down payment above the financing value is refused by a business rule of Down Payment (Master Data), not here
         const [timing] = values.payment_timing_id
           ? await conn.execute<any[]>(`SELECT timing_type FROM ${CRM.masterPaymentTimings} WHERE id=?`, [values.payment_timing_id])
@@ -355,7 +367,8 @@ export class FapSectionsRepository {
         );
         if (input.proposal) {
           if (input.proposal.termsNotes !== undefined) values.proposal_notes = cleanRichText(clean(input.proposal.termsNotes));
-          await this.saveRows(conn, UNITS, {application_id: applicationId, proposal_id: proposalId}, input.proposal.units || [], by);
+          if (Array.isArray(input.proposal.units))
+            await this.saveRows(conn, UNITS, {application_id: applicationId, proposal_id: proposalId}, input.proposal.units, by);
         }
       }
       if (fp) {

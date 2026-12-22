@@ -542,10 +542,7 @@ const RULE_NUMBER: NumberField = {kind: 'DECIMAL'};
 const isoDate = (raw: unknown): string | null => {
   if (raw instanceof Date) {
     if (Number.isNaN(raw.getTime())) return null;
-    const y = raw.getFullYear();
-    const m = String(raw.getMonth() + 1).padStart(2, '0');
-    const d = String(raw.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return todayIso(raw);
   }
   const m = String(raw ?? '')
     .trim()
@@ -560,10 +557,14 @@ const isoDate = (raw: unknown): string | null => {
 /** The DATE rule value that means the day the value is checked (stored as 'TODAY'): "<= TODAY" refuses a date in the future. */
 export const TODAY = 'TODAY';
 export const isTodayValue = (value: unknown) => String(value ?? '').trim().toUpperCase() === TODAY;
-/** Today as YYYY-MM-DD, in the local time of the machine that checks (the browser, or the server). */
+/** Today as YYYY-MM-DD in the business timezone (Asia/Bangkok / WIB). */
 export function todayIso(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
 }
 
 const QUOTES: [string, string][] = [

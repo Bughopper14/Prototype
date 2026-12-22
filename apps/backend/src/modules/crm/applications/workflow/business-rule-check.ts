@@ -1,7 +1,23 @@
-import {compareKey, conditionValueLabel, fieldRuleError, isRowsOperator, isTotalOperator, passesTotal, readRuleValue, ruleMessage, ruleValueType, type AttachedRule} from '@liugong/shared';
+import {FORM_SECTION, compareKey, conditionValueLabel, fieldRuleError, isRowsOperator, isTotalOperator, passesTotal, readRuleValue, resolveFinancingMethodGroup, ruleMessage, ruleValueType, type AttachedRule} from '@liugong/shared';
 import {readFieldValues, readScopedDeedValue, type Entry, type Gap} from './mandatory-check';
 
 type Rule = AttachedRule & {label?: string; sectionName?: string};
+
+const TERMS_GROUP_LABEL: Record<string, string> = {
+  termsFinancialLease: 'Financial Lease',
+  termsSaleAndLeaseBack: 'Sale and Lease Back',
+  termsInstallmentFinancing: 'Installment Financing',
+};
+
+/** For shared TERMS-AND-CONDITIONS fields, swap the static prefix in the error message for the active financing method. */
+function displayLabelOf(r: Rule, detail: any): string {
+  const base = r.label || r.formFieldCode;
+  if (!r.formFieldCode.includes(`.${FORM_SECTION.FAP_TERMS}.`) || !base.includes('|')) return base;
+  const method = detail?.financingProposal?.facilityProposed?.financingMethod || detail?.proposal?.financingMethod || '';
+  const group = resolveFinancingMethodGroup(method);
+  const methodLabel = group ? TERMS_GROUP_LABEL[group] : undefined;
+  return methodLabel ? base.replace(/^[^|]+\|\s*/, `${methodLabel} | `) : base;
+}
 
 /** Where a field the rule reads (compared, condition or sum field) lives. */
 const placeOf = (g: Rule, code: string) =>
@@ -194,7 +210,7 @@ export function changedRuleBreaks(before: any, after: any, rules: Rule[], target
       }
       if (!message) continue;
       const where = [r.sectionName, e.item].filter(Boolean).join(', ');
-      rowBreaks.push({text: `${r.label || field.code}${where ? ` (${where})` : ''}: ${message}`, scoped, byOtherDeed: scoped && sameValue});
+      rowBreaks.push({text: `${displayLabelOf(r, after)}${where ? ` (${where})` : ''}: ${message}`, scoped, byOtherDeed: scoped && sameValue});
     }
     const atChanged = rowBreaks.some(b => b.scoped && !b.byOtherDeed);
     out.push(...rowBreaks.filter(b => !(atChanged && b.byOtherDeed)).map(b => b.text));

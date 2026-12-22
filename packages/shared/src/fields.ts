@@ -87,6 +87,10 @@ export function formatCompanyName(str: string): string {
   if (!str) return '';
   const legalUpper = new Set(['pt', 'cv', 'ud', 'pd', 'po', 'fa', 'ksp', 'nv']);
   const legalTitle = new Set(['koperasi', 'yayasan', 'perum', 'perusda', 'firma']);
+  const keepAcronyms = /[a-z]/.test(str);
+  const acronyms = keepAcronyms
+    ? new Set((str.match(/\b[A-Z]{2,}\b/g) || []).filter(w => !legalTitle.has(w.toLowerCase()) && w !== 'TBK'))
+    : new Set<string>();
 
   let formatted = toTitleCase(str);
 
@@ -106,6 +110,10 @@ export function formatCompanyName(str: string): string {
       const rest = m[4] ? toTitleCase(m[4]) : '';
       formatted = prefix + dot + space + rest;
     }
+  }
+
+  if (acronyms.size) {
+    formatted = formatted.replace(/\b[a-zA-Z]{2,}\b/g, w => (acronyms.has(w.toUpperCase()) ? w.toUpperCase() : w));
   }
 
   formatted = formatted.replace(/\bTBK\b/g, 'Tbk');
@@ -129,7 +137,7 @@ export const profileFields = [
   f('branchCode', 'Branch', 'select'),
   f('customerStatus', 'Customer Relationship', 'select', ['NEW', 'EXISTING']),
   f('companyFullAddress', 'Company Full Address', 'textarea'),
-  f('companyAddress', 'Company Address / Domicile'),
+  f('companyAddress', 'Company Address / Domicile', 'textarea'),
   f('province', 'Province'),
   f('city', 'City'),
   f('district', 'District'),

@@ -77,6 +77,27 @@ export function FacilityProposedCard() {
                     financingMethod: val,
                   },
                 };
+                if (!val) {
+                  delete nextProposal.termsFinancialLease;
+                  delete nextProposal.termsSaleAndLeaseBack;
+                  delete nextProposal.termsInstallmentFinancing;
+                  delete nextProposal.termsUnassigned;
+                  return {
+                    ...prev,
+                    proposal: {
+                      ...(prev.proposal || {}),
+                      financingMethod: val,
+                      facilityPurpose: '',
+                      purposeDetail: '',
+                      downPaymentValue: '',
+                      securityDeposit: '',
+                      interestRate: '',
+                      tenorMonths: '',
+                      paymentMethod: '',
+                    },
+                    financingProposal: nextProposal,
+                  };
+                }
                 if (group && unassigned && Object.keys(unassigned).length > 0) {
                   const currentGroup = prev.financingProposal?.[group] || {};
                   nextProposal[group] = {

@@ -48,7 +48,8 @@ export function usePrintFap({
     }
     setBusy(true);
     try {
-      await save();
+      const saved = await save();
+      if (saved === false) return;
       // before the dialog: print() waits until it is closed
       logFapPrint(a.id);
       printFapDocument(a.fapNumber || draft.fapNumber);

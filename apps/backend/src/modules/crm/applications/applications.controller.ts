@@ -5,6 +5,7 @@ import {requireAuthority, requireCrmAccess} from '../../users/auth/session';
 import {APPLICATION_VIEW_AUTHORITIES} from './application-visibility';
 import {ApplicationsService} from './applications.service';
 import {CHANGE_PIC_AUTHORITIES} from './mkt-pic.lookup';
+import {proposalCardsAfterSave} from './repositories/fap-sections.repository';
 
 /**
  * The authorities of the routes that more than one kind of user may call (one place, so two routes of the same operation do not drift apart).
@@ -90,7 +91,10 @@ export class ApplicationsController {
     const before = await this.applications.detailOr404(id, req.actor);
     if (!needs.length) return before; // nothing to write
     this.applications.assertNumberInputs(b);
-    await this.applications.assertBusinessRules(before, this.applications.pageOneAfter(before, b), 'FAP_FORM');
+    const beforeForRules = before.proposal
+      ? {...before, financingProposal: {...(before.financingProposal || {}), ...proposalCardsAfterSave(before.proposal)}}
+      : before;
+    await this.applications.assertBusinessRules(beforeForRules, this.applications.pageOneAfter(before, b), 'FAP_FORM');
     // The screen sends the updatedAt it loaded; it is checked once, by the first write of this request.
     const checked = !!(b.profile || b.pic);
     await this.applications.saveProfilePage(id, b, req.actor, before, checked);

@@ -419,8 +419,8 @@ def post_process_ktp_full(extracted: dict, boxes=None):
             extracted["status_perkawinan"] = 'KAWIN'
             extracted["maritalStatus"] = 'MARRIED'
         else:
-            extracted["status_perkawinan"] = 'BELUM KAWIN'
-            extracted["maritalStatus"] = 'SINGLE'
+            extracted["status_perkawinan"] = None
+            extracted["maritalStatus"] = None
 
     # 4. Alamat Extraction & Cleanup
     raw_al = str(extracted.get("alamat") or "").strip()
@@ -1179,7 +1179,13 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
         "province": provinsi,
         "agama": agama,
         "status_perkawinan": status_perkawinan,
-        "maritalStatus": "MARRIED" if "KAWIN" in status_perkawinan and "BELUM" not in status_perkawinan else "SINGLE" if "BELUM" in status_perkawinan else "DIVORCED" if "CERAI" in status_perkawinan else "SINGLE",
+        "maritalStatus": (
+            "MARRIED" if "KAWIN" in status_perkawinan and "BELUM" not in status_perkawinan
+            else "SINGLE" if "BELUM" in status_perkawinan
+            else "WIDOWED" if "CERAI MATI" in status_perkawinan
+            else "DIVORCED" if "CERAI" in status_perkawinan
+            else ""
+        ),
         "pekerjaan": pekerjaan,
         "occupation": pekerjaan,
         "kewarganegaraan": kewarganegaraan,
@@ -1224,7 +1230,7 @@ KTP_OUTPUT = {
 
 
 def _to_output(data: dict) -> dict:
-    out = {key: next((data[n] for n in names if data.get(n)), "") for key, names in KTP_OUTPUT.items()}
+    out = {key: next((data[n] for n in names if data.get(n)), None) for key, names in KTP_OUTPUT.items()}
     if "PEREMPUAN" in str(data.get("jenis_kelamin") or "").upper():
         out["gender"] = "FEMALE"
     return out

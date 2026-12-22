@@ -10,6 +10,7 @@
  * blank form no input uses (holdingGroup, existingProjects, newProjects, hasExistingProjects, projectNameLocation,
  * starGroupMilestonesNarrative, businessDevBackground, operationalTeamInfo, hasGroupStructure).
  */
+import {parseAmount} from '@liugong/shared';
 import {Problem} from '../../../../core/domain';
 import {numText, str} from '../../../../core/domain/normalize';
 import {cleanRichText} from '../../../../core/sanitize-html';
@@ -24,12 +25,10 @@ const flag = (v: unknown) => (v === true || v === 1 || v === '1' || v === 'true'
 export function toNumber(v: unknown, label: string, max = 99999999999999999): number | null {
   const raw = str(v).trim();
   if (!raw) return null;
-  let t = raw.replace(/\b(idr|rp|usd)\b\.?/gi, '').replace(/%/g, '').replace(/\s+/g, '');
+  const t = raw.replace(/\b(idr|rp|usd)\b\.?/gi, '').replace(/%/g, '').replace(/\s+/g, '');
   if (!/^-?[\d.,]+$/.test(t)) throw new Problem(422, `${label} must be a number.`, [{field: label, detail: `${label} must be a number.`}]);
-  // 6.300.000.000 and 1,000,000,000 are grouped thousands; 11.5 and 12,50 are decimals
-  t = /^-?\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, '') : t.replace(',', '.');
-  const n = Number(t);
-  if (!Number.isFinite(n)) throw new Problem(422, `${label} must be a number.`, [{field: label, detail: `${label} must be a number.`}]);
+  const n = parseAmount(t);
+  if (n === null || !Number.isFinite(n)) throw new Problem(422, `${label} must be a number.`, [{field: label, detail: `${label} must be a number.`}]);
   if (Math.abs(n) > max) throw new Problem(422, `${label} is too large.`, [{field: label, detail: `${label} is too large.`}]);
   return n;
 }
