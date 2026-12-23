@@ -1,17 +1,10 @@
 /** Shared manual override for the "on <date>" text printed in FAP and Pre-Analysis document footers. */
+import {todayIso} from '@liugong/shared';
 import {useEffect, useState} from 'react';
 import {formatDate} from './format';
 
 const EVENT = 'print-footer-date-changed';
 let customIso = '';
-
-function todayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 function parseLocalIso(iso: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());

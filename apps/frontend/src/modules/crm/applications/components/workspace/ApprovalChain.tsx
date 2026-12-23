@@ -3,12 +3,7 @@ import {isMyTurn, layersOf, shownStatus, whoOf, type Step} from '@/modules/crm/a
 import {ReopenedNotice} from '@/modules/crm/applications/components/workspace/ReopenedNotice';
 import {Check, X} from 'lucide-react';
 import {formatShortDateTime} from '@/shared/lib/format';
-
-const stripHtml = (html?: string | null) =>
-  String(html || '')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .trim();
+import {stripHtml} from '@/shared/lib/html';
 
 /** `notice`: why steps need changes, above the chain: in full, for an earlier file, or left to the screen around the chain. */
 export function ApprovalChain({

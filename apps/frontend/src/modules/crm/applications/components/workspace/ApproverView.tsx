@@ -17,11 +17,7 @@ import type {ChecklistRow} from '@/modules/crm/documents/lib/checklist/types';
 import {AlertCircle, Check, ChevronRight, Clock, Lock, Paperclip, X} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {formatBytes, formatShortDateTime} from '@/shared/lib/format';
-
-function stripHtml(html?: string | null): string {
-  if (!html) return '';
-  return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim();
-}
+import {stripHtml} from '@/shared/lib/html';
 
 function shortRole(name: string): string {
   const n = name.trim();

@@ -14,11 +14,7 @@ import {Check, ChevronDown, ChevronRight, X} from 'lucide-react';
 import {useState} from 'react';
 import {documentFileBadgeInfo, label} from '@liugong/shared';
 import {formatBytes, formatIdr, formatShortDateTime} from '@/shared/lib/format';
-
-function stripHtml(html?: string | null): string {
-  if (!html) return '';
-  return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim();
-}
+import {stripHtml} from '@/shared/lib/html';
 
 const BADGE = {
   APPROVED: {label: 'Approved', bg: '#dcfce7', color: '#15803d'},
