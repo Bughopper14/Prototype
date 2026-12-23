@@ -520,7 +520,12 @@ def extract_passport(
         elif any(k in upper for k in ["AUTHORITY", "ISSUING OFFICE", "ISSUINGOFFICE", "KANTOR YANG MENGELUARKAN", "KANTORYANGMENGELUARKAN", "签发机关", "發照機關"]):
             val, _, used = _find_viz_value(b, viz_boxes, allow_multiline=True, max_y_dist=80.0)
             if val:
-                passport.kantor_penerbit = val.strip()
+                auth_clean = re.sub(r'[^\x00-\x7F]+', ' ', val)
+                auth_clean = re.sub(r'\bMINISTRY\s*A?\s*OF\b', 'MINISTRY OF', auth_clean, flags=re.IGNORECASE)
+                auth_clean = re.sub(r'\bFOREIGN\s*AFFAIRS\b', 'FOREIGN AFFAIRS', auth_clean, flags=re.IGNORECASE)
+                auth_clean = re.sub(r'\bOE\b', 'OF', auth_clean, flags=re.IGNORECASE)
+                auth_clean = re.sub(r'\s+', ' ', auth_clean).strip()
+                passport.kantor_penerbit = auth_clean or val.strip()
                 for ub in used: ub["field_mapping"] = "kantor_penerbit"
 
         # L. Personal ID No / Reg No

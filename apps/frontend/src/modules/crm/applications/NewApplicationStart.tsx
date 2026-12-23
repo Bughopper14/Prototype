@@ -71,6 +71,8 @@ function BranchPicker({
   onChange: (code: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const [popStyle, setPopStyle] = useState<React.CSSProperties | undefined>(undefined);
   const boxRef = useRef<HTMLDivElement>(null);
   const selected = branches.find(b => b.value === value);
 
@@ -78,6 +80,45 @@ function BranchPicker({
 
   const formatBranch = (b: {value: string; name: string}) =>
     b.name && b.name !== b.value ? `${b.name}` : b.value;
+
+  const openAndFocus = () => {
+    const idx = branches.findIndex(b => b.value === value);
+    setActiveIdx(idx >= 0 ? idx : branches.length > 0 ? 0 : -1);
+    if (boxRef.current) {
+      const rect = boxRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      const flipUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+      const maxH = Math.max(120, Math.min(260, Math.floor(flipUp ? spaceAbove : spaceBelow)));
+      setPopStyle(flipUp ? {top: 'auto', bottom: 'calc(100% + 4px)', maxHeight: maxH} : {maxHeight: maxH});
+    }
+    setOpen(true);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!branches.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!open) openAndFocus();
+      else setActiveIdx(i => (i + 1) % branches.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) openAndFocus();
+      else setActiveIdx(i => (i <= 0 ? branches.length - 1 : i - 1));
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (open && activeIdx >= 0 && branches[activeIdx]) {
+        e.preventDefault();
+        onChange(branches[activeIdx].value);
+        setOpen(false);
+      } else if (!open) {
+        e.preventDefault();
+        openAndFocus();
+      }
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      setOpen(false);
+    }
+  };
 
   return (
     <div className="na-picker" ref={boxRef}>
@@ -87,7 +128,9 @@ function BranchPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Branch"
-        onClick={() => setOpen(o => !o)}
+        aria-activedescendant={open && activeIdx >= 0 && branches[activeIdx] ? `na-branch-opt-${activeIdx}` : undefined}
+        onClick={() => (open ? setOpen(false) : openAndFocus())}
+        onKeyDown={handleKeyDown}
       >
         <span className={selected ? 'na-select-val' : 'na-select-ph'}>
           {selected ? formatBranch(selected) : 'Select branch'}
@@ -96,16 +139,20 @@ function BranchPicker({
       </button>
 
       {open && (
-        <div className="na-popover na-branch-pop" role="listbox" aria-label="Branches">
-          <ul className="na-pop-list">
-            {branches.map(b => {
+        <div className="na-popover na-branch-pop" role="listbox" aria-label="Branches" style={popStyle}>
+          <ul className="na-pop-list" role="none">
+            {branches.map((b, i) => {
               const active = b.value === value;
+              const focused = i === activeIdx;
               return (
                 <li
                   key={b.value}
+                  id={`na-branch-opt-${i}`}
                   role="option"
                   aria-selected={active}
-                  className={`na-pop-item ${active ? 'on' : ''}`}
+                  className={`na-pop-item ${active ? 'on' : ''} ${focused ? 'kbd-active' : ''}`}
+                  style={focused ? {background: active ? undefined : '#f1f5f9'} : undefined}
+                  onMouseEnter={() => setActiveIdx(i)}
                   onMouseDown={e => {
                     e.preventDefault();
                     onChange(b.value);
@@ -658,7 +705,7 @@ export function NewApplicationModal({
                   className={`na-control na-text-input ${submitted && (companyMissing || companyInvalidMsg) ? 'is-invalid' : ''}`}
                   placeholder="e.g. PT Maju Bersama"
                   value={companyName}
-                  onChange={e => setCompanyName(formatCompanyName(e.target.value))}
+                  onChange={e => setCompanyName(e.target.value)}
                   onBlur={() => setCompanyName(prev => formatCompanyName(prev.trim()))}
                 />
                 {submitted && companyMissing && (

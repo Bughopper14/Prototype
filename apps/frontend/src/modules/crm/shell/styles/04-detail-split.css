@@ -11,6 +11,7 @@
   gap: 20px !important;
   align-items: stretch !important;
   width: 100% !important;
+  max-width: 100% !important;
   height: calc(100vh - 170px) !important;
   min-height: 620px !important;
   margin-top: 14px !important;
@@ -19,10 +20,10 @@
 }
 
 .fap-detail-form-col {
-  flex: 1 1 50% !important;
-  width: 50% !important;
+  flex: 1 1 0 !important;
+  width: auto !important;
   min-width: 0 !important;
-  max-width: 50% !important;
+  max-width: calc(50% - 10px) !important;
   height: 100% !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
@@ -33,10 +34,10 @@
 }
 
 .fap-detail-preview-col {
-  flex: 1 1 50% !important;
-  width: 50% !important;
+  flex: 1 1 0 !important;
+  width: auto !important;
   min-width: 0 !important;
-  max-width: 50% !important;
+  max-width: calc(50% - 10px) !important;
   height: 100% !important;
   min-height: 100% !important;
   max-height: 100% !important;
@@ -531,4 +532,10 @@ label.field-active-sync .field-label {
   height: auto !important;
   overflow-y: visible !important;
   padding-right: 0 !important;
+}
+
+/* Give Company Name full width in the side-by-side form pane so long PT names do not clip (UAT23-BUG-06). */
+.fap-detail-form-col .field:has([data-field="FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME"]),
+.fap-detail-form-col label:has([data-field="FAP-FORM.DEBTOR-IDENTITY-CLASSIFICATION.COMPANY-NAME"]) {
+  grid-column: 1 / -1 !important;
 }

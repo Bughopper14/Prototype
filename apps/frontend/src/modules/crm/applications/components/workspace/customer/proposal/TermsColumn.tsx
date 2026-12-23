@@ -210,8 +210,8 @@ export function TermsColumn({config}: {config: TermsGroupConfig}) {
           <div style={{fontSize: '11px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px'}}>
             <Info size={14} style={{color: '#94a3b8', flexShrink: 0}} />
             <span>
-              Enter the Financing Value, Down Payment / Deposit, Interest and Tenor to see the installment simulation
-              bulanan (skema reguler non-stepping).
+              Enter the Financing Value, Down Payment / Deposit, Interest and Tenor to see the monthly installment
+              simulation (regular non-stepping schedule).
             </span>
           </div>
         )}

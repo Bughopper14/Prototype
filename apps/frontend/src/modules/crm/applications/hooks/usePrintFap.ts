@@ -45,6 +45,20 @@ export function usePrintFap({
       firstErr.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
+    const missingRequired = Array.from(
+      document.querySelectorAll<HTMLElement>('.fap-detail-form-col .field, .business-sections .field'),
+    ).filter(wrapper => {
+      if (!wrapper.querySelector('.required-star')) return false;
+      const input = wrapper.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea');
+      if (!input || input.disabled) return false;
+      return !String(input.value || '').trim();
+    });
+    if (missingRequired.length > 0) {
+      const ok = window.confirm(
+        `${missingRequired.length} required field(s) are still empty. Continue printing the FAP form anyway?`,
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       const saved = await save();
