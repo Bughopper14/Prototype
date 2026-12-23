@@ -33,6 +33,18 @@ export function usePrintFap({
       setError('Please save the new application before printing the FAP document.');
       return;
     }
+    const inlineErrors = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.fap-detail-form-col .input-validation-error[role="alert"], .business-sections .input-validation-error[role="alert"]',
+      ),
+    ).filter(el => el.offsetParent !== null && (el.textContent || '').trim() !== '');
+    if (inlineErrors.length > 0) {
+      const firstErr = inlineErrors[0];
+      const msg = (firstErr.textContent || '').trim();
+      setError(`Cannot print while the form has validation errors: ${msg}`);
+      firstErr.scrollIntoView({behavior: 'smooth', block: 'center'});
+      return;
+    }
     setBusy(true);
     try {
       const saved = await save();

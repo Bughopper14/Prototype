@@ -1430,6 +1430,18 @@
   }
 }
 
+.app-date-sidebar {
+  width: 140px;
+  border-right: 1px solid #f1f5f9;
+  padding: 14px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: #fafafa;
+  border-top-left-radius: 12px;
+}
+
 @media (max-width: 767px) {
   .app-date-dropdown-popover {
     left: 0;
@@ -1449,18 +1461,6 @@
     border-top-left-radius: 12px;
     border-top-right-radius: 12px;
   }
-}
-
-.app-date-sidebar {
-  width: 140px;
-  border-right: 1px solid #f1f5f9;
-  padding: 14px 10px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  background: #fafafa;
-  border-top-left-radius: 12px;
 }
 
 .app-date-sidebar-header {

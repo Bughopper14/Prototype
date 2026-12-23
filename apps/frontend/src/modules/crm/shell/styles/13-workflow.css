@@ -127,6 +127,11 @@
 .wf-skel-line.w-85 { width: 85%; }
 .wf-skel-line.w-90 { width: 90%; }
 
+@media (max-width: 1280px) {
+  .wf-table-row { grid-template-columns: minmax(80px, .4fr) minmax(160px, 1.3fr) minmax(160px, 1fr) minmax(90px, .5fr) minmax(290px, auto); gap: 10px; padding: 0 14px; }
+  .wf-col-actions { flex-wrap: wrap; row-gap: 6px; }
+}
+
 @media (max-width: 1100px) {
   .wf-table-head { display: none; }
   .wf-table-row { grid-template-columns: 1fr; gap: 12px; }
