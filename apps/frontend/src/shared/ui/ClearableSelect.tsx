@@ -97,7 +97,7 @@ export function ClearableSelect({
       parent = parent.parentElement;
     }
 
-    const top = rect.bottom + 1;
+    const baseTop = rect.bottom + 1;
     let maxH = 260;
     if (maxVisibleOptions && maxVisibleOptions > 0 && menuRef.current) {
       const opts = menuRef.current.querySelectorAll<HTMLElement>('[role="option"]');
@@ -116,15 +116,23 @@ export function ClearableSelect({
       }
     }
     const menuH = Math.min(maxH, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || maxH);
+    const triggerOutOfView = rect.bottom <= boundsTop || rect.top >= boundsBottom;
+    const spaceBelow = boundsBottom - baseTop;
+    const spaceAbove = rect.top - 1 - boundsTop;
+    const openUp = !triggerOutOfView && spaceBelow < menuH && spaceAbove > spaceBelow;
+    const availableSpace = openUp ? spaceAbove : spaceBelow;
+    const effectiveMaxH = availableSpace > 0 ? Math.min(maxH, Math.floor(availableSpace)) : maxH;
+    const renderedH = Math.min(effectiveMaxH, menuRef.current?.offsetHeight || menuRef.current?.scrollHeight || effectiveMaxH);
+    const top = openUp ? rect.top - 1 - renderedH : baseTop;
     const clipTop = Math.max(0, boundsTop - top);
-    const clipBottom = Math.max(0, top + menuH - boundsBottom);
-    const hidden = top >= boundsBottom || top + menuH <= boundsTop || clipTop + clipBottom >= menuH;
+    const clipBottom = Math.max(0, top + renderedH - boundsBottom);
+    const hidden = triggerOutOfView || top >= boundsBottom || top + renderedH <= boundsTop || clipTop + clipBottom >= renderedH;
 
     setMenuStyle({
       position: 'fixed',
       left: rect.left,
       width: rect.width,
-      maxHeight: maxH,
+      maxHeight: effectiveMaxH,
       top,
       clipPath: `inset(${clipTop}px 0px ${clipBottom}px 0px)`,
       ...(hidden ? {opacity: 0, pointerEvents: 'none'} : {}),

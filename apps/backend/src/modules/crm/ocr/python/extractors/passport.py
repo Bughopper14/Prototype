@@ -282,7 +282,21 @@ def _find_viz_value(
 
     def is_label(t: str) -> bool:
         u = t.upper().strip()
-        if "/" in u or "NATIONALITY" in u or "KEWARGANEGARAAN" in u or "BIRTH" in u or "ISSUE" in u or "EXPIRY" in u or "AUTHORITY" in u or "PASSPORT" in u or "PASPOR" in u or "ALSO KNOWN" in u:
+        u_compact = re.sub(r'\s+', '', u)
+        if (
+            "/" in u
+            or "NATIONALITY" in u
+            or "KEWARGANEGARAAN" in u
+            or "BIRTH" in u
+            or "ISSUE" in u
+            or "EXPIRY" in u
+            or "AUTHORITY" in u
+            or "PASSPORT" in u
+            or "PASPOR" in u
+            or "ALSO KNOWN" in u
+            or "ALSOKNOWN" in u_compact
+            or any(k in u for k in ("外文", "别名", "別名", "ALIA"))
+        ):
             return True
         if any(u == k or u.startswith(k + ":") or u.startswith(k + " ") for k in ["TYPE", "PASSPORT NO", "CODE", "SEX", "AUTHORITY", "DATE OF BIRTH", "DATE OF ISSUE", "DATE OF EXPIRY", "JENIS", "NEGARA", "KEWARGANEGARAAN"]):
             return True
@@ -470,7 +484,7 @@ def extract_passport(
             if val:
                 if "/" in val:
                     val = val.split("/")[-1].strip()
-                passport.nationality = val.strip(", ")
+                passport.nationality = re.sub(r'\bREPUBLIC\s+OE\s+CHINA\b', 'REPUBLIC OF CHINA', val.strip(", "), flags=re.IGNORECASE)
                 for ub in used: ub["field_mapping"] = "nationality"
 
         # H. Sex / Kelamin
@@ -587,7 +601,7 @@ def extract_passport(
     elif "JAPAN" in header_text or "日本国" in header_text or passport.country_code == "JPN":
         passport.country_name = "JAPAN"
         passport.country_code = "JPN"
-    elif "TAIWAN" in header_text or "REPUBLIC OF CHINA" in header_text or passport.country_code == "TWN":
+    elif "TAIWAN" in header_text or "REPUBLIC OF CHINA" in header_text or "REPUBLIC OE CHINA" in header_text or passport.country_code == "TWN":
         passport.country_name = "TAIWAN (REPUBLIC OF CHINA)"
         passport.country_code = "TWN"
     elif "CHINA" in header_text or passport.country_code == "CHN":

@@ -1137,8 +1137,17 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
     # 13. Kewarganegaraan
     if re.search(r'\bWNA\b', full_text, re.IGNORECASE):
         kewarganegaraan = "WNA"
-    else:
+    elif re.search(r'\bWNI\b', full_text, re.IGNORECASE):
         kewarganegaraan = "WNI"
+    else:
+        kewarganegaraan = ""
+
+    # 14. Berlaku Hingga
+    if re.search(r'\bSEUMUR\s+HIDUP\b', full_text, re.IGNORECASE):
+        berlaku_hingga = "SEUMUR HIDUP"
+    else:
+        m_bh = re.search(r'berlaku\s*hingga[\s:.\-–—=~]*(\d{2}[-/\.]\d{2}[-/\.]\d{4})', full_text, re.IGNORECASE)
+        berlaku_hingga = m_bh.group(1).replace('/', '-').replace('.', '-') if m_bh else ""
 
     if nama:
         nama = respace_glued_name(nama)
@@ -1190,7 +1199,7 @@ def extract_ktp_nib_style(boxes: list) -> tuple:
         "occupation": pekerjaan,
         "kewarganegaraan": kewarganegaraan,
         "citizenship": kewarganegaraan,
-        "berlaku_hingga": "SEUMUR HIDUP"
+        "berlaku_hingga": berlaku_hingga
     }
 
     try:
