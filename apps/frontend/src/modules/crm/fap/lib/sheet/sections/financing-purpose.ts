@@ -19,5 +19,5 @@ export function applyFinancingPurpose({
       .filter(Boolean),
   );
   for (const option of master.financingPurposeOption || [])
-    if (option.paramKey) setText(option.paramKey, selected.has(option.value) ? '✓' : '');
+    if (option.paramKey) setText(option.paramKey, selected.has(String(option.value || '').trim().toUpperCase()) ? '✓' : '');
 }

@@ -17,7 +17,7 @@ export function UnitCompositionField() {
     <EntryTable
       id="preana-form-unitComposition"
       dataField="PRE-ANALYSIS-FORM.EQUIPMENT-POSSIBILITY-OF-SUCCESS.UNIT-COMPOSITION"
-      title={`Current Unit Composition (Total: ${totalUnits} units)`}
+      title={hasQty ? `Current Unit Composition (Total: ${totalUnits} units)` : 'Current Unit Composition'}
       titleExtra={reqMark('PRE-ANALYSIS-FORM.EQUIPMENT-POSSIBILITY-OF-SUCCESS.UNIT-COMPOSITION')}
       columns={COLUMNS}
       rows={data.unitComposition || []}

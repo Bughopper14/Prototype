@@ -41,7 +41,7 @@ export function balanceSheetTotals(row: Record<string, any>) {
 export function installment(p: any, inAdvance = false) {
   const principal = money(p.financingValue).minus(money(p.downPaymentValue)),
     rate = money(p.interestRate).div(1200);
-  if (!p.tenorMonths) return null;
+  if (!p.tenorMonths || money(p.financingValue).lte(0) || principal.lte(0)) return null;
   if (rate.isZero()) return principal.div(p.tenorMonths).toFixed(2);
   return principal
     .times(rate)

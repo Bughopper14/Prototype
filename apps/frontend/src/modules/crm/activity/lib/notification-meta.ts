@@ -1,4 +1,5 @@
 /** Shared formatting, day grouping, semantic icon mapping, and routing helpers for notifications. */
+import {subjectHintFromTitle as sharedSubjectHintFromTitle} from '@liugong/shared';
 import type {SystemNotificationItem} from '@/modules/crm/activity/lib/types';
 import type {InboxTabKind, InboxTarget} from '@/shared/lib/routes';
 
@@ -152,18 +153,7 @@ export function resolveNotificationTab(raw: {
 
 /** Extracts clean subject text from a notification title to help match old notifications without explicit doc/deed params. */
 function subjectHintFromTitle(title: string): string | undefined {
-  const cleaned = title
-    .replace(/^Waiting for (?:your )?approval:\s*/i, '')
-    .replace(/^Legal approved\s+/i, '')
-    .replace(/^Document requirement removed:\s*/i, '')
-    .replace(/^Document requirement deleted:\s*/i, '')
-    .replace(/\s*(?:,|-|\xB7)\s*level\s+\d+.*$/i, '')
-    .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
-    .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
-    .replace(/\s+file\s+deleted$/i, '')
-    .replace(/\s+deleted$/i, '')
-    .replace(/\s+stage$/i, '')
-    .trim();
+  const cleaned = sharedSubjectHintFromTitle(title);
   return cleaned.length >= 2 ? cleaned : undefined;
 }
 

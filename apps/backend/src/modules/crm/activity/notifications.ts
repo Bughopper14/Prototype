@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {comparisonProfileOfSection, DEED_SECTION} from '@liugong/shared';
+import {comparisonProfileOfSection, DEED_SECTION, subjectHintFromTitle} from '@liugong/shared';
 import {CRM} from '../../../core/db/crm-tables';
 import {pool} from '../../../core/db/pool';
 import type {PoolConnection} from 'mysql2/promise';
@@ -37,20 +37,6 @@ type DerivedTarget = {
   stepId?: string | null;
   levelNo?: number | null;
 };
-
-function subjectHintFromTitle(title: string): string {
-  return String(title || '')
-    .replace(/^Waiting for (?:your )?approval:\s*/i, '')
-    .replace(/^Legal approved\s+/i, '')
-    .replace(/^Document requirement removed:\s*/i, '')
-    .replace(/\s*(?:,|\u00b7)\s*level\s+\d+.*$/i, '')
-    .replace(/\s+was\s+(?:rejected|approved).*$/i, '')
-    .replace(/\s+(?:approved|rejected)(?:\s*—.*)?$/i, '')
-    .replace(/\s+file\s+deleted$/i, '')
-    .replace(/\s+deleted$/i, '')
-    .replace(/\s+stage$/i, '')
-    .trim();
-}
 
 function levelFromTitle(title: string): number | null {
   const m = String(title || '').match(/\blevel\s+(\d+)\b/i);

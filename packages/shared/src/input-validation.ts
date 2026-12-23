@@ -12,6 +12,9 @@ const historicalDateKeys = new Set([
   'registrationDate',
   'applicationDate',
   'nibDate',
+  'preAnalysisDate',
+  'deliveryDate',
+  'signatureDate',
 ]);
 const names: Record<string, string> = {
   deedDate: 'Deed Date',
@@ -21,6 +24,9 @@ const names: Record<string, string> = {
   dateOfBirth: 'Date of Birth',
   registrationDate: 'Registration Date',
   nibDate: 'NIB Established Date',
+  preAnalysisDate: 'Pre-Analysis Date',
+  deliveryDate: 'Delivery Date',
+  signatureDate: 'Signature Date',
   expiredDate: 'Expiry Date',
   yearStarted: 'Year Started',
   years: 'Unit Years',

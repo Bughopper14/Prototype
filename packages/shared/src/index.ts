@@ -19,6 +19,7 @@ export * from './field-types';
 export * from './field-rules';
 export * from './form-field-code';
 export * from './master-catalog';
+export * from './notification-title';
 export * from './pa-fap-fields';
 export * from './pa-lists';
 export * from './pa-list-columns';

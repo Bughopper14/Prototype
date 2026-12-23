@@ -210,11 +210,13 @@ export function useRuleError(rules: AttachedRule[], value: unknown, valueOf?: (f
     before.current = {value: latest.current};
     setMarked(n => n + 1);
   }, []);
-  if (!rules.length || !before.current) return {error: '', markChanged};
+  if (!rules.length) return {error: '', markChanged};
+  const othersChanged = otherValuesKey(rules, valueOf) !== openedOthers.current;
+  if (!before.current && !othersChanged) return {error: '', markChanged};
   const code = rules[0].formFieldCode;
   const type = ruleValueType(code);
-  const unchanged = readRuleValue(type, value) === readRuleValue(type, before.current.value) && otherValuesKey(rules, valueOf) === openedOthers.current;
-  return {error: unchanged ? '' : fieldRuleError(code, rules, value, valueOf), markChanged};
+  const valueUnchanged = !before.current || readRuleValue(type, value) === readRuleValue(type, before.current.value);
+  return {error: valueUnchanged && !othersChanged ? '' : fieldRuleError(code, rules, value, valueOf), markChanged};
 }
 
 /** `single`: the field has one input on the form, so the message belongs to it; else it is about one row of a list. `at`: the refused value. */

@@ -180,11 +180,11 @@ export function useSaveApplication({
         customer: {
           ...(a.customer || {}),
           ...(v?.customer || {}),
-          ...customerPayload,
+          ...(canCustomer ? customerPayload : {}),
         },
       };
       setDraft((prev: any) => ({...prev, ...nextApp}));
-      setCustomerDraft((prev: any) => ({...prev, ...customerPayload}));
+      if (canCustomer) setCustomerDraft((prev: any) => ({...prev, ...customerPayload}));
       onChange(nextApp);
       onSaved?.();
       // the server records what the save changed: the activity lists read it again

@@ -354,11 +354,11 @@ export function deedMandatoryGaps(
   return {deedMissing, stakeholderMissing};
 }
 
-function stakeholderDisplayName(s: any, index: number): string {
+export function stakeholderDisplayName(s: any, index?: number): string {
   return (
     [s?.firstName, s?.middleName, s?.lastName].map(x => String(x || '').trim()).filter(Boolean).join(' ') ||
     String(s?.name || '').trim() ||
-    `Stakeholder ${index + 1}`
+    (index !== undefined ? `Stakeholder ${index + 1}` : 'Stakeholder')
   );
 }
 

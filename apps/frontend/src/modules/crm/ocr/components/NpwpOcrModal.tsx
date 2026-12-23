@@ -365,6 +365,7 @@ export function NpwpOcrModal({
               setErrorMessage('The NPWP number could not be read from the image. You can enter it manually beside it.');
             }
           } catch (cErr: any) {
+            if (isStale()) return;
             setOcrLoading(false);
             setErrorMessage('The NPWP text could not be extracted from the image.');
           }

@@ -94,8 +94,12 @@ export function statementRatios(r: any) {
   const rev = Number(r.revenue) || 0;
   const netInc = Number(r.netIncome) || 0;
 
+  const hasAnyBalance =
+    [r.currentAssets, r.nonCurrentAssets, r.totalAssets, r.currentLiabilities, r.nonCurrentLiabilities, r.totalLiabilities, r.equity, r.totalLiabAndEquity].some(
+      v => v !== undefined && v !== null && String(v).trim() !== '',
+    );
   const isBalanced =
-    curA + nonCurA === totA && curL + nonCurL === totL && totA === totL + eq && totA === totLE;
+    hasAnyBalance && curA + nonCurA === totA && curL + nonCurL === totL && totA === totL + eq && totA === totLE;
   const curRatio = curL > 0 ? (curA / curL).toFixed(2) : 'N/A';
   const debtEquity = eq > 0 ? (totL / eq).toFixed(2) : 'N/A';
   const netMargin = rev > 0 ? ((netInc / rev) * 100).toFixed(2) + '%' : 'N/A';

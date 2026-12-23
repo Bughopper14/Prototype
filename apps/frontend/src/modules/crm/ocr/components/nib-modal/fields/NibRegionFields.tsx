@@ -75,7 +75,7 @@ export function NibRegionFields() {
           const selectedName = resolveMasterItem(master, key, String(record[key] || ''), true)?.name;
           const hint = detectedRegionHint(detectedRegions[key], selectedName);
           return (
-            <div key={key}>
+            <div key={key} style={{minWidth: 0}}>
               <label style={labelStyle}>{label}</label>
               <MasterSelect
                 fieldKey={key}
@@ -91,7 +91,7 @@ export function NibRegionFields() {
           );
         })}
 
-        <div>
+        <div style={{minWidth: 0}}>
           <label style={labelStyle}>RT / RW</label>
           <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
             <input name="nibRt" aria-label="RT" data-field={RT_FIELD}

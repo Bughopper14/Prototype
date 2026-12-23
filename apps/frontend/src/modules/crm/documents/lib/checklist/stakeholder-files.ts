@@ -1,4 +1,5 @@
 /** Groups stakeholder identity checklist files (KTP, Passport, NPWP, e-KITAS) by Legal deed. */
+import {stakeholderDisplayName as sharedStakeholderDisplayName} from '@liugong/shared';
 import {storedFileUrl} from '@/modules/crm/documents/lib/checklist/file-url';
 
 export type StakeholderDocKind = 'KTP' | 'Passport' | 'NPWP' | 'e-KITAS' | 'Other';
@@ -32,12 +33,11 @@ export interface StakeholderDeedGroup {
 }
 
 function stakeholderDisplayName(s: any): string {
-  const full =
-    s?.name ||
-    [s?.firstName, s?.middleName, s?.lastName].filter(Boolean).join(' ') ||
-    s?.idNumber ||
-    'Stakeholder';
-  return String(full).trim() || 'Stakeholder';
+  const name = String(s?.name || '').trim();
+  if (name) return name;
+  const full = sharedStakeholderDisplayName(s);
+  if (full !== 'Stakeholder') return full;
+  return String(s?.idNumber || '').trim() || 'Stakeholder';
 }
 
 function detectStakeholderDocKind(file: any, stakeholder?: any): StakeholderDocKind {

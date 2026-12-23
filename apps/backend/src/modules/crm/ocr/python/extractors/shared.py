@@ -89,7 +89,7 @@ def _load_backend_env():
     if os.environ.get('DB_NAME'):
         return
     allowed = {"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"}
-    env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
+    env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', '..', '..', '.env'))
     if os.path.isfile(env_path):
         with open(env_path, encoding='utf-8') as f:
             for raw_line in f:

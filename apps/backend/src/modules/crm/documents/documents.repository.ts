@@ -833,8 +833,8 @@ export class DocumentsRepository {
     const section = comparisonProfileOfDocument(document)?.section ?? COMPARISON_SECTION;
     const [rows] = await conn.execute<any[]>(
       `SELECT 1 FROM ${CRM.applicationApprovalSteps}
-       WHERE application_id=? AND scope_type='SECTION' AND section_code='${section}' AND status IN ('PENDING','WAITING') LIMIT 1`,
-      [applicationId],
+       WHERE application_id=? AND scope_type='SECTION' AND section_code=? AND status IN ('PENDING','WAITING') LIMIT 1`,
+      [applicationId, section],
     );
     return rows.length > 0;
   }
@@ -844,14 +844,14 @@ export class DocumentsRepository {
     const section = comparisonProfileOfDocument(document)?.section ?? COMPARISON_SECTION;
     const [rows] = await conn.execute<any[]>(
       `SELECT 1 FROM ${CRM.applicationDocumentFiles} f
-       JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id AND c.document_code='${document}'
+       JOIN ${CRM.applicationDocumentChecklists} c ON c.id=f.checklist_id AND c.document_code=?
        WHERE f.application_id=? AND f.deleted_at IS NULL AND f.is_active=1
          AND f.uploaded_at > (SELECT MIN(s.started_at) FROM ${CRM.applicationApprovalSteps} s
-              WHERE s.application_id=? AND s.scope_type='SECTION' AND s.section_code='${section}'
+              WHERE s.application_id=? AND s.scope_type='SECTION' AND s.section_code=?
                 AND s.round_no=(SELECT MAX(x.round_no) FROM ${CRM.applicationApprovalSteps} x
-                     WHERE x.application_id=? AND x.scope_type='SECTION' AND x.section_code='${section}'))
+                     WHERE x.application_id=? AND x.scope_type='SECTION' AND x.section_code=?))
        LIMIT 1`,
-      [applicationId, applicationId, applicationId],
+      [document, applicationId, applicationId, section, applicationId, section],
     );
     return rows.length > 0;
   }
@@ -897,11 +897,11 @@ export class DocumentsRepository {
       `SELECT c.id,s.round_no,s.status,s.decision,s.started_at,
               (SELECT MAX(f.uploaded_at) FROM ${CRM.applicationDocumentFiles} f WHERE f.checklist_id=c.id AND f.deleted_at IS NULL AND f.is_active=1) AS uploaded_at
        FROM ${CRM.applicationDocumentChecklists} c
-       LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code='${section}'
+       LEFT JOIN ${CRM.applicationApprovalSteps} s ON s.application_id=c.application_id AND s.scope_type='SECTION' AND s.section_code=?
        WHERE c.document_code=? AND c.approval_status='APPROVED'${filter}
          AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='DOCUMENT' AND a.document_code=c.document_code)
-         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code='${section}')`,
-      appIds?.length ? [document, appIds] : [document],
+         AND EXISTS(SELECT 1 FROM ${CRM.frozenWorkflowApprovalAssignments} a WHERE a.workflow_freeze_id=c.workflow_freeze_id AND a.scope_type='SECTION' AND a.section_code=?)`,
+      appIds?.length ? [section, document, appIds, section] : [section, document, section],
     );
     const byRow = new Map<string, any[]>();
     for (const r of rows) byRow.set(r.id, [...(byRow.get(r.id) || []), r]);

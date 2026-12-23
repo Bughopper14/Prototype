@@ -189,7 +189,7 @@ export function formatFieldDisplayValue(
 }
 
 /** Alphabetical order for dropdown choices (Indonesian collation, numbers by value); "Other" style choices go last. */
-const isOther = (label: string) => / (other|others|lainnya) /i.test(label);
+const isOther = (label: string) => /\b(other|others|lainnya)\b/i.test(label);
 export const compareLabels = (a: string, b: string) =>
   Number(isOther(a)) - Number(isOther(b)) || idCollator.compare(a, b);
 

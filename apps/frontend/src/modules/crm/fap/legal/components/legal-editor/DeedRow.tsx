@@ -280,25 +280,6 @@ export function DeedRow({deed: x, section}: {deed: any; section: LegalSectionKin
             <span className="legal-deed-sub">Sent {sentAtText}</span>
           )}
         </div>
-        {slotError && (
-          <div
-            role="alert"
-            style={{
-              color: '#dc2626',
-              fontSize: '11px',
-              fontWeight: 600,
-              lineHeight: 1.35,
-              marginTop: 6,
-              textAlign: 'right',
-              whiteSpace: 'normal',
-              wordBreak: 'break-word',
-              maxWidth: 230,
-              marginLeft: 'auto',
-            }}
-          >
-            {slotError}
-          </div>
-        )}
       </td>
       <td className="legal-row-action" onClick={e => e.stopPropagation()}>
         <div className="legal-row-buttons">
