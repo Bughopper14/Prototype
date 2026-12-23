@@ -657,43 +657,6 @@ export function useLegalEditor({
     return res.ok;
   };
 
-  const saveAndSendDeed = async (): Promise<boolean> => {
-    if (!editing || !application?.id) return false;
-    const saved = await persistEditingDeed(editing, {requireFullShares: true, closeEditor: false, checkMandatory: true});
-    if (!saved.ok || !saved.savedDeedId) return false;
-    const masterApproves = ((application?.approvalPlaces || []) as any[]).some(
-      p => p.scope === 'SECTION' && p.sectionCode === DEED_SECTION,
-    );
-    try {
-      const updated = masterApproves
-        ? await api(
-            `/applications/${application.id}/sections/${encodeURIComponent(DEED_SECTION)}/rows/${encodeURIComponent(saved.savedDeedId)}/submit-approval`,
-            'POST',
-            {},
-          )
-        : await api(
-            `/applications/${application.id}/deeds/${encodeURIComponent(saved.savedDeedId)}/approval`,
-            'POST',
-            {action: 'SUBMIT', revision: saved.savedDeed?.approval?.revision || 1},
-          );
-      if (updated?.legal) {
-        const refreshedDeed = findSavedDeed(updated.legal, saved.savedDeedId, saved.savedDeed);
-        if (refreshedDeed && Array.isArray(refreshedDeed.stakeholders)) {
-          onStakeholdersChange(updated.legal, refreshedDeed.stakeholders);
-        } else {
-          onChange(updated.legal);
-        }
-      }
-      onApplicationUpdated?.(updated);
-      window.dispatchEvent(new CustomEvent(ACTIVITY_EVENT));
-      setEditing(null);
-      return true;
-    } catch (e: any) {
-      handlePersistError(e?.message || 'Deed saved, but could not be sent for review.', editing);
-      return false;
-    }
-  };
-
   const saveEditingStakeholder = async (personIndex: number, nextPerson: any): Promise<boolean> => {
     if (!editing || editorLocked || disabled) return false;
     const rawPeople = Array.isArray(editing.stakeholders) ? editing.stakeholders : [];
@@ -812,7 +775,6 @@ export function useLegalEditor({
     openAdd,
     validateDeedStep1,
     saveDeed,
-    saveAndSendDeed,
     saveEditingStakeholder,
     onDocumentsChanged,
     onApplicationUpdated,

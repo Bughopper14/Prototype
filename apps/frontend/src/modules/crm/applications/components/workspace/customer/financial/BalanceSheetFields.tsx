@@ -77,7 +77,7 @@ export function BalanceSheetFields({
                   padding: '5px 8px',
                   fontSize: '0.82rem',
                   fontWeight: item.isTotal ? 700 : 400,
-                  background: item.isTotal ? '#f1f5f9' : '#ffffff',
+                  background: item.isTotal ? undefined : '#ffffff',
                   color: item.isTotal ? '#475569' : undefined,
                   borderColor: item.isTotal ? '#cbd5e1' : '#cbd5e1',
                   cursor: item.isTotal ? 'not-allowed' : undefined,

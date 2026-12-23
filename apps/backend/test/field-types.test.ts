@@ -11,7 +11,6 @@ import {
   textMaxLength,
   numberKindError,
   validateNumberInputs,
-  validateProposalTermsDigits,
 } from '@liugong/shared';
 
 const f = (key: string) => NUMBER_FIELDS[key];
@@ -93,8 +92,6 @@ test('validateNumberInputs finds a bad value deep in a saved body and names wher
 });
 
 test('the old checks now read the same list: a rate takes decimals, and no limit is written in the code (limits are business rules)', () => {
-  assert.doesNotThrow(() => validateProposalTermsDigits({financingProposal: {termsFinancialLease: {interestRate: '9.25'}}}));
-  assert.throws(() => validateProposalTermsDigits({financingProposal: {termsFinancialLease: {downPayment: 'abc'}}}), /Down Payment/);
   assert.equal(fieldInputError('nib', '12ab'), '', 'digits only is a business rule');
   assert.equal(fieldInputError('nib', '123'), '', 'the length is a business rule');
   assert.equal(fieldInputError('quantity', '0'), '');

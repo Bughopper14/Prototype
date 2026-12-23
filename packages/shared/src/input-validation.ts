@@ -133,40 +133,6 @@ export function validateStakeholderCapitals(value: any): void {
   }
 }
 
-const PROPOSAL_NUMBER_KEYS: Record<string, string> = {
-  securityDeposit: 'Security Deposit',
-  downPayment: 'Down Payment',
-  interestRate: 'Interest Rate',
-  tenor: 'Tenor',
-  tenorMonths: 'Tenor',
-};
-
-/** The numbers of the financing terms (deposit, down payment, rate, tenor), checked against their kind in field-types.ts. */
-export function validateProposalTermsDigits(value: any): void {
-  if (!value || typeof value !== 'object') return;
-  const checkRecord = (rec: any) => {
-    if (!rec || typeof rec !== 'object') return;
-    for (const [key, label] of Object.entries(PROPOSAL_NUMBER_KEYS)) {
-      const err = fieldInputError(key, rec[key]);
-      if (err) throw Error(`${label}: ${err}`);
-    }
-  };
-
-  if (value.proposal) checkRecord(value.proposal);
-  if (value.financingProposal && typeof value.financingProposal === 'object') {
-    checkRecord(value.financingProposal);
-    for (const groupKey of [
-      'termsFinancialLease',
-      'termsSaleAndLeaseBack',
-      'termsInstallmentFinancing',
-      'termsUnassigned',
-    ]) {
-      checkRecord(value.financingProposal[groupKey]);
-    }
-  }
-  checkRecord(value);
-}
-
 export function fieldInputError(key: string, value: any): string {
   if (
     value === undefined ||

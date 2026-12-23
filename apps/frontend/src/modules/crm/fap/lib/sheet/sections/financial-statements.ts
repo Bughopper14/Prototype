@@ -18,7 +18,6 @@ export function applyFinancialStatements({
     if (d.financialAudited) {
       auditedCell.textContent = '✓';
       auditedCell.style.textAlign = 'center';
-      auditedCell.style.fontWeight = 'bold';
       auditedCell.style.fontSize = '56pt';
       auditedCell.style.fontWeight = '900';
       auditedCell.style.lineHeight = '1';

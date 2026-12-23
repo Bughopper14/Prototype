@@ -294,7 +294,7 @@ export class ApplicationsService {
             `SELECT id, deed_number FROM ${CRM.fapLegalDeeds} WHERE application_id IN (${marks}) AND deleted_at IS NULL`,
             appIds,
           ),
-          this.documents.comparisonHolds(),
+          this.documents.comparisonHolds(appIds),
         ])
       : [[], [[]], [[]], [[]], [[]], [[]], new Map<string, 'WAITING_COMPARISON' | 'REJECTED'>()];
     const deedNumberById = new Map<string, string>(
@@ -1226,7 +1226,7 @@ export class ApplicationsService {
       });
     }
 
-    const holds = await this.documents.comparisonHolds();
+    const holds = appIds.length ? await this.documents.comparisonHolds(appIds) : new Map<string, 'WAITING_COMPARISON' | 'REJECTED'>();
     const inboxMappings = await this.documents.mappings();
     const isAppAdmin = actorHasApplicationAdminView(actor);
     const actorUserId = Number.isInteger(actor.portalUserId) && Number(actor.portalUserId) > 0 ? Number(actor.portalUserId) : null;
